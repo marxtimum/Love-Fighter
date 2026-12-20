@@ -1,0 +1,287 @@
+// Project Love Fighter v1.4 – MS-DOS Pong Retro CRT Airhockey (Isle of Summer / Festival)
+
+import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+
+const CW = 760;
+const CH = 440;
+const WIN_SCORE = 7;
+
+export function launchAirhockeyPong(container, options, deps, onFinish) {
+  const { showBriefing, sound } = deps;
+  let twoPlayer = Boolean(options?.twoPlayer);
+  let destroyed = false;
+  let innerCleanup = null;
+
+  const kbInit = getGameBindings('airhockey');
+  showBriefing(
+    container,
+    {
+      title: '🏒 RETRO-AIRHOCKEY „DOS-PONG 1993“',
+      subtitle: 'Isle of Summer Chill-Zone · Klassischer CRT-Phosphor-Look!',
+      icon: '🏒',
+      goal: `Schieß zuerst <strong>${WIN_SCORE} Tore</strong> im kultigen MS-DOS-Pong-Stil! Mit jedem Abpraller wird der Puck schneller und funkelt über die Scanlines.`,
+      controls: [
+        `<strong>P1 (Links):</strong> <strong>${formatKeyLabel(kbInit.p1.up)} / ${formatKeyLabel(kbInit.p1.down)}</strong> (im 1P-Modus auch ▲ / ▼ oder Maus)`,
+        `<strong>P2 (Rechts, 2P):</strong> <strong>${formatKeyLabel(kbInit.p2.up)} / ${formatKeyLabel(kbInit.p2.down)}</strong>`,
+        '<strong>⌨️ Steuerung:</strong> Frei anpassbar · <strong>[M]</strong> 1P/2P · <strong>ESC</strong> = Abbrechen',
+      ],
+      risk: 'Triff den Puck mit der Außenkante deines Schlägers für scharfe Winkel!',
+      accentColor: '#4ade80',
+    },
+    () => {
+      if (!destroyed) innerCleanup = startGame();
+    }
+  );
+
+  function startGame() {
+    let finished = false;
+    let rafId = 0;
+    let lastT = performance.now();
+    let keys = new Set();
+    let sparks = [];
+
+    const padH = 92;
+    const padW = 14;
+    const p1 = { x: 26, y: CH / 2 - padH / 2, score: 0 };
+    const p2 = { x: CW - 26 - padW, y: CH / 2 - padH / 2, score: 0 };
+    const puck = { x: CW / 2, y: CH / 2, vx: 330, vy: 160, r: 10 };
+
+    container.innerHTML = `
+      <div class="modal-header" style="padding:8px 14px; background:#020617; border-bottom:3px solid #22c55e;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:24px;">🏒</span>
+          <div>
+            <h2 style="font-size:20px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">DOS-PONG // AIRHOCKEY.EXE</h2>
+            <span id="ah-kb-hint" style="font-size:12px; color:#86efac;"></span>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="ah-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
+          <button id="ah-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:10px; background:#000000; align-items:center;">
+        <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e;"></canvas>
+      </div>
+    `;
+
+    const canvas = container.querySelector('#ah-canvas');
+    const ctx = canvas.getContext('2d');
+    const elKbHint = container.querySelector('#ah-kb-hint');
+    const syncAhLabels = () => {
+      const b = getGameBindings('airhockey');
+      if (elKbHint) elKbHint.textContent = `Zuerst ${WIN_SCORE} Tore · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
+    };
+    syncAhLabels();
+
+    function resetPuck(dir = 1) {
+      puck.x = CW / 2;
+      puck.y = CH / 2;
+      const ang = (Math.random() - 0.5) * 0.7;
+      puck.vx = Math.cos(ang) * 330 * dir;
+      puck.vy = Math.sin(ang) * 330;
+    }
+
+    function addSparks(x, y, color = '#4ade80') {
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        sparks.push({ x, y, vx: Math.cos(a) * (80 + Math.random() * 140), vy: Math.sin(a) * (80 + Math.random() * 140), life: 0.25, color });
+      }
+    }
+
+    const onKeyDown = (e) => {
+      if (isRebindingOpen()) return;
+      const k = normalizeKey(e);
+      if (['arrowup', 'arrowdown', 'w', 's'].includes(k)) e.preventDefault();
+      keys.add(k);
+      if (k === 'm') {
+        twoPlayer = !twoPlayer;
+        container.querySelector('#ah-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+      }
+    };
+    const onKeyUp = (e) => keys.delete(normalizeKey(e));
+    const onMove = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const my = ((e.clientY - r.top) / r.height) * CH;
+      p1.y = Math.max(12, Math.min(CH - padH - 12, my - padH / 2));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('pointermove', onMove);
+    container.querySelector('#ah-keys-btn')?.addEventListener('click', () => {
+      keys.clear();
+      openKeybindingsModal('airhockey', syncAhLabels);
+    });
+    container.querySelector('#ah-mode-btn')?.addEventListener('click', () => {
+      twoPlayer = !twoPlayer;
+      container.querySelector('#ah-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+    });
+
+    function finish(p1Won) {
+      if (finished) return;
+      finished = true;
+      p1Won ? sound?.loveFanfare?.() : sound?.bump?.();
+      setTimeout(() => {
+        if (!destroyed) {
+          cleanup();
+          onFinish({
+            won: p1Won,
+            scoreText: `${p1.score}:${p2.score}`,
+            summary: p1Won ? `DOS-Pong Airhockey gewonnen (${p1.score}:${p2.score})!` : `Airhockey verloren (${p1.score}:${p2.score})!`,
+          });
+        }
+      }, 950);
+    }
+
+    function loop(now) {
+      if (destroyed) return;
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+
+      if (!finished) {
+        const sp = 420;
+        const b = getGameBindings('airhockey');
+        if (keys.has(b.p1.up) || (!twoPlayer && keys.has('arrowup'))) p1.y -= sp * dt;
+        if (keys.has(b.p1.down) || (!twoPlayer && keys.has('arrowdown'))) p1.y += sp * dt;
+        p1.y = Math.max(12, Math.min(CH - padH - 12, p1.y));
+
+        if (twoPlayer) {
+          if (keys.has(b.p2.up)) p2.y -= sp * dt;
+          if (keys.has(b.p2.down)) p2.y += sp * dt;
+        } else {
+          const target = puck.y - padH / 2;
+          const diff = target - p2.y;
+          p2.y += Math.max(-295 * dt, Math.min(295 * dt, diff * 4.5));
+        }
+        p2.y = Math.max(12, Math.min(CH - padH - 12, p2.y));
+
+        puck.x += puck.vx * dt;
+        puck.y += puck.vy * dt;
+
+        if (puck.y - puck.r < 12) {
+          puck.y = 12 + puck.r;
+          puck.vy = Math.abs(puck.vy);
+          addSparks(puck.x, puck.y, '#22d3ee');
+          sound?.tone?.(360, 0.04, 'square', 0.05);
+        } else if (puck.y + puck.r > CH - 12) {
+          puck.y = CH - 12 - puck.r;
+          puck.vy = -Math.abs(puck.vy);
+          addSparks(puck.x, puck.y, '#22d3ee');
+          sound?.tone?.(360, 0.04, 'square', 0.05);
+        }
+
+        // Paddle collisions
+        if (puck.vx < 0 && puck.x - puck.r <= p1.x + padW && puck.x > p1.x - 4 && puck.y > p1.y - 6 && puck.y < p1.y + padH + 6) {
+          const rel = (puck.y - (p1.y + padH / 2)) / (padH / 2);
+          const speed = Math.min(680, Math.hypot(puck.vx, puck.vy) * 1.06);
+          const ang = rel * 0.85;
+          puck.vx = Math.cos(ang) * speed;
+          puck.vy = Math.sin(ang) * speed;
+          puck.x = p1.x + padW + puck.r + 1;
+          addSparks(puck.x, puck.y, '#4ade80');
+          sound?.tone?.(520, 0.05, 'square', 0.07);
+        } else if (puck.vx > 0 && puck.x + puck.r >= p2.x && puck.x < p2.x + padW + 4 && puck.y > p2.y - 6 && puck.y < p2.y + padH + 6) {
+          const rel = (puck.y - (p2.y + padH / 2)) / (padH / 2);
+          const speed = Math.min(680, Math.hypot(puck.vx, puck.vy) * 1.06);
+          const ang = Math.PI - rel * 0.85;
+          puck.vx = Math.cos(ang) * speed;
+          puck.vy = Math.sin(ang) * speed;
+          puck.x = p2.x - puck.r - 1;
+          addSparks(puck.x, puck.y, '#f472b6');
+          sound?.tone?.(480, 0.05, 'square', 0.07);
+        }
+
+        // Goals
+        if (puck.x < -14) {
+          p2.score++;
+          sound?.bump?.();
+          if (p2.score >= WIN_SCORE) finish(false);
+          else resetPuck(1);
+        } else if (puck.x > CW + 14) {
+          p1.score++;
+          sound?.cashRegister?.();
+          if (p1.score >= WIN_SCORE) finish(true);
+          else resetPuck(-1);
+        }
+
+        sparks.forEach((s) => { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; });
+        sparks = sparks.filter((s) => s.life > 0);
+      }
+
+      // ===== RENDER (MS-DOS CRT PHOSPHOR) =====
+      ctx.fillStyle = '#030712';
+      ctx.fillRect(0, 0, CW, CH);
+
+      // Walls & center line
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, CW - 20, CH - 20);
+      ctx.setLineDash([12, 12]);
+      ctx.beginPath();
+      ctx.moveTo(CW / 2, 12);
+      ctx.lineTo(CW / 2, CH - 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(CW / 2, CH / 2, 54, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(34,197,94,0.35)';
+      ctx.stroke();
+
+      // Retro LED score
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 54px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(p1.score), CW / 2 - 72, 74);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillText(String(p2.score), CW / 2 + 72, 74);
+
+      // Paddles
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(p1.x, p1.y, padW, padH);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(p2.x, p2.y, padW, padH);
+
+      // Puck
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sparks
+      for (const s of sparks) {
+        ctx.fillStyle = s.color;
+        ctx.fillRect(s.x, s.y, 3, 3);
+      }
+
+      // Scanlines
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      for (let y = 0; y < CH; y += 4) ctx.fillRect(0, y, CW, 1);
+
+      if (finished) {
+        ctx.fillStyle = 'rgba(2,6,23,0.9)';
+        ctx.fillRect(190, CH / 2 - 48, CW - 380, 96);
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(190, CH / 2 - 48, CW - 380, 96);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 30px "JetBrains Mono", monospace';
+        ctx.fillText(p1.score >= WIN_SCORE ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!', CW / 2, CH / 2 + 10);
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('pointermove', onMove);
+    };
+  }
+
+  return () => {
+    destroyed = true;
+    innerCleanup?.();
+  };
+}

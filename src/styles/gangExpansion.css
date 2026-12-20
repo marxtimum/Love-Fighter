@@ -1,0 +1,227 @@
+/* Project Love Fighter v1.1 – Pop-Art Gang, Arsenal & Tactical Combat Styles */
+.plf-gang-hud-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  margin-top: 4px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid var(--ink-dark, #0f172a);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink-dark, #0f172a);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.plf-gang-hud-strip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-amber, #f59e0b);
+}
+.plf-gang-avatars {
+  display: flex;
+  align-items: center;
+  gap: -4px;
+}
+.plf-gang-mini-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #0f172a;
+  background: #1e293b;
+  margin-left: -6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.plf-gang-mini-avatar:first-child {
+  margin-left: 0;
+}
+.plf-gang-hud-meta {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plf-crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.plf-crew-card {
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+  border: 3px solid var(--ink-dark, #0f172a);
+  box-shadow: 5px 5px 0 var(--ink-dark, #0f172a);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plf-crew-card.in-squad {
+  border-color: #10b981;
+  box-shadow: 5px 5px 0 #064e3b;
+}
+.plf-crew-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.plf-crew-portrait {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 3px solid #0f172a;
+  background: #0b1120;
+  flex-shrink: 0;
+}
+.plf-crew-stats-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plf-stat-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1.5px solid #0f172a;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+}
+.plf-weapon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(9, 13, 22, 0.72);
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+}
+.plf-weapon-row img {
+  width: 44px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1.5px solid #0f172a;
+}
+.plf-weapon-select {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 2px solid #475569;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.plf-rotation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.plf-rotation-box {
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid #0f172a;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 3px 3px 0 #0f172a;
+}
+.plf-combat-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plf-combat-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.plf-combat-log {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fef08a;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid #0f172a;
+  border-radius: 8px;
+  padding: 6px 12px;
+  text-align: center;
+  min-height: 28px;
+}
+.plf-jackpot-banner {
+  background: linear-gradient(90deg, #991b1b, #d97706, #991b1b);
+  color: #fef08a;
+  border: 2px solid #fde047;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.03em;
+  text-shadow: 1px 1px 0 #0f172a;
+}
+.plf-shop-target-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid #334155;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.plf-target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 2px solid #0f172a;
+  background: #1e293b;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.plf-target-chip.active {
+  background: #f59e0b;
+  color: #0f172a;
+  border-color: #fde68a;
+}
+.plf-tier-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  border: 1px solid #0f172a;
+}
+.plf-tier-silly { background: #f472b6; color: #0f172a; }
+.plf-tier-street { background: #38bdf8; color: #0f172a; }
+.plf-tier-pro { background: #a3e635; color: #0f172a; }
+.plf-tier-heavy { background: #fb923c; color: #0f172a; }
+.plf-tier-absurd { background: #ef4444; color: #fef08a; }
+.plf-cockpit-gang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 2px solid #0f172a;
+  background: #1e293b;
+  color: #fde68a;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+.plf-cockpit-gang-btn:hover {
+  background: #334155;
+  border-color: #f59e0b;
+}
