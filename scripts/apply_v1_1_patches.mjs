@@ -6,7 +6,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORIG_PATH = path.join(ROOT, 'src/legacyGame.orig.js');
 const OUT_PATH = path.join(ROOT, 'src/legacyGame.js');
 
-let code = fs.readFileSync(ORIG_PATH, 'utf8');
+let code = fs.readFileSync(ORIG_PATH, 'utf8').replace(/\r\n/g, '\n');
 let applied = 0;
 
 function assertReplace(label, search, replacement) {
