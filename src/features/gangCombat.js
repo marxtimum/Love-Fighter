@@ -1,23 +1,92 @@
-// Project Love Fighter v1.1 – Crime-Fighter (1993) Inspired Turn-Based Gang Combat
+// Project Love Fighter v1.6 – Crime-Fighter (1993) Inspired Turn-Based Gang Combat (11×6, 6 Location Arenas)
 
 import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META } from './enemyArsenal.js';
 import { getActiveSquad, ensureGangRoster, GANG_CATALOG } from './gangCatalog.js';
+import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs.js';
+import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
 
-const COLS = 8;
-const ROWS = 5;
-const GRID_X = 68;
-const GRID_Y = 74;
-const CELL_W = 80;
-const CELL_H = 62;
-const CW = 780;
-const CH = 440;
+const COLS = 11;
+const ROWS = 6;
+const GRID_X = 61;
+const GRID_Y = 108;
+const CELL_W = 78;
+const CELL_H = 68;
+const CW = 980;
+const CH = 556;
 
 const ARENA_THEMES = {
-  munich_street: { sky1: '#1e293b', road: '#3f4a59', tileA: '#4a5667', tileB: '#424e5e', line: '#e2e8f0', title: 'MÜNCHNER STRASSENKAMPF' },
-  playground: { sky1: '#14532d', road: '#ca8a04', tileA: '#e7c677', tileB: '#dab662', line: '#fef08a', title: 'SPIELPLATZ-SHOWDOWN' },
-  harbor: { sky1: '#0c4a6e', road: '#334155', tileA: '#3b4a5e', tileB: '#334155', line: '#38bdf8', title: 'HAFEN-KAI BANDENKRIEG' },
-  beach_barranco: { sky1: '#0284c7', road: '#eab308', tileA: '#f4dc9c', tileB: '#e8cc84', line: '#fef08a', title: 'PRAIA DO BARRANCO DUELL' },
-  storefront: { sky1: '#3b0764', road: '#475569', tileA: '#5b6778', tileB: '#4f5b6b', line: '#f472b6', title: 'LADENFRONT-ESKALATION' },
+  munich_street: {
+    sky1: '#1e293b', road: '#364152', tileA: '#445063', tileB: '#3c4759',
+    line: '#fef08a', title: 'MÜNCHNER STRASSENKAMPF', accent: '#f59e0b',
+    covers: [
+      { col: 4, row: 1, hp: 55, maxHp: 55, kind: 'crate' },
+      { col: 5, row: 2, hp: 70, maxHp: 70, kind: 'dumpster' },
+      { col: 6, row: 3, hp: 55, maxHp: 55, kind: 'barrier' },
+      { col: 4, row: 4, hp: 55, maxHp: 55, kind: 'crate' },
+      { col: 7, row: 0, hp: 48, maxHp: 48, kind: 'barrier' },
+      { col: 3, row: 5, hp: 48, maxHp: 48, kind: 'crate' },
+    ],
+  },
+  harbor: {
+    sky1: '#0c4a6e', road: '#2d3b4d', tileA: '#3a4c62', tileB: '#314256',
+    line: '#38bdf8', title: 'HAFEN-KAI BANDENKRIEG', accent: '#38bdf8',
+    covers: [
+      { col: 4, row: 0, hp: 65, maxHp: 65, kind: 'container' },
+      { col: 5, row: 2, hp: 55, maxHp: 55, kind: 'barrel' },
+      { col: 6, row: 4, hp: 65, maxHp: 65, kind: 'container' },
+      { col: 3, row: 3, hp: 50, maxHp: 50, kind: 'barrel' },
+      { col: 7, row: 1, hp: 50, maxHp: 50, kind: 'crate' },
+      { col: 5, row: 5, hp: 48, maxHp: 48, kind: 'barrel' },
+    ],
+  },
+  beach_barranco: {
+    sky1: '#0284c7', road: '#e2c074', tileA: '#f4dc9e', tileB: '#e9cd87',
+    line: '#fef08a', title: 'PRAIA DO BARRANCO DUELL', accent: '#fb923c',
+    covers: [
+      { col: 4, row: 1, hp: 48, maxHp: 48, kind: 'cooler' },
+      { col: 5, row: 3, hp: 60, maxHp: 60, kind: 'driftwood' },
+      { col: 6, row: 1, hp: 52, maxHp: 52, kind: 'surfboard' },
+      { col: 3, row: 4, hp: 48, maxHp: 48, kind: 'cooler' },
+      { col: 7, row: 4, hp: 55, maxHp: 55, kind: 'driftwood' },
+      { col: 5, row: 0, hp: 46, maxHp: 46, kind: 'surfboard' },
+    ],
+  },
+  playground: {
+    sky1: '#15803d', road: '#d4b15f', tileA: '#e7cc83', tileB: '#dcbf71',
+    line: '#fde047', title: 'SPIELPLATZ-SHOWDOWN', accent: '#4ade80',
+    covers: [
+      { col: 4, row: 1, hp: 52, maxHp: 52, kind: 'bench' },
+      { col: 5, row: 2, hp: 50, maxHp: 50, kind: 'hedge' },
+      { col: 6, row: 4, hp: 52, maxHp: 52, kind: 'bench' },
+      { col: 3, row: 2, hp: 48, maxHp: 48, kind: 'toybox' },
+      { col: 7, row: 1, hp: 48, maxHp: 48, kind: 'hedge' },
+      { col: 4, row: 5, hp: 46, maxHp: 46, kind: 'toybox' },
+    ],
+  },
+  forest_east: {
+    sky1: '#14532d', road: '#466a38', tileA: '#558042', tileB: '#4b7339',
+    line: '#bef264', title: 'BAYERISCHER WALD GEFECHT', accent: '#84cc16',
+    covers: [
+      { col: 4, row: 0, hp: 60, maxHp: 60, kind: 'log' },
+      { col: 5, row: 2, hp: 72, maxHp: 72, kind: 'boulder' },
+      { col: 6, row: 3, hp: 60, maxHp: 60, kind: 'log' },
+      { col: 3, row: 4, hp: 52, maxHp: 52, kind: 'hay' },
+      { col: 7, row: 1, hp: 68, maxHp: 68, kind: 'boulder' },
+      { col: 5, row: 5, hp: 50, maxHp: 50, kind: 'hay' },
+    ],
+  },
+  storefront: {
+    sky1: '#311042', road: '#475569', tileA: '#5b6779', tileB: '#4f5a6b',
+    line: '#f472b6', title: 'LUXUSMEILE-ESKALATION', accent: '#f472b6',
+    covers: [
+      { col: 4, row: 1, hp: 65, maxHp: 65, kind: 'planter' },
+      { col: 5, row: 3, hp: 58, maxHp: 58, kind: 'barrier' },
+      { col: 6, row: 1, hp: 65, maxHp: 65, kind: 'planter' },
+      { col: 3, row: 4, hp: 52, maxHp: 52, kind: 'barrier' },
+      { col: 7, row: 4, hp: 65, maxHp: 65, kind: 'planter' },
+      { col: 5, row: 0, hp: 50, maxHp: 50, kind: 'crate' },
+    ],
+  },
 };
 
 function cellCenter(col, row) {
@@ -41,17 +110,19 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
   const faction = options?.faction || 'police';
   const severity = Math.min(5, Math.max(1, options?.severity || 2));
-  const arenaKey = options?.arena || FACTION_META[faction]?.arena || 'munich_street';
+  const arenaKey = options?.arena || resolveArenaForPosition(player, options?.buildingId || null, faction) || FACTION_META[faction]?.arena || 'munich_street';
   const theme = ARENA_THEMES[arenaKey] || ARENA_THEMES.munich_street;
+  const hotelBuff = getHotelGangBuff(player);
   const title = options?.title || `${FACTION_META[faction]?.emoji || '⚔️'} BANDENKAMPF: ${theme.title}`;
-  const subtitle = options?.subtitle || `${FACTION_META[faction]?.label || 'Gegner'} · Zug-für-Zug Taktik`;
+  const subtitle = options?.subtitle || `${FACTION_META[faction]?.label || 'Gegner'} · ${COLS}×${ROWS} Taktik-Arena · Vorwärts feuern`;
 
   ensureGangRoster(player);
   const squadProfiles = getActiveSquad(player, 4);
 
-  // Build allied units (left side: cols 0-1)
+  // Build allied units (left side: cols 0-1) with Hotel Lazarett & Moral-Buff
   const units = [];
-  const playerHp = 115 + Math.round((player.stats?.kraft || 50) * 0.55);
+  const basePlayerHp = 115 + Math.round((player.stats?.kraft || 50) * 0.55);
+  const playerHp = Math.round(basePlayerHp * hotelBuff.hpMult);
   units.push({
     id: 'player',
     team: 'ally',
@@ -76,10 +147,11 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     hurtFlash: 0,
   });
 
-  const allyRows = [1, 3, 0, 4];
+  const allyRows = [1, 3, 0, 4, 5];
   squadProfiles.forEach((m, idx) => {
     const col = idx < 2 ? 0 : 1;
-    const row = allyRows[idx] ?? idx;
+    const row = allyRows[idx] ?? (idx % ROWS);
+    const maxHp = Math.round((m.maxHp || 110) * hotelBuff.hpMult);
     units.push({
       id: `ally_${m.id}`,
       memberId: m.id,
@@ -93,8 +165,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       kraft: m.kraft || 60,
       hirn: m.hirn || 50,
       charme: m.charme || 50,
-      hp: m.maxHp || 110,
-      maxHp: m.maxHp || 110,
+      hp: maxHp,
+      maxHp,
       col,
       row,
       inCover: false,
@@ -107,21 +179,22 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     });
   });
 
-  // Build enemy units (right side: cols 6-7)
-  const enemyCount = Math.min(5, Math.max(2, options?.enemyCount ?? (2 + Math.floor(severity * 0.7))));
+  // Build enemy units (right side: cols 9-10)
+  const enemyCount = Math.min(6, Math.max(2, options?.enemyCount ?? (2 + Math.floor(severity * 0.8))));
   const enemySlots = [
-    { col: 6, row: 2 },
-    { col: 6, row: 1 },
-    { col: 6, row: 3 },
-    { col: 7, row: 0 },
-    { col: 7, row: 4 },
+    { col: 9, row: 2 },
+    { col: 9, row: 1 },
+    { col: 9, row: 3 },
+    { col: 10, row: 0 },
+    { col: 10, row: 4 },
+    { col: 10, row: 5 },
   ];
   const jackpotUnits = [];
   for (let i = 0; i < enemyCount; i++) {
     const forceJp = Boolean(options?.forceJackpot && i === 0);
     const load = rollEnemyLoadout(faction, severity, weaponsCatalog, forceJp);
-    const hp = 56 + severity * 18 + (load.isJackpot ? 30 : 0);
-    const slot = enemySlots[i] || { col: 7, row: i % ROWS };
+    const hp = 56 + severity * 18 + (load.isJackpot ? 32 : 0);
+    const slot = enemySlots[i] || { col: 10, row: i % ROWS };
     const unit = {
       id: `enemy_${i}`,
       team: 'enemy',
@@ -152,14 +225,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (load.isJackpot) jackpotUnits.push(unit);
   }
 
-  // Cover crates in middle columns
-  const covers = [
-    { col: 3, row: 1, hp: 50, maxHp: 50, kind: 'crate' },
-    { col: 4, row: 2, hp: 65, maxHp: 65, kind: 'dumpster' },
-    { col: 3, row: 3, hp: 50, maxHp: 50, kind: 'crate' },
-    { col: 5, row: 0, hp: 45, maxHp: 45, kind: 'barrier' },
-    { col: 2, row: 4, hp: 45, maxHp: 45, kind: 'barrier' },
-  ];
+  // Location-themed covers in middle columns (3..7)
+  const covers = theme.covers.map((c) => ({ ...c }));
 
   // State
   let round = 1;
@@ -173,7 +240,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   let popups = [];
   let logText = jackpotUnits.length > 0
     ? `⚠️ ACHTUNG: ${jackpotUnits.map((j) => j.jackpotTitle).join(', ')} im Gefecht!`
-    : 'Dein Zug! Klicke ein grünes Feld (Bewegen) oder einen roten Gegner (Feuern).';
+    : 'Dein Zug! Klicke ein grünes Feld (Bewegen) oder einen roten Gegner in deiner Reihe (Feuern).';
   let rafId = 0;
   let timers = [];
   const destroyed = { value: false };
@@ -314,7 +381,11 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const w = getWeapon(attacker);
     const d = distTiles(attacker, target);
     const targetCovered = target.inCover || isNextToCover(target.col, target.row);
-    const { hitChance, rowMissChance } = computeHitAndSpread(attacker.hirn, w, d, targetCovered);
+    const baseHit = computeHitAndSpread(attacker.hirn, w, d, targetCovered);
+    const hitChance = attacker.team === 'ally' && hotelBuff.accBonus > 0
+      ? Math.min(97, Math.round(baseHit.hitChance + hotelBuff.accBonus))
+      : baseHit.hitChance;
+    const rowMissChance = Math.max(0.03, Math.min(0.68, (100 - hitChance) / 100));
     const hitRoll = Math.random() * 100;
     const isHit = hitRoll <= hitChance;
     attacker.muzzle = 0.18;
@@ -352,7 +423,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           const basePower = (w.combatPower || 20) * 0.62 + (attacker.kraft || 50) * 0.22;
           const critBonus = (attacker.memberId === 'harley_quinn' ? 0.25 : attacker.memberId === 'beatrix' || w.fireStyle === 'katana' ? 0.28 : attacker.memberId === 'john_wick' ? 0.3 : 0.1);
           const isCrit = isHit && Math.random() < critBonus;
-          let dmg = Math.round(basePower * (isCrit ? 1.45 : 1));
+          let dmg = Math.round(basePower * (isCrit ? 1.45 : 1) * (attacker.team === 'ally' ? hotelBuff.dmgMult : 1));
           if (attacker.memberId === 'furiosa' && d >= 3) dmg = Math.round(dmg * 1.15);
 
           if (isHit) {
@@ -554,6 +625,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const jackpotBanner = jackpotUnits.length > 0
     ? `<div class="plf-jackpot-banner">⚠️ AUSNAHME-GEGNER ENTDECKT: ${jackpotUnits.map((j) => `${j.jackpotTitle} (🧠${j.hirn} · Extra-Beute +${j.bonusCash} €)`).join(' · ')}</div>`
     : '';
+  const hotelBuffBanner = hotelBuff.active
+    ? `<div style="background:linear-gradient(90deg,#064e3b,#047857); color:#ecfdf5; border:2px solid #34d399; border-radius:8px; padding:4px 10px; font-size:12.5px; font-weight:800; text-align:center;">🚑 ${hotelBuff.label} aktiv: +${Math.round((hotelBuff.hpMult - 1) * 100)} % HP · +${hotelBuff.accBonus} % Treffer · +${Math.round((hotelBuff.dmgMult - 1) * 100)} % Schaden</div>`
+    : '';
 
   container.innerHTML = `
     <div class="modal-header">
@@ -565,12 +639,13 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     </div>
     <div class="modal-body plf-combat-modal-body">
       ${jackpotBanner}
+      ${hotelBuffBanner}
       <div class="minigame-hud-bar" style="font-size:13.5px; font-weight:800;">
         <span id="gc-active-label">Am Zug: —</span>
         <span id="gc-allies-hp">Crew: —</span>
         <span id="gc-enemies-hp">Gegner: —</span>
       </div>
-      <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; cursor:crosshair;"></canvas>
+      <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-width:${CW}px; cursor:crosshair;"></canvas>
       <div class="plf-combat-log" id="gc-log">${logText}</div>
       <div class="plf-combat-actions">
         <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
@@ -741,55 +816,201 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Rich Retro Pop-Art street & neon storefront skyline
-    const skyG = ctx.createLinearGradient(0, 0, 0, GRID_Y);
-    skyG.addColorStop(0, '#090d16');
-    skyG.addColorStop(1, theme.sky1);
-    ctx.fillStyle = skyG;
-    ctx.fillRect(0, 0, CW, GRID_Y);
+    // ===== 6 Location-Specific Retro Pop-Art Backdrops =====
+    const drawBackdrop = () => {
+      if (arenaKey === 'beach_barranco') {
+        // Algarve sky + sun + sparkling turquoise sea + terracotta cliffs + umbrellas & palms
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#0284c7'); sg.addColorStop(0.52, '#38bdf8'); sg.addColorStop(1, '#fde68a');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(CW - 95, 34, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Terracotta cliffs left & right
+        ctx.fillStyle = '#c2410c'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(0, 26); ctx.lineTo(130, 18); ctx.lineTo(190, 60); ctx.lineTo(0, 60); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(CW, 20); ctx.lineTo(CW - 155, 22); ctx.lineTo(CW - 220, 60); ctx.lineTo(CW, 60); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ea580c'; ctx.fillRect(0, 26, 125, 10); ctx.fillRect(CW - 150, 22, 150, 10);
+        // Ocean strip + surf foam
+        const og = ctx.createLinearGradient(0, 52, 0, GRID_Y);
+        og.addColorStop(0, '#0369a1'); og.addColorStop(0.65, '#06b6d4'); og.addColorStop(1, '#67e8f9');
+        ctx.fillStyle = og; ctx.fillRect(0, 52, CW, GRID_Y - 52);
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 3;
+        for (let wx = 0; wx < CW; wx += 44) {
+          const wy = GRID_Y - 12 + Math.sin(now / 420 + wx * 0.04) * 3;
+          ctx.beginPath(); ctx.arc(wx + 22, wy, 18, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+        }
+        // Beach umbrellas & palm silhouettes
+        for (const ux of [120, 315, 665, 860]) {
+          ctx.fillStyle = '#78350f'; ctx.fillRect(ux - 2, GRID_Y - 36, 4, 24);
+          ctx.fillStyle = ux % 2 === 0 ? '#ef4444' : '#0ea5e9'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(ux, GRID_Y - 32, 22, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef9c3';
+          ctx.beginPath(); ctx.moveTo(ux, GRID_Y - 54); ctx.lineTo(ux - 8, GRID_Y - 32); ctx.lineTo(ux + 8, GRID_Y - 32); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = '#e2c074'; ctx.fillRect(0, GRID_Y - 8, CW, 8);
+      } else if (arenaKey === 'harbor') {
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#091526'); sg.addColorStop(0.7, '#0c4a6e'); sg.addColorStop(1, '#0e7490');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        // Water waves
+        ctx.strokeStyle = 'rgba(186,230,253,0.4)'; ctx.lineWidth = 2;
+        for (let wx = 0; wx < CW; wx += 60) {
+          ctx.beginPath(); ctx.moveTo(wx, 68 + Math.sin(now / 500 + wx) * 2); ctx.lineTo(wx + 36, 68); ctx.stroke();
+        }
+        // Container ship hull
+        ctx.fillStyle = '#7f1d1d'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(220, 48); ctx.lineTo(680, 48); ctx.lineTo(655, 86); ctx.lineTo(245, 86); ctx.closePath(); ctx.fill(); ctx.stroke();
+        const cCols = ['#0284c7', '#f59e0b', '#10b981', '#ef4444', '#6366f1', '#0ea5e9'];
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = cCols[i]; ctx.fillRect(265 + i * 62, 22, 58, 26); ctx.strokeRect(265 + i * 62, 22, 58, 26);
+        }
+        // Harbor cranes left & right
+        for (const cx of [105, CW - 115]) {
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(cx, 94); ctx.lineTo(cx, 12); ctx.lineTo(cx + (cx < 400 ? 110 : -110), 26); ctx.stroke();
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 8, 52, 16, 42);
+        }
+        // Quay concrete edge with yellow hazard stripes
+        ctx.fillStyle = '#475569'; ctx.fillRect(0, GRID_Y - 12, CW, 12);
+        for (let sx = 0; sx < CW; sx += 28) {
+          ctx.fillStyle = (sx / 28) % 2 === 0 ? '#facc15' : '#0f172a';
+          ctx.fillRect(sx, GRID_Y - 6, 18, 6);
+        }
+      } else if (arenaKey === 'playground') {
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#0ea5e9'); sg.addColorStop(1, '#7dd3fc');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        // Fluffy clouds
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        for (const cx of [170, 520, 820]) {
+          ctx.beginPath(); ctx.arc(cx, 26, 16, 0, Math.PI * 2); ctx.arc(cx + 18, 22, 19, 0, Math.PI * 2); ctx.arc(cx + 38, 26, 14, 0, Math.PI * 2); ctx.fill();
+        }
+        // Lush park canopy behind fence
+        ctx.fillStyle = '#15803d';
+        for (let tx = 30; tx < CW; tx += 75) {
+          ctx.beginPath(); ctx.arc(tx, 64, 40, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#22c55e';
+        for (let tx = 65; tx < CW; tx += 92) {
+          ctx.beginPath(); ctx.arc(tx, 70, 32, 0, Math.PI * 2); ctx.fill();
+        }
+        // Colorful slide & climbing frame
+        ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.2;
+        ctx.fillRect(360, 44, 48, 44); ctx.strokeRect(360, 44, 48, 44);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(408, 50); ctx.lineTo(465, 92); ctx.lineTo(448, 92); ctx.lineTo(408, 64); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Swings
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(640, 92); ctx.lineTo(656, 46); ctx.lineTo(722, 46); ctx.lineTo(738, 92); ctx.stroke();
+        // Wooden picket fence
+        ctx.fillStyle = '#d97706'; ctx.fillRect(0, GRID_Y - 22, CW, 22);
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2;
+        for (let fx = 0; fx < CW; fx += 20) ctx.strokeRect(fx, GRID_Y - 24, 18, 24);
+      } else if (arenaKey === 'forest_east') {
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#0f2f24'); sg.addColorStop(0.55, '#166534'); sg.addColorStop(1, '#14532d');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        // Sun rays
+        ctx.fillStyle = 'rgba(254,240,138,0.08)';
+        for (const rx of [160, 460, 740]) {
+          ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx + 60, 0); ctx.lineTo(rx + 150, GRID_Y); ctx.lineTo(rx + 20, GRID_Y); ctx.closePath(); ctx.fill();
+        }
+        // Bavarian pine forest silhouettes
+        for (let px = 18; px < CW; px += 46) {
+          const h = 48 + ((px * 13) % 34);
+          ctx.fillStyle = px % 92 === 18 ? '#15803d' : '#166534';
+          ctx.strokeStyle = '#052e16'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(px, GRID_Y - h); ctx.lineTo(px - 24, GRID_Y - 6); ctx.lineTo(px + 24, GRID_Y - 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        // Timber cabin
+        ctx.fillStyle = '#92400e'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4;
+        ctx.fillRect(420, 48, 128, 46); ctx.strokeRect(420, 48, 128, 46);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.moveTo(408, 52); ctx.lineTo(484, 22); ctx.lineTo(560, 52); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.fillRect(444, 62, 22, 18); ctx.strokeRect(444, 62, 22, 18);
+        ctx.fillRect(502, 62, 22, 18); ctx.strokeRect(502, 62, 22, 18);
+        ctx.fillStyle = '#365314'; ctx.fillRect(0, GRID_Y - 10, CW, 10);
+      } else if (arenaKey === 'storefront') {
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#1e0b2b'); sg.addColorStop(1, '#3b0764');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        const luxShops = [
+          { x: 24, w: 170, name: 'BANK MÜNCHEN', c: '#fbbf24' },
+          { x: 214, w: 170, name: 'JUWELIER', c: '#38bdf8' },
+          { x: 404, w: 172, name: 'HOTEL ROYALE', c: '#f472b6' },
+          { x: 596, w: 170, name: 'AUTOHAUS', c: '#fb923c' },
+          { x: 786, w: 170, name: 'MEDIAMARKT', c: '#ef4444' },
+        ];
+        for (const sh of luxShops) {
+          ctx.fillStyle = '#18181b'; ctx.fillRect(sh.x, 8, sh.w, GRID_Y - 20);
+          ctx.fillStyle = '#fef3c7'; ctx.globalAlpha = 0.2; ctx.fillRect(sh.x + 12, 36, sh.w - 24, GRID_Y - 52); ctx.globalAlpha = 1;
+          ctx.strokeStyle = sh.c; ctx.lineWidth = 2.5; ctx.strokeRect(sh.x + 1, 8, sh.w - 2, GRID_Y - 20);
+          ctx.fillStyle = sh.c; ctx.font = 'bold 13px Bangers, Impact, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(sh.name, sh.x + sh.w / 2, 27);
+          // Classical columns
+          ctx.fillStyle = '#cbd5e1'; ctx.fillRect(sh.x + 4, 34, 6, GRID_Y - 46); ctx.fillRect(sh.x + sh.w - 10, 34, 6, GRID_Y - 46);
+        }
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, GRID_Y - 12, CW, 12);
+      } else {
+        // munich_street: Altbau Munich skyline + tram overhead wire + iconic neon storefronts
+        const sg = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+        sg.addColorStop(0, '#090d16'); sg.addColorStop(1, '#1e293b');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, GRID_Y);
+        const shops = [
+          { x: 20, w: 148, name: 'PIZZERIA', c: '#ef4444', wall: '#3f2e2b' },
+          { x: 184, w: 162, name: 'BRAUKÜCHE', c: '#f59e0b', wall: '#36322b' },
+          { x: 362, w: 144, name: 'ARCADE', c: '#a855f7', wall: '#2e2740' },
+          { x: 522, w: 158, name: 'WAFFEN', c: '#06b6d4', wall: '#1f333d' },
+          { x: 696, w: 140, name: 'KIOSK', c: '#22c55e', wall: '#22362b' },
+          { x: 852, w: 108, name: 'DÖNER', c: '#fb923c', wall: '#3b2c22' },
+        ];
+        for (const sh of shops) {
+          ctx.fillStyle = sh.wall; ctx.fillRect(sh.x, 8, sh.w, GRID_Y - 18);
+          ctx.fillStyle = sh.c + '30'; ctx.fillRect(sh.x + 10, 38, sh.w - 20, GRID_Y - 52);
+          ctx.strokeStyle = sh.c; ctx.lineWidth = 2.2; ctx.strokeRect(sh.x + 1, 8, sh.w - 2, GRID_Y - 18);
+          ctx.fillStyle = sh.c; ctx.font = 'bold 13px Bangers, Impact, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(sh.name, sh.x + sh.w / 2, 27);
+          // Striped awning
+          for (let ax = sh.x + 6; ax < sh.x + sh.w - 10; ax += 14) {
+            ctx.fillStyle = Math.floor(ax / 14) % 2 === 0 ? sh.c : '#f8fafc';
+            ctx.fillRect(ax, 34, 14, 7);
+          }
+        }
+        // Overhead tram line
+        ctx.strokeStyle = 'rgba(226,232,240,0.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(CW, 6); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(0, GRID_Y - 10, CW, 10);
+      }
+    };
+    drawBackdrop();
 
-    // Neon Pop-Art storefronts along top curb
-    const shops = [
-      { x: 24, w: 120, name: 'PIZZA', c: '#ef4444' },
-      { x: 170, w: 132, name: 'ARCADE', c: '#a855f7' },
-      { x: 332, w: 112, name: 'BAR', c: '#f59e0b' },
-      { x: 472, w: 130, name: 'WAFFEN', c: '#06b6d4' },
-      { x: 632, w: 124, name: 'KIOSK', c: '#22c55e' },
-    ];
-    for (const sh of shops) {
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(sh.x, 4, sh.w, GRID_Y - 12);
-      ctx.fillStyle = sh.c + '33';
-      ctx.fillRect(sh.x + 8, 28, sh.w - 16, GRID_Y - 38);
-      ctx.strokeStyle = sh.c;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sh.x + 1, 5, sh.w - 2, GRID_Y - 14);
-      ctx.fillStyle = sh.c;
-      ctx.font = 'bold 12px Bangers, Impact, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(sh.name, sh.x + sh.w / 2, 21);
-    }
-
-    // Cracked asphalt road + curb strip
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, GRID_Y - 8, CW, 8);
+    // Arena ground floor
     ctx.fillStyle = theme.road;
-    ctx.fillRect(0, GRID_Y, CW, ROWS * CELL_H + 24);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let r = 0; r < ROWS; r++) {
-      ctx.fillRect(GRID_X + 4 * CELL_W - 18, GRID_Y + r * CELL_H + 14, 36, 26); // Crosswalk stripes!
+    ctx.fillRect(0, GRID_Y, CW, CH - GRID_Y);
+    if (arenaKey === 'munich_street' || arenaKey === 'storefront') {
+      // Crosswalk stripes in center column
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      for (let r = 0; r < ROWS; r++) {
+        ctx.fillRect(GRID_X + 5 * CELL_W + 18, GRID_Y + r * CELL_H + 16, 42, 30);
+      }
+    } else if (arenaKey === 'beach_barranco') {
+      ctx.fillStyle = 'rgba(217,119,6,0.12)';
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath(); ctx.arc(40 + ((i * 89) % (CW - 80)), GRID_Y + 25 + ((i * 47) % 380), 4, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
-    // Header badge bar
-    ctx.fillStyle = 'rgba(9,13,22,0.82)';
-    ctx.fillRect(0, CH - 24, CW, 24);
+    // Bottom status strip
+    ctx.fillStyle = 'rgba(9,13,22,0.88)';
+    ctx.fillRect(0, CH - 28, CW, 28);
     ctx.fillStyle = theme.line;
     ctx.font = 'bold 12px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`⚔️ ${theme.title} · NUR NACH VORNE SCHIESSEN!`, 18, CH - 8);
+    ctx.fillText(`⚔️ ${theme.title} (${COLS}×${ROWS}) · NUR NACH VORNE SCHIESSEN!`, 18, CH - 10);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`CREW: ${units.filter((u) => u.team === 'ally' && u.alive).length}  vs  ${FACTION_META[faction]?.label.toUpperCase() || 'GEGNER'}`, CW - 18, CH - 8);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`CREW: ${units.filter((u) => u.team === 'ally' && u.alive).length}  vs  ${FACTION_META[faction]?.label.toUpperCase() || 'GEGNER'}`, CW - 18, CH - 10);
 
     const active = getActiveUnit();
     const moveCells = !busy && !finished && active && active.team === 'ally' ? getMoveCells(active) : [];
@@ -802,8 +1023,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         const y = GRID_Y + r * CELL_H;
         ctx.fillStyle = (c + r) % 2 === 0 ? theme.tileA : theme.tileB;
         ctx.fillRect(x, y, CELL_W, CELL_H);
-        ctx.strokeStyle = 'rgba(15,23,42,0.38)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(15,23,42,0.34)';
+        ctx.lineWidth = 1.4;
         ctx.strokeRect(x, y, CELL_W, CELL_H);
 
         // Highlight forward firing lane for active unit!
@@ -811,9 +1032,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           const wr = getWeapon(active).range || 1;
           const inLane = active.team === 'ally' ? c > active.col && c - active.col <= wr : c < active.col && active.col - c <= wr;
           if (inLane) {
-            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.18)' : 'rgba(239,68,68,0.14)';
+            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.2)' : 'rgba(239,68,68,0.16)';
             ctx.fillRect(x + 2, y + 2, CELL_W - 4, CELL_H - 4);
-            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.45)' : 'rgba(239,68,68,0.35)';
+            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.52)' : 'rgba(239,68,68,0.4)';
             ctx.font = 'bold 14px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(active.team === 'ally' ? '▸' : '◂', x + CELL_W / 2, y + CELL_H / 2 + 5);
@@ -821,68 +1042,130 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         }
 
         if (moveCells.some((m) => m.col === c && m.row === r)) {
-          ctx.fillStyle = hoverCell && hoverCell.col === c && hoverCell.row === r ? 'rgba(74,222,128,0.45)' : 'rgba(16,185,129,0.22)';
+          ctx.fillStyle = hoverCell && hoverCell.col === c && hoverCell.row === r ? 'rgba(74,222,128,0.48)' : 'rgba(16,185,129,0.24)';
           ctx.fillRect(x + 2, y + 2, CELL_W - 4, CELL_H - 4);
         }
       }
     }
 
-    // Center dashed lane divider
+    // Center dashed lane divider (between col 5 and 6)
     ctx.strokeStyle = 'rgba(254,240,138,0.5)';
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 8]);
     ctx.beginPath();
-    ctx.moveTo(GRID_X + 4 * CELL_W, GRID_Y);
-    ctx.lineTo(GRID_X + 4 * CELL_W, GRID_Y + ROWS * CELL_H);
+    ctx.moveTo(GRID_X + 5.5 * CELL_W, GRID_Y);
+    ctx.lineTo(GRID_X + 5.5 * CELL_W, GRID_Y + ROWS * CELL_H);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Detailed Pop-Art covers (wooden cross-braced crates, steel dumpsters, striped concrete barriers!)
+    // Detailed Location-Themed Pop-Art Covers
     for (const cov of covers) {
       if (cov.hp <= 0) continue;
       const pt = cellCenter(cov.col, cov.row);
       ctx.save();
-      ctx.fillStyle = 'rgba(9,13,22,0.5)';
-      ctx.beginPath(); ctx.roundRect(pt.x - 24, pt.y - 10, 52, 34, 5); ctx.fill();
+      ctx.fillStyle = 'rgba(9,13,22,0.42)';
+      ctx.beginPath(); ctx.roundRect(pt.x - 24, pt.y - 10, 52, 34, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
       if (cov.kind === 'dumpster') {
-        ctx.fillStyle = '#15803d'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 18, 54, 34, 5); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(pt.x - 25, pt.y - 16, 50, 9);
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(pt.x - 19, pt.y - 3, 6, 15);
-        ctx.fillRect(pt.x + 13, pt.y - 3, 6, 15);
+        ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 18, 54, 34, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#111827'; ctx.fillRect(pt.x - 25, pt.y - 16, 50, 9);
+      } else if (cov.kind === 'container') {
+        ctx.fillStyle = (cov.col + cov.row) % 2 === 0 ? '#0284c7' : '#ea580c';
+        ctx.beginPath(); ctx.roundRect(pt.x - 28, pt.y - 20, 56, 36, 3); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(15,23,42,0.45)'; ctx.lineWidth = 2;
+        for (let rx = -18; rx <= 18; rx += 9) { ctx.beginPath(); ctx.moveTo(pt.x + rx, pt.y - 18); ctx.lineTo(pt.x + rx, pt.y + 14); ctx.stroke(); }
+      } else if (cov.kind === 'barrel') {
+        ctx.fillStyle = '#b91c1c'; ctx.beginPath(); ctx.arc(pt.x, pt.y - 2, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(pt.x, pt.y - 2, 7, 0, Math.PI * 2); ctx.fill();
+      } else if (cov.kind === 'surfboard') {
+        ctx.fillStyle = '#06b6d4'; ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 2, 26, 13, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 2, 22, 4, -0.25, 0, Math.PI * 2); ctx.fill();
+      } else if (cov.kind === 'cooler') {
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.roundRect(pt.x - 22, pt.y - 14, 44, 28, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(pt.x - 22, pt.y - 14, 44, 9); ctx.strokeRect(pt.x - 22, pt.y - 14, 44, 9);
+      } else if (cov.kind === 'driftwood' || cov.kind === 'log') {
+        ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.roundRect(pt.x - 28, pt.y - 11, 56, 22, 9); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.arc(pt.x + 22, pt.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (cov.kind === 'bench') {
+        ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 13, 54, 22, 4); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pt.x - 25, pt.y - 2); ctx.lineTo(pt.x + 25, pt.y - 2); ctx.stroke();
+      } else if (cov.kind === 'hedge') {
+        ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.roundRect(pt.x - 26, pt.y - 16, 52, 30, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(pt.x - 8, pt.y - 6, 8, 0, Math.PI * 2); ctx.arc(pt.x + 10, pt.y - 4, 7, 0, Math.PI * 2); ctx.fill();
+      } else if (cov.kind === 'toybox') {
+        ctx.fillStyle = '#ec4899'; ctx.beginPath(); ctx.roundRect(pt.x - 22, pt.y - 15, 44, 28, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#facc15'; ctx.fillRect(pt.x - 22, pt.y - 15, 44, 8); ctx.strokeRect(pt.x - 22, pt.y - 15, 44, 8);
+      } else if (cov.kind === 'boulder') {
+        ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 2, 24, 17, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.ellipse(pt.x - 6, pt.y - 7, 11, 7, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (cov.kind === 'hay') {
+        ctx.fillStyle = '#eab308'; ctx.beginPath(); ctx.roundRect(pt.x - 24, pt.y - 15, 48, 28, 6); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pt.x - 10, pt.y - 15); ctx.lineTo(pt.x - 10, pt.y + 13); ctx.moveTo(pt.x + 10, pt.y - 15); ctx.lineTo(pt.x + 10, pt.y + 13); ctx.stroke();
+      } else if (cov.kind === 'planter') {
+        ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.roundRect(pt.x - 24, pt.y - 16, 48, 30, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#16a34a'; ctx.beginPath(); ctx.arc(pt.x, pt.y - 3, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(pt.x - 4, pt.y - 6, 3, 0, Math.PI * 2); ctx.arc(pt.x + 5, pt.y - 1, 3, 0, Math.PI * 2); ctx.fill();
       } else if (cov.kind === 'barrier') {
-        ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 16, 54, 30, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 16, 54, 30, 5); ctx.fill(); ctx.stroke();
         for (let sx = -20; sx <= 16; sx += 16) {
-          ctx.fillStyle = sx % 32 === 0 ? '#ef4444' : '#f8fafc';
-          ctx.fillRect(pt.x + sx, pt.y - 13, 10, 11);
+          ctx.fillStyle = sx % 32 === 0 ? '#ef4444' : '#f8fafc'; ctx.fillRect(pt.x + sx, pt.y - 13, 10, 11);
         }
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath(); ctx.arc(pt.x - 20, pt.y - 18, 3.5, 0, Math.PI * 2); ctx.arc(pt.x + 20, pt.y - 18, 3.5, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.roundRect(pt.x - 26, pt.y - 18, 52, 34, 4); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.5;
-        ctx.strokeRect(pt.x - 21, pt.y - 13, 42, 24);
-        ctx.beginPath();
-        ctx.moveTo(pt.x - 21, pt.y - 13); ctx.lineTo(pt.x + 21, pt.y + 11);
-        ctx.moveTo(pt.x + 21, pt.y - 13); ctx.lineTo(pt.x - 21, pt.y + 11);
-        ctx.stroke();
-        ctx.fillStyle = '#fde68a';
-        for (const [rx, ry] of [[-21,-13],[21,-13],[-21,11],[21,11]]) {
-          ctx.beginPath(); ctx.arc(pt.x + rx, pt.y + ry, 1.8, 0, Math.PI * 2); ctx.fill();
-        }
+        ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.roundRect(pt.x - 26, pt.y - 18, 52, 34, 4); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.4; ctx.strokeRect(pt.x - 21, pt.y - 13, 42, 24);
+        ctx.beginPath(); ctx.moveTo(pt.x - 21, pt.y - 13); ctx.lineTo(pt.x + 21, pt.y + 11); ctx.moveTo(pt.x + 21, pt.y - 13); ctx.lineTo(pt.x - 21, pt.y + 11); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(9,13,22,0.82)';
-      ctx.beginPath(); ctx.roundRect(pt.x - 18, pt.y + 4, 36, 13, 4); ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`🛡${cov.hp}`, pt.x, pt.y + 14);
+      ctx.fillStyle = 'rgba(9,13,22,0.84)';
+      ctx.beginPath(); ctx.roundRect(pt.x - 18, pt.y + 5, 36, 13, 4); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 9.5px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+      ctx.fillText(`🛡${cov.hp}`, pt.x, pt.y + 15);
       ctx.restore();
     }
+
+    // Helper for distinct Pop-Art street gang enemy sprites (strictly satirical, ZERO hate/banned symbols!)
+    const drawStreetGangUnit = (x, y, angle, kind, scale, weaponId) => {
+      const styles = {
+        afd: { body: '#0284c7', shoulders: '#0369a1', skin: '#f1c27d', hair: '#475569', accent: '#ffffff', prop: 'megaphone' },
+        skinhead: { body: '#78350f', shoulders: '#451a03', skin: '#eab676', hair: null, accent: '#d97706', prop: 'boots' },
+        trump: { body: '#1e3a8a', shoulders: '#0f172a', skin: '#fb923c', hair: '#fde047', accent: '#dc2626', prop: 'tie' },
+        bloods: { body: '#dc2626', shoulders: '#991b1b', skin: '#8d5524', hair: '#0f172a', accent: '#fef2f2', prop: 'bandana' },
+      };
+      const st = styles[kind];
+      if (!st) return false;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = 'rgba(9,13,22,0.34)';
+      ctx.beginPath(); ctx.ellipse(-2, 4, 15, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = st.body; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 12, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = st.shoulders;
+      ctx.beginPath(); ctx.ellipse(-1, -13, 6, 4.5, 0, 0, Math.PI * 2); ctx.ellipse(-1, 13, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = st.skin;
+      ctx.beginPath(); ctx.arc(3, 0, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (st.hair) {
+        ctx.fillStyle = st.hair;
+        ctx.beginPath(); ctx.arc(0, 0, 8.2, Math.PI * 0.45, Math.PI * 1.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        // Cartoon shine on bald head
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(0, -3, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      if (st.prop === 'bandana') {
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(2, 0, 8.6, 0, Math.PI * 2); ctx.stroke();
+      } else if (st.prop === 'tie') {
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(6, -2.5, 10, 5);
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.ellipse(3, 0, 9.5, 6.2, 0.1, Math.PI * 0.4, Math.PI * 1.6); ctx.fill(); ctx.stroke();
+      } else if (st.prop === 'megaphone') {
+        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(9, 6); ctx.lineTo(19, 2); ctx.lineTo(19, 13); ctx.lineTo(9, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      // Weapon drawn in hand
+      try { drawTopDownWeapon(ctx, weaponId, 11, 8, 1); } catch {}
+      ctx.restore();
+      return true;
+    };
 
     // Draw units
     for (const u of units) {
@@ -893,48 +1176,36 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
       // Selection / Target rings
       if (isAct) {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y + 4, 28, 21, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 4, 29, 22, 0, 0, Math.PI * 2); ctx.stroke();
       } else if (isTarget) {
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y + 4, 29, 22, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 4, 30, 23, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       }
 
       const angle = u.team === 'ally' ? 0 : Math.PI;
-      drawCharacter(ctx, pt.x, pt.y, angle, u.kind, now / 280, u.muzzle > 0, now, u.isJackpot ? 1.18 : 1.04, {
-        gangProfile: u.gangProfile,
-        weaponId: u.weaponId,
-        lod: 1.8,
-      });
+      if (!drawStreetGangUnit(pt.x, pt.y, angle, u.kind, u.isJackpot ? 1.18 : 1.04, u.weaponId)) {
+        drawCharacter(ctx, pt.x, pt.y, angle, u.kind, now / 280, u.muzzle > 0, now, u.isJackpot ? 1.18 : 1.04, {
+          gangProfile: u.gangProfile,
+          weaponId: u.weaponId,
+          lod: 1.8,
+        });
+      }
 
       if (u.hurtFlash > 0) {
         ctx.fillStyle = 'rgba(239,68,68,0.45)';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 20, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 20, 0, Math.PI * 2); ctx.fill();
       }
-
-      // Muzzle flash
       if (u.muzzle > 0) {
         ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(pt.x + (u.team === 'ally' ? 24 : -24), pt.y, 9, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(pt.x + (u.team === 'ally' ? 24 : -24), pt.y, 9, 0, Math.PI * 2); ctx.fill();
       }
 
       // HP bar
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(pt.x - 26, pt.y - 29, 52, 7);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(pt.x - 26, pt.y - 30, 52, 7);
       ctx.fillStyle = u.team === 'ally' ? '#22c55e' : u.isJackpot ? '#f59e0b' : '#ef4444';
-      ctx.fillRect(pt.x - 25, pt.y - 28, Math.max(0, 50 * (u.hp / u.maxHp)), 5);
+      ctx.fillRect(pt.x - 25, pt.y - 29, Math.max(0, 50 * (u.hp / u.maxHp)), 5);
 
       // Name + weapon badge
       const w = getWeapon(u);
@@ -944,28 +1215,21 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       ctx.fillStyle = u.isJackpot ? 'rgba(185,28,28,0.94)' : 'rgba(15,23,42,0.9)';
       ctx.strokeStyle = u.isJackpot ? '#fde047' : '#0f172a';
       ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(pt.x - bw / 2, pt.y + 15, bw, 15, 4);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(pt.x - bw / 2, pt.y + 16, bw, 15, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = u.isJackpot ? '#fef08a' : '#f8fafc';
       ctx.textAlign = 'center';
-      ctx.fillText(badge, pt.x, pt.y + 26);
+      ctx.fillText(badge, pt.x, pt.y + 27);
 
       // Live hit% tooltip on targetable hovered enemy
       if (isTarget && hoverCell && hoverCell.col === u.col && hoverCell.row === u.row && active) {
         const aw = getWeapon(active);
-        const { hitChance } = computeHitAndSpread(active.hirn, aw, distTiles(active, u), u.inCover || isNextToCover(u.col, u.row));
-        ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(pt.x - 38, pt.y - 52, 76, 20, 5);
-        ctx.fill();
-        ctx.stroke();
+        const raw = computeHitAndSpread(active.hirn, aw, distTiles(active, u), u.inCover || isNextToCover(u.col, u.row));
+        const hitChance = active.team === 'ally' && hotelBuff.accBonus > 0 ? Math.min(97, Math.round(raw.hitChance + hotelBuff.accBonus)) : raw.hitChance;
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(pt.x - 38, pt.y - 53, 76, 20, 5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = hitChance >= 70 ? '#4ade80' : hitChance >= 45 ? '#fde047' : '#fca5a5';
         ctx.font = 'bold 11.5px "JetBrains Mono", monospace';
-        ctx.fillText(`🎯 ${hitChance}%`, pt.x, pt.y - 38);
+        ctx.fillText(`🎯 ${hitChance}%`, pt.x, pt.y - 39);
       }
     }
 
@@ -982,9 +1246,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       ctx.lineTo(x, y);
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(x, y, p.weaponId === 'rpg' ? 6 : 4, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, p.weaponId === 'rpg' ? 6 : 4, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -994,8 +1256,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       ctx.globalAlpha = Math.max(0, Math.min(1, pop.life / pop.maxLife));
       ctx.font = '900 13px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3.5;
       ctx.strokeText(pop.text, pop.x, pop.y);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, pop.x, pop.y);
@@ -1008,17 +1269,14 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       ctx.fillStyle = 'rgba(15,23,42,0.92)';
       ctx.strokeStyle = won ? '#10b981' : '#ef4444';
       ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(140, 155, 500, 118, 14);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(CW / 2 - 260, CH / 2 - 64, 520, 128, 14); ctx.fill(); ctx.stroke();
       ctx.fillStyle = won ? '#4ade80' : '#fca5a5';
-      ctx.font = '28px Bangers, Impact, sans-serif';
+      ctx.font = '30px Bangers, Impact, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(won ? '🏆 GEFECHT GEWONNEN!' : '🤕 ABREIBUNG KASSIERT!', CW / 2, 200);
+      ctx.fillText(won ? '🏆 GEFECHT GEWONNEN!' : '🤕 ABREIBUNG KASSIERT!', CW / 2, CH / 2 - 14);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 14px "Space Grotesk", sans-serif';
-      ctx.fillText(logText.slice(0, 68), CW / 2, 236);
+      ctx.fillText(logText.slice(0, 74), CW / 2, CH / 2 + 24);
     }
 
     rafId = requestAnimationFrame(render);
@@ -1040,8 +1298,13 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const a = getActiveUnit();
     if (!a) return null;
     const valid = getTargetsInRange(a).map((t) => ({ id: t.id, col: t.col, row: t.row }));
-    const enemies = units.filter((u) => u.alive && u.team !== a.team).map((u) => ({ id: u.id, col: u.col, row: u.row }));
+    const enemies = units.filter((u) => u.alive && u.team !== a.team).map((u) => ({ id: u.id, col: u.col, row: u.row, kind: u.kind }));
     return {
+      cols: COLS,
+      rows: ROWS,
+      arenaKey,
+      faction,
+      hotelBuff: hotelBuff.active ? hotelBuff : null,
       active: { id: a.id, col: a.col, row: a.row, team: a.team, range: getWeapon(a).range || 1 },
       validTargets: valid,
       allEnemies: enemies,

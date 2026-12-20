@@ -1,72 +1,193 @@
-// Project Love Fighter v1.3 – Tiered Car Hijacking Mini-Challenge (Crime-Fighter meets GTA)
+// Project Love Fighter v1.6 – Complex 3-Stage Car Hijacking Mini-Challenge
+// Phase 1: Cutaway Brass Lock Cylinder (Pins & Shear Line)
+// Phase 2: Steering Column Ignition Wires (4-Color Spark Code Sequence)
+// Phase 3: Counter-Rotating Chrome Tachometer (Moving Sweet-Spot + Red Lockout Zone)
 
-const LUXURY_IDS = new Set(['ford_mustang', 'porsche_911', 'ferrari_f40', 'mercedes_amg', 'bmw_m3', 'lamborghini']);
-const MID_IDS = new Set(['vw_eos', 'audi_a4', 'bmw_e36', 'golf_gti', 'mercedes_190e', 'jeep_wrangler', 'transporter']);
+const LUXURY_IDS = new Set([
+  'ford_mustang', 'porsche_911', 'ferrari_f40', 'mercedes_amg',
+  'bmw_m3', 'lamborghini', 'lamborghini_diablo', 'dodge_challenger',
+  'jaguar_ftype', 'audi_etron_gt_rs', 'lotus_esprit_v8',
+]);
+const MID_IDS = new Set([
+  'vw_eos', 'audi_a4', 'bmw_e36', 'golf_gti', 'mercedes_190e',
+  'jeep_wrangler', 'transporter', 'jaguar_xe', 'opel_corsa_b',
+]);
 
 export function getHijackTier(vehicleId) {
   if (LUXURY_IDS.has(vehicleId)) {
-    return { rings: 3, label: 'LUXUS / SPORTWAGEN', speed: 3.1, baseArc: 0.68, alarmChance: 0.35, wantedAdd: 2 };
+    return {
+      label: 'LUXUS / SPORTWAGEN',
+      pins: 5,
+      wires: 5,
+      pulses: 2,
+      timeLimit: 18,
+      pinTol: 0.145,
+      arcSize: 0.44,
+      speed: 3.45,
+      alarmChance: 0.35,
+      wantedAdd: 2,
+    };
   }
   if (MID_IDS.has(vehicleId)) {
-    return { rings: 2, label: 'MITTELKLASSE / SUV', speed: 2.55, baseArc: 0.84, alarmChance: 0.2, wantedAdd: 1 };
+    return {
+      label: 'MITTELKLASSE / SUV',
+      pins: 4,
+      wires: 4,
+      pulses: 1,
+      timeLimit: 20,
+      pinTol: 0.18,
+      arcSize: 0.54,
+      speed: 2.95,
+      alarmChance: 0.2,
+      wantedAdd: 1,
+    };
   }
-  return { rings: 1, label: 'KLEINWAGEN / STADTMOBIL', speed: 2.1, baseArc: 1.02, alarmChance: 0.1, wantedAdd: 1 };
+  return {
+    label: 'KLEINWAGEN / STADTMOBIL',
+    pins: 3,
+    wires: 3,
+    pulses: 1,
+    timeLimit: 22,
+    pinTol: 0.22,
+    arcSize: 0.64,
+    speed: 2.45,
+    alarmChance: 0.1,
+    wantedAdd: 1,
+  };
 }
+
+const WIRES = [
+  { id: 1, name: 'GELB', color: '#facc15', dark: '#a16207' },
+  { id: 2, name: 'BLAU', color: '#38bdf8', dark: '#0369a1' },
+  { id: 3, name: 'GRÜN', color: '#4ade80', dark: '#15803d' },
+  { id: 4, name: 'VIOLETT', color: '#c084fc', dark: '#6b21a8' },
+];
 
 export function launchCarHijackMini(container, player, vehicleDef, deps, onFinish) {
   const { sound, weaponsCatalog } = deps;
   const tier = getHijackTier(vehicleDef?.id);
-  const hasZoran = Array.isArray(player?.gangMembers) && player.gangMembers.includes('fluchtfahrer');
+  const gang = Array.isArray(player?.gangMembers) ? player.gangMembers : [];
+  const hasZoran = gang.includes('fluchtfahrer');
+  const hasBA = gang.includes('ba_baracus');
+  const proBonus = hasZoran || hasBA;
   const hirn = player?.stats?.hirn ?? 50;
   const kraft = player?.stats?.kraft ?? 50;
   const wpnPower = weaponsCatalog?.[player?.equippedWeapon]?.combatPower ?? 10;
 
-  // Higher Hirn or Zoran widens the green sweet-spot arc significantly!
-  const arcSize = Math.min(1.65, tier.baseArc + (hasZoran ? 0.36 : 0) + Math.max(0, hirn - 40) * 0.0055);
+  const tolMult = 1 + (proBonus ? 0.22 : 0) + Math.max(0, hirn - 45) * 0.004;
+  const pinTol = Math.min(0.32, tier.pinTol * tolMult);
+  const arcSize = Math.min(1.15, tier.arcSize * tolMult);
   const resistReduction = Math.min(0.45, (kraft - 30) * 0.003 + (wpnPower >= 35 ? 0.18 : 0));
 
-  let step = 0;
+  const maxStrikes = proBonus ? 3 : 2;
+  let strikesLeft = maxStrikes;
+  let timer = tier.timeLimit + (proBonus ? 4 : 0);
+  let phase = 1; // 1 = lock pins, 2 = ignition wires, 3 = tachometer start
+
+  // Phase 1 state: brass lock pins
+  const pinStates = Array.from({ length: tier.pins }, (_, i) => ({
+    locked: false,
+    y: 0,
+    speed: 2.3 + i * 0.42 + Math.random() * 0.35,
+    offset: Math.random() * Math.PI * 2,
+    notchOffset: (Math.random() - 0.5) * 0.18,
+  }));
+  let pinIdx = 0;
+
+  // Phase 2 state: wire sequence
+  const wireSeq = [];
+  for (let i = 0; i < tier.wires; i++) {
+    let nxt = 1 + Math.floor(Math.random() * 4);
+    if (i > 0 && nxt === wireSeq[i - 1]) nxt = (nxt % 4) + 1;
+    wireSeq.push(nxt);
+  }
+  let wireIdx = 0;
+  let sparkWire = 0;
+  let sparkTimer = 0;
+
+  // Phase 3 state: moving tachometer
+  let pulseIdx = 0;
   let needleAng = -Math.PI / 2;
   let dir = 1;
   let targetStart = Math.random() * Math.PI * 2;
+  let driftDir = 1;
+  let lockoutStart = (targetStart + Math.PI) % (Math.PI * 2);
+
   let finished = false;
   let rafId = 0;
   let lastT = performance.now();
-  let statusMsg = `Stufe 1/${tier.rings}: ${tier.rings === 1 ? 'Tür aufreißen & starten!' : 'Fahrer überrumpeln!'}`;
   let flash = 0;
+  let shake = 0;
+  let statusMsg = 'Phase 1/3: Stift an der grünen Scherlinie setzen! [SPACE / ENTER / F]';
 
-  const CW = 440;
-  const CH = 290;
+  const CW = 540;
+  const CH = 330;
 
   container.innerHTML = `
     <div class="modal-header" style="padding:10px 16px; border-bottom:3px solid #f59e0b;">
       <div>
-        <h2 style="font-size:21px; color:#fbbf24; margin:0;">🚗 AUTO KAPERN: ${(vehicleDef?.name || 'WAGEN').toUpperCase()}</h2>
-        <span style="font-size:12px; color:#cbd5e1;">${tier.label} · ${tier.rings} Timing-Ring${tier.rings > 1 ? 'e' : ''}${hasZoran ? ' · 🔧 Zoran-Bonus aktiv!' : ''}</span>
+        <h2 style="font-size:21px; color:#fbbf24; margin:0;">🚗 AUTO KNACKEN: ${(vehicleDef?.name || 'WAGEN').toUpperCase()}</h2>
+        <span style="font-size:12px; color:#cbd5e1;">${tier.label} · 3 Phasen (${tier.pins} Stifte → ${tier.wires} Kabel → ${tier.pulses}× Zündung)${proBonus ? ` · 🔧 ${hasZoran ? 'Zoran' : 'B.A.'}-Bonus!` : ''}</span>
       </div>
-      <span class="action-tag" id="hj-step-tag">1 / ${tier.rings}</span>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="action-tag" id="hj-strikes-tag" style="border-color:#ef4444; color:#fca5a5;">🔒 ${strikesLeft}/${maxStrikes}</span>
+        <span class="action-tag" id="hj-timer-tag" style="border-color:#fbbf24; color:#fde047; font-family:var(--font-mono);">⏱️ ${timer.toFixed(1)}s</span>
+      </div>
     </div>
     <div class="modal-body" style="align-items:center; gap:10px; padding:14px;">
-      <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #0f172a; background:#0b1120;"></canvas>
-      <div id="hj-status" style="font-size:14.5px; font-weight:800; color:#fef08a; text-align:center;">${statusMsg}</div>
-      <div style="display:flex; gap:10px;">
-        <button id="hj-hit-btn" class="btn btn-amber" style="padding:10px 26px; font-size:16px;">⚡ ZUGRIFF! [SPACE / ENTER / F]</button>
-        <button id="hj-cancel-btn" class="btn" style="padding:10px 16px; font-size:14px;">✕ Abbrechen [ESC]</button>
+      <div style="display:flex; gap:8px; width:100%; max-width:${CW}px; justify-content:space-between; font-size:12px; font-weight:800;">
+        <span id="hj-p1" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#f59e0b; color:#090d16;">1. 🔓 Türschloss</span>
+        <span id="hj-p2" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">2. ⚡ Zündkabel</span>
+        <span id="hj-p3" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">3. 🔥 Zündung</span>
+      </div>
+      <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #090d16; background:#0b1120; cursor:pointer;"></canvas>
+      <div id="hj-status" style="font-size:14px; font-weight:800; color:#fef08a; text-align:center; min-height:20px;">${statusMsg}</div>
+      <div id="hj-controls" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+        <button id="hj-hit-btn" class="btn btn-amber" style="padding:9px 22px; font-size:15px;">🔓 STIFT SETZEN [SPACE / F]</button>
+        <div id="hj-wire-btns" style="display:none; gap:6px;">
+          ${WIRES.map((w) => `<button class="btn hj-wire-btn" data-wire="${w.id}" style="padding:8px 14px; font-size:13.5px; border-color:${w.color}; color:${w.color};">[${w.id}] ${w.name}</button>`).join('')}
+        </div>
+        <button id="hj-cancel-btn" class="btn" style="padding:9px 14px; font-size:13.5px;">✕ Abbruch [ESC]</button>
       </div>
     </div>
   `;
 
   const canvas = container.querySelector('#hj-canvas');
   const ctx = canvas.getContext('2d');
-  const elStep = container.querySelector('#hj-step-tag');
+  const elStrikes = container.querySelector('#hj-strikes-tag');
+  const elTimer = container.querySelector('#hj-timer-tag');
   const elStatus = container.querySelector('#hj-status');
+  const elHitBtn = container.querySelector('#hj-hit-btn');
+  const elWireBtns = container.querySelector('#hj-wire-btns');
+  const elP1 = container.querySelector('#hj-p1');
+  const elP2 = container.querySelector('#hj-p2');
+  const elP3 = container.querySelector('#hj-p3');
+
+  function syncPhaseUi() {
+    elP1.style.background = phase === 1 ? '#f59e0b' : '#15803d';
+    elP1.style.color = phase === 1 ? '#090d16' : '#f8fafc';
+    elP2.style.background = phase === 2 ? '#38bdf8' : phase > 2 ? '#15803d' : '#1e293b';
+    elP2.style.color = phase === 2 ? '#090d16' : phase > 2 ? '#f8fafc' : '#94a3b8';
+    elP3.style.background = phase === 3 ? '#ef4444' : '#1e293b';
+    elP3.style.color = phase === 3 ? '#fef08a' : '#94a3b8';
+    elStrikes.textContent = `🔒 ${strikesLeft}/${maxStrikes}`;
+    if (phase === 1) {
+      elHitBtn.style.display = 'inline-flex';
+      elHitBtn.textContent = `🔓 STIFT ${pinIdx + 1}/${tier.pins} SETZEN [SPACE / F]`;
+      elWireBtns.style.display = 'none';
+    } else if (phase === 2) {
+      elHitBtn.style.display = 'none';
+      elWireBtns.style.display = 'flex';
+    } else {
+      elHitBtn.style.display = 'inline-flex';
+      elHitBtn.textContent = `🔥 ZÜNDEN! (${pulseIdx + 1}/${tier.pulses}) [SPACE / F]`;
+      elWireBtns.style.display = 'none';
+    }
+  }
 
   function inArc(ang, start, size) {
     const norm = (a) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    const a = norm(ang);
-    const s = norm(start);
-    const diff = norm(a - s);
-    return diff <= size;
+    return norm(norm(ang) - norm(start)) <= size;
   }
 
   function finish(success, triggerChase = false, reason = '') {
@@ -80,53 +201,114 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     }, 680);
   }
 
-  function attemptHit() {
-    if (finished) return;
+  function registerMistake(msg, penaltySec = 2.2) {
+    strikesLeft = Math.max(0, strikesLeft - 1);
+    timer = Math.max(0, timer - penaltySec);
+    shake = 0.28;
+    sound?.bump?.();
+    elStatus.textContent = msg;
+    syncPhaseUi();
+    if (strikesLeft <= 0 || timer <= 0) {
+      const foughtBack = Math.random() < Math.max(0.22, 0.55 - resistReduction);
+      finish(
+        false,
+        tier.pins >= 5 && Math.random() < 0.5,
+        foughtBack
+          ? '💥 Der Fahrer wehrt sich und gibt Vollgas! (-12 Energie)'
+          : '🚨 Wegfahrsperre ausgelöst – Alarm heult los! (+1 ⭐)'
+      );
+    }
+  }
+
+  function attemptPin() {
+    if (finished || phase !== 1) return;
+    const pin = pinStates[pinIdx];
+    const aligned = Math.abs(pin.y - pin.notchOffset) <= pinTol;
+    if (aligned) {
+      pin.locked = true;
+      pinIdx++;
+      flash = 0.22;
+      sound?.lockPinSet?.();
+      if (pinIdx >= tier.pins) {
+        phase = 2;
+        elStatus.textContent = `Phase 2/3: Zündkabel-Sequenz [1–4] in Reihenfolge brücken!`;
+      } else {
+        elStatus.textContent = `✅ Stift ${pinIdx}/${tier.pins} eingerastet! Nächster Stift!`;
+      }
+      syncPhaseUi();
+    } else {
+      if (pinIdx > 0) {
+        pinIdx--;
+        pinStates[pinIdx].locked = false;
+      }
+      registerMistake(`❌ Verfehlt! Ein Stift rutscht zurück (-${2.2}s Alarm)!`, 2.2);
+    }
+  }
+
+  function attemptWire(wireId) {
+    if (finished || phase !== 2) return;
+    sparkWire = wireId;
+    sparkTimer = 0.26;
+    if (wireSeq[wireIdx] === wireId) {
+      wireIdx++;
+      flash = 0.18;
+      sound?.tone?.(420 + wireIdx * 110, 0.06, 'triangle', 0.09);
+      if (wireIdx >= tier.wires) {
+        phase = 3;
+        needleAng = -Math.PI / 2;
+        targetStart = Math.random() * Math.PI * 2;
+        lockoutStart = (targetStart + Math.PI) % (Math.PI * 2);
+        elStatus.textContent = `Phase 3/3: Im grünen Feld zünden – rote Sperrzone meiden!`;
+      } else {
+        elStatus.textContent = `⚡ Kabel ${wireIdx}/${tier.wires} gebrückt! Weiter!`;
+      }
+      syncPhaseUi();
+    } else {
+      registerMistake(`⚡ KURZSCHLUSS! Falsches Kabel! (-2.5s Alarm)`, 2.5);
+    }
+  }
+
+  function attemptTach() {
+    if (finished || phase !== 3) return;
     if (inArc(needleAng, targetStart, arcSize)) {
-      step++;
-      flash = 0.25;
+      pulseIdx++;
+      flash = 0.28;
       sound?.cashRegister?.();
-      if (step >= tier.rings) {
-        // Small dynamic check whether alarm triggers a chase anyway on luxury cars
-        const resistRoll = Math.random();
-        const chase = resistRoll < Math.max(0.05, tier.alarmChance - resistReduction * 0.5);
+      if (pulseIdx >= tier.pulses) {
+        const chase = Math.random() < Math.max(0.06, tier.alarmChance - resistReduction * 0.5);
         finish(
           true,
           chase,
           chase
-            ? `✅ ${vehicleDef?.shortName || 'Wagen'} gekapert – 🚨 Alarmanlage heult los!`
-            : `✅ ${vehicleDef?.shortName || 'Wagen'} blitzsauber gekapert!`
+            ? `✅ ${vehicleDef?.shortName || 'Wagen'} gestartet – 🚨 Alarmanlage heult los!`
+            : `✅ ${vehicleDef?.shortName || 'Wagen'} blitzsauber geknackt & gestartet!`
         );
       } else {
         dir *= -1;
-        targetStart = Math.random() * Math.PI * 2;
-        elStep.textContent = `${step + 1} / ${tier.rings}`;
-        statusMsg = step === 1 ? `Stufe ${step + 1}/${tier.rings}: Wegfahrsperre kurzschließen!` : `Stufe ${step + 1}/${tier.rings}: Alarmanlage überbrücken!`;
-        elStatus.textContent = statusMsg;
+        targetStart = (targetStart + 2.2) % (Math.PI * 2);
+        lockoutStart = (targetStart + Math.PI) % (Math.PI * 2);
+        elStatus.textContent = `🔥 Erster Zündfunke sitzt! Noch ${tier.pulses - pulseIdx}× sauber treffen!`;
+        syncPhaseUi();
       }
     } else {
-      sound?.bump?.();
-      const foughtBack = Math.random() < Math.max(0.2, 0.55 - resistReduction);
-      finish(
-        false,
-        tier.rings >= 3 && Math.random() < 0.45,
-        foughtBack
-          ? '💥 Der Fahrer wehrt sich und gibt Vollgas! (-12 Energie)'
-          : '🚨 Alarm ausgelöst – der Wagen ist entwischt! (+1 ⭐)'
+      const hitLockout = inArc(needleAng, lockoutStart, 0.52);
+      registerMistake(
+        hitLockout ? '🛑 SPERRZONE getroffen! Motor blockiert! (-3.2s)' : '💨 Knapp daneben – Drehzahl verfehlt! (-2.5s)',
+        hitLockout ? 3.2 : 2.5
       );
     }
+  }
+
+  function primaryAction() {
+    if (phase === 1) attemptPin();
+    else if (phase === 3) attemptTach();
   }
 
   const openAt = performance.now();
   const onKeyDown = (e) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
-    if (e.code === 'Space' || e.key === 'Enter' || k === 'f') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (performance.now() - openAt < 180) return;
-      attemptHit();
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       if (!finished) {
@@ -134,10 +316,31 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
         cleanup();
         onFinish({ cancelled: true, success: false });
       }
+      return;
+    }
+    if (performance.now() - openAt < 180) return;
+    if (phase === 2 && ['1', '2', '3', '4'].includes(k)) {
+      e.preventDefault();
+      e.stopPropagation();
+      attemptWire(Number(k));
+    } else if (e.code === 'Space' || e.key === 'Enter' || k === 'f') {
+      e.preventDefault();
+      e.stopPropagation();
+      primaryAction();
     }
   };
   window.addEventListener('keydown', onKeyDown, true);
-  container.querySelector('#hj-hit-btn')?.addEventListener('click', attemptHit);
+  elHitBtn?.addEventListener('click', primaryAction);
+  container.querySelectorAll('.hj-wire-btn').forEach((btn) => {
+    btn.addEventListener('click', () => attemptWire(Number(btn.dataset.wire)));
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (phase !== 2) { primaryAction(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * CW;
+    const idx = Math.floor(((x - 52) / 114));
+    if (idx >= 0 && idx < 4) attemptWire(idx + 1);
+  });
   container.querySelector('#hj-cancel-btn')?.addEventListener('click', () => {
     if (!finished) {
       finished = true;
@@ -146,121 +349,247 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     }
   });
 
+  function drawPhase1(now) {
+    // Detailed cutaway brass lock cylinder
+    const cylX = 56, cylY = 64, cylW = CW - 112, cylH = 212;
+    const brass = ctx.createLinearGradient(cylX, cylY, cylX, cylY + cylH);
+    brass.addColorStop(0, '#fde68a');
+    brass.addColorStop(0.5, '#d97706');
+    brass.addColorStop(1, '#78350f');
+    ctx.fillStyle = brass;
+    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(cylX, cylY, cylW, cylH, 16); ctx.fill(); ctx.stroke();
+
+    // Inner steel plug housing
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.roundRect(cylX + 22, cylY + 18, cylW - 44, cylH - 36, 10); ctx.fill(); ctx.stroke();
+
+    // Glowing green shear line band
+    const shearY = cylY + cylH / 2 + 8;
+    ctx.fillStyle = 'rgba(34,197,94,0.22)';
+    ctx.fillRect(cylX + 24, shearY - 12, cylW - 48, 24);
+    ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(cylX + 22, shearY); ctx.lineTo(cylX + cylW - 22, shearY); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#4ade80'; ctx.font = 'bold 11px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
+    ctx.fillText('SCHERLINIE', cylX + 28, shearY - 16);
+
+    // Draw pins
+    const spacing = (cylW - 104) / Math.max(1, tier.pins);
+    for (let i = 0; i < tier.pins; i++) {
+      const p = pinStates[i];
+      if (!p.locked && i === pinIdx) {
+        p.y = Math.sin(now * 0.001 * p.speed + p.offset) * 0.72;
+      } else if (!p.locked) {
+        p.y = 0.55;
+      }
+      const px = cylX + 52 + i * spacing + spacing / 2;
+      const pyOffset = (p.locked ? 0 : (p.y - p.notchOffset)) * 58;
+      const isActive = i === pinIdx && !p.locked;
+      const aligned = isActive && Math.abs(p.y - p.notchOffset) <= pinTol;
+
+      // Pin shaft
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(px - 18, cylY + 24, 36, cylH - 48);
+
+      // Coil spring at top
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let s = 0; s < 5; s++) {
+        ctx.lineTo(px + (s % 2 === 0 ? -10 : 10), cylY + 28 + s * 8);
+      }
+      ctx.stroke();
+
+      // Upper driver pin
+      ctx.fillStyle = p.locked ? '#22c55e' : aligned ? '#86efac' : '#94a3b8';
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.roundRect(px - 13, shearY - 52 + pyOffset, 26, 48, 4); ctx.fill(); ctx.stroke();
+
+      // Lower brass key pin
+      ctx.fillStyle = p.locked ? '#4ade80' : isActive ? (aligned ? '#fde047' : '#f59e0b') : '#b45309';
+      ctx.beginPath(); ctx.roundRect(px - 13, shearY + 4 + pyOffset, 26, 54, 4); ctx.fill(); ctx.stroke();
+
+      // Alignment indicator LED below
+      ctx.fillStyle = p.locked ? '#22c55e' : aligned ? '#fde047' : isActive ? '#ef4444' : '#334155';
+      ctx.beginPath(); ctx.arc(px, cylY + cylH + 18, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.fillStyle = '#fde047'; ctx.font = '900 18px Bangers, Impact, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`🔓 STIFT ${Math.min(tier.pins, pinIdx + 1)} / ${tier.pins} – BEI GRÜNEM LICHT EINRASTEN!`, CW / 2, 34);
+  }
+
+  function drawPhase2(now) {
+    // Steering column interior + target spark code bar
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(38, 18, CW - 76, 54, 10); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+    ctx.fillText('ZÜND-SEQUENZ (TASTEN 1–4 ODER KABEL KLICKEN):', CW / 2, 33);
+
+    const startX = CW / 2 - (tier.wires * 48) / 2;
+    for (let i = 0; i < tier.wires; i++) {
+      const wid = wireSeq[i];
+      const w = WIRES[wid - 1];
+      const done = i < wireIdx;
+      const cur = i === wireIdx;
+      // On luxury cars (5 wires), slightly dim future steps after the first press for tension!
+      const dimmed = tier.wires >= 5 && wireIdx >= 1 && i > wireIdx;
+      const bx = startX + i * 48;
+      ctx.fillStyle = done ? '#15803d' : dimmed ? '#1e293b' : w.color;
+      ctx.strokeStyle = cur ? '#fef08a' : '#090d16'; ctx.lineWidth = cur ? 3 : 2;
+      ctx.beginPath(); ctx.roundRect(bx, 40, 38, 25, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = done ? '#f8fafc' : dimmed ? '#64748b' : '#090d16';
+      ctx.font = '900 14px "JetBrains Mono", monospace';
+      ctx.fillText(done ? '✓' : dimmed ? '?' : String(wid), bx + 19, 53);
+    }
+
+    // 4 thick insulated ignition wires
+    for (let i = 0; i < 4; i++) {
+      const w = WIRES[i];
+      const wx = 108 + i * 108;
+      const isSpark = sparkTimer > 0 && sparkWire === w.id;
+      // Cable shadow
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(wx + 4, 96); ctx.bezierCurveTo(wx - 16, 175, wx + 22, 210, wx + 4, 286); ctx.stroke();
+      // Comic ink outline
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 20;
+      ctx.beginPath(); ctx.moveTo(wx, 92); ctx.bezierCurveTo(wx - 20, 170, wx + 18, 206, wx, 282); ctx.stroke();
+      // Colored insulation
+      ctx.strokeStyle = isSpark ? '#fef08a' : w.color; ctx.lineWidth = 13;
+      ctx.beginPath(); ctx.moveTo(wx, 92); ctx.bezierCurveTo(wx - 20, 170, wx + 18, 206, wx, 282); ctx.stroke();
+
+      // Terminal connector blocks
+      for (const ty of [92, 282]) {
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(wx - 24, ty - 14, 48, 28, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = w.color;
+        ctx.font = '900 13px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        ctx.fillText(ty === 92 ? `[${w.id}]` : w.name.slice(0, 4), wx, ty + 1);
+      }
+
+      if (isSpark) {
+        for (let s = 0; s < 7; s++) {
+          const sa = now * 0.02 + s * 0.9;
+          ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#ef4444';
+          ctx.beginPath(); ctx.arc(wx + Math.cos(sa) * 24, 188 + Math.sin(sa) * 24, 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+  }
+
+  function drawPhase3(dt) {
+    // Slowly drifting sweet-spot & red lockout zone!
+    const driftSpeed = tier.pulses >= 2 ? 0.85 : 0.45;
+    targetStart += driftDir * driftSpeed * dt;
+    lockoutStart = (targetStart + Math.PI) % (Math.PI * 2);
+    needleAng += dir * (tier.speed + pulseIdx * 0.55) * dt;
+
+    const cx = CW / 2, cy = CH / 2 + 8, R = 104;
+
+    const bezel = ctx.createLinearGradient(cx - R - 18, cy - R - 18, cx + R + 18, cy + R + 18);
+    bezel.addColorStop(0, '#e2e8f0'); bezel.addColorStop(0.5, '#475569'); bezel.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = bezel; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(cx, cy, R + 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 28;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 22;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+    // Red immobilizer lockout zone
+    ctx.save();
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 20;
+    ctx.beginPath(); ctx.arc(cx, cy, R, lockoutStart, lockoutStart + 0.52); ctx.stroke();
+    ctx.restore();
+
+    // Glowing green moving sweet-spot arc
+    ctx.save();
+    ctx.shadowColor = '#22c55e'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 20;
+    ctx.beginPath(); ctx.arc(cx, cy, R, targetStart, targetStart + arcSize); ctx.stroke();
+    ctx.restore();
+
+    // Needle
+    const nx = cx + Math.cos(needleAng) * (R + 16), ny = cy + Math.sin(needleAng) * (R + 16);
+    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+    ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+
+    // Center badge
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = flash > 0 ? '#4ade80' : '#fbbf24'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = '34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(vehicleDef?.emoji || '🚗', cx, cy - 10);
+    ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px "JetBrains Mono", monospace';
+    ctx.fillText(`ZÜND ${pulseIdx + 1}/${tier.pulses}`, cx, cy + 28);
+
+    ctx.fillStyle = '#fde047'; ctx.font = '900 18px Bangers, Impact, sans-serif';
+    ctx.fillText('🔥 GRÜN TREFFEN – ROT MEIDEN!', CW / 2, 26);
+  }
+
   function render(now) {
     if (finished) return;
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-    const spd = tier.speed + step * 0.65;
-    needleAng += dir * spd * dt;
-    if (flash > 0) flash -= dt;
+    timer = Math.max(0, timer - dt);
+    elTimer.textContent = `⏱️ ${timer.toFixed(1)}s`;
+    if (timer <= 5) { elTimer.style.color = '#ef4444'; elTimer.style.borderColor = '#ef4444'; }
+    if (timer <= 0) {
+      finish(false, tier.pins >= 5, '🚨 Zeit abgelaufen – Sirene heult los! (+1 ⭐)');
+      return;
+    }
+    if (flash > 0) flash = Math.max(0, flash - dt);
+    if (shake > 0) shake = Math.max(0, shake - dt);
+    if (sparkTimer > 0) sparkTimer = Math.max(0, sparkTimer - dt);
 
-    const bg = ctx.createRadialGradient(CW / 2, CH / 2, 20, CW / 2, CH / 2, 180);
-    bg.addColorStop(0, '#1e293b');
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 7);
+    }
+    const bg = ctx.createRadialGradient(CW / 2, CH / 2, 20, CW / 2, CH / 2, 280);
+    bg.addColorStop(0, flash > 0 ? '#14532d' : '#1e293b');
     bg.addColorStop(1, '#070b14');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CW, CH);
 
-    // Subtle carbon/dashboard grid dots
-    ctx.fillStyle = 'rgba(148,163,184,0.1)';
+    ctx.fillStyle = 'rgba(148,163,184,0.09)';
     for (let gx = 16; gx < CW; gx += 24) {
       for (let gy = 16; gy < CH; gy += 24) ctx.fillRect(gx, gy, 2, 2);
     }
 
-    const cx = CW / 2;
-    const cy = CH / 2 - 4;
-    const R = 92;
-
-    // Outer chrome bezel ring
-    const bezel = ctx.createLinearGradient(cx - R - 18, cy - R - 18, cx + R + 18, cy + R + 18);
-    bezel.addColorStop(0, '#e2e8f0');
-    bezel.addColorStop(0.5, '#475569');
-    bezel.addColorStop(1, '#cbd5e1');
-    ctx.fillStyle = bezel;
-    ctx.strokeStyle = '#090d16';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, R + 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-    // Inner track groove
-    ctx.strokeStyle = flash > 0 ? '#14532d' : '#0f172a';
-    ctx.lineWidth = 28;
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = flash > 0 ? '#4ade80' : '#1e293b';
-    ctx.lineWidth = 22;
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-
-    // Radial tachometer ticks
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2;
-      const major = i % 3 === 0;
-      ctx.strokeStyle = major ? '#e2e8f0' : 'rgba(148,163,184,0.45)';
-      ctx.lineWidth = major ? 2.4 : 1.2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (R - (major ? 16 : 12)), cy + Math.sin(a) * (R - (major ? 16 : 12)));
-      ctx.lineTo(cx + Math.cos(a) * (R - 5), cy + Math.sin(a) * (R - 5));
-      ctx.stroke();
-    }
-
-    // Glowing green sweet-spot arc with crisp boundary pins
-    ctx.save();
-    ctx.shadowColor = '#22c55e';
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = '#22c55e';
-    ctx.lineWidth = 20;
-    ctx.beginPath(); ctx.arc(cx, cy, R, targetStart, targetStart + arcSize); ctx.stroke();
+    if (phase === 1) drawPhase1(now);
+    else if (phase === 2) drawPhase2(now);
+    else drawPhase3(dt);
     ctx.restore();
-    for (const pa of [targetStart, targetStart + arcSize]) {
-      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(pa) * (R - 14), cy + Math.sin(pa) * (R - 14));
-      ctx.lineTo(cx + Math.cos(pa) * (R + 14), cy + Math.sin(pa) * (R + 14));
-      ctx.stroke();
-    }
-
-    // Moving high-contrast needle with black comic outline
-    const nx = cx + Math.cos(needleAng) * (R + 17);
-    const ny = cy + Math.sin(needleAng) * (R + 17);
-    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 10; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(cx + Math.cos(needleAng) * (R - 24), cy + Math.sin(needleAng) * (R - 24)); ctx.lineTo(nx, ny); ctx.stroke();
-    ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(cx + Math.cos(needleAng) * (R - 24), cy + Math.sin(needleAng) * (R - 24)); ctx.lineTo(nx, ny); ctx.stroke();
-
-    // Center ignition badge
-    const hub = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 62);
-    hub.addColorStop(0, '#334155');
-    hub.addColorStop(1, '#090d16');
-    ctx.fillStyle = hub;
-    ctx.strokeStyle = flash > 0 ? '#4ade80' : '#fbbf24';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.font = '34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(vehicleDef?.emoji || '🚗', cx, cy - 10);
-    ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 12px "JetBrains Mono", monospace';
-    ctx.fillText(`RING ${step + 1}/${tier.rings}`, cx, cy + 28);
-
-    // Dashboard LED step indicators
-    for (let i = 0; i < tier.rings; i++) {
-      const lx = cx + (i - (tier.rings - 1) / 2) * 32;
-      const ly = CH - 20;
-      const done = i < step;
-      ctx.fillStyle = '#090d16';
-      ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = done ? '#4ade80' : i === step ? '#facc15' : '#334155';
-      ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.beginPath(); ctx.arc(lx - 2, ly - 2, 2, 0, Math.PI * 2); ctx.fill();
-    }
 
     rafId = requestAnimationFrame(render);
   }
+
+  window.__PLF_HIJACK_STATE__ = () => ({
+    phase,
+    timer: Number(timer.toFixed(1)),
+    strikesLeft,
+    maxStrikes,
+    pinIdx,
+    pinsTotal: tier.pins,
+    wireIdx,
+    wiresTotal: tier.wires,
+    nextWire: wireSeq[wireIdx] ?? null,
+    pulseIdx,
+    pulsesTotal: tier.pulses,
+    tier: tier.label,
+  });
+
+  syncPhaseUi();
   rafId = requestAnimationFrame(render);
 
   function cleanup() {
     cancelAnimationFrame(rafId);
     window.removeEventListener('keydown', onKeyDown, true);
   }
-
   return cleanup;
 }
