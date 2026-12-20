@@ -1220,6 +1220,24 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+      // Distant Retro Pop-Art parallax skyline silhouette
+      ctx.save();
+      const pxShift = overviewZoom ? 0 : -camX * 0.18;
+      ctx.translate(pxShift, 0);
+      ctx.fillStyle = arena.id === 'heidelberg_ruine' ? 'rgba(88,28,135,0.28)' : arena.id === 'hafen_container' ? 'rgba(15,23,42,0.34)' : 'rgba(14,116,144,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(-40, VIEW_H);
+      for (let sx = -40; sx <= VIEW_W + 240; sx += 90) {
+        const h = 110 + Math.abs(Math.sin(sx * 0.017 + 1.2)) * 95;
+        ctx.lineTo(sx, VIEW_H - h);
+        ctx.lineTo(sx + 56, VIEW_H - h - 18);
+        ctx.lineTo(sx + 90, VIEW_H - h * 0.72);
+      }
+      ctx.lineTo(VIEW_W + 240, VIEW_H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
       ctx.save();
       if (overviewZoom) {
         const scale = Math.min(VIEW_W / WORLD_W, VIEW_H / WORLD_H);

@@ -154,57 +154,103 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     needleAng += dir * spd * dt;
     if (flash > 0) flash -= dt;
 
-    ctx.fillStyle = '#0b1120';
+    const bg = ctx.createRadialGradient(CW / 2, CH / 2, 20, CW / 2, CH / 2, 180);
+    bg.addColorStop(0, '#1e293b');
+    bg.addColorStop(1, '#070b14');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CW, CH);
 
+    // Subtle carbon/dashboard grid dots
+    ctx.fillStyle = 'rgba(148,163,184,0.1)';
+    for (let gx = 16; gx < CW; gx += 24) {
+      for (let gy = 16; gy < CH; gy += 24) ctx.fillRect(gx, gy, 2, 2);
+    }
+
     const cx = CW / 2;
-    const cy = CH / 2;
+    const cy = CH / 2 - 4;
     const R = 92;
 
-    // Outer glow ring
+    // Outer chrome bezel ring
+    const bezel = ctx.createLinearGradient(cx - R - 18, cy - R - 18, cx + R + 18, cy + R + 18);
+    bezel.addColorStop(0, '#e2e8f0');
+    bezel.addColorStop(0.5, '#475569');
+    bezel.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = bezel;
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, R + 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Inner track groove
+    ctx.strokeStyle = flash > 0 ? '#14532d' : '#0f172a';
+    ctx.lineWidth = 28;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = flash > 0 ? '#4ade80' : '#1e293b';
-    ctx.lineWidth = 24;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Green sweet-spot arc
-    ctx.strokeStyle = '#22c55e';
     ctx.lineWidth = 22;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, targetStart, targetStart + arcSize);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
 
-    // Moving needle
-    const nx = cx + Math.cos(needleAng) * (R + 18);
-    const ny = cy + Math.sin(needleAng) * (R + 18);
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(needleAng) * (R - 24), cy + Math.sin(needleAng) * (R - 24));
-    ctx.lineTo(nx, ny);
-    ctx.stroke();
+    // Radial tachometer ticks
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const major = i % 3 === 0;
+      ctx.strokeStyle = major ? '#e2e8f0' : 'rgba(148,163,184,0.45)';
+      ctx.lineWidth = major ? 2.4 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (R - (major ? 16 : 12)), cy + Math.sin(a) * (R - (major ? 16 : 12)));
+      ctx.lineTo(cx + Math.cos(a) * (R - 5), cy + Math.sin(a) * (R - 5));
+      ctx.stroke();
+    }
 
-    // Center badge
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 62, 0, Math.PI * 2);
-    ctx.fill();
+    // Glowing green sweet-spot arc with crisp boundary pins
+    ctx.save();
+    ctx.shadowColor = '#22c55e';
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 20;
+    ctx.beginPath(); ctx.arc(cx, cy, R, targetStart, targetStart + arcSize); ctx.stroke();
+    ctx.restore();
+    for (const pa of [targetStart, targetStart + arcSize]) {
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(pa) * (R - 14), cy + Math.sin(pa) * (R - 14));
+      ctx.lineTo(cx + Math.cos(pa) * (R + 14), cy + Math.sin(pa) * (R + 14));
+      ctx.stroke();
+    }
+
+    // Moving high-contrast needle with black comic outline
+    const nx = cx + Math.cos(needleAng) * (R + 17);
+    const ny = cy + Math.sin(needleAng) * (R + 17);
+    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(needleAng) * (R - 24), cy + Math.sin(needleAng) * (R - 24)); ctx.lineTo(nx, ny); ctx.stroke();
+    ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(needleAng) * (R - 24), cy + Math.sin(needleAng) * (R - 24)); ctx.lineTo(nx, ny); ctx.stroke();
+
+    // Center ignition badge
+    const hub = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 62);
+    hub.addColorStop(0, '#334155');
+    hub.addColorStop(1, '#090d16');
+    ctx.fillStyle = hub;
+    ctx.strokeStyle = flash > 0 ? '#4ade80' : '#fbbf24';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.font = '34px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(vehicleDef?.emoji || '🚗', cx, cy - 8);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(vehicleDef?.emoji || '🚗', cx, cy - 10);
+    ctx.fillStyle = '#fde047';
     ctx.font = 'bold 12px "JetBrains Mono", monospace';
-    ctx.fillText(`Ring ${step + 1}/${tier.rings}`, cx, cy + 28);
+    ctx.fillText(`RING ${step + 1}/${tier.rings}`, cx, cy + 28);
 
-    // Step dots
+    // Dashboard LED step indicators
     for (let i = 0; i < tier.rings; i++) {
-      ctx.fillStyle = i < step ? '#22c55e' : '#334155';
-      ctx.beginPath();
-      ctx.arc(cx + (i - (tier.rings - 1) / 2) * 28, CH - 24, 8, 0, Math.PI * 2);
-      ctx.fill();
+      const lx = cx + (i - (tier.rings - 1) / 2) * 32;
+      const ly = CH - 20;
+      const done = i < step;
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = done ? '#4ade80' : i === step ? '#facc15' : '#334155';
+      ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath(); ctx.arc(lx - 2, ly - 2, 2, 0, Math.PI * 2); ctx.fill();
     }
 
     rafId = requestAnimationFrame(render);

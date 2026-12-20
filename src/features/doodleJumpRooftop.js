@@ -228,42 +228,122 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
       const tProg = Math.min(1, maxHeight / GOAL_ALTITUDE);
       const sky = ctx.createLinearGradient(0, 0, 0, CH);
       sky.addColorStop(0, tProg > 0.65 ? '#312e81' : '#0284c7');
+      sky.addColorStop(0.65, tProg > 0.65 ? '#86198f' : '#38bdf8');
       sky.addColorStop(1, tProg > 0.65 ? '#be185d' : '#fef3c7');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, CW, CH);
 
-      // Subtle brick wall margins
-      ctx.fillStyle = 'rgba(120,53,15,0.28)';
-      ctx.fillRect(0, 0, 12, CH);
-      ctx.fillRect(CW - 12, 0, 12, CH);
+      // Distant stars at high altitude
+      if (tProg > 0.35) {
+        ctx.fillStyle = `rgba(254,249,195,${Math.min(0.85, (tProg - 0.35) * 1.4)})`;
+        for (let i = 0; i < 24; i++) {
+          ctx.fillRect((i * 73) % CW, (i * 41) % (CH * 0.7), 2, 2);
+        }
+      }
+
+      // Munich skyline parallax silhouette (Frauenkirche onion domes & Olympiaturm)
+      ctx.save();
+      const skyOff = Math.min(90, maxHeight * 0.05);
+      ctx.fillStyle = 'rgba(15,23,42,0.28)';
+      const baseLine = CH + skyOff;
+      ctx.fillRect(0, baseLine - 65, CW, 120);
+      // Frauenkirche towers
+      ctx.fillRect(92, baseLine - 148, 22, 90); ctx.fillRect(122, baseLine - 148, 22, 90);
+      ctx.beginPath(); ctx.arc(103, baseLine - 148, 12, Math.PI, 0); ctx.arc(133, baseLine - 148, 12, Math.PI, 0); ctx.fill();
+      // Olympiaturm
+      ctx.fillRect(352, baseLine - 205, 8, 150);
+      ctx.beginPath(); ctx.roundRect(338, baseLine - 175, 36, 16, 6); ctx.fill();
+      // Apartment silhouettes
+      ctx.fillRect(210, baseLine - 110, 62, 55); ctx.fillRect(420, baseLine - 102, 58, 48);
+      ctx.restore();
+
+      // Detailed brick masonry side walls with glowing windows
+      for (const wallX of [0, CW - 18]) {
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(wallX, 0, 18, CH);
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.4;
+        const rowShift = ((-cameraY) % 24 + 24) % 24;
+        for (let wy = rowShift - 24; wy < CH + 24; wy += 24) {
+          ctx.beginPath(); ctx.moveTo(wallX, wy); ctx.lineTo(wallX + 18, wy); ctx.stroke();
+        }
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(wallX === 0 ? 18 : CW - 20, 0, 2, CH);
+      }
 
       ctx.save();
       ctx.translate(0, -cameraY);
 
-      // Goal finish banner
+      // Goal finish banner with string lights
       const goalY = CH - 90 - GOAL_ALTITUDE / 0.72;
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(0, goalY - 18, CW, 24);
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 14px Bangers, Impact, sans-serif';
+      ctx.fillStyle = '#ec4899';
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
+      ctx.fillRect(18, goalY - 22, CW - 36, 28);
+      ctx.strokeRect(18, goalY - 22, CW - 36, 28);
+      ctx.fillStyle = '#fef08a';
+      for (let lx = 34; lx < CW - 30; lx += 38) {
+        ctx.beginPath(); ctx.arc(lx, goalY - 26, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 16px Bangers, Impact, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🍸 ROOFTOP-LOUNGE BLERIOTSTRASSE! 🍸', CW / 2, goalY);
+      ctx.fillText('🍸 ROOFTOP-LOUNGE BLERIOTSTRASSE! 🍸', CW / 2, goalY - 3);
 
-      // Platforms (balconies / awnings)
+      // Detailed platforms (balconies, striped awnings, wood planks)
       for (const pl of platforms) {
         if (pl.broken) continue;
         if (pl.y < cameraY - 40 || pl.y > cameraY + CH + 40) continue;
-        ctx.fillStyle = pl.type === 'spring' ? '#ef4444' : pl.type === 'moving' ? '#0ea5e9' : pl.type === 'fragile' ? '#b45309' : '#22c55e';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(pl.x, pl.y, pl.w, 14, 5);
-        ctx.fill();
-        ctx.stroke();
+        ctx.save();
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.6;
         if (pl.type === 'spring') {
+          // Red/white striped French cafe awning + brass coil spring
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 15, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef2f2';
+          for (let sx = pl.x + 8; sx < pl.x + pl.w - 10; sx += 18) ctx.fillRect(sx, pl.y + 1, 7, 13);
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2; ctx.strokeRect(pl.x, pl.y, pl.w, 15);
+          // Coiled spring pad
           ctx.fillStyle = '#fde047';
-          ctx.fillRect(pl.x + pl.w / 2 - 12, pl.y - 6, 24, 6);
+          ctx.fillRect(pl.x + pl.w / 2 - 13, pl.y - 8, 26, 5);
+          ctx.strokeRect(pl.x + pl.w / 2 - 13, pl.y - 8, 26, 5);
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(pl.x + pl.w / 2 - 8, pl.y - 3);
+          ctx.lineTo(pl.x + pl.w / 2 + 8, pl.y);
+          ctx.stroke();
+        } else if (pl.type === 'moving') {
+          // Sky-blue steel gondola / window-cleaner rig
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 14, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(pl.x + 4, pl.y + 2, pl.w - 8, 4);
+          ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(pl.x + 6, pl.y - 5); ctx.lineTo(pl.x + pl.w - 6, pl.y - 5); ctx.stroke();
+        } else if (pl.type === 'fragile') {
+          // Cracked timber crate plank
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 13, 3); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pl.x + pl.w * 0.44, pl.y); ctx.lineTo(pl.x + pl.w * 0.5, pl.y + 7); ctx.lineTo(pl.x + pl.w * 0.56, pl.y + 13);
+          ctx.stroke();
+        } else {
+          // Munich wrought-iron balcony with terracotta flower box
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 14, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(pl.x + 3, pl.y + 2, pl.w - 6, 4);
+          // Mini railing pickets
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6;
+          for (let rx = pl.x + 10; rx < pl.x + pl.w - 8; rx += 14) {
+            ctx.beginPath(); ctx.moveTo(rx, pl.y + 14); ctx.lineTo(rx, pl.y + 20); ctx.stroke();
+          }
+          // Tiny red geraniums
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(pl.x + 12, pl.y - 1, 3, 0, Math.PI * 2); ctx.arc(pl.x + pl.w - 12, pl.y - 1, 3, 0, Math.PI * 2); ctx.fill();
         }
+        ctx.restore();
       }
 
       // Roses

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = '/home/antigravity/project-love-fighter';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORIG_PATH = path.join(ROOT, 'src/legacyGame.orig.js');
 const OUT_PATH = path.join(ROOT, 'src/legacyGame.js');
 
@@ -43,7 +44,9 @@ import { initGamepadSupport } from './features/gamepadController.js';
 import { launchHelmutFinale } from './features/helmutFinale.js';
 import { launchWernerFinale } from './features/wernerFinale.js';
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './features/keybindings.js';
-import { launchLoveWorms } from './features/loveWorms.js';`
+import { launchLoveWorms } from './features/loveWorms.js';
+import { launchPipeDream } from './features/pipeDream.js';
+import { launchRetroPinball } from './features/retroPinball.js';`
 );
 
 // 2. Expand weapon catalog (de, fe, j) to 24 weapons right after fe definition
@@ -1287,73 +1290,20 @@ assertReplace(
   `      introProllo: \`„Lichterketten über München, eiskalte Sundowner & Skee-Ball – hier knistern die Schepperlinge!“\`,`,
   `      introProllo: \`„Lichterketten über München, Balkon-Sprung-Sprint & genau ein edler Sundowner!“\`,`
 );
-// v1.2-1: Fix Pinball stuck ball (widen slingshot gap from 28px -> 56px + anti-stuck watchdog)
-assertReplace(
-  'Pinball physics: raise slingshots for 56px flipper clearance',
-  `      { x1: 100, y1: 336, x2: 100, y2: 404, restitution: 0.65 },
-      { x1: 100, y1: 404, x2: 150, y2: 436, restitution: 0.65 },
-      { x1: 100, y1: 336, x2: 150, y2: 436, restitution: 0.95, kickSpeed: 540, tag: \`slingshot_l\` },
-      { x1: 354, y1: 336, x2: 354, y2: 404, restitution: 0.65 },
-      { x1: 354, y1: 404, x2: 304, y2: 436, restitution: 0.65 },
-      { x1: 354, y1: 336, x2: 304, y2: 436, restitution: 0.95, kickSpeed: 540, tag: \`slingshot_r\` },`,
-  `      { x1: 100, y1: 314, x2: 100, y2: 380, restitution: 0.65 },
-      { x1: 100, y1: 380, x2: 144, y2: 408, restitution: 0.65 },
-      { x1: 100, y1: 314, x2: 144, y2: 408, restitution: 0.95, kickSpeed: 540, tag: \`slingshot_l\` },
-      { x1: 354, y1: 314, x2: 354, y2: 380, restitution: 0.65 },
-      { x1: 354, y1: 380, x2: 310, y2: 408, restitution: 0.65 },
-      { x1: 354, y1: 314, x2: 310, y2: 408, restitution: 0.95, kickSpeed: 540, tag: \`slingshot_r\` },`
-);
-
-assertReplace(
-  'Pinball render: raise slingshots matching physics',
-  `          [
-            [100, 336],
-            [100, 404],
-            [150, 436],
-          ],
-          j,
-        ],
-        [
-          [
-            [354, 336],
-            [354, 404],
-            [304, 436],
-          ],`,
-  `          [
-            [100, 314],
-            [100, 380],
-            [144, 408],
-          ],
-          j,
-        ],
-        [
-          [
-            [354, 314],
-            [354, 380],
-            [310, 408],
-          ],`
-);
-
-assertReplace(
-  'Pinball anti-stuck watchdog nudges stalled balls automatically',
-  `        let r = Math.hypot(n.vx, n.vy);
-        r > es && ((n.vx = (n.vx / r) * es), (n.vy = (n.vy / r) * es));`,
-  `        let r = Math.hypot(n.vx, n.vy);
-        if (!n.inShooterLane && r < 28) {
-          n.stuckTime = (n.stuckTime || 0) + e;
-          if (n.stuckTime > 1.0) {
-            n.vx = (227 - n.x) * 1.45 + (Math.random() - 0.5) * 90;
-            n.vy = -360;
-            n.stuckTime = 0;
-            se(n.x, n.y, 10, '#fde047', 130);
-            oe(n.x, Math.max(80, n.y - 18), '⚡ FREIGESTOSSEN!', '#fde047');
-            F.tone(480, 0.06, 'triangle', 0.08);
-          }
-        } else {
-          n.stuckTime = 0;
-        }
-        r > es && ((n.vx = (n.vx / r) * es), (n.vy = (n.vy / r) * es));`
-);
+// v1.5: Replace legacy Pinball ms() with Space-Cadet-inspired Retro Pop-Art cabinet (launchRetroPinball)
+{
+  const msStart = code.indexOf('function ms(e, t, n) {');
+  const msEnd = code.indexOf('\nvar hs = [', msStart);
+  if (msStart < 0 || msEnd < 0) {
+    throw new Error(`PATCH FAILED [Replace ms() with launchRetroPinball]: bounds not found (${msStart}, ${msEnd})`);
+  }
+  code =
+    code.slice(0, msStart) +
+    `function ms(e, t, n) {\n  return launchRetroPinball(e, t, { showBriefing: We, portraits: k, sound: F }, n);\n}` +
+    code.slice(msEnd);
+  applied++;
+  console.log(`✓ [${applied}] Replace legacy Pinball ms() with Retro Pop-Art Space Cadet cabinet`);
+}
 
 // v1.2-2: Replace boxing ring_showdown with Little Fighter 2.5D Arena + add MS-DOS Dstroy at McFit
 assertReplace(
@@ -1638,23 +1588,23 @@ assertReplace(
   `      m = pickPoliceQuestion(o, s.name, t.name),`
 );
 
-// v1.2-6 / v1.3: Audit & update manuals (global rules Lf(), Worms, PoliceFight, Shootout, version banner)
+// v1.2-6 / v1.3 / v1.5: Audit & update manuals (global rules Lf(), Worms, PoliceFight, Shootout, version banner)
 assertReplace(
-  'Update global Spielanleitung Lf() to v1.4',
+  'Update global Spielanleitung Lf() to v1.5',
   `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.0)</h2>`,
-  `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.4)</h2>`
+  `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.5)</h2>`
 );
 
 assertReplace(
-  'Update item 4 of global rules Lf() for v1.4 lineup',
+  'Update item 4 of global rules Lf() for v1.5 lineup',
   `          <div><strong>4. 3 Neue Arcade-Klassiker, Schach, Sokoban 2.0 & Mixology Lab 💣🕹️🎱♟️🍸:</strong> C&C wurde komplett ersetzt durch <strong>Pop-Art-Bomberman</strong> (Sendling, Olympia-Bunker, Zoll-Lager), <strong>Neon-Cyber-Pinball</strong> (MediaMarkt, Gleis 44, Wiesn) & <strong>8-Ball-Trickshot-Billard</strong> (Hafen-Pub, Don Luigi, Salon). Dazu <strong>Tobi-vs.-Mausi-Schach ohne Zeitdruck</strong> (Szenarien, Beute-Schach, 3-Schach & Komplettspiel mit Speicherfunktion), <strong>Sokoban 2.0</strong> (28 Mehrraum-Rätsel mit Rutschparkett & Bodenschaltern) sowie das <strong>Sunset Mixology Lab</strong>!</div>`,
-  `          <div><strong>4. Gang-System (20 Retro Pop-Art Porträts), 24 Waffen &amp; Love Worms 2.5 🥋💣🏒🌈💥:</strong> Direkt über <strong>[6] 👥 Gang &amp; Crew</strong> rüstest du <strong>20 Gangmitglieder mit echten Retro-Pop-Art-Porträts</strong> &amp; <strong>24 Waffen</strong> aus! In <strong>Love Worms 2.5</strong> kämpfst du jetzt auf größeren <strong>1280×600-Arenen</strong> mit <strong>Sprung &amp; Salto</strong> – <em>Fäuste schießen nicht</em> (reiner Nahkampf!), und goldene <strong>🔫 Waffen-Kisten</strong> fallen vom Himmel! Dazu: <strong>Little Fighter 2.5D</strong>, <strong>MS-DOS Dstroy (1995)</strong>, <strong>Retro-Airhockey</strong>, <strong>Curve Fever</strong>, <strong>Balkon-Doodle-Jump</strong>, reparierter <strong>Flipper</strong>, <strong>Bomberman</strong>, <strong>8-Ball</strong>, <strong>Schach</strong> &amp; <strong>Sokoban 2.0</strong>!</div>`
+  `          <div><strong>4. Retro Pop-Art Grafik-Update, Pipe Dream / Loopz &amp; Space-Cadet-Flipper 🕹️🔧🥋💣💥:</strong> Komplett überarbeitete <strong>Pop-Art-Grafik</strong> in den Spielen: neuer <strong>Space-Cadet-Flipper</strong> mit 12-Lampen-Missionsring &amp; Dot-Matrix-Konsole, <strong>echte Stahl-Klappstühle &amp; Arena-Deko</strong> in <strong>Little Fighter 2.5D</strong>, <strong>Dstroy</strong>, <strong>Airhockey</strong>, <strong>Curve Fever</strong>, <strong>Doodle Jump</strong> &amp; <strong>Love Worms 2.5</strong>! Neu dabei: <strong>Loopz / Pipe Dream</strong> bei <strong>Christiane</strong> (Espresso-Rohrpost) &amp; <strong>Monika</strong> (Tee-Rohrpost)! Im <strong>Bandenkampf</strong> wird strikt <strong>nach vorne</strong> gefeuert!</div>`
 );
 
 assertReplace(
-  'Update item 5 of global rules Lf() for v1.4 features (fast menu, hijacking, finales, controller, custom 2P keys)',
+  'Update item 5 of global rules Lf() for v1.5 features',
   `          <div><strong>5. Mini-Kreuzworträtsel, 258 Kopfnüsse & Finale 📰👑:</strong> Löst 24 deutsche Kreuzworträtsel & 258 anspruchsvolle Rätselfragen ohne Wiederholungen, besucht das dekorative <strong>SWM-Kraftwerk</strong> & <strong>Praia do Barranco</strong> und knackt ab <strong>2× 90 Fähigkeitspunkten</strong> beide 3-Akt-Endbosse!</div>`,
-  `          <div><strong>5. Anpassbare 2P-Steuerung, Schnelles Menü, Autokapern &amp; Finale ⌨️🎮🚗🌟:</strong> In <strong>jedem Multiplayer-Spiel</strong> (sowie unter <strong>⚙️ Optionen [O]</strong>) kannst du die Tasten für P1 &amp; P2 frei belegen (Little Fighter Standard: <strong>P1: 8456 + - . , M</strong> · <strong>P2: TFGH + Q A Y E</strong>). In der Zentrale gibt es keine obere Tab-Leiste mehr! Beim <strong>Auto-Kapern [F]</strong> erwarten dich <strong>1–3 Timing-Ringe</strong>. <strong>Xbox/PS-Controller</strong> funktionieren Plug &amp; Play. Beide Finale (<strong>Papa Helmut</strong> &amp; <strong>Werner</strong>) laufen <strong>komplett ohne Zeitdruck</strong>!</div>`
+  `          <div><strong>5. Anpassbare 2P-Steuerung, Flughäfen am Straßenrand &amp; Finale ⌨️✈️🎮🌟:</strong> Alle <strong>3 Flughäfen</strong> stehen jetzt sauber <strong>am Straßenrand</strong> (freie Fahrt!). In <strong>jedem Multiplayer-Spiel</strong> (sowie unter <strong>⚙️ Optionen [O]</strong>) kannst du Tasten für P1 &amp; P2 frei belegen (LF2-Standard: <strong>P1: 8456 + - . , M</strong> · <strong>P2: TFGH + Q A Y E</strong>). <strong>Xbox/PS-Controller</strong> laufen Plug &amp; Play. Beide Finale (<strong>Papa Helmut</strong> &amp; <strong>Werner</strong>) sind <strong>ohne Zeitdruck</strong> spielbar!</div>`
 );
 
 assertReplace(
@@ -1690,9 +1640,9 @@ assertReplace(
 );
 
 assertReplace(
-  'Update visible version banner to v1.4',
+  'Update visible version banner to v1.5',
   `PROJECT LOVE FIGHTER (v1.0)`,
-  `PROJECT LOVE FIGHTER (v1.4)`
+  `PROJECT LOVE FIGHTER (v1.5)`
 );
 
 // ===== v1.3 PATCHES =====
@@ -2223,7 +2173,169 @@ assertReplace(
         T.addEventListener(\`pointerdown\`, I),`
 );
 
-// v1.3-6 / v1.4: Init Gamepad controller support & expose __PLF_API__ verification hook at EOF
+// ===== v1.5 PATCHES =====
+
+// v1.5-1: Add Loopz / Pipe Dream minigame at Christiane (Heidelberg) & Monika (Hunding)
+assertReplace(
+  'Add Pipe Dream / Loopz menu entry at Christiane (Heidelberg)',
+  `          customChallenge: { type: \`moving_mix\` },
+        },`,
+  `          customChallenge: { type: \`moving_mix\` },
+        },
+        {
+          id: \`pipe_dream_christiane\`,
+          activityId: \`pipe_dream_christiane\`,
+          title: \`🔧 Christianes Espresso-Rohrpost (Loopz / Pipe Dream)\`,
+          desc: \`Verbinde die Kupferrohre quer durch den Heidelberger Musiksalon – Kreuzrohre doppelt nutzen (+300 Bonus)!\`,
+          tag: \`-12 En. · 🔧 PIPE DREAM\`,
+          badges: [
+            { text: \`⚡ -12 En.\`, tone: \`neutral\` },
+            { text: \`❤️ +245 & 🧠 +5\`, tone: \`emerald\` },
+            { text: \`💚 +180 €\`, tone: \`ocean\` },
+          ],
+          cutsceneOneLiner: \`„Bevor der Espresso kalt wird – verlegt mir schnell die glänzende Kupfer-Rohrpost!“\`,
+          disabled: r.energy < 12,
+          customChallenge: { type: \`pipe_dream\`, host: \`christiane\` },
+        },`
+);
+
+assertReplace(
+  'Add Pipe Dream / Loopz menu entry at Monika (Hunding)',
+  `          customChallenge: { type: \`friend_quest\`, questId: \`oma_thea_memory\` },
+        },`,
+  `          customChallenge: { type: \`friend_quest\`, questId: \`oma_thea_memory\` },
+        },
+        {
+          id: \`pipe_dream_monika\`,
+          activityId: \`pipe_dream_monika\`,
+          title: \`🫖 Monikas Tee- & Tupper-Rohrpost (Loopz / Pipe Dream)\`,
+          desc: \`Leite den dampfenden Kräutertee sicher durch die Kupferleitungen in die Thermoskanne!\`,
+          tag: \`-12 En. · 🔧 LOOPZ\`,
+          badges: [
+            { text: \`⚡ -12 En.\`, tone: \`neutral\` },
+            { text: \`❤️ +245 & 🧠 +5\`, tone: \`emerald\` },
+            { text: \`💚 +180 €\`, tone: \`ocean\` },
+          ],
+          cutsceneOneLiner: \`„Ohne heißes Tässchen Tee gehst du mir nicht raus – schnell, das Ventil dreht sich!“\`,
+          disabled: r.energy < 12,
+          customChallenge: { type: \`pipe_dream\`, host: \`monika\` },
+        },`
+);
+
+assertReplace(
+  'Wire pipe_dream customChallenge dispatcher',
+  `    case \`dstroy_arena\`:`,
+  `    case \`pipe_dream\`:
+      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => { s(res.won, res.summary); });
+      break;
+    case \`dstroy_arena\`:`
+);
+
+assertReplace(
+  'Add Hu() outcomes for pipe_dream_christiane and pipe_dream_monika',
+  `    case \`dstroy_retro_arena\`:`,
+  `    case \`pipe_dream_christiane\`:
+    case \`pipe_dream_monika\`:
+      i.energy = Math.max(0, i.energy - 12);
+      if (!r) return (i.stats.hirn = Math.min(100, i.stats.hirn + 2), { speaker: t.npcName, portrait: t.npcPortrait, headline: '🔧 Rohrbruch knapp vor dem Ziel (+2 Hirn)', text: 'Mit [F] Turbo und Kreuzrohren klappt es beim nächsten Versuch!' });
+      i.stats.hirn = Math.min(100, i.stats.hirn + 5); i.cleanMoney += 180;
+      return { speaker: i.name, portrait: i.portrait, headline: \`🔧☕ LOOPZ / PIPE DREAM GESCHAFFT! (+180 € 💚, +5 Hirn & +\${hu(e, i, 245)} ❤️)\`, text: 'Perfekte Kupfer-Rohrpost ohne einen einzigen Tropfen Verlust!' };
+    case \`dstroy_retro_arena\`:`
+);
+
+// v1.5-2: Relocate all 3 airports OFF the middle of the roads to the roadside!
+// airport_muc:  (14,13) -> (13,14)
+// airport_ost:  (32,3)  -> (32,2)
+// airport_sued: (24,20) -> (24,22)
+assertReplace(
+  'Move airport_ost off road in H grid (32,3 -> 32,2)',
+  `    \`^...#...#..#.....#....~~~.....#...#..^\`,
+    \`....##HHHHHHHHHHHHHHHH===HHHH###A##...\`,`,
+  `    \`^...#...#..#.....#....~~~.....#.A.#..^\`,
+    \`....##HHHHHHHHHHHHHHHH===HHHH######...\`,`
+);
+
+assertReplace(
+  'Move airport_muc off road in H grid (14,13 -> 13,14)',
+  `    \`..#....#...###A#..~~~..######.........\`,
+    \`..##########......~~~.................\`,`,
+  `    \`..#....#...#####..~~~..######.........\`,
+    \`..##########.A....~~~.................\`,`
+);
+
+assertReplace(
+  'Move airport_sued off road in H grid (24,20 -> 24,22)',
+  `    \`^^^^,#,,,,,,,,,#,,,,,,,,A,,,,,,#,^^^^^\`,
+    \`^^^^,###########################,^^^^^\`,
+    \`^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,^^^^^^\`,`,
+  `    \`^^^^,#,,,,,,,,,#,,,,,,,,,,,,,,,#,^^^^^\`,
+    \`^^^^,###########################,^^^^^\`,
+    \`^^^^^,,,,,,,,,,,,,,,,,,,A,,,,,,,^^^^^^\`,`
+);
+
+assertReplace(
+  'Move airport_muc/ost/sued coordinates in G array',
+  `    { id: \`airport_muc\`, name: \`Flughafen München (MUC)\`, shortName: \`Flughafen MUC\`, x: 14, y: 13, ticketPrice: 130 },
+    {
+      id: \`airport_ost\`,
+      name: \`Regionalflugplatz Deggendorf / Bayerischer Wald\`,
+      shortName: \`Flugplatz Deggendorf\`,
+      x: 32,
+      y: 3,
+      ticketPrice: 130,
+    },
+    {
+      id: \`airport_sued\`,
+      name: \`Küsten-Piste Praia do Barranco (Algarve / Portugal)\`,
+      shortName: \`Piste Barranco Süd\`,
+      x: 24,
+      y: 20,
+      ticketPrice: 150,
+    },`,
+  `    { id: \`airport_muc\`, name: \`Flughafen München (MUC)\`, shortName: \`Flughafen MUC\`, x: 13, y: 14, ticketPrice: 130 },
+    {
+      id: \`airport_ost\`,
+      name: \`Regionalflugplatz Deggendorf / Bayerischer Wald\`,
+      shortName: \`Flugplatz Deggendorf\`,
+      x: 32,
+      y: 2,
+      ticketPrice: 130,
+    },
+    {
+      id: \`airport_sued\`,
+      name: \`Küsten-Piste Praia do Barranco (Algarve / Portugal)\`,
+      shortName: \`Piste Barranco Süd\`,
+      x: 24,
+      y: 22,
+      ticketPrice: 150,
+    },`
+);
+
+assertReplace(
+  'Move airport_muc building tile in ee',
+  `      tileX: 14,
+      tileY: 13,`,
+  `      tileX: 13,
+      tileY: 14,`
+);
+
+assertReplace(
+  'Move airport_ost building tile in ee',
+  `      tileX: 32,
+      tileY: 3,`,
+  `      tileX: 32,
+      tileY: 2,`
+);
+
+assertReplace(
+  'Move airport_sued building tile in ee',
+  `      tileX: 24,
+      tileY: 20,`,
+  `      tileX: 24,
+      tileY: 22,`
+);
+
+// v1.3-6 / v1.4 / v1.5: Init Gamepad controller support & expose __PLF_API__ verification hook at EOF
 assertReplace(
   'Init Gamepad support and expose __PLF_API__ verification hook at EOF',
   `    (Bd = tf(i, {
@@ -2241,6 +2353,8 @@ ff();`,
 }
 window.__PLF_API__ = {
   getState: () => $,
+  getMapGrid: () => H,
+  getAirports: () => G,
   getWeapons: () => de,
   getWeaponOrder: () => fe,
   getWeaponImages: () => j,
@@ -2303,6 +2417,16 @@ window.__PLF_API__ = {
   launchCurveFeverTest: () => {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
     Bd = launchCurveFever(card, { twoPlayer: false }, { showBriefing: We, sound: F }, () => af());
+    return true;
+  },
+  launchPinballTest: (scenario = 'mediamarkt_8bit') => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchRetroPinball(card, { scenario, difficulty: 1, activePlayerId: 'prollo' }, { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_PINBALL__ = res; af(); });
+    return true;
+  },
+  launchPipeDreamTest: (host = 'christiane') => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPipeDream(card, { host, difficulty: 1 }, { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_PIPEDREAM__ = res; af(); });
     return true;
   },
   launchPoliceFightTest: (faction = 'oma', sev = 2) => {

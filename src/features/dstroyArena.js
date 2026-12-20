@@ -308,103 +308,122 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         }
       }
 
-      // ===== RENDER (classic MS-DOS 1995 palette) =====
+      // ===== RENDER (Rich Retro Pop-Art MS-DOS 1995) =====
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           const x = c * TILE;
           const y = r * TILE;
           ctx.fillStyle = (r + c) % 2 === 0 ? '#166534' : '#14532d';
           ctx.fillRect(x, y, TILE, TILE);
+          // Subtle grass tufts
+          ctx.fillStyle = 'rgba(134,239,172,0.16)';
+          ctx.fillRect(x + 8, y + 14, 3, 6);
+          ctx.fillRect(x + 30, y + 32, 3, 5);
           if (grid[r][c] === 1) {
+            // Beveled cobblestone masonry block
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(x, y, TILE, TILE);
             ctx.fillStyle = '#64748b';
-            ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+            ctx.fillRect(x + 2, y + 2, TILE - 4, 20);
+            ctx.fillRect(x + 2, y + 25, 21, 20);
+            ctx.fillRect(x + 26, y + 25, 20, 20);
             ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(x + 3, y + 3, TILE - 10, TILE - 10);
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2;
+            ctx.fillRect(x + 4, y + 4, TILE - 8, 5);
+            ctx.fillRect(x + 4, y + 27, 17, 4);
+            ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
             ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
           } else if (grid[r][c] === 2) {
-            ctx.fillStyle = '#a16207';
-            ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
-            ctx.fillStyle = '#eab308';
-            ctx.fillRect(x + 8, y + 8, TILE - 16, 10);
-            ctx.strokeStyle = '#451a03';
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
+            // Nailed wooden crate with diagonal cross-brace
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath(); ctx.roundRect(x + 3, y + 3, TILE - 6, TILE - 6, 5); ctx.fill();
+            ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(x + 7, y + 7, TILE - 14, TILE - 14);
+            ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(x + 7, y + 7); ctx.lineTo(x + TILE - 7, y + TILE - 7);
+            ctx.moveTo(x + TILE - 7, y + 7); ctx.lineTo(x + 7, y + TILE - 7);
+            ctx.stroke();
+            ctx.fillStyle = '#fde68a';
+            for (const [rx, ry] of [[8,8],[TILE-8,8],[8,TILE-8],[TILE-8,TILE-8]]) {
+              ctx.beginPath(); ctx.arc(x + rx, y + ry, 1.6, 0, Math.PI * 2); ctx.fill();
+            }
           }
         }
       }
 
-      // Power-ups
+      // Power-ups (glowing badges)
       const pEmoji = { bomb: '💣', flame: '🔥', speed: '👟', freeze: '❄️', shield: '🛡️' };
-      ctx.font = '24px sans-serif';
+      ctx.font = '22px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const pu of powerups) {
-        ctx.fillStyle = 'rgba(15,23,42,0.75)';
-        ctx.beginPath();
-        ctx.arc(pu.c * TILE + TILE / 2, pu.r * TILE + TILE / 2, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillText(pEmoji[pu.kind], pu.c * TILE + TILE / 2, pu.r * TILE + TILE / 2 + 1);
+        const px = pu.c * TILE + TILE / 2;
+        const py = pu.r * TILE + TILE / 2;
+        ctx.fillStyle = 'rgba(250,204,21,0.28)';
+        ctx.beginPath(); ctx.arc(px, py, 20 + Math.sin(now / 150) * 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillText(pEmoji[pu.kind], px, py + 1);
       }
 
-      // Bombs
+      // Glossy bombs with sparking fuse
       for (const b of bombs) {
         const pulse = 1 + Math.sin(now / 70) * 0.12;
         const bx = b.c * TILE + TILE / 2;
         const by = b.r * TILE + TILE / 2;
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(bx, by, 15 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = b.fuse < 0.7 ? '#ef4444' : '#facc15';
-        ctx.beginPath();
-        ctx.arc(bx + 6, by - 12, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath(); ctx.ellipse(bx, by + 13, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+        const bg = ctx.createRadialGradient(bx - 5, by - 5, 2, bx, by, 16);
+        bg.addColorStop(0, '#64748b'); bg.addColorStop(0.5, '#0f172a'); bg.addColorStop(1, '#020617');
+        ctx.fillStyle = bg; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(bx, by, 14.5 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = b.fuse < 0.7 ? '#ef4444' : '#fde047';
+        ctx.beginPath(); ctx.arc(bx + 7, by - 14, 5 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Flames
+      // Layered glowing cross-flames
       for (const fl of flames) {
-        ctx.fillStyle = 'rgba(249,115,22,0.92)';
-        ctx.fillRect(fl.c * TILE + 2, fl.r * TILE + 2, TILE - 4, TILE - 4);
+        ctx.fillStyle = 'rgba(239,68,68,0.85)';
+        ctx.beginPath(); ctx.roundRect(fl.c * TILE + 2, fl.r * TILE + 2, TILE - 4, TILE - 4, 10); ctx.fill();
+        ctx.fillStyle = 'rgba(249,115,22,0.95)';
+        ctx.beginPath(); ctx.roundRect(fl.c * TILE + 7, fl.r * TILE + 7, TILE - 14, TILE - 14, 8); ctx.fill();
         ctx.fillStyle = '#fef08a';
-        ctx.fillRect(fl.c * TILE + 12, fl.r * TILE + 12, TILE - 24, TILE - 24);
+        ctx.beginPath(); ctx.roundRect(fl.c * TILE + 14, fl.r * TILE + 14, TILE - 28, TILE - 28, 6); ctx.fill();
       }
 
-      // Monsters
+      // Expressive detailed Monsters
       for (const m of monsters) {
         if (!m.alive) continue;
+        const bob = Math.sin(now / 140 + m.x) * 2.5;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(m.x, m.y + 13, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = freezeTimer > 0 ? '#38bdf8' : m.kind === 'slime' ? '#84cc16' : '#ef4444';
-        ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, 15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(m.x, m.y + bob, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(m.x - 6, m.y - 5, 4, 4);
-        ctx.fillRect(m.x + 2, m.y - 5, 4, 4);
+        ctx.beginPath(); ctx.arc(m.x - 5, m.y + bob - 4, 4, 0, Math.PI * 2); ctx.arc(m.x + 5, m.y + bob - 4, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath(); ctx.arc(m.x - 5, m.y + bob - 3, 2, 0, Math.PI * 2); ctx.arc(m.x + 5, m.y + bob - 3, 2, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Players (cute Dstroy helmet characters!)
+      // Detailed Dstroy helmet heroes
       for (const pl of players) {
         if (pl.hp <= 0) continue;
         if (pl.invuln > 0 && Math.floor(now / 90) % 2 === 0) continue;
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.beginPath(); ctx.ellipse(pl.x, pl.y + 14, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = pl.color;
-        ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(pl.x, pl.y, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(pl.x, pl.y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(pl.x - 7, pl.y - 4, 14, 8);
+        ctx.beginPath(); ctx.roundRect(pl.x - 9, pl.y - 5, 18, 10, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(pl.x - 5, pl.y - 2, 3, 4);
+        ctx.fillRect(pl.x + 2, pl.y - 2, 3, 4);
         if (pl.shield > 0) {
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(pl.x, pl.y, 20, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(pl.x, pl.y, 21, 0, Math.PI * 2); ctx.stroke();
         }
       }
 

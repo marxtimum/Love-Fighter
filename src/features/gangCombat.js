@@ -294,10 +294,19 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     return res;
   }
 
+  // Forward-only lane shooting: units can ONLY fire straight ahead on their OWN row!
+  function isValidForwardTarget(u, t) {
+    if (!u || !t || !t.alive || t.team === u.team) return false;
+    if (t.row !== u.row) return false;
+    const range = getWeapon(u).range || 1;
+    if (u.team === 'ally') {
+      return t.col > u.col && t.col - u.col <= range;
+    }
+    return t.col < u.col && u.col - t.col <= range;
+  }
+
   function getTargetsInRange(u) {
-    const w = getWeapon(u);
-    const range = w.range || 1;
-    return units.filter((t) => t.alive && t.team !== u.team && distTiles(u, t) <= range);
+    return units.filter((t) => isValidForwardTarget(u, t));
   }
 
   function performAttack(attacker, target) {
@@ -463,7 +472,16 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       performCover(u);
       return;
     }
-    moves.sort((a, b) => Math.abs(a.col - goal.col) + Math.abs(a.row - goal.row) - (Math.abs(b.col - goal.col) + Math.abs(b.row - goal.row)));
+    const desiredRange = Math.max(1, Math.min(3, getWeapon(u).range || 1));
+    moves.sort((a, b) => {
+      const scoreCell = (m) => {
+        const rowDiff = Math.abs(m.row - goal.row);
+        const onCorrectSide = u.team === 'ally' ? m.col < goal.col : m.col > goal.col;
+        const distCol = Math.abs(m.col - goal.col);
+        return rowDiff * 10 + (onCorrectSide ? 0 : 12) + Math.abs(distCol - desiredRange);
+      };
+      return scoreCell(a) - scoreCell(b);
+    });
     performMove(u, moves[0].col, moves[0].row);
   }
 
@@ -615,7 +633,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const cell = getCellFromEvent(e);
     if (!cell) return;
     const clickedEnemy = units.find((x) => x.alive && x.team === 'enemy' && x.col === cell.col && x.row === cell.row);
-    if (clickedEnemy && distTiles(u, clickedEnemy) <= (getWeapon(u).range || 1)) {
+    if (clickedEnemy && isValidForwardTarget(u, clickedEnemy)) {
       performAttack(u, clickedEnemy);
       return;
     }
@@ -723,38 +741,84 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Background & backdrop
-    ctx.fillStyle = theme.sky1;
-    ctx.fillRect(0, 0, CW, CH);
-    ctx.fillStyle = theme.road;
-    ctx.fillRect(0, GRID_Y - 12, CW, ROWS * CELL_H + 24);
+    // Rich Retro Pop-Art street & neon storefront skyline
+    const skyG = ctx.createLinearGradient(0, 0, 0, GRID_Y);
+    skyG.addColorStop(0, '#090d16');
+    skyG.addColorStop(1, theme.sky1);
+    ctx.fillStyle = skyG;
+    ctx.fillRect(0, 0, CW, GRID_Y);
 
-    // Subtle skyline bar
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, CW, 56);
+    // Neon Pop-Art storefronts along top curb
+    const shops = [
+      { x: 24, w: 120, name: 'PIZZA', c: '#ef4444' },
+      { x: 170, w: 132, name: 'ARCADE', c: '#a855f7' },
+      { x: 332, w: 112, name: 'BAR', c: '#f59e0b' },
+      { x: 472, w: 130, name: 'WAFFEN', c: '#06b6d4' },
+      { x: 632, w: 124, name: 'KIOSK', c: '#22c55e' },
+    ];
+    for (const sh of shops) {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(sh.x, 4, sh.w, GRID_Y - 12);
+      ctx.fillStyle = sh.c + '33';
+      ctx.fillRect(sh.x + 8, 28, sh.w - 16, GRID_Y - 38);
+      ctx.strokeStyle = sh.c;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sh.x + 1, 5, sh.w - 2, GRID_Y - 14);
+      ctx.fillStyle = sh.c;
+      ctx.font = 'bold 12px Bangers, Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(sh.name, sh.x + sh.w / 2, 21);
+    }
+
+    // Cracked asphalt road + curb strip
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, GRID_Y - 8, CW, 8);
+    ctx.fillStyle = theme.road;
+    ctx.fillRect(0, GRID_Y, CW, ROWS * CELL_H + 24);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let r = 0; r < ROWS; r++) {
+      ctx.fillRect(GRID_X + 4 * CELL_W - 18, GRID_Y + r * CELL_H + 14, 36, 26); // Crosswalk stripes!
+    }
+
+    // Header badge bar
+    ctx.fillStyle = 'rgba(9,13,22,0.82)';
+    ctx.fillRect(0, CH - 24, CW, 24);
     ctx.fillStyle = theme.line;
-    ctx.font = 'bold 20px Bangers, Impact, sans-serif';
+    ctx.font = 'bold 12px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`⚔️ ${theme.title}`, 22, 34);
+    ctx.fillText(`⚔️ ${theme.title} · NUR NACH VORNE SCHIESSEN!`, 18, CH - 8);
     ctx.textAlign = 'right';
-    ctx.font = 'bold 13px "JetBrains Mono", monospace';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`LINKS: DEINE GANG (${units.filter((u) => u.team === 'ally' && u.alive).length})   |   RECHTS: ${FACTION_META[faction]?.label.toUpperCase() || 'GEGNER'}`, CW - 22, 34);
+    ctx.fillText(`CREW: ${units.filter((u) => u.team === 'ally' && u.alive).length}  vs  ${FACTION_META[faction]?.label.toUpperCase() || 'GEGNER'}`, CW - 18, CH - 8);
 
     const active = getActiveUnit();
     const moveCells = !busy && !finished && active && active.team === 'ally' ? getMoveCells(active) : [];
     const targetIds = !busy && !finished && active && active.team === 'ally' ? new Set(getTargetsInRange(active).map((t) => t.id)) : new Set();
 
-    // Draw grid
+    // Draw grid + forward-only firing sight corridor!
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const x = GRID_X + c * CELL_W;
         const y = GRID_Y + r * CELL_H;
         ctx.fillStyle = (c + r) % 2 === 0 ? theme.tileA : theme.tileB;
         ctx.fillRect(x, y, CELL_W, CELL_H);
-        ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+        ctx.strokeStyle = 'rgba(15,23,42,0.38)';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x, y, CELL_W, CELL_H);
+
+        // Highlight forward firing lane for active unit!
+        if (!busy && !finished && active && r === active.row) {
+          const wr = getWeapon(active).range || 1;
+          const inLane = active.team === 'ally' ? c > active.col && c - active.col <= wr : c < active.col && active.col - c <= wr;
+          if (inLane) {
+            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.18)' : 'rgba(239,68,68,0.14)';
+            ctx.fillRect(x + 2, y + 2, CELL_W - 4, CELL_H - 4);
+            ctx.fillStyle = active.team === 'ally' ? 'rgba(251,191,36,0.45)' : 'rgba(239,68,68,0.35)';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(active.team === 'ally' ? '▸' : '◂', x + CELL_W / 2, y + CELL_H / 2 + 5);
+          }
+        }
 
         if (moveCells.some((m) => m.col === c && m.row === r)) {
           ctx.fillStyle = hoverCell && hoverCell.col === c && hoverCell.row === r ? 'rgba(74,222,128,0.45)' : 'rgba(16,185,129,0.22)';
@@ -763,8 +827,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       }
     }
 
-    // Center divider line
-    ctx.strokeStyle = 'rgba(254,240,138,0.45)';
+    // Center dashed lane divider
+    ctx.strokeStyle = 'rgba(254,240,138,0.5)';
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 8]);
     ctx.beginPath();
@@ -773,24 +837,50 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Draw covers
+    // Detailed Pop-Art covers (wooden cross-braced crates, steel dumpsters, striped concrete barriers!)
     for (const cov of covers) {
       if (cov.hp <= 0) continue;
       const pt = cellCenter(cov.col, cov.row);
       ctx.save();
-      ctx.fillStyle = 'rgba(9,13,22,0.42)';
-      ctx.fillRect(pt.x - 24, pt.y - 12, 52, 34);
-      ctx.fillStyle = cov.kind === 'dumpster' ? '#15803d' : cov.kind === 'barrier' ? '#64748b' : '#b45309';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.roundRect(pt.x - 26, pt.y - 18, 52, 34, 5);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = 'rgba(9,13,22,0.5)';
+      ctx.beginPath(); ctx.roundRect(pt.x - 24, pt.y - 10, 52, 34, 5); ctx.fill();
+      if (cov.kind === 'dumpster') {
+        ctx.fillStyle = '#15803d'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 18, 54, 34, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(pt.x - 25, pt.y - 16, 50, 9);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(pt.x - 19, pt.y - 3, 6, 15);
+        ctx.fillRect(pt.x + 13, pt.y - 3, 6, 15);
+      } else if (cov.kind === 'barrier') {
+        ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(pt.x - 27, pt.y - 16, 54, 30, 5); ctx.fill(); ctx.stroke();
+        for (let sx = -20; sx <= 16; sx += 16) {
+          ctx.fillStyle = sx % 32 === 0 ? '#ef4444' : '#f8fafc';
+          ctx.fillRect(pt.x + sx, pt.y - 13, 10, 11);
+        }
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(pt.x - 20, pt.y - 18, 3.5, 0, Math.PI * 2); ctx.arc(pt.x + 20, pt.y - 18, 3.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(pt.x - 26, pt.y - 18, 52, 34, 4); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.5;
+        ctx.strokeRect(pt.x - 21, pt.y - 13, 42, 24);
+        ctx.beginPath();
+        ctx.moveTo(pt.x - 21, pt.y - 13); ctx.lineTo(pt.x + 21, pt.y + 11);
+        ctx.moveTo(pt.x + 21, pt.y - 13); ctx.lineTo(pt.x - 21, pt.y + 11);
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        for (const [rx, ry] of [[-21,-13],[21,-13],[-21,11],[21,11]]) {
+          ctx.beginPath(); ctx.arc(pt.x + rx, pt.y + ry, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = 'rgba(9,13,22,0.82)';
+      ctx.beginPath(); ctx.roundRect(pt.x - 18, pt.y + 4, 36, 13, 4); ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 10px "JetBrains Mono", monospace';
+      ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`🛡️ ${cov.hp}`, pt.x, pt.y + 4);
+      ctx.fillText(`🛡${cov.hp}`, pt.x, pt.y + 14);
       ctx.restore();
     }
 
@@ -945,6 +1035,18 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     canvas.removeEventListener('pointerdown', onClick);
     window.removeEventListener('keydown', onKey);
   }
+
+  window.__PLF_COMBAT_CHECK__ = () => {
+    const a = getActiveUnit();
+    if (!a) return null;
+    const valid = getTargetsInRange(a).map((t) => ({ id: t.id, col: t.col, row: t.row }));
+    const enemies = units.filter((u) => u.alive && u.team !== a.team).map((u) => ({ id: u.id, col: u.col, row: u.row }));
+    return {
+      active: { id: a.id, col: a.col, row: a.row, team: a.team, range: getWeapon(a).range || 1 },
+      validTargets: valid,
+      allEnemies: enemies,
+    };
+  };
 
   return cleanup;
 }

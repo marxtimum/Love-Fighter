@@ -165,45 +165,84 @@ export function launchWernerFinale(container, player, deps, onFinish) {
         return;
       }
 
-      // Draw rooftop night scene
-      ctx.fillStyle = '#0f172a';
+      // Draw rooftop night scene with stars & tiled roof
+      const night = ctx.createLinearGradient(0, 0, 0, 290);
+      night.addColorStop(0, '#020617');
+      night.addColorStop(1, '#1e293b');
+      ctx.fillStyle = night;
       ctx.fillRect(0, 0, CW, CH);
+      ctx.fillStyle = 'rgba(254,249,195,0.75)';
+      for (let i = 0; i < 28; i++) ctx.fillRect((i * 89 + 17) % CW, (i * 37 + 11) % 210, 2, 2);
+
+      // Sloped brick rooftop with shingle rows
       ctx.fillStyle = '#7c2d12';
       ctx.beginPath(); ctx.moveTo(0, 320); ctx.lineTo(CW / 2, 230); ctx.lineTo(CW, 320); ctx.lineTo(CW, CH); ctx.lineTo(0, CH); ctx.fill();
+      ctx.strokeStyle = 'rgba(67,20,7,0.55)'; ctx.lineWidth = 2;
+      for (let ry = 250; ry < CH; ry += 18) {
+        ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(CW, ry); ctx.stroke();
+      }
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 320); ctx.lineTo(CW / 2, 230); ctx.lineTo(CW, 320); ctx.stroke();
 
       // Target orange Maus beam
       const tx = CW / 2 + targetAngle * 5.2;
-      ctx.fillStyle = 'rgba(249,115,22,0.22)';
-      ctx.beginPath(); ctx.moveTo(CW / 2, 230); ctx.lineTo(tx - 48, 0); ctx.lineTo(tx + 48, 0); ctx.fill();
-      ctx.font = '32px sans-serif';
+      const tGrad = ctx.createLinearGradient(CW / 2, 230, tx, 0);
+      tGrad.addColorStop(0, 'rgba(249,115,22,0.34)');
+      tGrad.addColorStop(1, 'rgba(249,115,22,0.06)');
+      ctx.fillStyle = tGrad;
+      ctx.beginPath(); ctx.moveTo(CW / 2, 230); ctx.lineTo(tx - 54, 0); ctx.lineTo(tx + 54, 0); ctx.fill();
+      ctx.font = '34px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('🧡🐭', tx, 44);
 
       // Dish aiming beam
       const dx = CW / 2 + dishAngle * 5.2;
-      ctx.strokeStyle = aligned ? '#4ade80' : '#38bdf8';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(CW / 2, 230); ctx.lineTo(dx, 26); ctx.stroke();
-
-      // Dish
       ctx.save();
-      ctx.translate(CW / 2, 230);
+      ctx.strokeStyle = aligned ? '#4ade80' : '#38bdf8';
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.moveTo(CW / 2, 230); ctx.lineTo(dx, 26); ctx.stroke();
+      ctx.restore();
+
+      // Steel mounting mast
+      ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+      ctx.fillRect(CW / 2 - 7, 224, 14, 46); ctx.strokeRect(CW / 2 - 7, 224, 14, 46);
+
+      // Detailed parabolic satellite dish with LNB feed horn
+      ctx.save();
+      ctx.translate(CW / 2, 228);
       ctx.rotate((dishAngle * Math.PI) / 180);
-      ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(0, 0, 42, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const dGrad = ctx.createLinearGradient(-44, 0, 44, -22);
+      dGrad.addColorStop(0, '#cbd5e1'); dGrad.addColorStop(0.5, '#f8fafc'); dGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = dGrad; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, 0, 46, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // LNB feed arm & horn
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(-26, -12); ctx.lineTo(0, -48); ctx.moveTo(26, -12); ctx.lineTo(0, -48); ctx.stroke();
+      ctx.fillStyle = aligned ? '#4ade80' : '#f97316'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, -48, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Welding sparks
       if (welding && aligned) {
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath(); ctx.arc(0, -10, 12 + Math.random() * 8, 0, Math.PI * 2); ctx.fill();
+        for (let s = 0; s < 6; s++) {
+          const sa = Math.random() * Math.PI * 2;
+          const sr = 8 + Math.random() * 20;
+          ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#f97316';
+          ctx.beginPath(); ctx.arc(Math.cos(sa) * sr, -12 + Math.sin(sa) * sr, 3, 0, Math.PI * 2); ctx.fill();
+        }
       }
       ctx.restore();
 
-      // 4 bolt progress bars
+      // 4 labeled bolt progress bars
       for (let i = 0; i < 4; i++) {
-        const bx = 170 + i * 105;
-        ctx.fillStyle = '#1e293b'; ctx.fillRect(bx, 330, 86, 18);
+        const bx = 166 + i * 106;
+        ctx.fillStyle = '#090d16'; ctx.fillRect(bx - 2, 326, 90, 24);
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(bx, 328, 86, 20);
         ctx.fillStyle = bolts[i] >= 100 ? '#22c55e' : '#f97316';
-        ctx.fillRect(bx + 2, 332, (82 * bolts[i]) / 100, 14);
-        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.strokeRect(bx, 330, 86, 18);
+        ctx.fillRect(bx + 2, 330, (82 * bolts[i]) / 100, 16);
+        ctx.strokeStyle = bolts[i] >= 100 ? '#4ade80' : '#f8fafc'; ctx.lineWidth = 2; ctx.strokeRect(bx, 328, 86, 20);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        ctx.fillText(`BOLZEN ${i + 1}`, bx + 43, 341);
       }
 
       rafId = requestAnimationFrame(loop);

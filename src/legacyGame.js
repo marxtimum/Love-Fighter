@@ -17,6 +17,8 @@ import { launchHelmutFinale } from './features/helmutFinale.js';
 import { launchWernerFinale } from './features/wernerFinale.js';
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './features/keybindings.js';
 import { launchLoveWorms } from './features/loveWorms.js';
+import { launchPipeDream } from './features/pipeDream.js';
+import { launchRetroPinball } from './features/retroPinball.js';
 
 (function () {
   let e = document.createElement(`link`).relList;
@@ -1041,8 +1043,8 @@ var z = [
   H = [
     `^^^^....................~~~.........^^`,
     `^^..#####..#######.....~~~....#####.^^`,
-    `^...#...#..#.....#....~~~.....#...#..^`,
-    `....##HHHHHHHHHHHHHHHH===HHHH###A##...`,
+    `^...#...#..#.....#....~~~.....#.A.#..^`,
+    `....##HHHHHHHHHHHHHHHH===HHHH######...`,
     `....#.H.#..#...#.#...~~~....H.#...#...`,
     `..####H#U#######.#..~~~.....H.#...#...`,
     `..#...H.#..#...#.#..~~~.....H.#...#...`,
@@ -1052,28 +1054,28 @@ var z = [
     `..#...H.#..#...#.#~~~.......H.........`,
     `..#...HHHHHHHHHHHH====HHHHHHH.........`,
     `..#....#...#...U..~~~..#....#.........`,
-    `..#....#...###A#..~~~..######.........`,
-    `..##########......~~~.................`,
+    `..#....#...#####..~~~..######.........`,
+    `..##########.A....~~~.................`,
     `~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
     `~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
     `~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
     `^^^^,#,..............,,,,,,,,,,,,^^^^^`,
     `^^^^,###########################,^^^^^`,
-    `^^^^,#,,,,,,,,,#,,,,,,,,A,,,,,,#,^^^^^`,
+    `^^^^,#,,,,,,,,,#,,,,,,,,,,,,,,,#,^^^^^`,
     `^^^^,###########################,^^^^^`,
-    `^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,^^^^^^`,
+    `^^^^^,,,,,,,,,,,,,,,,,,,A,,,,,,,^^^^^^`,
     `~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
   ],
   U = H.length,
   W = H[0].length,
   G = [
-    { id: `airport_muc`, name: `Flughafen München (MUC)`, shortName: `Flughafen MUC`, x: 14, y: 13, ticketPrice: 130 },
+    { id: `airport_muc`, name: `Flughafen München (MUC)`, shortName: `Flughafen MUC`, x: 13, y: 14, ticketPrice: 130 },
     {
       id: `airport_ost`,
       name: `Regionalflugplatz Deggendorf / Bayerischer Wald`,
       shortName: `Flugplatz Deggendorf`,
       x: 32,
-      y: 3,
+      y: 2,
       ticketPrice: 130,
     },
     {
@@ -1081,7 +1083,7 @@ var z = [
       name: `Küsten-Piste Praia do Barranco (Algarve / Portugal)`,
       shortName: `Piste Barranco Süd`,
       x: 24,
-      y: 20,
+      y: 22,
       ticketPrice: 150,
     },
   ],
@@ -1454,8 +1456,8 @@ var z = [
       emoji: `✈️`,
       district: `Erdinger Moos`,
       archRegion: `munich`,
-      tileX: 14,
-      tileY: 13,
+      tileX: 13,
+      tileY: 14,
       roofColor: `#0284c7`,
       accentColor: `#f8fafc`,
       npcName: `Flugkapitän`,
@@ -1473,7 +1475,7 @@ var z = [
       district: `Deggendorf / Tor zum Wald`,
       archRegion: `deggendorf_wald`,
       tileX: 32,
-      tileY: 3,
+      tileY: 2,
       roofColor: `#0369a1`,
       accentColor: `#e0f2fe`,
       npcName: `Buschpilot`,
@@ -1491,7 +1493,7 @@ var z = [
       district: `Praia do Barranco (Portugal)`,
       archRegion: `tropics`,
       tileX: 24,
-      tileY: 20,
+      tileY: 22,
       roofColor: `#0d9488`,
       accentColor: `#ccfbf1`,
       npcName: `Insel-Pilot`,
@@ -34114,1043 +34116,7 @@ function ps(e, t, n, r, i, a) {
   return { cx: u, cy: d, t: l, dist: Math.hypot(e - u, t - d) };
 }
 function ms(e, t, n) {
-  let r = t.scenario ?? `mediamarkt_8bit`,
-    i = Jo[r] ?? Jo.mediamarkt_8bit,
-    a = ds(t.difficulty ?? 1, 0.5, 3),
-    o = t.activePlayerId ?? `prollo`,
-    s = Math.round(i.targetScore * (0.85 + a * 0.15)),
-    c = !1,
-    l = null;
-  (us(Ni.bg_cyber_arcade), us(k[i.npcPortrait]), us(k[i.coNpcPortrait]), us(k[o]));
-  let u = We(
-    e,
-    {
-      title: i.title,
-      subtitle: `${i.subtitle} · Ziel: ${s.toLocaleString(`de-DE`)} PTS`,
-      icon: `🕹️`,
-      goal: `Knacke mit Bumper-Combos, <strong>${i.dropLetters.join(`-`)}-Multiball</strong> und der <strong>${i.jackpotIcon} ${i.jackpotLabel}</strong> den Ziel-Highscore von <strong>${s.toLocaleString(`de-DE`)} Punkten</strong>!`,
-      controls: [
-        `<strong>LEERTASTE / ↓</strong>: Feder-Plunger spannen & loslassen (Skill-Shot!)`,
-        `<strong>A / ← / ShiftLinks</strong>: Linker Flipperfinger`,
-        `<strong>D / → / ShiftRechts</strong>: Rechter Flipperfinger`,
-        `<strong>W / ↑</strong>: Tisch anstoßen (Nudge – Vorsicht vor TILT!)`,
-      ],
-      risk: `3 Kugeln (je 10s Ball-Saver-Schild beim Start) – zu wildes Rütteln [W/↑] löst TILT aus und sperrt kurz die Flipper!`,
-      accentColor: i.accent,
-      previewKind: `cyber_pinball`,
-      extraHtml: `
-      <div style="display:flex; align-items:center; gap:10px; background:rgba(2,6,23,0.68); border:2px solid #1e293b; border-radius:10px; padding:8px 12px;">
-        <img src="${k[i.npcPortrait]}" alt="${i.npcName}" style="width:46px; height:46px; border-radius:9px; object-fit:cover; border:2px solid ${i.accent};" />
-        <div style="font-size:13px; color:#e2e8f0; line-height:1.35;">
-          <strong style="color:${i.accent};">${i.npcName}:</strong> ${i.introLine}
-        </div>
-      </div>
-    `,
-    },
-    () => {
-      c || (l = d());
-    }
-  );
-  function d() {
-    let t = 0,
-      a = !1,
-      o = !1,
-      l = 1,
-      u = 0,
-      d = 3,
-      f = 0,
-      p = 0,
-      m = 0,
-      h = 1,
-      g = 0,
-      _ = 0,
-      v = !0,
-      y = 10,
-      b = !0,
-      x = !1,
-      S = 0,
-      C = 0,
-      w = !1,
-      T = 0,
-      E = 0,
-      D = 0,
-      O = 0,
-      A = 0,
-      j = 0,
-      M = 0,
-      N = 0,
-      P = i.npcPortrait,
-      I = i.npcName,
-      L = i.introLine,
-      R = 0,
-      z = [],
-      B = [],
-      V = [],
-      H = [];
-    for (let e = 0; e < 20; e++) {
-      let t = Math.PI + (e / 20) * Math.PI,
-        n = Math.PI + ((e + 1) / 20) * Math.PI;
-      H.push({
-        x1: 246 + Math.cos(t) * 216,
-        y1: 142 + Math.sin(t) * 120,
-        x2: 246 + Math.cos(n) * 216,
-        y2: 142 + Math.sin(n) * 120,
-        restitution: 0.72,
-      });
-    }
-    H.push(
-      { x1: ss, y1: 142, x2: ss, y2: 432, restitution: 0.65 },
-      { x1: ss, y1: 432, x2: 132, y2: 512, restitution: 0.55 },
-      { x1: os, y1: 142, x2: os, y2: 516, restitution: 0.6 },
-      { x1: as, y1: 134, x2: as, y2: 432, restitution: 0.65 },
-      { x1: as, y1: 432, x2: 322, y2: 512, restitution: 0.55 },
-      { x1: as, y1: 48, x2: as, y2: 134, restitution: 0.7, tag: `gate` },
-      { x1: 68, y1: 344, x2: 68, y2: 410, restitution: 0.58 },
-      { x1: 68, y1: 410, x2: 150, y2: 464, restitution: 0.48 },
-      { x1: 386, y1: 344, x2: 386, y2: 410, restitution: 0.58 },
-      { x1: 386, y1: 410, x2: 304, y2: 464, restitution: 0.48 },
-      { x1: 100, y1: 314, x2: 100, y2: 380, restitution: 0.65 },
-      { x1: 100, y1: 380, x2: 144, y2: 408, restitution: 0.65 },
-      { x1: 100, y1: 314, x2: 144, y2: 408, restitution: 0.95, kickSpeed: 540, tag: `slingshot_l` },
-      { x1: 354, y1: 314, x2: 354, y2: 380, restitution: 0.65 },
-      { x1: 354, y1: 380, x2: 310, y2: 408, restitution: 0.65 },
-      { x1: 354, y1: 314, x2: 310, y2: 408, restitution: 0.95, kickSpeed: 540, tag: `slingshot_r` },
-      { x1: 188, y1: 58, x2: 188, y2: 102, restitution: 0.72 },
-      { x1: 266, y1: 58, x2: 266, y2: 102, restitution: 0.72 }
-    );
-    let U = [
-        { x: 170, y: 176, r: 21, color: i.bumperColors[0], flash: 0, freq: i.chordFreqs[0] },
-        { x: 284, y: 176, r: 21, color: i.bumperColors[1], flash: 0, freq: i.chordFreqs[1] },
-        { x: 227, y: 232, r: 22, color: i.bumperColors[2], flash: 0, freq: i.chordFreqs[2] },
-        { x: 227, y: 132, r: 19, color: i.bumperColors[3], flash: 0, freq: i.chordFreqs[3] },
-      ],
-      W = i.dropLetters.map((e, t) => ({ letter: e, x: 45, y: 196 + t * 32, h: 24, down: !1, flash: 0 })),
-      G = [
-        { x: 146, y: 84, lit: !1, isSkillShot: !1 },
-        { x: 227, y: 74, lit: !1, isSkillShot: !0 },
-        { x: 308, y: 84, lit: !1, isSkillShot: !1 },
-      ],
-      K = [
-        {
-          side: `left`,
-          px: 150,
-          py: 464,
-          len: 63,
-          restAngle: 0.45,
-          activeAngle: -0.55,
-          angle: 0.45,
-          omega: 0,
-          pressed: !1,
-        },
-        {
-          side: `right`,
-          px: 304,
-          py: 464,
-          len: 63,
-          restAngle: Math.PI - 0.45,
-          activeAngle: Math.PI + 0.55,
-          angle: Math.PI - 0.45,
-          omega: 0,
-          pressed: !1,
-        },
-      ];
-    e.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; border-bottom:3px solid ${i.accent}; background:linear-gradient(90deg, #090d16 0%, #1e1b4b 100%);">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:26px;">🕹️</span>
-          <div>
-            <h2 style="font-size:21px; margin:0; color:#f8fafc;">${i.title}</h2>
-            <span style="font-size:12px; color:#cbd5e1; font-weight:700;">${i.badge} · Ziel-Highscore: ${s.toLocaleString(`de-DE`)} PTS</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" id="cp-nudge-btn" class="btn" style="padding:5px 11px; font-size:12.5px; border-color:${i.secondary}; color:${i.secondary};">
-            💥 Nudge [W / ↑]
-          </button>
-          <button type="button" id="cp-finish-btn" class="btn" style="padding:5px 11px; font-size:12.5px;">
-            🏁 Abrechnen
-          </button>
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px 14px; gap:8px;">
-        <div style="display:flex; justify-content:center; width:100%;">
-          <canvas id="cp-canvas" class="minigame-canvas" style="width:100%; max-width:${Yo}px; aspect-ratio:${Yo}/${Xo}; border:3px solid #090d16; border-radius:14px; box-shadow:5px 5px 0 #090d16; background:#090d16;"></canvas>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; color:#cbd5e1;">
-          <div>
-            <kbd class="hotkey-pill">A / ←</kbd> Links ·
-            <kbd class="hotkey-pill">D / →</kbd> Rechts ·
-            <kbd class="hotkey-pill">SPACE / ↓</kbd> Plunger halten ·
-            <kbd class="hotkey-pill">W / ↑</kbd> Nudge
-          </div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" id="cp-left-btn" class="btn btn-ocean" style="padding:5px 14px; font-size:12.5px;">◀ FLIPPER L</button>
-            <button type="button" id="cp-launch-btn" class="btn btn-amber" style="padding:5px 14px; font-size:12.5px;">🚀 PLUNGER</button>
-            <button type="button" id="cp-right-btn" class="btn btn-ocean" style="padding:5px 14px; font-size:12.5px;">FLIPPER R ▶</button>
-          </div>
-        </div>
-      </div>
-    `;
-    let ee = e.querySelector(`#cp-canvas`),
-      q = ee.getContext(`2d`),
-      te = e.querySelector(`#cp-nudge-btn`),
-      ne = e.querySelector(`#cp-finish-btn`),
-      re = e.querySelector(`#cp-left-btn`),
-      ie = e.querySelector(`#cp-right-btn`),
-      ae = e.querySelector(`#cp-launch-btn`);
-    function J(e, t) {
-      ((P = e === `main` ? i.npcPortrait : i.coNpcPortrait),
-        (I = e === `main` ? i.npcName : i.coNpcName),
-        (L = t),
-        (R = 1));
-    }
-    function oe(e, t, n, r) {
-      V.push({ x: e, y: t, text: n, color: r, life: 0.85, maxLife: 0.85 });
-    }
-    function se(e, t, n, r, i = 160) {
-      for (let a = 0; a < n; a++) {
-        let n = Math.random() * Math.PI * 2,
-          a = 35 + Math.random() * i;
-        B.push({
-          x: e,
-          y: t,
-          vx: Math.cos(n) * a,
-          vy: Math.sin(n) * a,
-          color: r,
-          size: 2.5 + Math.random() * 3.5,
-          life: 0.25 + Math.random() * 0.3,
-          maxLife: 0.55,
-        });
-      }
-    }
-    function ce(e, t, n, r, a = !0) {
-      a && ((f += 1), (p = 3.6), f > m && (m = f));
-      let o = h * (1 + Math.min(2, Math.floor(f / 4) * 0.25)),
-        s = Math.round(e * o);
-      ((u += s), r && oe(t, n, `${r} +${s.toLocaleString(`de-DE`)}`, i.secondary));
-    }
-    function le() {
-      ((w = !1), (C = 0), (y = 10), (b = !0));
-      for (let e of G) e.lit = !1;
-      z.push({ id: l++, x: 443, y: 472, vx: 0, vy: 0, inShooterLane: !0, trail: [], color: `#f8fafc` });
-    }
-    function ue() {
-      let e = z.length >= 2 ? 3 : 2;
-      for (
-        h = Math.min(5, h + 1),
-          y = Math.max(y, 8.5),
-          F.loveFanfare(),
-          E = 7,
-          T = 0.35,
-          J(`main`, i.multiballLine),
-          oe(cs, 260, `🔥 ${e}× MULTIBALL!`, `#f43f5e`);
-        z.length < e;
-      ) {
-        let e = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.8;
-        z.push({
-          id: l++,
-          x: cs + (Math.random() - 0.5) * 24,
-          y: 105,
-          vx: Math.cos(e) * 340,
-          vy: Math.sin(e) * 340,
-          inShooterLane: !1,
-          trail: [],
-          color: z.length === 1 ? `#38bdf8` : `#facc15`,
-        });
-      }
-      se(cs, 105, 26, i.accent, 210);
-    }
-    function de() {
-      if (!x) return;
-      x = !1;
-      let e = ds(S, 0.22, 1);
-      S = 0;
-      let t = !1;
-      for (let n of z) n.inShooterLane && n.y > 410 && ((n.vy = -(860 + e * 480)), (n.vx = -12), (t = !0));
-      t && (F.tone(190, 0.11, `sawtooth`, 0.14, 620), se(443, 485, 14, i.secondary, 130));
-    }
-    function fe() {
-      if (!(a || w)) {
-        if (((C += 0.38), (E = 6.5), (T = 0.22), F.bump(), C >= 1.06))
-          ((w = !0),
-            (K[0].pressed = !1),
-            (K[1].pressed = !1),
-            F.siren(),
-            oe(cs, 320, `🚨 TILT! FLIPPER GESPERRT!`, `#ef4444`),
-            J(`main`, `„TILT!! Nicht den ganzen Automaten aus der Verankerung reißen!“`));
-        else {
-          C >= 0.7 && oe(cs, 350, `⚠️ VORSICHT: FAST TILT!`, `#f59e0b`);
-          for (let e of z) e.inShooterLane || ((e.vy -= 165), (e.vx += (Math.random() - 0.5) * 150));
-        }
-      }
-    }
-    function pe() {
-      if (a) return;
-      a = !0;
-      let e = u >= s;
-      e ? F.win() : F.lose();
-      let t = e ? ds(0.76 + ((u - s) / Math.max(1, s)) * 0.24, 0.76, 1) : ds((u / Math.max(1, s)) * 0.72, 0.05, 0.72),
-        n = { won: e, score: u, scoreRatio: Number(t.toFixed(2)), maxCombo: m, jackpotsHit: _, scenario: r };
-      me = window.setTimeout(() => {
-        c || o || ((o = !0), _e(n));
-      }, 450);
-    }
-    let me = null,
-      he = null,
-      ge = null;
-    function _e(r) {
-      cancelAnimationFrame(t);
-      let a = r.won ? `#10b981` : `#f59e0b`;
-      e.innerHTML = `
-        <div class="modal-header" style="border-bottom:3px solid ${a}; background:#090d16;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:30px;">${r.won ? `🏆` : `🕹️`}</span>
-            <div>
-              <h2 style="font-size:24px; margin:0; color:#f8fafc;">${r.won ? `HIGHSCORE GEKNACKT!` : `GAME OVER – GUTE RUNDE!`}</h2>
-              <span style="font-size:13px; color:#94a3b8;">${i.title}</span>
-            </div>
-          </div>
-          <span class="action-tag" style="border-color:${a}; color:${a};">${r.score.toLocaleString(`de-DE`)} PTS</span>
-        </div>
-        <div class="modal-body" style="padding:18px; gap:14px;">
-          <div style="background:linear-gradient(180deg, rgba(15,23,42,0.9), rgba(9,13,22,0.97)), url('${Ni.bg_cyber_arcade}'); background-size:cover; background-position:center; border:3px solid #020617; border-radius:16px; padding:18px; box-shadow:5px 5px 0 #020617; display:flex; flex-direction:column; gap:14px;">
-            <div style="display:flex; align-items:center; gap:14px;">
-              <img src="${k[i.npcPortrait]}" alt="" style="width:78px; height:78px; border-radius:14px; object-fit:cover; border:3px solid ${a}; box-shadow:3px 3px 0 #020617;" />
-              <div style="background:rgba(15,23,42,0.92); border:2px solid #334155; border-left:5px solid ${a}; border-radius:12px; padding:12px 14px; flex:1; color:#f8fafc; font-size:15px; font-weight:700;">
-                <div style="color:${a}; font-size:12px; margin-bottom:3px;">${i.npcName}</div>
-                ${r.won ? i.winLine : `„Stark gezockt! ${r.score.toLocaleString(`de-DE`)} Punkte auf dem Tacho – nächstes Mal fällt der Rekord komplett!“`}
-              </div>
-            </div>
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; text-align:center;">
-              <div style="background:rgba(30,41,59,0.92); border:2px solid #020617; border-radius:12px; padding:10px;">
-                <div style="font-size:12px; color:#94a3b8; font-weight:700;">ENDSTAND</div>
-                <div style="font-size:24px; font-weight:900; color:#fef08a;">${r.score.toLocaleString(`de-DE`)}</div>
-              </div>
-              <div style="background:rgba(30,41,59,0.92); border:2px solid #020617; border-radius:12px; padding:10px;">
-                <div style="font-size:12px; color:#94a3b8; font-weight:700;">MAX COMBO</div>
-                <div style="font-size:24px; font-weight:900; color:#38bdf8;">🔥 ${r.maxCombo}×</div>
-              </div>
-              <div style="background:rgba(30,41,59,0.92); border:2px solid #020617; border-radius:12px; padding:10px;">
-                <div style="font-size:12px; color:#94a3b8; font-weight:700;">JACKPOTS</div>
-                <div style="font-size:24px; font-weight:900; color:#6ee7b7;">${i.jackpotIcon} ${r.jackpotsHit}</div>
-              </div>
-            </div>
-          </div>
-          <div style="display:flex; justify-content:center;">
-            <button type="button" id="cp-done-btn" class="btn btn-primary kb-focus" style="padding:12px 30px; font-size:17px; font-weight:900;">
-              ✅ [ENTER / LEERTASTE] Weiter
-            </button>
-          </div>
-        </div>
-      `;
-      let o = !1,
-        s = () => {
-          o || c || ((o = !0), (ge &&= (window.removeEventListener(`keydown`, ge), null)), F.click(), n(r));
-        },
-        l = (e) => {
-          (e.key === `Enter` || e.key === ` `) && (e.preventDefault(), e.stopPropagation(), s());
-        };
-      ((ge = l),
-        e.querySelector(`#cp-done-btn`)?.addEventListener(`click`, s),
-        (he = window.setTimeout(() => {
-          !o && !c && window.addEventListener(`keydown`, l);
-        }, 80)));
-    }
-    function ve(e) {
-      for (let t of K) {
-        let n = t.pressed && !w ? t.activeAngle : t.restAngle,
-          r = t.angle,
-          i = t.pressed ? 24 : 15.5,
-          a = ds(n - r, -i * e, i * e);
-        ((t.angle = r + a), (t.omega = a / e));
-      }
-      for (let t = z.length - 1; t >= 0; t--) {
-        let n = z[t];
-        if (((n.vy += $o * e), (n.vx *= 1 - 0.06 * e), (n.vy *= 1 - 0.04 * e), n.inShooterLane)) {
-          let e = 482 + S * 28;
-          (n.y + Qo > e && n.vy >= 0 && ((n.y = e - Qo), (n.vy = 0), (n.vx = 0)),
-            n.x < 412.8 && (n.inShooterLane = !1));
-        } else
-          y > 0 &&
-            n.y + Qo >= 500 &&
-            n.x > 140 &&
-            n.x < 314 &&
-            n.vy > 0 &&
-            ((n.y = 490.8),
-            (n.vy = -790),
-            (n.vx = (Math.random() - 0.5) * 190),
-            F.shinySparkle(),
-            se(n.x, 500, 16, `#34d399`, 170),
-            oe(cs, 465, `⚡ BALL SAVED!`, `#34d399`));
-        ((n.x += n.vx * e),
-          (n.y += n.vy * e),
-          n.x < 39.2 && ((n.x = 39.2), n.vx < 0 && (n.vx = -n.vx * 0.65)),
-          n.x > 452.8 && ((n.x = 452.8), n.vx > 0 && (n.vx = -n.vx * 0.65)));
-        for (let e of H) {
-          if (e.tag === `gate` && n.inShooterLane) continue;
-          let t = ps(n.x, n.y, e.x1, e.y1, e.x2, e.y2);
-          if (t.dist < 11) {
-            let r = t.dist > 1e-5 ? (n.x - t.cx) / t.dist : 0,
-              a = t.dist > 1e-5 ? (n.y - t.cy) / t.dist : -1;
-            ((n.x = t.cx + r * 11), (n.y = t.cy + a * 11));
-            let o = n.vx * r + n.vy * a;
-            o < 0 &&
-              ((n.vx -= (1 + e.restitution) * o * r),
-              (n.vy -= (1 + e.restitution) * o * a),
-              e.kickSpeed &&
-                !w &&
-                ((n.vx += r * e.kickSpeed * 0.68),
-                (n.vy += a * e.kickSpeed * 0.68),
-                F.tone(360, 0.06, `square`, 0.09, 640),
-                e.tag === `slingshot_l` && (j = 1),
-                e.tag === `slingshot_r` && (M = 1),
-                ce(250, t.cx, t.cy, void 0, !1),
-                se(t.cx, t.cy, 8, i.accent, 120)));
-          }
-        }
-        for (let e of K) {
-          let t = e.px + Math.cos(e.angle) * e.len,
-            r = e.py + Math.sin(e.angle) * e.len,
-            i = ps(n.x, n.y, e.px, e.py, t, r),
-            a = Qo + (8.5 - i.t * 2.2);
-          if (i.dist < a) {
-            let t = i.dist > 1e-5 ? (n.x - i.cx) / i.dist : 0,
-              r = i.dist > 1e-5 ? (n.y - i.cy) / i.dist : -1;
-            ((n.x = i.cx + t * a), (n.y = i.cy + r * a));
-            let o = i.t * e.len,
-              s = -e.omega * o * Math.sin(e.angle),
-              c = e.omega * o * Math.cos(e.angle),
-              l = n.vx - s,
-              u = n.vy - c,
-              d = l * t + u * r;
-            if (d < 0) {
-              let a = Math.abs(e.omega) > 1 ? 0.58 : 0.42;
-              if (
-                ((n.vx = n.vx - (1 + a) * d * t + s * 0.52),
-                (n.vy = n.vy - (1 + a) * d * r + c * 0.52),
-                Math.abs(e.omega) > 4 && r < -0.15)
-              ) {
-                let e = 240 + i.t * 240;
-                ((n.vx += t * e * 0.55), (n.vy -= e * 0.72));
-              }
-            }
-          }
-        }
-        if (!w) {
-          for (let e of U) {
-            let t = n.x - e.x,
-              r = n.y - e.y,
-              a = Math.hypot(t, r),
-              o = Qo + e.r;
-            if (a < o) {
-              let s = a > 1e-5 ? t / a : 0,
-                c = a > 1e-5 ? r / a : -1;
-              ((n.x = e.x + s * (o + 1)),
-                (n.y = e.y + c * (o + 1)),
-                (n.vx = s * 550 + (Math.random() - 0.5) * 45),
-                (n.vy = c * 550),
-                (e.flash = 1),
-                F.tone(e.freq, 0.09, `triangle`, 0.12, e.freq * 1.25),
-                (E = Math.max(E, 3.2)),
-                (T = Math.max(T, 0.09)),
-                se(e.x + s * e.r, e.y + c * e.r, 10, e.color, 150),
-                ce(450, e.x, e.y - 16, f >= 3 ? `${f + 1}×!` : void 0, !0),
-                (g = Math.min(100, g + 8.5)),
-                g >= 100
-                  ? ((g = 0), (v = !0), ue())
-                  : f > 0 && f % 6 == 0 && J(`co`, i.comboLines[((f / 6) % i.comboLines.length) | 0]));
-            }
-          }
-          for (let e of W)
-            e.down ||
-              (Math.abs(n.x - e.x) < 19.2 &&
-                Math.abs(n.y - e.y) < Qo + e.h * 0.5 &&
-                ((e.down = !0),
-                (e.flash = 1),
-                (n.vx = Math.abs(n.vx) * 0.85 + 160),
-                F.lockPinSet(),
-                se(e.x + 8, e.y, 14, i.secondary, 145),
-                ce(900, e.x + 28, e.y, `${e.letter}!`, !0),
-                (g = Math.min(100, g + 16)),
-                W.every((e) => e.down) &&
-                  (setTimeout(() => {
-                    for (let e of W) e.down = !1;
-                  }, 900),
-                  ue())));
-        }
-        let r = Math.hypot(n.vx, n.vy);
-        if (!n.inShooterLane && r < 28) {
-          n.stuckTime = (n.stuckTime || 0) + e;
-          if (n.stuckTime > 1.0) {
-            n.vx = (227 - n.x) * 1.45 + (Math.random() - 0.5) * 90;
-            n.vy = -360;
-            n.stuckTime = 0;
-            se(n.x, n.y, 10, '#fde047', 130);
-            oe(n.x, Math.max(80, n.y - 18), '⚡ FREIGESTOSSEN!', '#fde047');
-            F.tone(480, 0.06, 'triangle', 0.08);
-          }
-        } else {
-          n.stuckTime = 0;
-        }
-        r > es && ((n.vx = (n.vx / r) * es), (n.vy = (n.vy / r) * es));
-      }
-      for (let e = 0; e < z.length; e++)
-        for (let t = e + 1; t < z.length; t++) {
-          let n = z[e],
-            r = z[t],
-            i = r.x - n.x,
-            a = r.y - n.y,
-            o = Math.hypot(i, a),
-            s = Qo * 2;
-          if (o > 0 && o < s) {
-            let e = i / o,
-              t = a / o,
-              c = (s - o) * 0.5;
-            ((n.x -= e * c), (n.y -= t * c), (r.x += e * c), (r.y += t * c));
-            let l = n.vx - r.vx,
-              u = n.vy - r.vy,
-              d = l * e + u * t;
-            d > 0 && ((n.vx -= d * e * 0.92), (n.vy -= d * t * 0.92), (r.vx += d * e * 0.92), (r.vy += d * t * 0.92));
-          }
-        }
-    }
-    function ye(e) {
-      if (a) return;
-      (x && (S = Math.min(1, S + e * 1.15)),
-        y > 0 && (y = Math.max(0, y - e)),
-        p > 0 && ((p -= e), p <= 0 && (f = 0)),
-        C > 0 && !w && (C = Math.max(0, C - e * 0.18)),
-        T > 0 && (T = Math.max(0, T - e)),
-        R > 0 && (R = Math.max(0, R - e * 1.6)),
-        j > 0 && (j = Math.max(0, j - e * 4)),
-        M > 0 && (M = Math.max(0, M - e * 4)),
-        N > 0 && (N = Math.max(0, N - e)));
-      for (let t of U) t.flash > 0 && (t.flash = Math.max(0, t.flash - e * 3.8));
-      for (let t of W) t.flash > 0 && (t.flash = Math.max(0, t.flash - e * 3));
-      let t = e / Zo;
-      for (let e = 0; e < Zo; e++) ve(t);
-      for (let e of z)
-        if (!e.inShooterLane && (e.trail.push({ x: e.x, y: e.y }), e.trail.length > 9 && e.trail.shift(), !w)) {
-          for (let t of G)
-            Math.hypot(e.x - t.x, e.y - t.y) < 17 &&
-              (t.lit ||
-                ((t.lit = !0),
-                t.isSkillShot && b
-                  ? ((b = !1), F.shinySparkle(), ce(3e3, t.x, t.y + 18, `⚡ SKILL-SHOT!`, !0))
-                  : (F.tone(880, 0.05, `sine`, 0.09, 1180), ce(500, t.x, t.y + 14, `★`, !1)),
-                G.every((e) => e.lit) &&
-                  ((h = Math.min(5, h + 1)),
-                  oe(cs, 110, `✨ BONUS ${h}×!`, `#facc15`),
-                  setTimeout(() => {
-                    for (let e of G) e.lit = !1;
-                  }, 600))));
-          (Math.abs(e.x - cs) < 26 &&
-            Math.abs(e.y - 292) < 12 &&
-            Math.abs(e.vy) > 90 &&
-            (D = Math.max(D, Math.abs(e.vy) * 0.07)),
-            N <= 0 &&
-              Math.hypot(e.x - cs, e.y - 52) < 24 &&
-              v &&
-              ((_ += 1),
-              (N = 1.6),
-              F.tetrisClear(),
-              (E = 7),
-              (T = 0.28),
-              se(cs, 52, 24, `#fef08a`, 200),
-              ce(4500, cs, 76, `${i.jackpotIcon} JACKPOT!`, !0),
-              J(`main`, i.jackpotLine)));
-        }
-      if (D > 0.2)
-        for (O += D * e, A += D * e, D *= 0.28 ** e; A >= Math.PI;)
-          ((A -= Math.PI), F.safeTick(!0), (u += 180 * h), (g = Math.min(100, g + 2.5)));
-      for (let e = z.length - 1; e >= 0; e--)
-        if (z[e].y > 534 && (z.splice(e, 1), z.length === 0)) {
-          if ((--d, d > 0)) (F.lose(), oe(cs, 430, `KUGEL ${4 - d} BEREIT!`, `#f8fafc`), le());
-          else {
-            pe();
-            return;
-          }
-        }
-      for (let t = B.length - 1; t >= 0; t--) {
-        let n = B[t];
-        ((n.x += n.vx * e), (n.y += n.vy * e), (n.life -= e), n.life <= 0 && B.splice(t, 1));
-      }
-      for (let t = V.length - 1; t >= 0; t--) ((V[t].y -= e * 24), (V[t].life -= e), V[t].life <= 0 && V.splice(t, 1));
-    }
-    function be(e) {
-      fs(ee, q);
-      let t = us(Ni.bg_cyber_arcade);
-      if (
-        (t.complete && t.naturalWidth > 0
-          ? q.drawImage(t, 0, 0, Yo, Xo)
-          : ((q.fillStyle = `#090d16`), q.fillRect(0, 0, Yo, Xo)),
-        (q.fillStyle = `rgba(6, 10, 22, 0.78)`),
-        q.fillRect(0, 0, Yo, Xo),
-        q.save(),
-        T > 0)
-      ) {
-        let e = (T / 0.3) * E;
-        q.translate((Math.random() - 0.5) * e * 2, (Math.random() - 0.5) * e * 2);
-      }
-      (X(q, 18, 8, 456, 524, 18),
-        (q.fillStyle = `#090d16`),
-        q.fill(),
-        (q.lineWidth = 3.5),
-        (q.strokeStyle = i.accent),
-        q.stroke());
-      let n = q.createLinearGradient(ts, ns, ts, 526);
-      if (
-        (n.addColorStop(0, i.tableBgTop),
-        n.addColorStop(1, i.tableBgBottom),
-        X(q, ts, ns, rs, is, 14),
-        (q.fillStyle = n),
-        q.fill(),
-        q.save(),
-        r === `gleis44_techno`)
-      ) {
-        let t = Math.abs(Math.sin((e / 1e3) * Math.PI * (128 / 60)));
-        for (let n = 0; n < 9; n++) {
-          let r = 22 + Math.sin(e / 140 + n * 0.9) * 18 + t * 26;
-          ((q.fillStyle = `rgba(168, 85, 247, 0.18)`), q.fillRect(142 + n * 19, 345 - r, 13, r));
-        }
-      } else if (r === `wiesn_spielhalle`)
-        (q.translate(cs, 325),
-          q.rotate(Math.PI / 4),
-          (q.fillStyle = `rgba(56, 189, 248, 0.14)`),
-          q.fillRect(-34, -34, 68, 68),
-          (q.strokeStyle = `rgba(248, 250, 252, 0.22)`),
-          (q.lineWidth = 2),
-          q.strokeRect(-34, -34, 68, 68));
-      else {
-        ((q.strokeStyle = `rgba(6, 182, 212, 0.12)`), (q.lineWidth = 1));
-        for (let e = ss; e < as; e += 28) (q.beginPath(), q.moveTo(e, 80), q.lineTo(e, 490), q.stroke());
-      }
-      q.restore();
-      let a = 0.65 + 0.35 * Math.sin(e / 150);
-      (q.save(),
-        (q.fillStyle = `rgba(250, 204, 21, ${0.22 + a * 0.22})`),
-        q.beginPath(),
-        q.arc(cs, 52, 24, 0, Math.PI * 2),
-        q.fill(),
-        (q.strokeStyle = `#facc15`),
-        (q.lineWidth = 2.6),
-        q.stroke(),
-        (q.font = `20px sans-serif`),
-        (q.textAlign = `center`),
-        (q.textBaseline = `middle`),
-        q.fillText(i.jackpotIcon, cs, 53),
-        q.restore());
-      for (let t of G)
-        (q.save(),
-          (q.fillStyle = t.lit
-            ? `#fef08a`
-            : t.isSkillShot && b && Math.floor(e / 180) % 2 == 0
-              ? `#f43f5e`
-              : `rgba(148, 163, 184, 0.35)`),
-          q.beginPath(),
-          q.arc(t.x, t.y, t.isSkillShot ? 11 : 8.5, 0, Math.PI * 2),
-          q.fill(),
-          (q.strokeStyle = `#090d16`),
-          (q.lineWidth = 2),
-          q.stroke(),
-          (q.font = `bold 11px sans-serif`),
-          (q.fillStyle = `#090d16`),
-          (q.textAlign = `center`),
-          (q.textBaseline = `middle`),
-          q.fillText(`★`, t.x, t.y + 0.5),
-          q.restore());
-      (q.save(),
-        (q.strokeStyle = `#94a3b8`),
-        (q.lineWidth = 2.5),
-        q.beginPath(),
-        q.moveTo(201, 292),
-        q.lineTo(253, 292),
-        q.stroke());
-      let o = Math.max(0.2, Math.abs(Math.cos(O)));
-      (q.translate(cs, 292),
-        q.scale(1, o),
-        X(q, -18, -9, 36, 18, 4),
-        (q.fillStyle = i.secondary),
-        q.fill(),
-        (q.strokeStyle = `#090d16`),
-        (q.lineWidth = 2),
-        q.stroke(),
-        q.restore());
-      for (let e of W)
-        (X(q, e.x - 9, e.y - 11, 18, 22, 5),
-          (q.fillStyle = e.down ? `rgba(30, 41, 59, 0.65)` : i.secondary),
-          q.fill(),
-          (q.strokeStyle = e.down ? i.accent : `#090d16`),
-          (q.lineWidth = 2.4),
-          q.stroke(),
-          (q.font = `bold 13px "JetBrains Mono", monospace`),
-          (q.fillStyle = e.down ? i.accent : `#090d16`),
-          (q.textAlign = `center`),
-          (q.textBaseline = `middle`),
-          q.fillText(e.letter, e.x, e.y + 1));
-      for (let [e, t] of [
-        [
-          [
-            [100, 314],
-            [100, 380],
-            [144, 408],
-          ],
-          j,
-        ],
-        [
-          [
-            [354, 314],
-            [354, 380],
-            [310, 408],
-          ],
-          M,
-        ],
-      ])
-        (q.beginPath(),
-          q.moveTo(e[0][0], e[0][1]),
-          q.lineTo(e[1][0], e[1][1]),
-          q.lineTo(e[2][0], e[2][1]),
-          q.closePath(),
-          (q.fillStyle = t > 0.1 ? `#fef08a` : `rgba(30, 41, 59, 0.92)`),
-          q.fill());
-      for (let e of H)
-        e.tag === `gate`
-          ? (q.save(),
-            q.setLineDash([4, 4]),
-            (q.strokeStyle = `rgba(250, 204, 21, 0.55)`),
-            (q.lineWidth = 2),
-            q.beginPath(),
-            q.moveTo(e.x1, e.y1),
-            q.lineTo(e.x2, e.y2),
-            q.stroke(),
-            q.restore())
-          : ((q.lineCap = `round`),
-            (q.strokeStyle = `#090d16`),
-            (q.lineWidth = 7),
-            q.beginPath(),
-            q.moveTo(e.x1, e.y1),
-            q.lineTo(e.x2, e.y2),
-            q.stroke(),
-            (q.strokeStyle = e.kickSpeed ? `#f43f5e` : i.railColor),
-            (q.lineWidth = 3.2),
-            q.beginPath(),
-            q.moveTo(e.x1, e.y1),
-            q.lineTo(e.x2, e.y2),
-            q.stroke());
-      for (let e of U) {
-        let t = e.r + e.flash * 4.5;
-        (q.save(),
-          (q.fillStyle = `rgba(2, 6, 23, 0.55)`),
-          q.beginPath(),
-          q.arc(e.x + 2, e.y + 4, t, 0, Math.PI * 2),
-          q.fill(),
-          (q.fillStyle = e.flash > 0.2 ? `#fef08a` : e.color),
-          q.beginPath(),
-          q.arc(e.x, e.y, t, 0, Math.PI * 2),
-          q.fill(),
-          (q.lineWidth = 3.2),
-          (q.strokeStyle = `#090d16`),
-          q.stroke(),
-          (q.fillStyle = `#090d16`),
-          q.beginPath(),
-          q.arc(e.x, e.y, t * 0.45, 0, Math.PI * 2),
-          q.fill(),
-          (q.fillStyle = `#ffffff`),
-          q.beginPath(),
-          q.arc(e.x, e.y, t * 0.22, 0, Math.PI * 2),
-          q.fill(),
-          q.restore());
-      }
-      y > 0 &&
-        (y > 2.5 || Math.floor(e / 110) % 2 == 0) &&
-        (q.save(),
-        (q.strokeStyle = `#34d399`),
-        (q.lineWidth = 4.5),
-        q.beginPath(),
-        q.moveTo(148, 502),
-        q.lineTo(306, 502),
-        q.stroke(),
-        (q.font = `bold 10.5px "JetBrains Mono", monospace`),
-        (q.fillStyle = `#6ee7b7`),
-        (q.textAlign = `center`),
-        q.fillText(`⚡ BALL-SAVER ${y.toFixed(1)}s`, cs, 517),
-        q.restore());
-      let c = 482 + S * 28;
-      (q.save(), (q.strokeStyle = `#facc15`), (q.lineWidth = 2.6), q.beginPath());
-      for (let e = 0; e <= 6; e++) {
-        let t = c + 6 + ((518 - (c + 6)) * e) / 6,
-          n = 443 + (e % 2 == 0 ? -8 : 8);
-        e === 0 ? q.moveTo(443, c + 4) : q.lineTo(n, t);
-      }
-      (q.stroke(),
-        X(q, 431, c, 24, 7, 3),
-        (q.fillStyle = `#ef4444`),
-        q.fill(),
-        (q.strokeStyle = `#090d16`),
-        (q.lineWidth = 2),
-        q.stroke(),
-        q.restore());
-      for (let e of K) {
-        let t = e.px + Math.cos(e.angle) * e.len,
-          n = e.py + Math.sin(e.angle) * e.len;
-        (q.save(),
-          (q.lineCap = `round`),
-          (q.strokeStyle = `#090d16`),
-          (q.lineWidth = 19),
-          q.beginPath(),
-          q.moveTo(e.px, e.py),
-          q.lineTo(t, n),
-          q.stroke(),
-          (q.strokeStyle = w ? `#64748b` : `#f8fafc`),
-          (q.lineWidth = 13),
-          q.beginPath(),
-          q.moveTo(e.px, e.py),
-          q.lineTo(t, n),
-          q.stroke(),
-          (q.strokeStyle = w ? `#475569` : i.accent),
-          (q.lineWidth = 5),
-          q.beginPath(),
-          q.moveTo(e.px, e.py),
-          q.lineTo(t, n),
-          q.stroke(),
-          (q.fillStyle = `#facc15`),
-          q.beginPath(),
-          q.arc(e.px, e.py, 5, 0, Math.PI * 2),
-          q.fill(),
-          q.restore());
-      }
-      for (let e of z) {
-        for (let t = 0; t < e.trail.length; t++) {
-          let n = e.trail[t],
-            r = ((t + 1) / e.trail.length) * 0.28;
-          ((q.fillStyle = `rgba(56, 189, 248, ${r})`),
-            q.beginPath(),
-            q.arc(n.x, n.y, Qo * ((t + 1) / e.trail.length), 0, Math.PI * 2),
-            q.fill());
-        }
-        (q.save(),
-          (q.fillStyle = `rgba(2, 6, 23, 0.45)`),
-          q.beginPath(),
-          q.arc(e.x + 2, e.y + 3, Qo, 0, Math.PI * 2),
-          q.fill());
-        let t = q.createRadialGradient(e.x - 3, e.y - 3, 1.5, e.x, e.y, Qo);
-        (t.addColorStop(0, `#ffffff`),
-          t.addColorStop(0.55, e.color),
-          t.addColorStop(1, `#64748b`),
-          (q.fillStyle = t),
-          q.beginPath(),
-          q.arc(e.x, e.y, Qo, 0, Math.PI * 2),
-          q.fill(),
-          (q.lineWidth = 2.4),
-          (q.strokeStyle = `#090d16`),
-          q.stroke(),
-          q.restore());
-      }
-      for (let e of B)
-        (q.save(),
-          (q.globalAlpha = ds(e.life / e.maxLife, 0, 1)),
-          (q.fillStyle = e.color),
-          q.beginPath(),
-          q.arc(e.x, e.y, e.size, 0, Math.PI * 2),
-          q.fill(),
-          q.restore());
-      for (let e of V)
-        (q.save(),
-          (q.globalAlpha = ds(e.life / e.maxLife, 0, 1)),
-          (q.font = `bold 16px Bangers, Impact, sans-serif`),
-          (q.textAlign = `center`),
-          (q.lineWidth = 3.5),
-          (q.strokeStyle = `#090d16`),
-          q.strokeText(e.text, e.x, e.y),
-          (q.fillStyle = e.color),
-          q.fillText(e.text, e.x, e.y),
-          q.restore());
-      (q.restore(),
-        X(q, 490, 14, 368, 134, 14),
-        (q.fillStyle = `rgba(9, 13, 22, 0.96)`),
-        q.fill(),
-        (q.lineWidth = 3),
-        (q.strokeStyle = i.accent),
-        q.stroke(),
-        (q.textAlign = `left`),
-        (q.textBaseline = `alphabetic`),
-        (q.font = `bold 12px "JetBrains Mono", monospace`),
-        (q.fillStyle = `#94a3b8`),
-        q.fillText(`AKTUELLER SCORE`, 506, 36),
-        (q.textAlign = `right`),
-        (q.fillStyle = u >= s ? `#34d399` : `#facc15`),
-        q.fillText(u >= s ? `🏆 HIGHSCORE GESCHLAGEN!` : `ZIEL: ${s.toLocaleString(`de-DE`)}`, 842, 36),
-        (q.textAlign = `left`),
-        (q.font = `bold 42px Bangers, Impact, sans-serif`),
-        (q.fillStyle = `#fef08a`),
-        q.fillText(u.toLocaleString(`de-DE`), 506, 82));
-      let l = ds(u / Math.max(1, s), 0, 1);
-      (X(q, 506, 94, 336, 14, 7),
-        (q.fillStyle = `#1e293b`),
-        q.fill(),
-        l > 0 && (X(q, 506, 94, 336 * l, 14, 7), (q.fillStyle = u >= s ? `#10b981` : i.accent), q.fill()),
-        (q.font = `bold 12.5px "JetBrains Mono", monospace`),
-        (q.fillStyle = `#e2e8f0`),
-        q.fillText(`KUGELN: ${`⚪`.repeat(d)}   MULTI: ${h}×   COMBO: ${f}×`, 506, 134),
-        X(q, 490, 160, 368, 128, 14),
-        (q.fillStyle = `rgba(15, 23, 42, 0.95)`),
-        q.fill(),
-        (q.strokeStyle = `#090d16`),
-        (q.lineWidth = 3),
-        q.stroke(),
-        (q.font = `bold 12.5px "JetBrains Mono", monospace`),
-        (q.fillStyle = i.secondary),
-        q.fillText(`⚡ MULTIBALL DROP-METER & TARGETS`, 506, 184),
-        X(q, 506, 194, 336, 16, 8),
-        (q.fillStyle = `#090d16`),
-        q.fill(),
-        g > 0 && (X(q, 506, 194, (336 * g) / 100, 16, 8), (q.fillStyle = i.secondary), q.fill()));
-      for (let e = 0; e < W.length; e++) {
-        let t = 506 + e * 54,
-          n = W[e].down;
-        (X(q, t, 222, 44, 44, 9),
-          (q.fillStyle = n ? i.secondary : `#1e293b`),
-          q.fill(),
-          (q.strokeStyle = `#090d16`),
-          (q.lineWidth = 2.4),
-          q.stroke(),
-          (q.font = `bold 21px Bangers, Impact, sans-serif`),
-          (q.fillStyle = n ? `#090d16` : `#94a3b8`),
-          (q.textAlign = `center`),
-          q.fillText(W[e].letter, t + 22, 251));
-      }
-      ((q.textAlign = `left`),
-        (q.font = `bold 13px "Space Grotesk", sans-serif`),
-        (q.fillStyle = `#f8fafc`),
-        q.fillText(`${i.jackpotIcon} Jackpots: ${_}`, 730, 240),
-        (q.fillStyle = w ? `#ef4444` : C > 0.6 ? `#f59e0b` : `#6ee7b7`),
-        q.fillText(w ? `🚨 TILT AKTIV!` : `Rüttel-Puls: ${Math.round(C * 100)}%`, 730, 262));
-      let p = z.some((e) => e.inShooterLane && e.y > 410);
-      (X(q, 490, 300, 368, 68, 14),
-        (q.fillStyle = `rgba(15, 23, 42, 0.95)`),
-        q.fill(),
-        (q.strokeStyle = p ? `#facc15` : `#334155`),
-        (q.lineWidth = 2.5),
-        q.stroke(),
-        (q.font = `bold 13px "Space Grotesk", sans-serif`),
-        (q.fillStyle = p ? `#fef08a` : `#94a3b8`),
-        q.fillText(
-          p
-            ? `🚀 [LEERTASTE / ↓] HALTEN & LOSLASSEN FÜR SKILL-SHOT!`
-            : `🔥 ${z.length > 1 ? `MULTIBALL AKTIV!` : `KUGEL IM SPIELFELD – HALT DIE COMBO!`}`,
-          506,
-          324
-        ),
-        X(q, 506, 336, 336, 16, 8),
-        (q.fillStyle = `#090d16`),
-        q.fill(),
-        (q.fillStyle = `rgba(244, 63, 94, 0.35)`),
-        q.fillRect(506 + 208.32, 336, 73.92, 16),
-        S > 0 && (X(q, 506, 336, 336 * S, 16, 8), (q.fillStyle = `#facc15`), q.fill()),
-        X(q, 490, 380, 368, 146, 14),
-        (q.fillStyle = `rgba(15, 23, 42, 0.96)`),
-        q.fill(),
-        (q.strokeStyle = R > 0.2 ? `#fef08a` : i.accent),
-        (q.lineWidth = 2.8),
-        q.stroke());
-      let m = us(k[P]);
-      (m.complete &&
-        m.naturalWidth > 0 &&
-        (q.save(),
-        X(q, 502, 396, 62, 62, 12),
-        q.clip(),
-        q.drawImage(m, 502, 396, 62, 62),
-        q.restore(),
-        X(q, 502, 396, 62, 62, 12),
-        (q.strokeStyle = `#090d16`),
-        (q.lineWidth = 2.2),
-        q.stroke()),
-        (q.font = `bold 12px "JetBrains Mono", monospace`),
-        (q.fillStyle = i.accent),
-        q.fillText(`🎙️ ${I.toUpperCase()}`, 576, 414),
-        (q.font = `600 13px "Space Grotesk", sans-serif`),
-        (q.fillStyle = `#f1f5f9`));
-      let v = L.split(` `),
-        x = ``,
-        D = 436;
-      for (let e of v) {
-        let t = x ? `${x} ${e}` : e;
-        if (q.measureText(t).width > 268 && x) {
-          if ((q.fillText(x, 576, D), (x = e), (D += 18), D > 512)) break;
-        } else x = t;
-      }
-      x && D <= 514 && q.fillText(x, 576, D);
-    }
-    let xe = (e, t) => {
-        let n = e === `left` ? K[0] : K[1];
-        (t && !n.pressed && !w && F.tone(e === `left` ? 310 : 340, 0.04, `triangle`, 0.08, 520), (n.pressed = t));
-      },
-      Se = (e) => {
-        let t = document.activeElement?.tagName;
-        t !== `INPUT` &&
-          t !== `TEXTAREA` &&
-          ((e.code === `Space` ||
-            e.code === `ArrowLeft` ||
-            e.code === `ArrowRight` ||
-            e.code === `ArrowUp` ||
-            e.code === `ArrowDown`) &&
-            e.preventDefault(),
-          e.code === `KeyA` || e.code === `ArrowLeft` || e.code === `ShiftLeft`
-            ? xe(`left`, !0)
-            : e.code === `KeyD` || e.code === `ArrowRight` || e.code === `ShiftRight`
-              ? xe(`right`, !0)
-              : e.code === `Space` || e.code === `ArrowDown`
-                ? !x && z.some((e) => e.inShooterLane && e.y > 410) && ((x = !0), (S = 0.14))
-                : (e.code !== `KeyW` && e.code !== `ArrowUp`) || e.repeat || fe());
-      },
-      Ce = (e) => {
-        e.code === `KeyA` || e.code === `ArrowLeft` || e.code === `ShiftLeft`
-          ? xe(`left`, !1)
-          : e.code === `KeyD` || e.code === `ArrowRight` || e.code === `ShiftRight`
-            ? xe(`right`, !1)
-            : (e.code === `Space` || e.code === `ArrowDown`) && de();
-      },
-      we = () => {
-        ((K[0].pressed = !1), (K[1].pressed = !1), x && de());
-      };
-    (re.addEventListener(`pointerdown`, () => xe(`left`, !0)),
-      re.addEventListener(`pointerup`, () => xe(`left`, !1)),
-      re.addEventListener(`pointerleave`, () => xe(`left`, !1)),
-      ie.addEventListener(`pointerdown`, () => xe(`right`, !0)),
-      ie.addEventListener(`pointerup`, () => xe(`right`, !1)),
-      ie.addEventListener(`pointerleave`, () => xe(`right`, !1)),
-      ae.addEventListener(`pointerdown`, () => {
-        z.some((e) => e.inShooterLane && e.y > 410) && ((x = !0), (S = 0.2));
-      }),
-      ae.addEventListener(`pointerup`, () => de()),
-      te.addEventListener(`click`, () => fe()),
-      ne.addEventListener(`click`, () => pe()),
-      window.addEventListener(`keydown`, Se),
-      window.addEventListener(`keyup`, Ce),
-      window.addEventListener(`blur`, we),
-      le());
-    let Te = performance.now(),
-      Ee = (e) => {
-        if (c) return;
-        let n = Math.min(0.045, Math.max(0.001, (e - Te) / 1e3));
-        ((Te = e), ye(n), o || (be(e), (t = requestAnimationFrame(Ee))));
-      };
-    return (
-      (t = requestAnimationFrame(Ee)),
-      () => {
-        (cancelAnimationFrame(t),
-          me !== null && clearTimeout(me),
-          he !== null && clearTimeout(he),
-          (ge &&= (window.removeEventListener(`keydown`, ge), null)),
-          window.removeEventListener(`keydown`, Se),
-          window.removeEventListener(`keyup`, Ce),
-          window.removeEventListener(`blur`, we));
-      }
-    );
-  }
-  return () => {
-    ((c = !0), u(), l?.());
-  };
+  return launchRetroPinball(e, t, { showBriefing: We, portraits: k, sound: F }, n);
 }
 var hs = [
     {
@@ -48795,7 +47761,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v1.4): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v1.5): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -50583,6 +49549,21 @@ function Ru(t, n) {
           customChallenge: { type: `moving_mix` },
         },
         {
+          id: `pipe_dream_christiane`,
+          activityId: `pipe_dream_christiane`,
+          title: `🔧 Christianes Espresso-Rohrpost (Loopz / Pipe Dream)`,
+          desc: `Verbinde die Kupferrohre quer durch den Heidelberger Musiksalon – Kreuzrohre doppelt nutzen (+300 Bonus)!`,
+          tag: `-12 En. · 🔧 PIPE DREAM`,
+          badges: [
+            { text: `⚡ -12 En.`, tone: `neutral` },
+            { text: `❤️ +245 & 🧠 +5`, tone: `emerald` },
+            { text: `💚 +180 €`, tone: `ocean` },
+          ],
+          cutsceneOneLiner: `„Bevor der Espresso kalt wird – verlegt mir schnell die glänzende Kupfer-Rohrpost!“`,
+          disabled: r.energy < 12,
+          customChallenge: { type: `pipe_dream`, host: `christiane` },
+        },
+        {
           id: `chess_christiane`,
           activityId: `chess_arena`,
           title: `♟️ Heidelberger Salon-Schach (Tobi vs. Mausi / KI)`,
@@ -51096,6 +50077,21 @@ function Ru(t, n) {
           cutsceneOneLiner: `„Trink erst ein Glas frischen Grapefruitsaft, Schatz – und schau mal, wer auf dem Foto lacht!“`,
           disabled: r.energy < 12,
           customChallenge: { type: `friend_quest`, questId: `oma_thea_memory` },
+        },
+        {
+          id: `pipe_dream_monika`,
+          activityId: `pipe_dream_monika`,
+          title: `🫖 Monikas Tee- & Tupper-Rohrpost (Loopz / Pipe Dream)`,
+          desc: `Leite den dampfenden Kräutertee sicher durch die Kupferleitungen in die Thermoskanne!`,
+          tag: `-12 En. · 🔧 LOOPZ`,
+          badges: [
+            { text: `⚡ -12 En.`, tone: `neutral` },
+            { text: `❤️ +245 & 🧠 +5`, tone: `emerald` },
+            { text: `💚 +180 €`, tone: `ocean` },
+          ],
+          cutsceneOneLiner: `„Ohne heißes Tässchen Tee gehst du mir nicht raus – schnell, das Ventil dreht sich!“`,
+          disabled: r.energy < 12,
+          customChallenge: { type: `pipe_dream`, host: `monika` },
         },
         {
           id: `crossword_oma_thea`,
@@ -54164,6 +53160,12 @@ function Uu(e, t, n, r = !0) {
           text: `Perfekte cl-Balance, genau das richtige Eis und ein unvergesslicher Abgang!`,
         };
       }
+    case `pipe_dream_christiane`:
+    case `pipe_dream_monika`:
+      i.energy = Math.max(0, i.energy - 12);
+      if (!r) return (i.stats.hirn = Math.min(100, i.stats.hirn + 2), { speaker: t.npcName, portrait: t.npcPortrait, headline: '🔧 Rohrbruch knapp vor dem Ziel (+2 Hirn)', text: 'Mit [F] Turbo und Kreuzrohren klappt es beim nächsten Versuch!' });
+      i.stats.hirn = Math.min(100, i.stats.hirn + 5); i.cleanMoney += 180;
+      return { speaker: i.name, portrait: i.portrait, headline: `🔧☕ LOOPZ / PIPE DREAM GESCHAFFT! (+180 € 💚, +5 Hirn & +${hu(e, i, 245)} ❤️)`, text: 'Perfekte Kupfer-Rohrpost ohne einen einzigen Tropfen Verlust!' };
     case `dstroy_retro_arena`:
       i.energy = Math.max(0, i.energy - 15);
       if (!r) return (i.stats.kraft = Math.min(100, i.stats.kraft + 3), { speaker: t.npcName, portrait: t.npcPortrait, headline: '💣 Im Dstroy-Labyrinth erwischt (+3 Kraft)', text: 'Nächstes Mal erst die Hecken freisprengen!' });
@@ -65431,6 +64433,9 @@ function Mf(e, t, n) {
       );
       break;
     }
+    case `pipe_dream`:
+      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => { s(res.won, res.summary); });
+      break;
     case `dstroy_arena`:
       Bd = launchDstroyArena(o, { twoPlayer: n.twoPlayer && $.mode === '2p' }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
       break;
@@ -66061,7 +65066,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.4)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.5)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -66069,8 +65074,8 @@ function Lf(e) {
           <div><strong>1. Direkte Steuerung & 380%-Straßen-Nahzoom 🕹️🔍:</strong> Du bewegst Tobi, Anni & Autos direkt in Bildschirmrichtung (<strong>W/↑</strong>, <strong>S/↓</strong>, <strong>A/←</strong>, <strong>D/→</strong>, <strong>[LEERTASTE]</strong> Boost/Drift, <strong>[F]</strong> Notauto). Mit <strong>[+]</strong> (oder <strong>🔍 Nahzoom [+]</strong> / Mausrad) zoomst du bis auf <strong>380 % direkt auf Tobi & Anni auf der Straße</strong> heran (inkl. Tattoos, Snapback, Dackel & Kennzeichen) – und mit <strong>[V]</strong> auf die komplette Weltkarte heraus!</div>
           <div><strong>2. Direkter Orts-Nahzoom, [ESC]-Abbruch & Live-Vorschau [V] 🎬👀:</strong> Beim Betreten eines Ortes zoomt die Kamera direkt aufs Geschehen, jedes Minispiel lässt sich per <strong>[ESC]</strong> abbrechen, und per <strong>🎬 Vorschau zeigen [V]</strong> siehst du eine Live-Demo (inkl. echtem <strong>2-Stufen-Autoklau</strong> mit Türzylinder, Zündkabeln & Starter-Funke). Wer zu Spielbeginn die <strong>niedrigste Gesamtpunktzahl</strong> würfelt, fängt an!</div>
           <div><strong>3. Streit-Challenge mit Vorwurfs-Detektor & 🚨 Einspruch! ⚖️:</strong> Wählt aus <strong>6 Runden-Zielen</strong> (Ich-Botschaft, Kompromiss, Charme u. a.). Wer „Du immer/nie!“-Vorwürfe statt echter Argumente nutzt, wird entlarvt – und nach dem Urteil könnt ihr per <strong>🚨 Einspruch einlegen! [E]</strong> in die Revisions-Verhandlung gehen!</div>
-          <div><strong>4. Gang-System (20 Retro Pop-Art Porträts), 24 Waffen &amp; Love Worms 2.5 🥋💣🏒🌈💥:</strong> Direkt über <strong>[6] 👥 Gang &amp; Crew</strong> rüstest du <strong>20 Gangmitglieder mit echten Retro-Pop-Art-Porträts</strong> &amp; <strong>24 Waffen</strong> aus! In <strong>Love Worms 2.5</strong> kämpfst du jetzt auf größeren <strong>1280×600-Arenen</strong> mit <strong>Sprung &amp; Salto</strong> – <em>Fäuste schießen nicht</em> (reiner Nahkampf!), und goldene <strong>🔫 Waffen-Kisten</strong> fallen vom Himmel! Dazu: <strong>Little Fighter 2.5D</strong>, <strong>MS-DOS Dstroy (1995)</strong>, <strong>Retro-Airhockey</strong>, <strong>Curve Fever</strong>, <strong>Balkon-Doodle-Jump</strong>, reparierter <strong>Flipper</strong>, <strong>Bomberman</strong>, <strong>8-Ball</strong>, <strong>Schach</strong> &amp; <strong>Sokoban 2.0</strong>!</div>
-          <div><strong>5. Anpassbare 2P-Steuerung, Schnelles Menü, Autokapern &amp; Finale ⌨️🎮🚗🌟:</strong> In <strong>jedem Multiplayer-Spiel</strong> (sowie unter <strong>⚙️ Optionen [O]</strong>) kannst du die Tasten für P1 &amp; P2 frei belegen (Little Fighter Standard: <strong>P1: 8456 + - . , M</strong> · <strong>P2: TFGH + Q A Y E</strong>). In der Zentrale gibt es keine obere Tab-Leiste mehr! Beim <strong>Auto-Kapern [F]</strong> erwarten dich <strong>1–3 Timing-Ringe</strong>. <strong>Xbox/PS-Controller</strong> funktionieren Plug &amp; Play. Beide Finale (<strong>Papa Helmut</strong> &amp; <strong>Werner</strong>) laufen <strong>komplett ohne Zeitdruck</strong>!</div>
+          <div><strong>4. Retro Pop-Art Grafik-Update, Pipe Dream / Loopz &amp; Space-Cadet-Flipper 🕹️🔧🥋💣💥:</strong> Komplett überarbeitete <strong>Pop-Art-Grafik</strong> in den Spielen: neuer <strong>Space-Cadet-Flipper</strong> mit 12-Lampen-Missionsring &amp; Dot-Matrix-Konsole, <strong>echte Stahl-Klappstühle &amp; Arena-Deko</strong> in <strong>Little Fighter 2.5D</strong>, <strong>Dstroy</strong>, <strong>Airhockey</strong>, <strong>Curve Fever</strong>, <strong>Doodle Jump</strong> &amp; <strong>Love Worms 2.5</strong>! Neu dabei: <strong>Loopz / Pipe Dream</strong> bei <strong>Christiane</strong> (Espresso-Rohrpost) &amp; <strong>Monika</strong> (Tee-Rohrpost)! Im <strong>Bandenkampf</strong> wird strikt <strong>nach vorne</strong> gefeuert!</div>
+          <div><strong>5. Anpassbare 2P-Steuerung, Flughäfen am Straßenrand &amp; Finale ⌨️✈️🎮🌟:</strong> Alle <strong>3 Flughäfen</strong> stehen jetzt sauber <strong>am Straßenrand</strong> (freie Fahrt!). In <strong>jedem Multiplayer-Spiel</strong> (sowie unter <strong>⚙️ Optionen [O]</strong>) kannst du Tasten für P1 &amp; P2 frei belegen (LF2-Standard: <strong>P1: 8456 + - . , M</strong> · <strong>P2: TFGH + Q A Y E</strong>). <strong>Xbox/PS-Controller</strong> laufen Plug &amp; Play. Beide Finale (<strong>Papa Helmut</strong> &amp; <strong>Werner</strong>) sind <strong>ohne Zeitdruck</strong> spielbar!</div>
         </div>
       </div>
     </div>
@@ -66125,6 +65130,8 @@ function Rf() {
 }
 window.__PLF_API__ = {
   getState: () => $,
+  getMapGrid: () => H,
+  getAirports: () => G,
   getWeapons: () => de,
   getWeaponOrder: () => fe,
   getWeaponImages: () => j,
@@ -66187,6 +65194,16 @@ window.__PLF_API__ = {
   launchCurveFeverTest: () => {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
     Bd = launchCurveFever(card, { twoPlayer: false }, { showBriefing: We, sound: F }, () => af());
+    return true;
+  },
+  launchPinballTest: (scenario = 'mediamarkt_8bit') => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchRetroPinball(card, { scenario, difficulty: 1, activePlayerId: 'prollo' }, { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_PINBALL__ = res; af(); });
+    return true;
+  },
+  launchPipeDreamTest: (host = 'christiane') => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPipeDream(card, { host, difficulty: 1 }, { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_PIPEDREAM__ = res; af(); });
     return true;
   },
   launchPoliceFightTest: (faction = 'oma', sev = 2) => {

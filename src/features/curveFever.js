@@ -245,28 +245,49 @@ export function launchCurveFever(container, options, deps, onFinish) {
         }
       }
 
-      // Render composite
+      // Render composite + neon club frame
       ctx.drawImage(trailCanvas, 0, 0);
+      // Subtle ambient club grid overlay
+      ctx.strokeStyle = 'rgba(56,189,248,0.06)';
+      ctx.lineWidth = 1;
+      for (let gx = 40; gx < CW; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, CH); ctx.stroke(); }
+      for (let gy = 40; gy < CH; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(CW, gy); ctx.stroke(); }
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.strokeRect(4, 4, CW - 8, CH - 8);
+      // Pulsing corner subwoofer speakers
+      const pulse = 1 + Math.sin(now / 120) * 0.14;
+      for (const [cx, cy] of [[18,18],[CW-18,18],[18,CH-18],[CW-18,CH-18]]) {
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, 10 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
 
       const puEmoji = { speed: '⚡', slow: '🐢', ghost: '👻', clear: '✂️' };
-      ctx.font = '20px sans-serif';
+      ctx.font = '19px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const pu of powerups) {
-        ctx.fillStyle = 'rgba(15,23,42,0.85)';
+        ctx.fillStyle = 'rgba(250,204,21,0.22)';
+        ctx.beginPath(); ctx.arc(pu.x, pu.y, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.92)';
         ctx.beginPath(); ctx.arc(pu.x, pu.y, 15, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.2; ctx.stroke();
         ctx.fillText(puEmoji[pu.kind], pu.x, pu.y + 1);
       }
 
       for (const s of snakes) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.ang);
         ctx.fillStyle = s.alive ? (s.ghost > 0 ? '#ffffff' : s.color) : '#ef4444';
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.alive ? 5 : 7, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        if (s.alive) {
+          ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
       }
 
       if (finished) {

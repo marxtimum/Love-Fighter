@@ -49,7 +49,10 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     let keys = new Set();
     let projectiles = [];
     let particles = [];
-    let items = [];
+    let items = [
+      { kind: 'chair', x: 350, z: 318, life: 24 },
+      { kind: 'bat', x: 465, z: 368, life: 24 },
+    ];
 
     const makeFighter = (id, name, x, z, facing, color, shirt, portraitKey, isAi) => ({
       id,
@@ -429,92 +432,163 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       }
     }
 
+    function drawDetailedItem(kind, x, y, scale = 1, rot = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+      ctx.strokeStyle = '#090d16';
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      if (kind === 'chair') {
+        // Real metallic folding steel wrestling chair (NO plain rectangle!)
+        // Back tubular legs
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#090d16';
+        ctx.beginPath(); ctx.moveTo(-12, -22); ctx.lineTo(-15, 16); ctx.moveTo(12, -22); ctx.lineTo(15, 16); ctx.stroke();
+        ctx.lineWidth = 2.4; ctx.strokeStyle = '#cbd5e1'; ctx.stroke();
+        // Front crossing legs
+        ctx.lineWidth = 4.5; ctx.strokeStyle = '#090d16';
+        ctx.beginPath(); ctx.moveTo(-11, -1); ctx.lineTo(12, 16); ctx.moveTo(11, -1); ctx.lineTo(-12, 16); ctx.stroke();
+        ctx.lineWidth = 2.4; ctx.strokeStyle = '#94a3b8'; ctx.stroke();
+        // Curved backrest
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-14, -24, 28, 11, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(-10, -21, 20, 3);
+        // Cushioned seat
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(15, -2); ctx.lineTo(13, 5); ctx.lineTo(-13, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-10, -1, 20, 2.5);
+        // Metallic rivets
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(-10, -18, 1.3, 0, Math.PI * 2); ctx.arc(10, -18, 1.3, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'bat') {
+        // Tapered wooden baseball bat with taped grip
+        ctx.fillStyle = '#d97706'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-20, -2); ctx.lineTo(16, -6); ctx.quadraticCurveTo(23, 0, 16, 6); ctx.lineTo(-20, 2);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath(); ctx.moveTo(-6, -1); ctx.lineTo(14, -3.5); ctx.lineTo(14, -1.5); ctx.lineTo(-6, 0.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-20, -2.5, 11, 5);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(-21, 0, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (kind === 'milk') {
+        // Gabled retro milk carton
+        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-10, -8, 20, 22, 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-10, -8); ctx.lineTo(0, -18); ctx.lineTo(10, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-9, 1, 18, 8);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('❤', 0, -1);
+      } else {
+        // Neon energy drink can
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-9, -13, 18, 26, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-7, -8, 14, 16);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-8, -13, 16, 4);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⚡', 0, 1);
+      }
+      ctx.restore();
+    }
+
     function drawFighter(f) {
       ctx.save();
-      // Ground shadow
       const shScale = Math.max(0.55, 1 - f.y / 220);
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
       ctx.beginPath();
-      ctx.ellipse(f.x, f.z + 4, 24 * shScale, 9 * shScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(f.x, f.z + 5, 26 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.translate(f.x, f.z - f.y);
       ctx.scale(f.facing, 1);
 
-      const stride = f.state === 'walk' ? Math.sin(f.walkPhase) * 9 : 0;
-      const lean = f.state === 'attack' ? 0.22 : f.state === 'hurt' ? -0.26 : f.state === 'special' ? 0.18 : 0;
+      const stride = f.state === 'walk' ? Math.sin(f.walkPhase) * 10 : 0;
+      const lean = f.state === 'attack' ? 0.2 : f.state === 'hurt' ? -0.25 : f.state === 'special' ? 0.16 : 0;
       ctx.rotate(lean);
 
       const ink = '#090d16';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
 
-      // Legs
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.roundRect(-12 + stride * 0.6, -24, 10, 24, 4);
-      ctx.roundRect(2 - stride * 0.6, -24, 10, 24, 4);
-      ctx.fill();
-      ctx.stroke();
+      // Legs + Pop-Art sneakers
+      const drawLeg = (lx, swing) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.roundRect(lx + swing, -25, 11, 22, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(lx + swing - 2, -6, 16, 8, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = f.color;
+        ctx.fillRect(lx + swing + 2, -2, 10, 3);
+      };
+      drawLeg(-12, stride * 0.65);
+      drawLeg(2, -stride * 0.65);
 
-      // Torso (gi / gym tank)
+      // Back arm
+      ctx.fillStyle = f.state === 'hurt' ? '#fca5a5' : '#eab676';
+      ctx.beginPath(); ctx.roundRect(-16, -48, 10, 18, 4); ctx.fill(); ctx.stroke();
+
+      // Muscular torso + shading
       ctx.fillStyle = f.state === 'hurt' ? '#ef4444' : f.shirt;
-      ctx.beginPath();
-      ctx.roundRect(-14, -56, 28, 34, 7);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-15, -58, 30, 36, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(-10, -54, 10, 26);
 
-      // Belt / sash
+      // Championship belt / sash
       ctx.fillStyle = f.color;
-      ctx.fillRect(-14, -32, 28, 6);
-      ctx.strokeRect(-14, -32, 28, 6);
+      ctx.fillRect(-15, -31, 30, 7);
+      ctx.strokeRect(-15, -31, 30, 7);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.roundRect(-5, -32, 10, 9, 2); ctx.fill(); ctx.stroke();
 
-      // Head
+      // Head + expressive face
       ctx.fillStyle = '#f5cba7';
-      ctx.beginPath();
-      ctx.arc(0, -68, 13.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Hair / headband
-      ctx.fillStyle = f.id === 'p1' ? '#451a03' : '#f97316';
-      ctx.beginPath();
-      ctx.arc(0, -72, 13.5, Math.PI, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -70, 14.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Hair / cap
+      ctx.fillStyle = f.id === 'p1' ? '#291d16' : '#c2410c';
+      ctx.beginPath(); ctx.arc(0, -74, 14.5, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); ctx.stroke();
+      // Headband
       ctx.fillStyle = f.color;
-      ctx.fillRect(-14, -74, 28, 4.5);
-      // Eyes
+      ctx.fillRect(-14.5, -77, 29, 5);
+      ctx.strokeRect(-14.5, -77, 29, 5);
+      // Eyes & mouth/mustache
       ctx.fillStyle = ink;
-      ctx.fillRect(4, -69, 3, 4);
+      ctx.beginPath(); ctx.arc(5, -70, 2.2, 0, Math.PI * 2); ctx.fill();
+      if (f.id === 'p1') {
+        ctx.fillStyle = '#291d16';
+        ctx.beginPath(); ctx.roundRect(1, -65, 11, 4, 2); ctx.fill(); // iconic mustache
+      } else {
+        ctx.strokeStyle = '#be185d'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(5, -65, 4, 0.2, Math.PI * 0.85); ctx.stroke();
+      }
 
-      // Arms / punch / block / weapon
-      const armX = f.state === 'attack' || f.state === 'special' ? 28 : f.state === 'block' ? 10 : 12;
+      // Front arm + glove / fist
+      const punchExt = f.state === 'attack' || f.state === 'special' ? 30 : f.state === 'block' ? 12 : 14;
       const armY = f.state === 'block' ? -52 : -44;
+      ctx.fillStyle = '#f5cba7';
+      ctx.strokeStyle = ink; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.roundRect(2, armY - 5, punchExt, 10, 5); ctx.fill(); ctx.stroke();
+      // Boxing wrap / fist
       ctx.fillStyle = f.color;
-      ctx.beginPath();
-      ctx.roundRect(2, armY - 6, armX, 12, 5);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(punchExt + 4, armY, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
       if (f.state === 'block') {
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(16, -46, 22, -Math.PI * 0.4, Math.PI * 0.4);
-        ctx.stroke();
+        ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(18, -46, 24, -Math.PI * 0.42, Math.PI * 0.42); ctx.stroke();
       }
       if (f.weapon === 'chair') {
-        ctx.fillStyle = '#94a3b8';
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(armX - 4, armY - 20, 16, 22);
-        ctx.strokeRect(armX - 4, armY - 20, 16, 22);
+        drawDetailedItem('chair', punchExt + 8, armY - 10, 0.95, f.state === 'attack' ? 0.55 : -0.18);
       } else if (f.weapon === 'bat') {
-        ctx.fillStyle = '#fde68a';
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(armX - 2, armY - 10, 26, 7);
-        ctx.strokeRect(armX - 2, armY - 10, 26, 7);
+        drawDetailedItem('bat', punchExt + 10, armY - 4, 0.95, f.state === 'attack' ? 0.35 : -0.45);
       }
 
       ctx.restore();
@@ -648,68 +722,195 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // Gym arena sky & spotlights
       const bg = ctx.createLinearGradient(0, 0, 0, FLOOR_TOP);
-      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(0, '#070b18');
+      bg.addColorStop(0.55, '#131d36');
       bg.addColorStop(1, '#1e293b');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, CW, FLOOR_TOP);
 
-      // Spotlight cones
-      ctx.fillStyle = 'rgba(254,240,138,0.08)';
-      ctx.beginPath(); ctx.moveTo(160, 0); ctx.lineTo(40, FLOOR_TOP); ctx.lineTo(310, FLOOR_TOP); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(640, 0); ctx.lineTo(490, FLOOR_TOP); ctx.lineTo(760, FLOOR_TOP); ctx.fill();
-
-      // Crowd silhouettes
-      ctx.fillStyle = '#0b1120';
-      for (let x = 18; x < CW; x += 28) {
+      // Overhead lighting truss & spot fixtures
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 14, CW, 12);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      for (let tx = 0; tx < CW; tx += 36) {
+        ctx.beginPath(); ctx.moveTo(tx, 14); ctx.lineTo(tx + 18, 26); ctx.lineTo(tx + 36, 14); ctx.stroke();
+      }
+      const spotXs = [150, 310, 490, 650];
+      for (const sx of spotXs) {
+        // Light beam cone
+        const beam = ctx.createLinearGradient(sx, 26, sx, FLOOR_TOP + 35);
+        beam.addColorStop(0, 'rgba(254,240,138,0.22)');
+        beam.addColorStop(1, 'rgba(254,240,138,0.0)');
+        ctx.fillStyle = beam;
         ctx.beginPath();
-        ctx.arc(x, FLOOR_TOP - 28 + Math.sin(now / 260 + x) * 2.5, 11, 0, Math.PI * 2);
+        ctx.moveTo(sx - 12, 26);
+        ctx.lineTo(sx - 120, FLOOR_TOP + 35);
+        ctx.lineTo(sx + 120, FLOOR_TOP + 35);
+        ctx.lineTo(sx + 12, 26);
+        ctx.closePath();
         ctx.fill();
-        ctx.fillRect(x - 10, FLOOR_TOP - 18, 20, 20);
+        // Fixture lamp housing
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(sx - 12, 20, 24, 12, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(sx - 8, 29, 16, 4);
       }
 
-      // Ring floor (2.5D mat)
+      // Glowing McFIT ARENA marquee sign in center backdrop
+      ctx.save();
+      const mqX = CW / 2 - 128, mqY = 66, mqW = 256, mqH = 44;
+      ctx.fillStyle = '#090d16';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(mqX, mqY, mqW, mqH, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(251,191,36,0.12)';
+      ctx.fillRect(mqX + 4, mqY + 4, mqW - 8, mqH - 8);
+      // Corner marquee bulbs
+      for (let bx = mqX + 10; bx <= mqX + mqW - 10; bx += 22) {
+        const pulse = Math.sin(now / 160 + bx * 0.1) > 0;
+        ctx.fillStyle = pulse ? '#fef08a' : '#f59e0b';
+        ctx.beginPath(); ctx.arc(bx, mqY + 5, 2.2, 0, Math.PI * 2); ctx.arc(bx, mqY + mqH - 5, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 22px Bangers, Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★ McFIT ARENA · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
+      ctx.restore();
+
+      // Bleacher tiers + animated crowd silhouettes with phone lights
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, FLOOR_TOP - 82, CW, 82);
+      ctx.fillStyle = '#090e1c';
+      for (let row = 0; row < 2; row++) {
+        const baseY = FLOOR_TOP - (row === 0 ? 18 : 42);
+        for (let x = 14 + row * 12; x < CW; x += 26) {
+          const bounce = Math.sin(now / 240 + x * 0.45 + row * 1.9) * 2.8;
+          ctx.fillStyle = row === 0 ? '#090d16' : '#131d33';
+          ctx.beginPath(); ctx.arc(x, baseY - 12 + bounce, 9.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(x - 10, baseY - 4 + bounce, 20, 22, 5); ctx.fill();
+          // Occasional camera flash / cheering light stick
+          if ((x + row * 7) % 104 === 14 && Math.sin(now / 400 + x) > 0.35) {
+            ctx.fillStyle = x % 2 === 0 ? '#38bdf8' : '#ec4899';
+            ctx.beginPath(); ctx.arc(x + 9, baseY - 22 + bounce, 2.6, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      // Ring floor (2.5D wrestling canvas mat with aprons & center logo)
       const fl = ctx.createLinearGradient(0, FLOOR_TOP, 0, CH);
       fl.addColorStop(0, '#334155');
-      fl.addColorStop(1, '#1e293b');
+      fl.addColorStop(0.65, '#1e293b');
+      fl.addColorStop(1, '#0f172a');
       ctx.fillStyle = fl;
       ctx.fillRect(0, FLOOR_TOP, CW, CH - FLOOR_TOP);
-      ctx.strokeStyle = 'rgba(248,250,252,0.12)';
+      // Perspective canvas panel seams
+      ctx.strokeStyle = 'rgba(248,250,252,0.1)';
       ctx.lineWidth = 2;
-      for (let z = FLOOR_TOP + 35; z < CH; z += 45) {
+      for (let z = FLOOR_TOP + 34; z < CH; z += 44) {
         ctx.beginPath(); ctx.moveTo(0, z); ctx.lineTo(CW, z); ctx.stroke();
       }
-      // Ropes
+      // Ring apron rim border
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, FLOOR_TOP, CW, 6);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, FLOOR_TOP + 6, CW, 3);
+      // Center ring emblem
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251,191,36,0.28)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2, 118, 42, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(251,191,36,0.08)';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(251,191,36,0.24)';
+      ctx.font = '900 28px Bangers, Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('LF2 · FIGHT', CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2 + 1);
+      ctx.restore();
+      // Foreground mat edge
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, FLOOR_BOT + 12, CW, 6);
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, FLOOR_BOT + 18, CW, CH - FLOOR_BOT - 18);
+
+      // Steel corner turnbuckle posts (back corners)
+      const drawPost = (px, colorTop, colorBot) => {
+        ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(px - 8, FLOOR_TOP - 84, 16, 88, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(px - 4, FLOOR_TOP - 82, 4, 84);
+        // Padded turnbuckle cushions
+        const padColors = [colorTop, '#f8fafc', colorBot];
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = padColors[i];
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(px + (px < CW / 2 ? 6 : -22), FLOOR_TOP - 66 + i * 20, 16, 13, 3); ctx.fill(); ctx.stroke();
+        }
+      };
+      drawPost(24, '#ef4444', '#3b82f6');
+      drawPost(CW - 24, '#ef4444', '#3b82f6');
+
+      // Taut ring ropes with Pop-Art highlight
       for (let i = 0; i < 3; i++) {
-        ctx.strokeStyle = i === 1 ? '#f8fafc' : '#ef4444';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(0, FLOOR_TOP - 54 + i * 20);
-        ctx.lineTo(CW, FLOOR_TOP - 54 + i * 20);
-        ctx.stroke();
+        const ry = FLOOR_TOP - 60 + i * 20;
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
+        ctx.strokeStyle = i === 1 ? '#f8fafc' : i === 0 ? '#ef4444' : '#3b82f6';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(30, ry - 1.5); ctx.lineTo(CW - 30, ry - 1.5); ctx.stroke();
       }
 
-      // Draw items
+      // Draw detailed Retro Pop-Art arena items (tubular folding steel chair, bat, milk carton, energy can)
       for (const it of items) {
-        ctx.font = '24px sans-serif';
-        ctx.textAlign = 'center';
-        const em = it.kind === 'milk' ? '🥛' : it.kind === 'energy' ? '⚡' : it.kind === 'chair' ? '🪑' : '🏏';
-        ctx.fillText(em, it.x, it.z + Math.sin(now / 200) * 3);
+        const bob = Math.sin(now / 200 + it.x) * 3.5;
+        ctx.save();
+        // Ground contact shadow + subtle pickup halo
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath(); ctx.ellipse(it.x, it.z + 10, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = it.kind === 'milk' ? 'rgba(74,222,128,0.55)' : it.kind === 'energy' ? 'rgba(56,189,248,0.55)' : 'rgba(253,224,71,0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(it.x, it.z + 10, 22 + Math.sin(now / 180) * 2.5, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        drawDetailedItem(it.kind, it.x, it.z - 8 + bob, 1.05, it.kind === 'bat' ? -0.35 : 0);
       }
 
       // Depth-sort fighters (Z order!)
       [p1, p2].sort((a, b) => a.z - b.z).forEach(drawFighter);
 
-      // Fireballs
+      // Multi-layered plasma fireballs
       for (const pr of projectiles) {
         ctx.save();
-        ctx.fillStyle = pr.color;
+        const dir = Math.sign(pr.vx);
+        const py = pr.z - pr.y;
+        // Energy tail
+        const tail = ctx.createLinearGradient(pr.x - dir * 38, py, pr.x, py);
+        tail.addColorStop(0, 'rgba(254,240,138,0)');
+        tail.addColorStop(1, pr.color);
+        ctx.fillStyle = tail;
         ctx.beginPath();
-        ctx.arc(pr.x, pr.z - pr.y, 14, 0, Math.PI * 2);
+        ctx.moveTo(pr.x, py - 12);
+        ctx.lineTo(pr.x - dir * 42, py);
+        ctx.lineTo(pr.x, py + 12);
+        ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(pr.x + Math.sign(pr.vx) * 4, pr.z - pr.y, 7, 0, Math.PI * 2);
-        ctx.fill();
+        // Outer glow
+        const glow = ctx.createRadialGradient(pr.x, py, 2, pr.x, py, 22);
+        glow.addColorStop(0, '#fef9c3');
+        glow.addColorStop(0.5, pr.color);
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(pr.x, py, 22, 0, Math.PI * 2); ctx.fill();
+        // Inked core ring
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(pr.x, py, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#fefce8';
+        ctx.beginPath(); ctx.arc(pr.x + dir * 3, py, 6, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
 

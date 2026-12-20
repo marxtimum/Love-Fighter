@@ -208,53 +208,79 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         sparks = sparks.filter((s) => s.life > 0);
       }
 
-      // ===== RENDER (MS-DOS CRT PHOSPHOR) =====
-      ctx.fillStyle = '#030712';
+      // ===== RENDER (Detailed 90s CRT Airhockey Cabinet) =====
+      const bgG = ctx.createRadialGradient(CW / 2, CH / 2, 40, CW / 2, CH / 2, 460);
+      bgG.addColorStop(0, '#062c22');
+      bgG.addColorStop(1, '#020617');
+      ctx.fillStyle = bgG;
       ctx.fillRect(0, 0, CW, CH);
 
-      // Walls & center line
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(10, 10, CW - 20, CH - 20);
+      // Perforated air-table dot grid
+      ctx.fillStyle = 'rgba(74,222,128,0.09)';
+      for (let gx = 32; gx < CW - 20; gx += 26) {
+        for (let gy = 28; gy < CH - 20; gy += 26) {
+          ctx.beginPath(); ctx.arc(gx, gy, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Chrome outer frame & corner screws
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, CW - 10, CH - 10);
+      ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.strokeRect(11, 11, CW - 22, CH - 22);
+      ctx.fillStyle = '#e2e8f0';
+      for (const [cx, cy] of [[18,18],[CW-18,18],[18,CH-18],[CW-18,CH-18]]) {
+        ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      // Recessed goal mouths
+      ctx.fillStyle = 'rgba(74,222,128,0.22)'; ctx.fillRect(2, CH / 2 - 90, 12, 180);
+      ctx.fillStyle = 'rgba(244,114,182,0.22)'; ctx.fillRect(CW - 14, CH / 2 - 90, 12, 180);
+
+      // Center line & face-off circle
       ctx.setLineDash([12, 12]);
-      ctx.beginPath();
-      ctx.moveTo(CW / 2, 12);
-      ctx.lineTo(CW / 2, CH - 12);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(CW / 2, 14); ctx.lineTo(CW / 2, CH - 14); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(CW / 2, CH / 2, 54, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(34,197,94,0.35)';
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(CW / 2, CH / 2, 58, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(34,197,94,0.4)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.arc(CW / 2, CH / 2, 10, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(34,197,94,0.3)'; ctx.fill();
 
       // Retro LED score
       ctx.fillStyle = '#4ade80';
       ctx.font = 'bold 54px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(String(p1.score), CW / 2 - 72, 74);
+      ctx.fillText(String(p1.score), CW / 2 - 74, 74);
       ctx.fillStyle = '#f472b6';
-      ctx.fillText(String(p2.score), CW / 2 + 72, 74);
+      ctx.fillText(String(p2.score), CW / 2 + 74, 74);
 
-      // Paddles
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(p1.x, p1.y, padW, padH);
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(p2.x, p2.y, padW, padH);
+      // 3D ergonomic glowing paddles
+      const drawPad = (p, c1, c2) => {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.roundRect(p.x + 3, p.y + 4, padW, padH, 7); ctx.fill();
+        ctx.fillStyle = c1; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(p.x, p.y, padW, padH, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = c2;
+        ctx.beginPath(); ctx.roundRect(p.x + 3, p.y + 8, padW - 6, padH - 16, 4); ctx.fill();
+        ctx.restore();
+      };
+      drawPad(p1, '#22c55e', '#bbf7d0');
+      drawPad(p2, '#ec4899', '#fbcfe8');
 
-      // Puck
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2);
-      ctx.fill();
+      // Glowing puck with specular highlight
+      ctx.fillStyle = 'rgba(254,240,138,0.28)';
+      ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r + 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(puck.x - 3, puck.y - 3, 3, 0, Math.PI * 2); ctx.fill();
 
       // Sparks
       for (const s of sparks) {
         ctx.fillStyle = s.color;
-        ctx.fillRect(s.x, s.y, 3, 3);
+        ctx.fillRect(s.x, s.y, 3.5, 3.5);
       }
 
-      // Scanlines
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      // Subtle CRT scanlines
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
       for (let y = 0; y < CH; y += 4) ctx.fillRect(0, y, CW, 1);
 
       if (finished) {

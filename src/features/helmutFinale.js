@@ -159,7 +159,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
         return;
       }
 
-      // Render blue-yellow IKEA showroom
+      // Render blue-yellow IKEA showroom with detailed wooden racking
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           const x = c * T;
@@ -167,18 +167,32 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
           if (map[r][c] === 1) {
             ctx.fillStyle = '#0051ba';
             ctx.fillRect(x, y, T, T);
-            ctx.strokeStyle = '#ffda1a';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+            ctx.fillStyle = '#003e91';
+            ctx.fillRect(x + 4, y + 6, T - 8, T - 12);
+            // Flat-pack cardboard boxes on shelves
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(x + 6, y + 9, 14, 12);
+            ctx.fillStyle = '#b45309';
+            ctx.fillRect(x + 23, y + 11, 13, 10);
+            ctx.fillStyle = '#ffda1a';
+            ctx.fillRect(x + 2, y + 2, T - 4, 4);
+            ctx.fillRect(x + 2, y + T - 6, T - 4, 4);
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(x + 1, y + 1, T - 2, T - 2);
           } else if (map[r][c] === 2) {
             ctx.fillStyle = '#fef3c7';
             ctx.fillRect(x, y, T, T);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillRect(x + 4, y + 4, T - 8, T - 8);
             ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 1;
             ctx.strokeRect(x, y, T, T);
           } else {
             ctx.fillStyle = '#e2e8f0';
             ctx.fillRect(x, y, T, T);
-            ctx.strokeStyle = 'rgba(15,23,42,0.08)';
+            ctx.strokeStyle = 'rgba(15,23,42,0.09)';
+            ctx.lineWidth = 1;
             ctx.strokeRect(x, y, T, T);
           }
         }
@@ -214,13 +228,33 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
         ctx.fillText(a.emoji, ax, ay + 1);
       }
 
-      // Patrolling carts
+      // Patrolling carts (wire-grid metal shopping carts!)
       for (const ct of carts) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath(); ctx.arc(ct.x, ct.y, 16, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.font = '18px sans-serif';
-        ctx.fillText('🛒', ct.x, ct.y + 1);
+        ctx.save();
+        ctx.translate(ct.x, ct.y);
+        const ang = Math.atan2(ct.vy || 0, ct.vx || 1);
+        ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath(); ctx.roundRect(-14, -9, 30, 22, 4); ctx.fill();
+        // Steel basket frame
+        ctx.fillStyle = 'rgba(226,232,240,0.82)';
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-13, -11, 26, 20, 3); ctx.fill(); ctx.stroke();
+        // Wire grid mesh
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.2;
+        for (let gx = -8; gx <= 8; gx += 6) {
+          ctx.beginPath(); ctx.moveTo(gx, -10); ctx.lineTo(gx, 8); ctx.stroke();
+        }
+        for (let gy = -6; gy <= 4; gy += 5) {
+          ctx.beginPath(); ctx.moveTo(-12, gy); ctx.lineTo(12, gy); ctx.stroke();
+        }
+        // Bright blue/red IKEA handle bar
+        ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(-16, -9, 5, 16, 2); ctx.fill(); ctx.stroke();
+        // Front rubber bumpers / wheels
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(9, -13, 6, 3); ctx.fillRect(9, 8, 6, 3);
+        ctx.restore();
       }
 
       // Hero (Tobi)
