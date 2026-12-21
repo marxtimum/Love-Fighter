@@ -5,6 +5,14 @@ export function launchWernerFinale(container, player, deps, onFinish) {
   const { runChaletStealth, showBriefing, portraits, sound } = deps;
   let destroyed = false;
   let innerCleanup = null;
+  let closeBrief = null;
+  const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+  const exitPaused = () => {
+    if (destroyed) return;
+    destroyed = true;
+    innerCleanup?.();
+    onFinish({ won: false, headline: '🚨 Operation Aluhut-Schmelze pausiert', summary: 'Jederzeit erneut spielbar!' });
+  };
 
   const startStage1 = () => {
     if (typeof runChaletStealth === 'function') {
@@ -21,15 +29,18 @@ export function launchWernerFinale(container, player, deps, onFinish) {
             <div class="modal-body" style="padding:18px; align-items:center; gap:12px; text-align:center;">
               <div style="font-size:15.5px; color:#fde68a;">Werner hat dich entdeckt (Puls: ${res?.rageReached ?? 0}%). Da es keinen Zeitdruck gibt, kannst du es direkt noch einmal versuchen!</div>
               <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
-                <button id="wf-s1-retry" class="btn btn-amber" style="padding:10px 22px; font-size:15.5px;">🔄 Stufe 1 nochmal spielen</button>
-                <button id="wf-s1-cancel" class="btn" style="padding:10px 18px; font-size:14.5px;">✕ Erstmal abbrechen</button>
+                <button id="wf-s1-retry" class="btn btn-amber" style="padding:10px 22px; font-size:15.5px;">🔄 Stufe 1 nochmal spielen [ENTER]</button>
+                <button id="wf-s1-cancel" data-plf-finish-exit="1" class="btn" style="padding:10px 18px; font-size:14.5px;">✕ Erstmal abbrechen [ESC]</button>
               </div>
             </div>
           `;
-          container.querySelector('#wf-s1-retry')?.addEventListener('click', () => {
+          const cleanupRetry = () => window.removeEventListener('keydown', onRetryKey);
+          const doRetry = () => {
+            cleanupRetry();
             if (!destroyed) startStage1();
-          });
-          container.querySelector('#wf-s1-cancel')?.addEventListener('click', () => {
+          };
+          const doCancel = () => {
+            cleanupRetry();
             if (!destroyed) {
               onFinish({
                 won: false,
@@ -37,7 +48,15 @@ export function launchWernerFinale(container, player, deps, onFinish) {
                 summary: `Werner hat sein Chalet vorerst verteidigt (Puls ${res?.rageReached ?? 0}%). Versuch es jederzeit erneut!`,
               });
             }
-          });
+          };
+          const onRetryKey = (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); doRetry(); }
+            else if (e.key === 'Escape') { e.preventDefault(); doCancel(); }
+          };
+          window.addEventListener('keydown', onRetryKey);
+          innerCleanup = cleanupRetry;
+          container.querySelector('#wf-s1-retry')?.addEventListener('click', doRetry);
+          container.querySelector('#wf-s1-cancel')?.addEventListener('click', doCancel);
         }
       });
     } else {
@@ -50,7 +69,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
   } else if (deps?.initialStage === 2) {
     startStage2Dish();
   } else {
-    showBriefing(
+    closeBrief = showBriefing(
       container,
       {
         title: '⚡ OPERATION ALUHUT-SCHMELZE & ZEITREISE',
@@ -90,7 +109,10 @@ export function launchWernerFinale(container, player, deps, onFinish) {
           <h2 style="font-size:20px; color:#fef08a; margin:0;">📡 STUFE 2: SCHÜSSEL AUF „DIE SENDUNG MIT DER MAUS“</h2>
           <span style="font-size:12px; color:#fed7aa;" id="wf-s2-hud">Bolzen: 0 / 4 · Kein Zeitdruck · Windböen aktiv!</span>
         </div>
-        <span class="action-tag" style="background:#f97316; color:#0f172a;">STUFE 2 / 3</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span class="action-tag" style="background:#f97316; color:#0f172a;">STUFE 2 / 3</span>
+          ${hasHostAbort ? '' : `<button type="button" id="wf-s2-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
+        </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; background:#090d16; gap:6px;">
         <canvas id="wf-s2-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
@@ -105,10 +127,12 @@ export function launchWernerFinale(container, player, deps, onFinish) {
     const canvas = container.querySelector('#wf-s2-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#wf-s2-hud');
+    container.querySelector('#wf-s2-abort')?.addEventListener('click', exitPaused);
 
     const onKD = (e) => {
       const k = e.key.toLowerCase();
       if (['arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (k === 'escape' && !hasHostAbort) { e.preventDefault(); exitPaused(); return; }
       keys.add(k);
     };
     const onKU = (e) => keys.delete(e.key.toLowerCase());
@@ -279,7 +303,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
         <div id="wf-cert" style="display:none; width:100%; max-width:620px; background:linear-gradient(145deg, #451a03, #0f172a); border:3px solid #fde047; border-radius:14px; padding:18px; text-align:center;">
           <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">🏆 EHREN-URKUNDE · MEISTERPOKAL NR. 42</div>
           <div id="wf-cert-text" style="font-size:18px; font-weight:800; color:#fef08a; margin:12px 0; line-height:1.45;"></div>
-          <button id="wf-finish-btn" class="btn btn-emerald" style="padding:11px 26px; font-size:16px;">✅ Finale abschließen [ENTER]</button>
+          <button id="wf-finish-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="padding:11px 26px; font-size:16px;">✅ Finale abschließen &amp; EXIT [ENTER]</button>
         </div>
       </div>
     `;
@@ -294,6 +318,12 @@ export function launchWernerFinale(container, player, deps, onFinish) {
 
     const onKD = (e) => {
       if (document.activeElement === inputEl) return;
+      if (certBox.style.display !== 'none' && (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape')) {
+        e.preventDefault();
+        e.stopPropagation();
+        container.querySelector('#wf-finish-btn')?.click();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (['arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       keys.add(k);
@@ -313,7 +343,15 @@ export function launchWernerFinale(container, player, deps, onFinish) {
       msgBox.style.display = 'none';
       certText.textContent = `„${finalMsg}“`;
       certBox.style.display = 'block';
+      container.querySelector('#wf-finish-btn')?.focus();
     };
+    inputEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        submitMsg();
+      }
+    });
     container.querySelector('#wf-save-msg')?.addEventListener('click', submitMsg);
     container.querySelector('#wf-finish-btn')?.addEventListener('click', () => {
       if (destroyed) return;
@@ -394,6 +432,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
 
   return () => {
     destroyed = true;
+    closeBrief?.();
     innerCleanup?.();
   };
 }

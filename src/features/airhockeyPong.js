@@ -13,7 +13,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
   let innerCleanup = null;
 
   const kbInit = getGameBindings('airhockey');
-  showBriefing(
+  const closeBrief = showBriefing(
     container,
     {
       title: '🏒 RETRO-AIRHOCKEY „DOS-PONG 1993“',
@@ -35,10 +35,15 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
 
   function startGame() {
     let finished = false;
+    let exitDispatched = false;
+    let endTimerId = 0;
+    let finishPayload = null;
+    let cleanedUp = false;
     let rafId = 0;
     let lastT = performance.now();
     let keys = new Set();
     let sparks = [];
+    const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     const padH = 92;
     const padW = 14;
@@ -55,19 +60,22 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
             <span id="ah-kb-hint" style="font-size:12px; color:#86efac;"></span>
           </div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <button id="ah-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
           <button id="ah-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
+          ${hasHostAbort ? '' : `<button type="button" id="ah-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
         </div>
       </div>
-      <div class="modal-body" style="padding:10px; background:#000000; align-items:center;">
+      <div class="modal-body" style="padding:10px; background:#000000; align-items:center; gap:8px;">
         <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e;"></canvas>
+        <div id="ah-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #4ade80;"></div>
       </div>
     `;
 
     const canvas = container.querySelector('#ah-canvas');
     const ctx = canvas.getContext('2d');
     const elKbHint = container.querySelector('#ah-kb-hint');
+    const elEndBar = container.querySelector('#ah-end-bar');
     const syncAhLabels = () => {
       const b = getGameBindings('airhockey');
       if (elKbHint) elKbHint.textContent = `Zuerst ${WIN_SCORE} Tore · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
@@ -89,10 +97,32 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       }
     }
 
+    function completeOnce(override = null) {
+      if (exitDispatched || destroyed) return;
+      exitDispatched = true;
+      const p = override || finishPayload || { won: p1.score >= p2.score, scoreText: `${p1.score}:${p2.score}`, summary: `DOS-Pong Airhockey (${p1.score}:${p2.score})` };
+      cleanup();
+      onFinish(p);
+    }
+
     const onKeyDown = (e) => {
       if (isRebindingOpen()) return;
       const k = normalizeKey(e);
       if (['arrowup', 'arrowdown', 'w', 's'].includes(k)) e.preventDefault();
+      if (finished) {
+        if (k === 'enter' || k === ' ' || k === 'escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          completeOnce();
+        }
+        return;
+      }
+      if (k === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce({ won: false, scoreText: `${p1.score}:${p2.score}`, summary: 'Airhockey abgebrochen.' });
+        return;
+      }
       keys.add(k);
       if (k === 'm') {
         twoPlayer = !twoPlayer;
@@ -116,21 +146,31 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       twoPlayer = !twoPlayer;
       container.querySelector('#ah-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
     });
+    container.querySelector('#ah-abort-btn')?.addEventListener('click', () => completeOnce());
 
     function finish(p1Won) {
       if (finished) return;
       finished = true;
+      const summary = p1Won ? `DOS-Pong Airhockey gewonnen (${p1.score}:${p2.score})!` : `Airhockey verloren (${p1.score}:${p2.score})!`;
+      finishPayload = {
+        won: p1Won,
+        scoreText: `${p1.score}:${p2.score}`,
+        summary,
+      };
       p1Won ? sound?.loveFanfare?.() : sound?.bump?.();
-      setTimeout(() => {
-        if (!destroyed) {
-          cleanup();
-          onFinish({
-            won: p1Won,
-            scoreText: `${p1.score}:${p2.score}`,
-            summary: p1Won ? `DOS-Pong Airhockey gewonnen (${p1.score}:${p2.score})!` : `Airhockey verloren (${p1.score}:${p2.score})!`,
-          });
-        }
-      }, 950);
+      if (elEndBar) {
+        elEndBar.style.display = 'flex';
+        elEndBar.style.borderColor = p1Won ? '#4ade80' : '#f472b6';
+        elEndBar.innerHTML = `
+          <span style="font-size:14.5px; font-weight:800; color:${p1Won ? '#4ade80' : '#fbcfe8'};">${summary}</span>
+          <button type="button" id="ah-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+        `;
+        const exitBtn = elEndBar.querySelector('#ah-exit-btn');
+        exitBtn?.addEventListener('click', () => completeOnce());
+        exitBtn?.focus();
+      }
+      if (endTimerId) clearTimeout(endTimerId);
+      endTimerId = window.setTimeout(() => completeOnce(), 2200);
     }
 
     function loop(now) {
@@ -298,16 +338,33 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     }
     rafId = requestAnimationFrame(loop);
 
-    return () => {
+    function cleanup() {
+      if (cleanedUp) return;
+      cleanedUp = true;
       cancelAnimationFrame(rafId);
+      if (endTimerId) {
+        clearTimeout(endTimerId);
+        endTimerId = 0;
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('pointermove', onMove);
-    };
+    }
+
+    window.__PLF_AIRHOCKEY_STATE__ = () => ({
+      finished,
+      p1Score: p1.score,
+      p2Score: p2.score,
+      hasExitBtn: Boolean(container.querySelector('#ah-exit-btn')),
+      forceFinish: (w = true) => finish(w),
+    });
+
+    return cleanup;
   }
 
   return () => {
     destroyed = true;
+    closeBrief?.();
     innerCleanup?.();
   };
 }

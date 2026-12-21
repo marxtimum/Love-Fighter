@@ -167,8 +167,9 @@ export function launchPipeDream(container, options, deps, onFinish) {
           <button id="pd-quit-btn" class="btn" style="padding:5px 10px; font-size:12px;">✕ Abbrechen</button>
         </div>
       </div>
-      <div class="modal-body" style="padding:8px 12px; align-items:center; background:#090d16;">
+      <div class="modal-body" style="padding:8px 12px; align-items:center; background:#090d16; gap:8px;">
         <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        <div id="pd-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid ${theme.accent};"></div>
       </div>
     `;
 
@@ -181,6 +182,11 @@ export function launchPipeDream(container, options, deps, onFinish) {
 
     const elHud = container.querySelector('#pd-hud');
     const elTurbo = container.querySelector('#pd-turbo-btn');
+    const elEndBar = container.querySelector('#pd-end-bar');
+    let exitDispatched = false;
+    let endTimerId = 0;
+    let finishPayload = null;
+    let cleanedUp = false;
     const imgHost = new Image();
     if (portraits?.[theme.portraitKey]) imgHost.src = portraits[theme.portraitKey];
 
@@ -217,23 +223,39 @@ export function launchPipeDream(container, options, deps, onFinish) {
       spawnSparks(GRID_X + c * CELL + CELL / 2, GRID_Y + r * CELL + CELL / 2, theme.accent, 6);
     }
 
+    function completeOnce(override = null) {
+      if (exitDispatched || destroyed) return;
+      exitDispatched = true;
+      const p = override || finishPayload || { won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' };
+      cleanup();
+      onFinish(p);
+    }
+
     function finishGame(won, reason) {
       if (finished) return;
       finished = true;
       leakMsg = reason;
+      finishPayload = {
+        won,
+        score,
+        segments: segmentsPassed,
+        loopz: loopzCount,
+        summary: reason,
+      };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
-      setTimeout(() => {
-        if (!destroyed) {
-          cleanup();
-          onFinish({
-            won,
-            score,
-            segments: segmentsPassed,
-            loopz: loopzCount,
-            summary: reason,
-          });
-        }
-      }, 1150);
+      if (elEndBar) {
+        elEndBar.style.display = 'flex';
+        elEndBar.style.borderColor = won ? '#4ade80' : '#f472b6';
+        elEndBar.innerHTML = `
+          <span style="font-size:14px; font-weight:800; color:${won ? '#4ade80' : '#fde047'};">${reason}</span>
+          <button type="button" id="pd-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+        `;
+        const exitBtn = elEndBar.querySelector('#pd-exit-btn');
+        exitBtn?.addEventListener('click', () => completeOnce());
+        exitBtn?.focus();
+      }
+      if (endTimerId) clearTimeout(endTimerId);
+      endTimerId = window.setTimeout(() => completeOnce(), 2200);
     }
 
     function advanceFlow(dt) {
@@ -624,6 +646,14 @@ export function launchPipeDream(container, options, deps, onFinish) {
     const onKeyDown = (e) => {
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (finished) {
+        if (k === 'enter' || k === ' ' || k === 'escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          completeOnce();
+        }
+        return;
+      }
       if (k === 'arrowleft' || k === 'a') cursorC = Math.max(0, cursorC - 1);
       else if (k === 'arrowright' || k === 'd') cursorC = Math.min(COLS - 1, cursorC + 1);
       else if (k === 'arrowup' || k === 'w') cursorR = Math.max(0, cursorR - 1);
@@ -645,11 +675,8 @@ export function launchPipeDream(container, options, deps, onFinish) {
       elTurbo.textContent = turbo ? '⚡ Turbo AN [F]' : '⚡ Turbo [F]';
     });
     container.querySelector('#pd-quit-btn')?.addEventListener('click', () => {
-      if (!finished) {
-        finished = true;
-        cleanup();
-        onFinish({ won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' });
-      }
+      finished = true;
+      completeOnce({ won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' });
     });
 
     function loop(now) {
@@ -668,12 +695,29 @@ export function launchPipeDream(container, options, deps, onFinish) {
     rafId = requestAnimationFrame(loop);
 
     function cleanup() {
+      if (cleanedUp) return;
+      cleanedUp = true;
       cancelAnimationFrame(rafId);
+      if (endTimerId) {
+        clearTimeout(endTimerId);
+        endTimerId = 0;
+      }
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     }
-    window.__PLF_PIPEDREAM_STATE__ = () => ({ score, segmentsPassed, loopzCount, flowing, activePipe: queue[0], cursorC, cursorR });
+    window.__PLF_PIPEDREAM_STATE__ = () => ({
+      score,
+      segmentsPassed,
+      loopzCount,
+      flowing,
+      activePipe: queue[0],
+      cursorC,
+      cursorR,
+      finished,
+      hasExitBtn: Boolean(container.querySelector('#pd-exit-btn')),
+      forceFinish: (w = true) => finishGame(w, w ? 'Test-Rohrpost geschafft!' : 'Test-Rohrbruch!'),
+    });
     return cleanup;
   }
 

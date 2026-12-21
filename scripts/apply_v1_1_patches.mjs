@@ -1592,9 +1592,9 @@ assertReplace(
 
 // v1.2-6 / v1.3 / v1.5 / v1.6: Audit & update manuals (global rules Lf(), Worms, PoliceFight, Shootout, version banner)
 assertReplace(
-  'Update global Spielanleitung Lf() to v1.6',
+  'Update global Spielanleitung Lf() to v1.6.1',
   `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.0)</h2>`,
-  `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.6)</h2>`
+  `        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.6.1)</h2>`
 );
 
 assertReplace(
@@ -1642,9 +1642,9 @@ assertReplace(
 );
 
 assertReplace(
-  'Update visible version banner to v1.6',
+  'Update visible version banner to v1.6.1',
   `PROJECT LOVE FIGHTER (v1.0)`,
-  `PROJECT LOVE FIGHTER (v1.6)`
+  `PROJECT LOVE FIGHTER (v1.6.1)`
 );
 
 // ===== v1.3 PATCHES =====
@@ -1659,12 +1659,23 @@ assertReplace(
 );
 
 assertReplace(
-  'Handle global O hotkey in tf() when t.onOptions is provided',
-  `      if (n.key === \`Escape\` || n.key === \`Backspace\`) {
+  'Handle global O hotkey in tf() when t.onOptions is provided, guard keybind overlay and SELECT',
+  `      let o = document.activeElement?.tagName;
+      if (o === \`INPUT\` || o === \`TEXTAREA\`) {
+        n.key === \`Escape\` && t.onBack && (n.preventDefault(), t.onBack());
+        return;
+      }
+      if (n.key === \`Escape\` || n.key === \`Backspace\`) {
         t.onBack && (n.preventDefault(), n.stopPropagation(), t.onBack());
         return;
       }`,
-  `      if (n.key === \`Escape\` || n.key === \`Backspace\`) {
+  `      if (document.getElementById(\`plf-keybind-overlay\`)) return;
+      let o = document.activeElement?.tagName;
+      if (o === \`INPUT\` || o === \`TEXTAREA\` || o === \`SELECT\`) {
+        n.key === \`Escape\` && (o === \`SELECT\` && document.activeElement?.blur?.(), t.onBack && (n.preventDefault(), n.stopPropagation(), t.onBack()));
+        return;
+      }
+      if (n.key === \`Escape\` || n.key === \`Backspace\`) {
         t.onBack && (n.preventDefault(), n.stopPropagation(), t.onBack());
         return;
       }
@@ -1700,15 +1711,16 @@ assertReplace(
 );
 
 assertReplace(
-  'Add corner Options [O] button to Zentrale top banner (skipped by arrow keys)',
+  'Add corner Options [O] and EXIT buttons to Zentrale top banner (skipped by arrow keys)',
   `          <div style="display:flex; align-items:center; gap:10px;">
             <img src="\${e[o.vehicleId]}" alt="\${a.shortName}" style="width:62px; height:42px; object-fit:cover; border-radius:6px; border:2px solid var(--ink-dark);" />
             <img src="\${j[o.equippedWeapon]}" alt="\${l.shortName}" style="width:62px; height:42px; object-fit:cover; border-radius:6px; border:2px solid var(--ink-dark);" />
           </div>`,
-  `          <div style="display:flex; align-items:center; gap:10px;">
+  `          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <img src="\${e[o.vehicleId]}" alt="\${a.shortName}" style="width:62px; height:42px; object-fit:cover; border-radius:6px; border:2px solid var(--ink-dark);" />
             <img src="\${j[o.equippedWeapon]}" alt="\${l.shortName}" style="width:62px; height:42px; object-fit:cover; border-radius:6px; border:2px solid var(--ink-dark);" />
             <button id="ts-corner-settings" class="btn" data-open-ztab="settings" data-skip-arrow="1" title="Optionen, Musik, Speicher-Slots &amp; Anleitung [O]" style="padding:8px 12px; font-size:14px; white-space:nowrap;">⚙️ Optionen [O]</button>
+            <button id="ts-top-exit-btn" class="btn btn-coral" data-skip-arrow="1" title="Zentrale schließen &amp; zurück zur Stadtkarte [ESC]" style="padding:8px 13px; font-size:14px; white-space:nowrap;">🚪 EXIT</button>
           </div>`
 );
 
@@ -1740,7 +1752,7 @@ assertReplace(
 );
 
 assertReplace(
-  'Wire initialIndex selector and [O] options hotkey in Zentrale mf()',
+  'Wire initialIndex selector, top EXIT button, and [O] options hotkey in Zentrale mf()',
   `      let w = Array.from(x.querySelectorAll(\`button:not(:disabled)\`));
       Bd = tf(x, {
         initialIndex: Math.max(
@@ -1751,7 +1763,8 @@ assertReplace(
           s === \`overview\` ? C() : ((s = \`overview\`), c());
         },
       });`,
-  `      let w = Array.from(x.querySelectorAll(\`button:not(:disabled):not([data-skip-arrow="1"])\`));
+  `      x.querySelector(\`#ts-top-exit-btn\`)?.addEventListener(\`click\`, C);
+      let w = Array.from(x.querySelectorAll(\`button:not(:disabled):not([data-skip-arrow="1"])\`));
       Bd = tf(x, {
         initialIndex: Math.max(
           0,
@@ -3444,22 +3457,43 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
       let arena = resolveArenaForPosition(_pl, null, def.faction);
       Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: \`\${def.emoji} \${def.name.toUpperCase()}!\` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => {
         window.__PLF_LAST_COMBAT__ = res;
+        af();
+        if (!$) return;
         if (res?.wonFight) {
-          _pl.hotMoney = (_pl.hotMoney || 0) + def.rewardCash + (res.bonusCash || 0);
-          _pl.lovePoints = (_pl.lovePoints || 0) + def.loveBonus;
-          du($, \`🏆 \${_pl.name} besiegt \${def.name}: +\${def.rewardCash + (res.bonusCash || 0)} € 🔥 & +\${def.loveBonus} ❤️!\`);
+          let _cash = def.rewardCash + (res.bonusCash || 0);
+          mu(_pl, _cash, 1.9);
+          let _lv = hu($, _pl, def.loveBonus);
+          let _lootNote = res.lootedWeapons?.length ? \`\\n🎁 Jackpot-Beutewaffe: \${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!\` : '';
+          du($, \`🏆 \${_pl.name} besiegt \${def.name}: +\${_cash} € 🔥 & +\${_lv} ❤️!\`);
+          gu($); vf();
+          if (!$.winnerId) {
+            Ff({
+              speaker: _pl.name,
+              portrait: _pl.portrait,
+              headline: \`🏆 \${def.name.toUpperCase()} BESIEGT! (+\${_cash} € 🔥)\`,
+              text: \`\${res.summary || 'Starker Sieg!'}\\n💘 +\${_lv} Liebhaber-Punkte!\${_lootNote}\`,
+            });
+          }
         } else {
           _pl.energy = Math.max(0, (_pl.energy || 20) - 20);
           du($, \`🤕 \${def.name} hat \${_pl.name} aufgemischt (−20 ⚡ En.)!\`);
+          gu($); vf();
+          if (!$.winnerId) {
+            Ff({
+              speaker: def.name,
+              portrait: _pl.portrait,
+              headline: \`🤕 \${def.name.toUpperCase()} WAR ZU STARK!\`,
+              text: \`\${res?.summary || 'Rückzug aus dem Straßenkampf.'}\\n⚡ −20 Energie. Verbessere Waffen &amp; Crew!\`,
+            });
+          }
         }
-        gu($); vf(); af();
       });
     },
     onDodge: (def, toll) => {
       if (toll > 0) bu(_pl, toll);
       else _pl.energy = Math.max(0, (_pl.energy || 10) - 10);
       du($, \`💨 \${_pl.name} weicht \${def.name} aus\${toll > 0 ? \` (−\${toll} € Wegzoll)\` : \` (−10 ⚡ En.)\`}!\`);
-      gu($); vf(); af();
+      gu($); vf(); uf();
     },
   });
 };
@@ -3600,6 +3634,51 @@ window.__PLF_API__ = {
 };
 initGamepadSupport();
 ff();`
+);
+
+// ===== v1.6.1: Modal cleanup & cf() finish-EXIT / keybind ESC routing =====
+assertReplace(
+  'Close keybinding overlay inside af() modal teardown',
+  `function af() {
+  Bd &&= (Bd(), null);
+  let e = document.querySelector(\`#plf-modal-backdrop\`);
+  e && e.remove();
+}`,
+  `function af() {
+  window.__PLF_CLOSE_KEYBIND_MODAL__?.();
+  Bd &&= (Bd(), null);
+  let e = document.querySelector(\`#plf-modal-backdrop\`);
+  e && e.remove();
+}`
+);
+
+assertReplace(
+  'Route cf() abort bar click to visible finish EXIT button when game has ended',
+  `  c.addEventListener(\`click\`, (e) => {
+    (e.preventDefault(), e.stopPropagation(), u());
+  });`,
+  `  c.addEventListener(\`click\`, (e) => {
+    let _finBtn = t.querySelector(\`[data-plf-finish-exit="1"]\`);
+    if (_finBtn && _finBtn.offsetParent !== null) {
+      (e.preventDefault(), e.stopPropagation(), _finBtn.click());
+      return;
+    }
+    (e.preventDefault(), e.stopPropagation(), u());
+  });`
+);
+
+assertReplace(
+  'Guard cf() Escape handler against keybind overlay and route to visible finish EXIT button',
+  `  let d = (n) => {
+    if (n.key !== \`Escape\` || !document.body.contains(e)) return;`,
+  `  let d = (n) => {
+    if (n.key !== \`Escape\` || !document.body.contains(e)) return;
+    if (document.getElementById(\`plf-keybind-overlay\`)) return;
+    let _finBtn = t.querySelector(\`[data-plf-finish-exit="1"]\`);
+    if (_finBtn && _finBtn.offsetParent !== null) {
+      (n.preventDefault(), n.stopImmediatePropagation(), _finBtn.click());
+      return;
+    }`
 );
 
 fs.writeFileSync(OUT_PATH, code, 'utf8');

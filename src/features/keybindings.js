@@ -224,13 +224,16 @@ export function openKeybindingsModal(initialGameId = 'little_fighter', onChange 
   function closeModal() {
     window.removeEventListener('keydown', onCaptureKey, true);
     window.__PLF_REBINDING__ = false;
+    if (window.__PLF_CLOSE_KEYBIND_MODAL__ === closeModal) window.__PLF_CLOSE_KEYBIND_MODAL__ = null;
     overlay.remove();
     if (typeof onChange === 'function') onChange(getGameBindings(activeGame));
   }
+  window.__PLF_CLOSE_KEYBIND_MODAL__ = closeModal;
 
   function onCaptureKey(e) {
     e.preventDefault();
     e.stopPropagation();
+    e.stopImmediatePropagation();
     if (capturing) {
       if (e.key === 'Escape') {
         capturing = null;

@@ -504,6 +504,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
 
     function renderHtml() {
       const b = getGameBindings('love_worms');
+      const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
       container.innerHTML = `
         <div class="modal-header" style="padding:8px 14px; gap:10px; flex-wrap:wrap;">
           <div>
@@ -516,6 +517,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
             <button id="wm-overview-btn" class="btn" style="padding:4px 9px; font-size:12px;">🔭 Karte</button>
             <button id="wm-keys-btn" class="btn" style="padding:4px 9px; font-size:12px;">⌨️ Steuerung</button>
             <button id="wm-mode-btn" class="btn" style="padding:4px 9px; font-size:12px;">👥 Modus [M]: ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
+            ${hasHostAbort ? '' : `<button type="button" id="wm-abort-btn" class="btn" style="padding:4px 9px; font-size:12px;">✕ EXIT [ESC]</button>`}
           </div>
         </div>
         <div class="modal-body" style="gap:7px; padding:9px 12px;">
@@ -533,6 +535,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
             <div id="wm-weapon-bar" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
           </div>
           <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H};"></canvas>
+          <div id="wm-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
               <button class="dpad-btn" id="wm-left" style="padding:5px 10px; font-size:14px;">◀</button>
@@ -875,6 +878,27 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
     }
 
+    const elEndBar = container.querySelector('#wm-end-bar');
+    const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+    let exitDispatched = false;
+    let finishPayload = null;
+    let cleanedUp = false;
+
+    function completeOnce(override = null) {
+      if (exitDispatched || destroyed) return;
+      exitDispatched = true;
+      const p = override || finishPayload || {
+        winner: starterId === 'prollo' ? 'mausi' : 'prollo',
+        prolloHp: fighters[0].hp,
+        mausiHp: fighters[1].hp,
+        twoPlayer,
+        loveBonus: 0,
+        cashPrize: 0,
+      };
+      cleanup();
+      onFinish(p);
+    }
+
     function finishMatch() {
       if (finished || phase === 'done') return;
       finished = true;
@@ -882,19 +906,28 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       sound?.loveFanfare?.();
       const winner = fighters[0].hp >= fighters[1].hp ? 'prollo' : 'mausi';
       const starterWon = winner === starterId;
-      endTimeout = setTimeout(() => {
-        if (!destroyed) {
-          cleanup();
-          onFinish({
-            winner,
-            prolloHp: fighters[0].hp,
-            mausiHp: fighters[1].hp,
-            twoPlayer,
-            loveBonus: starterWon ? 380 : 0,
-            cashPrize: starterWon ? 290 + cashBonus[winner] : cashBonus[starterId],
-          });
-        }
-      }, 950);
+      finishPayload = {
+        winner,
+        prolloHp: fighters[0].hp,
+        mausiHp: fighters[1].hp,
+        twoPlayer,
+        loveBonus: starterWon ? 380 : 0,
+        cashPrize: starterWon ? 290 + cashBonus[winner] : cashBonus[starterId],
+      };
+      if (elEndBar) {
+        const winLabel = winner === 'prollo' ? fighters[0].label : fighters[1].label;
+        elEndBar.style.display = 'flex';
+        elEndBar.style.borderColor = starterWon ? '#4ade80' : '#f472b6';
+        elEndBar.innerHTML = `
+          <span style="font-size:14.5px; font-weight:800; color:${starterWon ? '#4ade80' : '#fbcfe8'};">🏆 ${winLabel} gewinnt Love Worms! (${fighters[0].hp} vs. ${fighters[1].hp} HP)</span>
+          <button type="button" id="wm-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+        `;
+        const exitBtn = elEndBar.querySelector('#wm-exit-btn');
+        exitBtn?.addEventListener('click', () => completeOnce());
+        exitBtn?.focus();
+      }
+      if (endTimeout) clearTimeout(endTimeout);
+      endTimeout = setTimeout(() => completeOnce(), 2200);
     }
 
     function nextTurn() {
@@ -956,6 +989,27 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (isRebindingOpen()) return;
       const nk = normalizeKey(e);
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(nk)) e.preventDefault();
+      if (finished) {
+        if (nk === 'enter' || nk === ' ' || nk === 'escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          completeOnce();
+        }
+        return;
+      }
+      if (nk === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce({
+          winner: starterId === 'prollo' ? 'mausi' : 'prollo',
+          prolloHp: fighters[0].hp,
+          mausiHp: fighters[1].hp,
+          twoPlayer,
+          loveBonus: 0,
+          cashPrize: 0,
+        });
+        return;
+      }
       if (nk === 'm' && !e.repeat) {
         elMode.click();
         return;
@@ -996,6 +1050,16 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
+    container.querySelector('#wm-abort-btn')?.addEventListener('click', () => {
+      completeOnce({
+        winner: starterId === 'prollo' ? 'mausi' : 'prollo',
+        prolloHp: fighters[0].hp,
+        mausiHp: fighters[1].hp,
+        twoPlayer,
+        loveBonus: 0,
+        cashPrize: 0,
+      });
+    });
     elMode?.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       elMode.textContent = `👥 Modus [M]: ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
@@ -1387,9 +1451,17 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     rafId = requestAnimationFrame(loop);
 
     function cleanup() {
+      if (cleanedUp) return;
+      cleanedUp = true;
       cancelAnimationFrame(rafId);
-      if (aiTimeout) clearTimeout(aiTimeout);
-      if (endTimeout) clearTimeout(endTimeout);
+      if (aiTimeout) {
+        clearTimeout(aiTimeout);
+        aiTimeout = null;
+      }
+      if (endTimeout) {
+        clearTimeout(endTimeout);
+        endTimeout = null;
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     }
@@ -1404,6 +1476,12 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       projectiles: projectiles.length,
       selectedWpn,
       statusMsg,
+      finished,
+      hasExitBtn: Boolean(container.querySelector('#wm-exit-btn')),
+      forceFinish: () => {
+        fighters[1].hp = 0;
+        finishMatch();
+      },
     });
 
     return cleanup;

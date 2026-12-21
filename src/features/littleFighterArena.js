@@ -17,7 +17,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
   let innerCleanup = null;
 
   const kbInit = getGameBindings('little_fighter');
-  showBriefing(
+  const closeBrief = showBriefing(
     container,
     {
       title: '🥋 LITTLE FIGHTER 2.5D-ARENA (McFit-Ring)',
@@ -39,6 +39,10 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
 
   function startArena() {
     let finished = false;
+    let exitDispatched = false;
+    let endTimerId = 0;
+    let finishPayload = null;
+    let cleanedUp = false;
     let rafId = 0;
     let roundTimer = 60;
     let itemTimer = 4.2;
@@ -53,6 +57,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       { kind: 'chair', x: 350, z: 318, life: 24 },
       { kind: 'bat', x: 465, z: 368, life: 24 },
     ];
+    const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     const makeFighter = (id, name, x, z, facing, color, shirt, portraitKey, isAi) => ({
       id,
@@ -115,14 +120,16 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
             <span id="lf-kb-sub" style="font-size:12px; color:var(--text-secondary);"></span>
           </div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <button id="lf-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
           <button id="lf-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
           <span class="action-tag" id="lf-timer">⏱️ 60s</span>
+          ${hasHostAbort ? '' : `<button type="button" id="lf-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
         </div>
       </div>
       <div class="modal-body" style="padding:10px 14px; gap:8px;">
         <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        <div id="lf-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center;">
           <button class="btn" id="lf-btn-atk" style="padding:6px 11px; font-size:12.5px;">🥊 Kombo</button>
           <button class="btn" id="lf-btn-jmp" style="padding:6px 11px; font-size:12.5px;">🦘 Sprung</button>
@@ -266,22 +273,47 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       }
     }
 
+    const elEndBar = container.querySelector('#lf-end-bar');
+
+    function completeOnce(override = null) {
+      if (exitDispatched || destroyed) return;
+      exitDispatched = true;
+      const p = override || finishPayload || {
+        won: false,
+        p2Won: false,
+        winnerName: p2.name,
+        summary: 'Little Fighter Arena abgebrochen.',
+      };
+      cleanup();
+      onFinish(p);
+    }
+
     function finishMatch(p1Won) {
       if (finished) return;
       finished = true;
       bannerText = p1Won ? `🏆 ${p1.name.toUpperCase()} SIEGT!!` : `💥 ${p2.name.toUpperCase()} SIEGT!!`;
       bannerTimer = 2.0;
+      const summary = p1Won ? 'K.O.-Sieg in der Little Fighter 2.5D-Arena!' : 'Niederlage in der Little Fighter 2.5D-Arena!';
+      finishPayload = {
+        won: p1Won,
+        p2Won: twoPlayer && !p1Won,
+        winnerName: p1Won ? p1.name : p2.name,
+        summary,
+      };
       p1Won ? sound?.loveFanfare?.() : sound?.bump?.();
-      setTimeout(() => {
-        if (!destroyed) {
-          cleanup();
-          onFinish({
-            won: p1Won,
-            winnerName: p1Won ? p1.name : p2.name,
-            summary: p1Won ? 'K.O.-Sieg in der Little Fighter 2.5D-Arena!' : 'Niederlage in der Little Fighter 2.5D-Arena!',
-          });
-        }
-      }, 1250);
+      if (elEndBar) {
+        elEndBar.style.display = 'flex';
+        elEndBar.style.borderColor = p1Won ? '#4ade80' : '#ec4899';
+        elEndBar.innerHTML = `
+          <span style="font-size:14.5px; font-weight:800; color:${p1Won ? '#4ade80' : '#fbcfe8'};">${bannerText} · ${summary}</span>
+          <button type="button" id="lf-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+        `;
+        const exitBtn = elEndBar.querySelector('#lf-exit-btn');
+        exitBtn?.addEventListener('click', () => completeOnce());
+        exitBtn?.focus();
+      }
+      if (endTimerId) clearTimeout(endTimerId);
+      endTimerId = window.setTimeout(() => completeOnce(), 2200);
     }
 
     const elKbSub = container.querySelector('#lf-kb-sub');
@@ -305,6 +337,20 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       if (isRebindingOpen()) return;
       const k = normalizeKey(e);
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (finished) {
+        if (k === 'enter' || k === ' ' || k === 'escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          completeOnce();
+        }
+        return;
+      }
+      if (k === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce();
+        return;
+      }
       if (e.code === 'F2') {
         e.preventDefault();
         elMode?.click();
@@ -333,6 +379,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       keys.clear();
       openKeybindingsModal('little_fighter', syncLfLabels);
     });
+    container.querySelector('#lf-abort-btn')?.addEventListener('click', () => completeOnce());
     elMode?.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       p2.isAi = !twoPlayer;
@@ -941,15 +988,30 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     }
     rafId = requestAnimationFrame(loop);
 
-    return () => {
+    function cleanup() {
+      if (cleanedUp) return;
+      cleanedUp = true;
       cancelAnimationFrame(rafId);
+      if (endTimerId) {
+        clearTimeout(endTimerId);
+        endTimerId = 0;
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-    };
+    }
+
+    window.__PLF_LF_STATE__ = () => ({
+      finished,
+      hasExitBtn: Boolean(container.querySelector('#lf-exit-btn')),
+      forceFinish: (w = true) => finishMatch(w),
+    });
+
+    return cleanup;
   }
 
   return () => {
     destroyed = true;
+    closeBrief?.();
     innerCleanup?.();
   };
 }

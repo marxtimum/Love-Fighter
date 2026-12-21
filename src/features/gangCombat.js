@@ -243,7 +243,11 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     : 'Dein Zug! Klicke ein grünes Feld (Bewegen) oder einen roten Gegner in deiner Reihe (Feuern).';
   let rafId = 0;
   let timers = [];
+  let endTimerId = 0;
+  let finishDispatched = false;
+  let finishPayload = null;
   const destroyed = { value: false };
+  const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
   function schedule(fn, ms) {
     const id = window.setTimeout(() => {
@@ -251,6 +255,20 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     }, ms);
     timers.push(id);
     return id;
+  }
+
+  function completeFightOnce(overridePayload = null) {
+    if (finishDispatched || destroyed.value) return;
+    finishDispatched = true;
+    const payload = overridePayload || finishPayload || {
+      wonFight: false,
+      jackpotKills: 0,
+      bonusCash: 0,
+      lootedWeapons: [],
+      summary: logText,
+    };
+    cleanup();
+    onFinish(payload);
   }
 
   function rebuildTurnOrder() {
@@ -600,24 +618,33 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       if (units.some((u) => u.memberId === 'lara_croft' && u.alive)) {
         bonusCash = Math.round(bonusCash * 1.2) + 80;
       }
-      logText = won
-        ? `🏆 SIEG!${bonusCash > 0 ? ` +${bonusCash} € Jackpot-Beute!` : ''}${lootedWeapons.length > 0 ? ` 🎁 Abgegriffen: ${lootedWeapons.map((id) => weaponsCatalog[id]?.shortName || id).join(', ')}!` : ''}`
-        : '🤕 Niederlage im Bandenkampf!';
+      logText = `🏆 SIEG!${bonusCash > 0 ? ` +${bonusCash} € Jackpot-Beute!` : ''}${lootedWeapons.length > 0 ? ` 🎁 Abgegriffen: ${lootedWeapons.map((id) => weaponsCatalog[id]?.shortName || id).join(', ')}!` : ''}`;
     } else {
       sound?.bump?.();
       logText = '🤕 Dein Trupp wurde im Rastergefecht überrannt!';
     }
+    finishPayload = {
+      wonFight: won,
+      jackpotKills: jackpotUnits.filter((j) => !j.alive).length,
+      bonusCash,
+      lootedWeapons,
+      summary: logText,
+    };
     updateHud();
-    schedule(() => {
-      cleanup();
-      onFinish({
-        wonFight: won,
-        jackpotKills: jackpotUnits.filter((j) => !j.alive).length,
-        bonusCash,
-        lootedWeapons,
-        summary: logText,
-      });
-    }, 1150);
+    if (elActions) elActions.style.display = 'none';
+    if (elEndBar) {
+      elEndBar.style.display = 'flex';
+      elEndBar.style.borderColor = won ? '#10b981' : '#ef4444';
+      elEndBar.innerHTML = `
+        <span style="font-size:14.5px; font-weight:800; color:${won ? '#4ade80' : '#fca5a5'};">${won ? '🏆 GEFECHT GEWONNEN!' : '🤕 ABREIBUNG KASSIERT!'} ${logText}</span>
+        <button type="button" id="gc-exit-btn" data-plf-finish-exit="1" class="btn ${won ? 'btn-emerald' : 'btn-amber'} kb-focus" style="padding:10px 24px; font-size:15.5px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+      `;
+      const exitBtn = elEndBar.querySelector('#gc-exit-btn');
+      exitBtn?.addEventListener('click', () => completeFightOnce());
+      exitBtn?.focus();
+    }
+    if (endTimerId) clearTimeout(endTimerId);
+    endTimerId = window.setTimeout(() => completeFightOnce(), 2400);
     return true;
   }
 
@@ -635,7 +662,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         <h2>${title}</h2>
         <span style="font-size:13px; color:var(--text-secondary);">${subtitle}</span>
       </div>
-      <span class="action-tag" id="gc-round-tag">Runde 1</span>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span class="action-tag" id="gc-round-tag">Runde 1</span>
+        ${hasHostAbort ? '' : `<button type="button" class="btn" id="gc-retreat-btn" style="padding:5px 11px; font-size:12.5px;">🏳️ Rückzug / EXIT [ESC]</button>`}
+      </div>
     </div>
     <div class="modal-body plf-combat-modal-body">
       ${jackpotBanner}
@@ -647,7 +677,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       </div>
       <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-width:${CW}px; cursor:crosshair;"></canvas>
       <div class="plf-combat-log" id="gc-log">${logText}</div>
-      <div class="plf-combat-actions">
+      <div id="gc-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid #fbbf24;"></div>
+      <div class="plf-combat-actions" id="gc-actions">
         <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
         <button class="btn" id="gc-cover-btn" style="padding:7px 14px; font-size:13.5px;">🛡️ Deckung [C]</button>
         <button class="btn ${autoGang ? 'btn-emerald' : ''}" id="gc-auto-btn" style="padding:7px 14px; font-size:13.5px;">🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}</button>
@@ -670,6 +701,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const elEnemies = container.querySelector('#gc-enemies-hp');
   const elLog = container.querySelector('#gc-log');
   const elAuto = container.querySelector('#gc-auto-btn');
+  const elActions = container.querySelector('#gc-actions');
+  const elEndBar = container.querySelector('#gc-end-bar');
 
   function updateHud() {
     if (destroyed.value) return;
@@ -719,7 +752,27 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   };
   const onKey = (e) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
-    if (busy || finished) return;
+    if (finished) {
+      if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        completeFightOnce();
+      }
+      return;
+    }
+    if (e.key === 'Escape' && !hasHostAbort) {
+      e.preventDefault();
+      e.stopPropagation();
+      completeFightOnce({
+        wonFight: false,
+        jackpotKills: 0,
+        bonusCash: 0,
+        lootedWeapons: [],
+        summary: 'Rückzug aus dem Bandenkampf!',
+      });
+      return;
+    }
+    if (busy) return;
     const u = getActiveUnit();
     if (!u || u.team !== 'ally') return;
     const k = e.key.toLowerCase();
@@ -753,6 +806,19 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   canvas.addEventListener('pointerdown', onClick);
   window.addEventListener('keydown', onKey);
 
+  container.querySelector('#gc-retreat-btn')?.addEventListener('click', () => {
+    if (finished) {
+      completeFightOnce();
+    } else {
+      completeFightOnce({
+        wonFight: false,
+        jackpotKills: 0,
+        bonusCash: 0,
+        lootedWeapons: [],
+        summary: 'Rückzug aus dem Bandenkampf!',
+      });
+    }
+  });
   container.querySelector('#gc-fire-btn')?.addEventListener('click', () => {
     if (busy || finished) return;
     const u = getActiveUnit();
@@ -1287,6 +1353,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (destroyed.value) return;
     destroyed.value = true;
     cancelAnimationFrame(rafId);
+    if (endTimerId) {
+      clearTimeout(endTimerId);
+      endTimerId = 0;
+    }
     timers.forEach((id) => clearTimeout(id));
     timers = [];
     canvas.removeEventListener('pointermove', onMove);
@@ -1296,19 +1366,26 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
   window.__PLF_COMBAT_CHECK__ = () => {
     const a = getActiveUnit();
-    if (!a) return null;
-    const valid = getTargetsInRange(a).map((t) => ({ id: t.id, col: t.col, row: t.row }));
-    const enemies = units.filter((u) => u.alive && u.team !== a.team).map((u) => ({ id: u.id, col: u.col, row: u.row, kind: u.kind }));
+    const enemies = units.filter((u) => u.alive && u.team === 'enemy').map((u) => ({ id: u.id, col: u.col, row: u.row, kind: u.kind }));
     return {
       cols: COLS,
       rows: ROWS,
       arenaKey,
       faction,
+      finished,
+      hasExitBtn: Boolean(container.querySelector('#gc-exit-btn')),
       hotelBuff: hotelBuff.active ? hotelBuff : null,
-      active: { id: a.id, col: a.col, row: a.row, team: a.team, range: getWeapon(a).range || 1 },
-      validTargets: valid,
+      active: a ? { id: a.id, col: a.col, row: a.row, team: a.team, range: getWeapon(a).range || 1 } : null,
+      validTargets: a ? getTargetsInRange(a).map((t) => ({ id: t.id, col: t.col, row: t.row })) : [],
       allEnemies: enemies,
     };
+  };
+  window.__PLF_FORCE_COMBAT_END__ = (won = true) => {
+    units.filter((u) => u.team === (won ? 'enemy' : 'ally')).forEach((u) => {
+      u.hp = 0;
+      u.alive = false;
+    });
+    checkWinLose();
   };
 
   return cleanup;

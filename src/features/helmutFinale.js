@@ -6,8 +6,15 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
   const { showBriefing, portraits, sound } = deps;
   let destroyed = false;
   let innerCleanup = null;
+  const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+  const exitPaused = () => {
+    if (destroyed) return;
+    destroyed = true;
+    innerCleanup?.();
+    onFinish({ won: false, headline: 'Finale pausiert', summary: 'Jederzeit erneut spielbar!' });
+  };
 
-  showBriefing(
+  const closeBrief = showBriefing(
     container,
     {
       title: '🌟 PAPA HELMUT: DAS DRAUFGÄNGER-ABENTEUER',
@@ -79,7 +86,10 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
           <h2 style="font-size:20px; color:#ffda1a; margin:0;">🛋️ ETAPPE 1: INVESTIGATIV-SPURENSUCHE BEI IKEA</h2>
           <span style="font-size:12px; color:#e0f2fe;" id="hl-status">Artefakte: 0 / 5 · Kein Zeitdruck</span>
         </div>
-        <span class="action-tag" style="background:#ffda1a; color:#003399;">ETAPPE 1 / 3</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span class="action-tag" style="background:#ffda1a; color:#003399;">ETAPPE 1 / 3</span>
+          ${hasHostAbort ? '' : `<button type="button" id="hl-s1-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
+        </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; background:#0f172a; gap:6px;">
         <canvas id="hl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
@@ -91,6 +101,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     const ctx = canvas.getContext('2d');
     const elStatus = container.querySelector('#hl-status');
     const elNote = container.querySelector('#hl-note');
+    container.querySelector('#hl-s1-abort')?.addEventListener('click', exitPaused);
 
     const blocked = (x, y) => {
       const c = Math.floor(x / T);
@@ -101,6 +112,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     const onKD = (e) => {
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (k === 'escape' && !hasHostAbort) { e.preventDefault(); exitPaused(); return; }
       keys.add(k);
     };
     const onKU = (e) => keys.delete(e.key.toLowerCase());
@@ -299,7 +311,10 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
           <h2 style="font-size:20px; color:#fef08a; margin:0;">🛷 ETAPPE 2: DRAUFGÄNGER-SCHLITTENFAHRT</h2>
           <span style="font-size:12px; color:#bae6fd;" id="sl-hud">Strecke: 0 / ${GOAL_DIST} m · 🔴 Pokéball-Sterne: 0/12 · ❤️❤️❤️❤️</span>
         </div>
-        <span class="action-tag" style="background:#38bdf8; color:#0f172a;">ETAPPE 2 / 3</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span class="action-tag" style="background:#38bdf8; color:#0f172a;">ETAPPE 2 / 3</span>
+          ${hasHostAbort ? '' : `<button type="button" id="hl-s2-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
+        </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; background:#050b24; gap:6px;">
         <canvas id="sl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
@@ -310,10 +325,12 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     const canvas = container.querySelector('#sl-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#sl-hud');
+    container.querySelector('#hl-s2-abort')?.addEventListener('click', exitPaused);
 
     const onKD = (e) => {
       const k = e.key.toLowerCase();
       if (['arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (k === 'escape' && !hasHostAbort) { e.preventDefault(); exitPaused(); return; }
       keys.add(k);
       if (k === ' ' && jumpZ <= 1) {
         jumpVz = 410;
@@ -497,7 +514,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
           </div>
         </div>
         <button id="hl-open-btn" class="btn btn-amber" style="padding:12px 24px; font-size:16px;">⚡ Goldenen Pokéball öffnen [ENTER / SPACE]</button>
-        <button id="hl-done-btn" class="btn btn-emerald" style="display:none; padding:12px 28px; font-size:16px;">🏆 Abschließen &amp; Ehren-Abzeichen sichern [ENTER]</button>
+        <button id="hl-done-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="display:none; padding:12px 28px; font-size:16px;">🏆 Abschließen &amp; EXIT [ENTER]</button>
       </div>
     `;
 
@@ -509,7 +526,11 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       container.querySelector('#hl-pokeball').textContent = '✨🏆✨';
       container.querySelector('#hl-reveal').style.display = 'block';
       container.querySelector('#hl-open-btn').style.display = 'none';
-      container.querySelector('#hl-done-btn').style.display = 'inline-flex';
+      const doneBtn = container.querySelector('#hl-done-btn');
+      if (doneBtn) {
+        doneBtn.style.display = 'inline-flex';
+        doneBtn.focus();
+      }
     };
     const finishAll = () => {
       if (destroyed) return;
@@ -525,6 +546,10 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       if (e.key === 'Enter' || e.code === 'Space') {
         e.preventDefault();
         opened ? finishAll() : openBall();
+      } else if (e.key === 'Escape' && opened) {
+        e.preventDefault();
+        e.stopPropagation();
+        finishAll();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -534,8 +559,17 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     innerCleanup = () => window.removeEventListener('keydown', onKey);
   }
 
+  window.__PLF_HELMUT_STATE__ = () => ({
+    jumpToStage3: () => {
+      closeBrief?.();
+      innerCleanup?.();
+      startStage3Badge(12);
+    },
+  });
+
   return () => {
     destroyed = true;
+    closeBrief?.();
     innerCleanup?.();
   };
 }

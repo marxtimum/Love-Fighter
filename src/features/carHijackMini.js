@@ -190,15 +190,34 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     return norm(norm(ang) - norm(start)) <= size;
   }
 
+  let exitDispatched = false;
+  let endTimerId = 0;
+  let finishPayload = null;
+  let cleanedUp = false;
+
+  function completeOnce(override = null) {
+    if (exitDispatched) return;
+    exitDispatched = true;
+    const p = override || finishPayload || { cancelled: true, success: false };
+    cleanup();
+    onFinish(p);
+  }
+
   function finish(success, triggerChase = false, reason = '') {
     if (finished) return;
     finished = true;
+    finishPayload = { success, triggerChase, wantedAdd: tier.wantedAdd, reason };
     success ? sound?.lockPinSet?.() : sound?.siren?.();
     elStatus.textContent = reason;
-    setTimeout(() => {
-      cleanup();
-      onFinish({ success, triggerChase, wantedAdd: tier.wantedAdd, reason });
-    }, 680);
+    const controls = container.querySelector('#hj-controls');
+    if (controls) {
+      controls.innerHTML = `<button type="button" id="hj-exit-btn" data-plf-finish-exit="1" class="btn ${success ? 'btn-emerald' : 'btn-amber'} kb-focus" style="padding:9px 24px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>`;
+      const exitBtn = controls.querySelector('#hj-exit-btn');
+      exitBtn?.addEventListener('click', () => completeOnce());
+      exitBtn?.focus();
+    }
+    if (endTimerId) clearTimeout(endTimerId);
+    endTimerId = window.setTimeout(() => completeOnce(), 1200);
   }
 
   function registerMistake(msg, penaltySec = 2.2) {
@@ -308,14 +327,19 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   const onKeyDown = (e) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
+    if (finished) {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (!finished) {
-        finished = true;
-        cleanup();
-        onFinish({ cancelled: true, success: false });
-      }
+      finished = true;
+      completeOnce({ cancelled: true, success: false });
       return;
     }
     if (performance.now() - openAt < 180) return;
@@ -342,11 +366,8 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     if (idx >= 0 && idx < 4) attemptWire(idx + 1);
   });
   container.querySelector('#hj-cancel-btn')?.addEventListener('click', () => {
-    if (!finished) {
-      finished = true;
-      cleanup();
-      onFinish({ cancelled: true, success: false });
-    }
+    finished = true;
+    completeOnce({ cancelled: true, success: false });
   });
 
   function drawPhase1(now) {
@@ -582,13 +603,22 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     pulseIdx,
     pulsesTotal: tier.pulses,
     tier: tier.label,
+    finished,
+    hasExitBtn: Boolean(container.querySelector('#hj-exit-btn')),
+    forceFinish: (ok = true) => finish(ok, false, ok ? 'Test-Knack erfolgreich!' : 'Test-Alarm!'),
   });
 
   syncPhaseUi();
   rafId = requestAnimationFrame(render);
 
   function cleanup() {
+    if (cleanedUp) return;
+    cleanedUp = true;
     cancelAnimationFrame(rafId);
+    if (endTimerId) {
+      clearTimeout(endTimerId);
+      endTimerId = 0;
+    }
     window.removeEventListener('keydown', onKeyDown, true);
   }
   return cleanup;
