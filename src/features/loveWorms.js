@@ -4,6 +4,7 @@
 // golden sky weapon crate drops, and fully customizable P1/P2 controls.
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
 
 const WORLD_W = 1280;
 const WORLD_H = 600;
@@ -174,6 +175,19 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let banner = null;
     let cashBonus = { prollo: 0, mausi: 0 };
     const held = new Set();
+    const starterObj = starterId === 'mausi' ? mausiPlayer : prolloPlayer;
+    const otherObj = starterId === 'mausi' ? prolloPlayer : mausiPlayer;
+    const rawPokeList =
+      (Array.isArray(starterObj?.activePokemon) && starterObj.activePokemon.length > 0 ? starterObj.activePokemon : null) ??
+      (Array.isArray(otherObj?.activePokemon) && otherObj.activePokemon.length > 0 ? otherObj.activePokemon : null) ??
+      deps?.activePokemon ??
+      (typeof window !== 'undefined' ? window.__PLF_ACTIVE_POKEMON__ : null) ??
+      [];
+    const activePokeIds = (Array.isArray(rawPokeList) ? rawPokeList : []).filter((id) => Boolean(POKEMON_CATALOG[id]));
+    let pokeUses = 2;
+    let pokeCooldownTurns = 0;
+    let pokeUseIdx = 0;
+    let pokeFlash = null;
 
     // Camera state
     let camX = (WORLD_W - VIEW_W) / 2;
@@ -545,7 +559,8 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
               <button class="btn" id="wm-jump-btn" style="padding:5px 10px; font-size:12.5px;">🦘 Sprung [${formatKeyLabel(b.p1.jump)}]</button>
               <button class="btn" id="wm-backflip-btn" style="padding:5px 10px; font-size:12.5px;">🤸 Salto [${formatKeyLabel(b.p1.backflip)}]</button>
             </div>
-            <div style="display:flex; gap:7px; align-items:center;">
+            <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
+              ${activePokeIds.length > 0 ? `<button id="wm-poke-btn" class="btn btn-emerald" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
               <span style="font-size:13px; font-weight:700;">Kraft:</span>
               <input id="wm-power-range" type="range" min="20" max="100" value="${chargePower}" style="width:105px;" />
               <button id="wm-fire-btn" class="btn btn-coral" style="padding:6px 14px; font-size:14px; font-weight:800;">👊 / 🔥 [${formatKeyLabel(b.p1.fire)}]</button>
@@ -570,6 +585,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     const elKeys = container.querySelector('#wm-keys-btn');
     const elPower = container.querySelector('#wm-power-range');
     const elFire = container.querySelector('#wm-fire-btn');
+    const elPokeBtn = container.querySelector('#wm-poke-btn');
     const elWpnBar = container.querySelector('#wm-weapon-bar');
     const elJumpBtn = container.querySelector('#wm-jump-btn');
     const elBackBtn = container.querySelector('#wm-backflip-btn');
@@ -605,6 +621,23 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       elFire.textContent = isMeleeWeapon(selectedWpn)
         ? `👊 SCHLAG! [${formatKeyLabel(b.fire)}]`
         : `🔥 FEUER! [${formatKeyLabel(b.fire)}]`;
+      if (elPokeBtn) {
+        if (pokeUses <= 0) {
+          elPokeBtn.disabled = true;
+          elPokeBtn.textContent = '⚡ Assist leer (0/2)';
+          elPokeBtn.className = 'btn';
+        } else if (pokeCooldownTurns > 0) {
+          elPokeBtn.disabled = true;
+          elPokeBtn.textContent = `⏳ Assist (${pokeCooldownTurns} Rd. · ${pokeUses}/2)`;
+          elPokeBtn.className = 'btn';
+        } else {
+          const nextId = activePokeIds[pokeUseIdx % activePokeIds.length];
+          const pDef = POKEMON_CATALOG[nextId];
+          elPokeBtn.disabled = false;
+          elPokeBtn.textContent = `${pDef?.emoji || '⚡'} ${pDef?.name || 'Pokémon'}-Assist [E] (${pokeUses}/2)`;
+          elPokeBtn.className = 'btn btn-emerald';
+        }
+      }
 
       // Weapon chip bar (compact: owned / dropped weapons only)
       const chips = [...f.usableWeapons].filter((wid) => {
@@ -930,6 +963,59 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       endTimeout = setTimeout(() => completeOnce(), 2200);
     }
 
+    function firePokeAssist(power = 68) {
+      if (phase !== 'aim' || activePokeIds.length === 0 || pokeUses <= 0 || pokeCooldownTurns > 0) return;
+      const att = fighters[activeIdx];
+      const pokeId = activePokeIds[pokeUseIdx % activePokeIds.length];
+      pokeUseIdx++;
+      pokeUses--;
+      pokeCooldownTurns = 1;
+      const def = POKEMON_CATALOG[pokeId] || { name: 'Pokémon', emoji: '⚡', typeColor: '#facc15', moveName: 'Elementar-Schlag' };
+      const rad = (att.aimDeg * Math.PI) / 180;
+      const speed = 350 + Math.max(25, Math.min(100, power)) * 5.8;
+      pokeFlash = {
+        pokeId,
+        x: att.x - att.facing * 26,
+        y: att.y - 14,
+        timer: 1.35,
+        total: 1.35,
+        color: def.typeColor || '#facc15',
+      };
+      sound?.shinySparkle?.() || sound?.shot?.();
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        particles.push({
+          x: att.x + Math.cos(rad) * 18,
+          y: att.y - Math.sin(rad) * 18,
+          vx: Math.cos(ang) * 125,
+          vy: Math.sin(ang) * 125 - 30,
+          color: def.typeColor || '#facc15',
+          life: 0.55,
+        });
+      }
+      projectiles.push({
+        x: att.x + Math.cos(rad) * 26,
+        y: att.y - Math.sin(rad) * 26,
+        vx: Math.cos(rad) * speed * 1.12,
+        vy: -Math.sin(rad) * speed * 1.12,
+        weaponId: 'poke_assist',
+        pokeColor: def.typeColor || '#facc15',
+        pokeId,
+        radius: 44,
+        dmg: 38 * (att.doubleDmgActive ? 2 : 1),
+      });
+      att.doubleDmgActive = false;
+      banner = {
+        title: `${def.emoji} ${def.name.toUpperCase()}-ASSIST!`,
+        sub: `${def.moveName || 'Elementar-Schlag'} unterwegs!`,
+        color: def.typeColor || '#facc15',
+        timer: 1.7,
+      };
+      statusMsg = `${def.emoji} ${def.name} feuert ${def.moveName || 'Elementar-Schlag'}!`;
+      phase = 'flight';
+      updateHud();
+    }
+
     function nextTurn() {
       if (fighters[0].hp <= 0 || fighters[1].hp <= 0) {
         finishMatch();
@@ -938,6 +1024,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       activeIdx = activeIdx === 0 ? 1 : 0;
       turnNum++;
       stepsLeft = STEP_BUDGET;
+      if (pokeCooldownTurns > 0) pokeCooldownTurns--;
       wind = Math.round((Math.random() - 0.5) * 90);
       // Drop a crate every turn if unarmed, else every 2nd turn!
       const unarmedNow = !hasRangedWeapon(fighters[activeIdx], weaponsCatalog);
@@ -1017,6 +1104,20 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       held.add(nk);
       const b = activeBindings();
       if (phase === 'aim' && !e.repeat) {
+        if (
+          nk === 'e' &&
+          activePokeIds.length > 0 &&
+          nk !== b.left &&
+          nk !== b.right &&
+          nk !== b.aimUp &&
+          nk !== b.aimDown &&
+          nk !== b.jump &&
+          nk !== b.backflip &&
+          nk !== b.fire
+        ) {
+          firePokeAssist(Number(elPower.value));
+          return;
+        }
         if (nk === b.jump) { doJump('forward'); return; }
         if (nk === b.backflip) { doJump('backflip'); return; }
         if (nk === b.fire && !charging) {
@@ -1091,6 +1192,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     elJumpBtn?.addEventListener('click', () => doJump('forward'));
     elBackBtn?.addEventListener('click', () => doJump('backflip'));
     elFire?.addEventListener('click', () => phase === 'aim' && fireWeapon(Number(elPower.value)));
+    elPokeBtn?.addEventListener('click', () => phase === 'aim' && firePokeAssist(Number(elPower.value)));
 
     function stepPhysics(dt, now) {
       for (const c of clouds) {
@@ -1195,6 +1297,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
 
       if (banner) { banner.timer -= dt; if (banner.timer <= 0) banner = null; }
+      if (pokeFlash) { pokeFlash.timer -= dt; if (pokeFlash.timer <= 0) pokeFlash = null; }
       smokeTrail.forEach((s) => { s.life -= dt; s.r += 8 * dt; });
       smokeTrail = smokeTrail.filter((s) => s.life > 0);
       blasts.forEach((bl) => { bl.life -= dt; bl.r = Math.min(bl.maxR, bl.r + 220 * dt); });
@@ -1375,15 +1478,43 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         if (f.hp > 0) drawFighter(f, idx === activeIdx ? selectedWpn : pickBestWeapon(f), idx === activeIdx && (phase === 'aim' || phase === 'ai_think'), now);
       });
 
+      // Active Pokémon-Assist flash beside active worm
+      if (pokeFlash) {
+        const k = Math.max(0, Math.min(1, pokeFlash.timer / pokeFlash.total));
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, k * 2.1);
+        ctx.fillStyle = `${pokeFlash.color}44`;
+        ctx.strokeStyle = pokeFlash.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pokeFlash.x, pokeFlash.y, 24 + (1 - k) * 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        drawPokemonSprite(ctx, pokeFlash.pokeId, pokeFlash.x, pokeFlash.y, 42, now / 1000);
+        ctx.restore();
+      }
+
       // Smoke, projectiles, blasts, particles
       for (const s of smokeTrail) {
         ctx.fillStyle = `rgba(241,245,249,${Math.max(0, s.life * 1.8)})`;
         ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       }
       for (const pr of projectiles) {
-        ctx.fillStyle = pr.isAirstrike ? '#f97316' : '#fbbf24';
-        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (pr.weaponId === 'poke_assist') {
+          ctx.save();
+          ctx.fillStyle = `${pr.pokeColor || '#facc15'}55`;
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = pr.pokeColor || '#facc15';
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = pr.isAirstrike ? '#f97316' : '#fbbf24';
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
       }
       for (const bl of blasts) {
         ctx.save(); ctx.globalAlpha = Math.max(0, bl.life * 2.4);
@@ -1478,6 +1609,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       statusMsg,
       finished,
       hasExitBtn: Boolean(container.querySelector('#wm-exit-btn')),
+      hasPokeAssist: activePokeIds.length > 0,
+      pokeUsesLeft: pokeUses,
+      pokeCooldownTurns,
       forceFinish: () => {
         fighters[1].hp = 0;
         finishMatch();

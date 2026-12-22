@@ -4,6 +4,7 @@ import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META
 import { getActiveSquad, ensureGangRoster, GANG_CATALOG } from './gangCatalog.js';
 import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs.js';
 import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
+import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks } from '../core/pokemonSystem.js';
 
 const COLS = 11;
 const ROWS = 6;
@@ -117,12 +118,21 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const subtitle = options?.subtitle || `${FACTION_META[faction]?.label || 'Gegner'} · ${COLS}×${ROWS} Taktik-Arena · Vorwärts feuern`;
 
   ensureGangRoster(player);
+  ensurePokemonState(player);
+  const buddyPerks = getPlayerBuddyPerks(player);
   const squadProfiles = getActiveSquad(player, 4);
 
-  // Build allied units (left side: cols 0-1) with Hotel Lazarett & Moral-Buff
+  // Build allied units (left side: cols 0-1) with Hotel Lazarett & Moral-Buff + real HP scaling
   const units = [];
   const basePlayerHp = 115 + Math.round((player.stats?.kraft || 50) * 0.55);
-  const playerHp = Math.round(basePlayerHp * hotelBuff.hpMult);
+  const fullPlayerHp = Math.round(basePlayerHp * hotelBuff.hpMult);
+  const rawHpRatio =
+    Number.isFinite(player?.hp) && Number.isFinite(player?.maxHp) && player.maxHp > 0
+      ? player.hp / player.maxHp
+      : 1;
+  const startHpRatio = Math.max(0.25, Math.min(1, rawHpRatio));
+  const playerHp = Math.max(1, Math.round(fullPlayerHp * startHpRatio));
+  const playerStartShield = buddyPerks.schiggyStartShield > 0 ? 10 : 0;
   units.push({
     id: 'player',
     team: 'ally',
@@ -135,7 +145,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     hirn: player.stats?.hirn || 50,
     charme: player.stats?.charme || 50,
     hp: playerHp,
-    maxHp: playerHp,
+    maxHp: fullPlayerHp,
+    shield: playerStartShield,
     col: 1,
     row: 2,
     inCover: false,
@@ -167,8 +178,56 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       charme: m.charme || 50,
       hp: maxHp,
       maxHp,
+      shield: 0,
       col,
       row,
+      inCover: false,
+      stunTurns: 0,
+      slowTurns: 0,
+      burnTurns: 0,
+      alive: true,
+      muzzle: 0,
+      hurtFlash: 0,
+    });
+  });
+
+  // Spawn up to 2 active Pokémon companions on free ally cells (col 0 or 1, rows not taken)
+  const activePokeIds = (Array.isArray(player?.activePokemon) ? player.activePokemon : [])
+    .filter((id) => Boolean(POKEMON_CATALOG[id]))
+    .slice(0, 2);
+  const candidateAllyCells = [];
+  for (const col of [1, 0, 2]) {
+    for (const row of [2, 1, 3, 0, 4, 5]) {
+      candidateAllyCells.push({ col, row });
+    }
+  }
+  activePokeIds.forEach((pokeId, pIdx) => {
+    const def = POKEMON_CATALOG[pokeId];
+    const freeCell = candidateAllyCells.find(
+      (cell) => !units.some((u) => u.col === cell.col && u.row === cell.row)
+    ) || { col: 0, row: (4 + pIdx) % ROWS };
+    const pokeMaxHp = Math.round((def.hp || 95) * hotelBuff.hpMult);
+    units.push({
+      id: `poke_${pokeId}_${pIdx}`,
+      team: 'ally',
+      isPlayer: false,
+      isPokemon: true,
+      pokeId,
+      pokeDef: def,
+      name: def.name,
+      shortName: def.name,
+      kind: 'pokemon',
+      weaponId: 'faust',
+      kraft: Math.round((def.atk || 22) * 2.1),
+      hirn: 72,
+      charme: 65,
+      hp: pokeMaxHp,
+      maxHp: pokeMaxHp,
+      shield: def.id === 'schiggy' ? 10 : 0,
+      moveCooldown: 0,
+      maxMoveCooldown: def.cooldown || 2,
+      col: freeCell.col,
+      row: freeCell.row,
       inCover: false,
       stunTurns: 0,
       slowTurns: 0,
@@ -235,6 +294,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   let autoGang = false;
   let busy = false;
   let finished = false;
+  let negotiateOpen = false;
+  let surrendered = false;
+  let surrenderChoice = null;
+  let paydayCash = 0;
   let hoverCell = null;
   let projectiles = [];
   let popups = [];
@@ -249,6 +312,13 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const destroyed = { value: false };
   const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
+  function getPlayerHpSnapshot() {
+    const pUnit = units.find((u) => u.isPlayer);
+    const ratio = pUnit ? Math.max(0, Math.min(1, pUnit.hp / Math.max(1, pUnit.maxHp))) : 0;
+    const after = Math.max(0, Math.round((Number.isFinite(player?.maxHp) && player.maxHp > 0 ? player.maxHp : 100) * ratio));
+    return { playerHpRatio: ratio, playerHpAfter: after };
+  }
+
   function schedule(fn, ms) {
     const id = window.setTimeout(() => {
       if (!destroyed.value && !finished) fn();
@@ -260,8 +330,15 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   function completeFightOnce(overridePayload = null) {
     if (finishDispatched || destroyed.value) return;
     finishDispatched = true;
+    const hpSnap = getPlayerHpSnapshot();
     const payload = overridePayload || finishPayload || {
       wonFight: false,
+      surrendered,
+      surrenderChoice,
+      playerHpRatio: hpSnap.playerHpRatio,
+      playerHpAfter: hpSnap.playerHpAfter,
+      paydayCash,
+      faction,
       jackpotKills: 0,
       bonusCash: 0,
       lootedWeapons: [],
@@ -283,15 +360,19 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     while (turnOrder.length > 0) {
       if (turnIndex >= turnOrder.length) {
         round++;
-        // End-of-round passives (Wade heals!)
+        // End-of-round passives (Wade heals, burn damage, Pokémon cooldowns)
         for (const u of units) {
+          if (u.alive && u.isPokemon && u.moveCooldown > 0) {
+            u.moveCooldown = Math.max(0, u.moveCooldown - 1);
+          }
           if (u.alive && u.memberId === 'wade' && u.hp < u.maxHp) {
             u.hp = Math.min(u.maxHp, u.hp + 10);
             addPopup(u.col, u.row, '+10 HP', '#4ade80');
           }
           if (u.alive && u.burnTurns > 0) {
             u.burnTurns--;
-            applyDamage(u, 10, '#f97316', '🔥 -10');
+            const burnDmg = Math.round(10 * (u.team === 'enemy' ? buddyPerks.glumandaBurnMult : 1));
+            applyDamage(u, burnDmg, '#f97316', `🔥 -${burnDmg}`);
           }
         }
         rebuildTurnOrder();
@@ -347,12 +428,22 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     });
   }
 
-  function applyDamage(target, dmg, color = '#ef4444', customText = null) {
+  function applyDamage(target, dmg, color = '#ef4444', customText = null, opts = null) {
     if (!target || !target.alive) return;
     let finalDmg = dmg;
-    if (target.inCover) finalDmg = Math.round(finalDmg * 0.72);
+    if (target.inCover && !opts?.ignoreCover) finalDmg = Math.round(finalDmg * 0.72);
     if (target.memberId === 'cyber_arnie') finalDmg = Math.round(finalDmg * 0.75);
     finalDmg = Math.max(4, finalDmg);
+    if ((target.shield || 0) > 0) {
+      const absorbed = Math.min(target.shield, finalDmg);
+      target.shield -= absorbed;
+      finalDmg -= absorbed;
+      addPopup(target.col, target.row, `🛡️ -${absorbed}`, '#38bdf8');
+      if (finalDmg <= 0) {
+        target.hurtFlash = 0.14;
+        return;
+      }
+    }
     target.hp = Math.max(0, target.hp - finalDmg);
     target.hurtFlash = 0.25;
     addPopup(target.col, target.row, customText || `-${finalDmg}`, color);
@@ -363,6 +454,16 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   }
 
   function getWeapon(u) {
+    if (u?.isPokemon && u.pokeDef) {
+      return {
+        id: `poke_${u.pokeId}`,
+        emoji: u.pokeDef.emoji || '⚡',
+        shortName: u.pokeDef.moveName || u.pokeDef.name,
+        range: Math.max(2, Math.round(u.pokeDef.range || 3)),
+        combatPower: u.pokeDef.atk || 24,
+        fireStyle: 'poke',
+      };
+    }
     return weaponsCatalog[u.weaponId] || weaponsCatalog.faust;
   }
 
@@ -419,7 +520,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       katana: '#f8fafc',
       handbag: '#f472b6',
     };
-    const shotColor = colorMap[w.fireStyle] || '#fbbf24';
+    const shotColor =
+      attacker.isPokemon && attacker.pokeDef?.typeColor
+        ? attacker.pokeDef.typeColor
+        : colorMap[w.fireStyle] || '#fbbf24';
 
     // Determine impact cell (if missed, stray to adjacent row like a wild Minigun-Oma!)
     let landCol = target.col;
@@ -530,6 +634,251 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     schedule(() => endTurn(), 240);
   }
 
+  function performPokemonSpecial(u) {
+    if (!u || !u.isPokemon || !u.pokeDef || u.moveCooldown > 0 || busy || finished) return;
+    busy = true;
+    const def = u.pokeDef;
+    const eff = def.moveEffect || 'burst';
+    u.moveCooldown = u.maxMoveCooldown || def.cooldown || 2;
+    u.muzzle = 0.24;
+    sound?.shinySparkle?.() || sound?.tone?.(640, 0.09, 'triangle', 0.09);
+
+    const enemies = units.filter((x) => x.alive && x.team === 'enemy');
+    const allies = units.filter((x) => x.alive && x.team === 'ally');
+    const playerUnit = units.find((x) => x.isPlayer && x.alive);
+
+    // Pick lane target if present, else nearest living enemy
+    const laneTargets = getTargetsInRange(u);
+    enemies.sort((a, b) => distTiles(u, a) - distTiles(u, b));
+    const target = laneTargets.length > 0 ? laneTargets[0] : enemies[0] || null;
+    const baseDmg = Math.round((def.atk || 24) * 1.35 * hotelBuff.dmgMult);
+    const col = def.typeColor || '#facc15';
+
+    const finishSpecial = () => {
+      if (!checkWinLose()) {
+        schedule(() => endTurn(), 340);
+      }
+    };
+
+    if (!target) {
+      addPopup(u.col, u.row, `${def.emoji} ${def.moveName}!`, col);
+      logText = `${def.emoji} ${def.name} setzt ${def.moveName} ein!`;
+      finishSpecial();
+      return;
+    }
+
+    spawnShot(u, target.col, target.row, col, 900, () => {
+      switch (eff) {
+        case 'stun': {
+          applyDamage(target, baseDmg, '#facc15', `⚡ -${baseDmg}`);
+          if (target.alive) {
+            target.stunTurns = 1;
+            addPopup(target.col, target.row, '⚡ BETÄUBT!', '#facc15');
+          }
+          logText = `⚡ ${def.name} trifft ${target.shortName} mit ${def.moveName} — betäubt!`;
+          break;
+        }
+        case 'shield_push': {
+          applyDamage(target, Math.round(baseDmg * 0.9), '#38bdf8', `💧 -${Math.round(baseDmg * 0.9)}`);
+          if (target.alive && target.col + 1 < COLS && !isOccupied(target.col + 1, target.row)) {
+            target.col += 1;
+            addPopup(target.col, target.row, 'WEGGESPÜLT!', '#38bdf8');
+          }
+          u.shield = (u.shield || 0) + 15;
+          if (playerUnit) {
+            playerUnit.shield = (playerUnit.shield || 0) + 15;
+            addPopup(playerUnit.col, playerUnit.row, '🛡️ +15', '#38bdf8');
+          }
+          logText = `💧 ${def.name} nutzt ${def.moveName}: Rückstoß & +15 Wasserschild!`;
+          break;
+        }
+        case 'pierce_confuse': {
+          applyDamage(target, baseDmg, '#c084fc', `👻 -${baseDmg}`, { ignoreCover: true });
+          if (target.alive) {
+            target.slowTurns = 2;
+            if (Math.random() < 0.55) target.stunTurns = 1;
+            addPopup(target.col, target.row, 'VERWIRRT!', '#c084fc');
+          }
+          logText = `👻 ${def.name} durchdringt Deckung mit ${def.moveName}!`;
+          break;
+        }
+        case 'burn': {
+          const d = Math.round(baseDmg * buddyPerks.glumandaBurnMult);
+          applyDamage(target, d, '#f97316', `🔥 -${d}`);
+          if (target.alive) {
+            target.burnTurns = 2;
+            addPopup(target.col, target.row, '🔥 BRENNT!', '#f97316');
+          }
+          logText = `🔥 ${def.name} setzt ${def.moveName} ein — Nachbrand aktiv!`;
+          break;
+        }
+        case 'root_heal': {
+          applyDamage(target, Math.round(baseDmg * 0.85), '#4ade80', `🌿 -${Math.round(baseDmg * 0.85)}`);
+          if (target.alive) target.slowTurns = 1;
+          u.hp = Math.min(u.maxHp, u.hp + 18);
+          addPopup(u.col, u.row, '+18 HP', '#4ade80');
+          const wounded = allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+          if (wounded && wounded.id !== u.id) {
+            wounded.hp = Math.min(wounded.maxHp, wounded.hp + 18);
+            addPopup(wounded.col, wounded.row, '+18 HP', '#4ade80');
+          }
+          logText = `🌿 ${def.name} fesselt mit ${def.moveName} & heilt das Team!`;
+          break;
+        }
+        case 'morale': {
+          applyDamage(target, Math.round(baseDmg * 0.72), '#fde047', `✨ -${Math.round(baseDmg * 0.72)}`);
+          for (const a of allies) {
+            a.hp = Math.min(a.maxHp, a.hp + 12);
+            addPopup(a.col, a.row, '+12 HP', '#fde047');
+          }
+          if (playerUnit) playerUnit.shield = (playerUnit.shield || 0) + 10;
+          logText = `✨ ${def.name} stärkt die Crew mit ${def.moveName} (+12 HP & +10 Schild)!`;
+          break;
+        }
+        case 'sleep': {
+          const targets2 = enemies.slice(0, 2);
+          for (const e of targets2) {
+            applyDamage(e, Math.round(baseDmg * 0.5), '#f9a8d4', `🎵 -${Math.round(baseDmg * 0.5)}`);
+            if (e.alive) {
+              e.stunTurns = 1;
+              addPopup(e.col, e.row, '💤 SCHLÄFT', '#f9a8d4');
+            }
+          }
+          logText = `🎵 ${def.name} singt ${def.moveName} — ${targets2.length} Gegner schlummern!`;
+          break;
+        }
+        case 'payday': {
+          applyDamage(target, Math.round(baseDmg * 0.95), '#fde047', `💰 -${Math.round(baseDmg * 0.95)}`);
+          const coins = Math.round(120 * buddyPerks.mauziCashMult);
+          paydayCash += coins;
+          addPopup(u.col, u.row, `+${coins} €`, '#fde047');
+          logText = `💰 ${def.name} trifft mit ${def.moveName} — +${coins} € Extrabeute!`;
+          break;
+        }
+        case 'chaos': {
+          applyDamage(target, Math.round(baseDmg * 0.85), '#facc15', `🌀 -${Math.round(baseDmg * 0.85)}`);
+          const other = enemies.find((e) => e.alive && e.id !== target.id);
+          if (other) {
+            applyDamage(other, Math.round(baseDmg * 0.65), '#38bdf8', `🌀 -${Math.round(baseDmg * 0.65)}`);
+          }
+          logText = `🌀 ${def.name} entfesselt ${def.moveName} auf mehrere Gegner!`;
+          break;
+        }
+        case 'burst': {
+          applyDamage(target, baseDmg, '#fb923c', `🔥 -${baseDmg}`);
+          if (target.alive) target.burnTurns = 1;
+          for (const other of enemies) {
+            if (other.alive && other.id !== target.id && distTiles(other, target) <= 1) {
+              applyDamage(other, Math.round(baseDmg * 0.55), '#fb923c', `🔥 -${Math.round(baseDmg * 0.55)}`);
+            }
+          }
+          logText = `🔥 ${def.name} fegt mit ${def.moveName} durch die Reihen!`;
+          break;
+        }
+        case 'armor_break': {
+          const d = Math.round(baseDmg * 1.3 * buddyPerks.macholloMeleeMult);
+          applyDamage(target, d, '#fb7185', `💪 -${d}`, { ignoreCover: true });
+          const nearCov = covers.find((c) => c.hp > 0 && distTiles(c, target) <= 1);
+          if (nearCov) {
+            nearCov.hp = 0;
+            addPopup(nearCov.col, nearCov.row, 'ZERBRÖSELT!', '#fb923c');
+          }
+          logText = `💪 ${def.name} sprengt Deckung mit ${def.moveName}!`;
+          break;
+        }
+        case 'teleport': {
+          applyDamage(target, Math.round(baseDmg * 0.85), '#c084fc', `🔮 -${Math.round(baseDmg * 0.85)}`, { ignoreCover: true });
+          u.shield = (u.shield || 0) + 18;
+          if (playerUnit) playerUnit.shield = (playerUnit.shield || 0) + 12;
+          const safeMove = getMoveCells(u).find((m) => isNextToCover(m.col, m.row));
+          if (safeMove) {
+            u.col = safeMove.col;
+            u.row = safeMove.row;
+            u.inCover = true;
+          }
+          addPopup(u.col, u.row, '🔮 TELEPORT!', '#c084fc');
+          logText = `🔮 ${def.name} nutzt ${def.moveName} — Schutzschild & Stellungswechsel!`;
+          break;
+        }
+        case 'block': {
+          applyDamage(target, baseDmg, '#94a3b8', `🛡️ -${baseDmg}`);
+          u.shield = (u.shield || 0) + 22;
+          if (playerUnit) {
+            playerUnit.shield = (playerUnit.shield || 0) + 10;
+            addPopup(playerUnit.col, playerUnit.row, '🛡️ +10', '#38bdf8');
+          }
+          addPopup(u.col, u.row, '🛡️ +22', '#38bdf8');
+          logText = `🛡️ ${def.name} rammt mit ${def.moveName} & baut Barriere auf!`;
+          break;
+        }
+        case 'dragon_pierce': {
+          const sameRow = enemies.filter((e) => e.alive && e.row === target.row);
+          const hitList = sameRow.length > 0 ? sameRow : [target];
+          for (const e of hitList) {
+            applyDamage(e, Math.round(baseDmg * 1.1), '#6366f1', `🐉 -${Math.round(baseDmg * 1.1)}`, { ignoreCover: true });
+          }
+          logText = `🐉 ${def.name} entfesselt ${def.moveName} — durchbricht die gesamte Reihe!`;
+          break;
+        }
+        default: {
+          applyDamage(target, baseDmg, col, `${def.emoji} -${baseDmg}`);
+          logText = `${def.emoji} ${def.name} setzt ${def.moveName} ein!`;
+        }
+      }
+      updateHud();
+      finishSpecial();
+    });
+  }
+
+  function completeSurrender(choice) {
+    if (finished) return;
+    finished = true;
+    negotiateOpen = false;
+    surrendered = true;
+    surrenderChoice = choice;
+    const hpSnap = getPlayerHpSnapshot();
+    const labelMap = {
+      police_jail: 'Du ergibst dich der Polizei (1 Rd. Revier, HP gerettet!).',
+      cash25: 'Du zahlst 25 % Bargeld als Tribut und ziehst dich geordnet zurück.',
+      loot_item: 'Du überlässt 1 Beute-Item als Tribut und entkommst.',
+      weapon: 'Du gibst deine ausgerüstete Waffe ab und kommst davon.',
+      abra_teleport: '🔮 Abra teleportiert die gesamte Crew gratis in Sicherheit!',
+    };
+    logText = labelMap[choice] || 'Verhandlung beendet — Rückzug.';
+    if (choice === 'abra_teleport') sound?.shinySparkle?.();
+    else sound?.tone?.(240, 0.14, 'triangle', 0.08);
+    finishPayload = {
+      wonFight: false,
+      surrendered: true,
+      surrenderChoice: choice,
+      playerHpRatio: hpSnap.playerHpRatio,
+      playerHpAfter: hpSnap.playerHpAfter,
+      paydayCash,
+      faction,
+      jackpotKills: 0,
+      bonusCash: 0,
+      lootedWeapons: [],
+      summary: logText,
+    };
+    if (elNegotiate) elNegotiate.style.display = 'none';
+    if (elSurrenderBtn) elSurrenderBtn.style.display = 'none';
+    if (elActions) elActions.style.display = 'none';
+    if (elEndBar) {
+      elEndBar.style.display = 'flex';
+      elEndBar.style.borderColor = choice === 'abra_teleport' ? '#c084fc' : '#f59e0b';
+      elEndBar.innerHTML = `
+        <span style="font-size:14.5px; font-weight:800; color:#fde047;">🏳️ ${logText}</span>
+        <button type="button" id="gc-exit-btn" data-plf-finish-exit="1" class="btn btn-amber kb-focus" style="padding:10px 24px; font-size:15.5px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
+      `;
+      const exitBtn = elEndBar.querySelector('#gc-exit-btn');
+      exitBtn?.addEventListener('click', () => completeFightOnce());
+      exitBtn?.focus();
+    }
+    updateHud();
+    if (endTimerId) clearTimeout(endTimerId);
+    endTimerId = window.setTimeout(() => completeFightOnce(), 2200);
+  }
+
   function runAiTurn(u) {
     busy = true;
     if (u.stunTurns > 0) {
@@ -537,6 +886,11 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       addPopup(u.col, u.row, 'BETÄUBT!', '#38bdf8');
       logText = `${u.shortName} ist noch betäubt und setzt aus!`;
       schedule(() => endTurn(), 420);
+      return;
+    }
+
+    if (u.isPokemon && u.moveCooldown === 0 && units.some((x) => x.alive && x.team === 'enemy')) {
+      performPokemonSpecial(u);
       return;
     }
 
@@ -593,7 +947,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (next.team === 'enemy' || (!next.isPlayer && autoGang)) {
       schedule(() => runAiTurn(next), 320);
     } else {
-      logText = `${next.shortName} am Zug (${getWeapon(next).emoji} ${getWeapon(next).shortName}, Reichweite ${getWeapon(next).range || 1}, 🧠${next.hirn}).`;
+      logText = next.isPokemon && next.moveCooldown === 0
+        ? `${next.pokeDef.emoji} ${next.shortName} am Zug! Spezial: ${next.pokeDef.moveName} [Q]`
+        : `${next.shortName} am Zug (${getWeapon(next).emoji} ${getWeapon(next).shortName}, Reichweite ${getWeapon(next).range || 1}, 🧠${next.hirn}).`;
     }
     updateHud();
   }
@@ -605,6 +961,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (enemiesAlive && alliesAlive) return false;
 
     finished = true;
+    negotiateOpen = false;
     const won = !enemiesAlive;
     let bonusCash = 0;
     let lootedWeapons = [];
@@ -618,19 +975,28 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       if (units.some((u) => u.memberId === 'lara_croft' && u.alive)) {
         bonusCash = Math.round(bonusCash * 1.2) + 80;
       }
-      logText = `🏆 SIEG!${bonusCash > 0 ? ` +${bonusCash} € Jackpot-Beute!` : ''}${lootedWeapons.length > 0 ? ` 🎁 Abgegriffen: ${lootedWeapons.map((id) => weaponsCatalog[id]?.shortName || id).join(', ')}!` : ''}`;
+      logText = `🏆 SIEG!${bonusCash > 0 ? ` +${bonusCash} € Jackpot-Beute!` : ''}${paydayCash > 0 ? ` 💰 +${paydayCash} € Zahltag!` : ''}${lootedWeapons.length > 0 ? ` 🎁 Abgegriffen: ${lootedWeapons.map((id) => weaponsCatalog[id]?.shortName || id).join(', ')}!` : ''}`;
     } else {
       sound?.bump?.();
       logText = '🤕 Dein Trupp wurde im Rastergefecht überrannt!';
     }
+    const hpSnap = getPlayerHpSnapshot();
     finishPayload = {
       wonFight: won,
+      surrendered: false,
+      surrenderChoice: null,
+      playerHpRatio: hpSnap.playerHpRatio,
+      playerHpAfter: hpSnap.playerHpAfter,
+      paydayCash,
+      faction,
       jackpotKills: jackpotUnits.filter((j) => !j.alive).length,
       bonusCash,
       lootedWeapons,
       summary: logText,
     };
     updateHud();
+    if (elNegotiate) elNegotiate.style.display = 'none';
+    if (elSurrenderBtn) elSurrenderBtn.style.display = 'none';
     if (elActions) elActions.style.display = 'none';
     if (elEndBar) {
       elEndBar.style.display = 'flex';
@@ -655,6 +1021,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const hotelBuffBanner = hotelBuff.active
     ? `<div style="background:linear-gradient(90deg,#064e3b,#047857); color:#ecfdf5; border:2px solid #34d399; border-radius:8px; padding:4px 10px; font-size:12.5px; font-weight:800; text-align:center;">🚑 ${hotelBuff.label} aktiv: +${Math.round((hotelBuff.hpMult - 1) * 100)} % HP · +${hotelBuff.accBonus} % Treffer · +${Math.round((hotelBuff.dmgMult - 1) * 100)} % Schaden</div>`
     : '';
+  const isPoliceFight = faction === 'police' || faction === 'polizei';
+  const hasAbra = activePokeIds.includes('abra') || buddyPerks.abraFreeEscape > 0;
+  const hasInventoryLoot = Array.isArray(player?.inventory) && player.inventory.length > 0;
+  const hasWeaponToDrop = Boolean(player?.equippedWeapon && player.equippedWeapon !== 'faust');
 
   container.innerHTML = `
     <div class="modal-header">
@@ -664,10 +1034,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <span class="action-tag" id="gc-round-tag">Runde 1</span>
-        ${hasHostAbort ? '' : `<button type="button" class="btn" id="gc-retreat-btn" style="padding:5px 11px; font-size:12.5px;">🏳️ Rückzug / EXIT [ESC]</button>`}
+        <button type="button" class="btn btn-amber" id="gc-surrender-btn" style="padding:5px 11px; font-size:12.5px; font-weight:800;">🏳️ Aufgeben / Verhandeln</button>
       </div>
     </div>
-    <div class="modal-body plf-combat-modal-body">
+    <div class="modal-body plf-combat-modal-body" style="position:relative;">
       ${jackpotBanner}
       ${hotelBuffBanner}
       <div class="minigame-hud-bar" style="font-size:13.5px; font-weight:800;">
@@ -676,15 +1046,35 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         <span id="gc-enemies-hp">Gegner: —</span>
       </div>
       <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-width:${CW}px; cursor:crosshair;"></canvas>
+      <div class="plf-negotiate-overlay" id="gc-negotiate-overlay" style="display:none; position:absolute; inset:14px; z-index:20; background:rgba(9,13,22,0.94); border:3px solid #fbbf24; border-radius:14px; padding:18px; flex-direction:column; justify-content:center; align-items:center; gap:12px; text-align:center;">
+        <h3 style="margin:0; font-size:22px; color:#fde047;">🏳️ Aufgeben / Verhandeln</h3>
+        <p style="margin:0; max-width:480px; font-size:13.5px; color:#e2e8f0;">
+          ${isPoliceFight
+            ? 'Die Polizei bietet eine geordnete Festnahme an — deine HP bleiben gerettet!'
+            : 'Verhandle einen sauberen Rückzug, um weitere Verletzungen zu vermeiden:'}
+        </p>
+        <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:390px;">
+          ${isPoliceFight
+            ? `<button type="button" class="btn btn-amber" data-surrender="police_jail" style="padding:9px 14px; font-size:14px; font-weight:800;">🚔 Ergeben (1 Rd. Revier, HP gerettet!)</button>`
+            : `
+              <button type="button" class="btn btn-amber" data-surrender="cash25" style="padding:9px 14px; font-size:14px; font-weight:800;">💶 Tribut: 25 % Bargeld</button>
+              ${hasInventoryLoot ? `<button type="button" class="btn" data-surrender="loot_item" style="padding:9px 14px; font-size:14px; font-weight:800;">🎁 1 Beute-Item abgeben</button>` : ''}
+              ${hasWeaponToDrop ? `<button type="button" class="btn" data-surrender="weapon" style="padding:9px 14px; font-size:14px; font-weight:800;">🔫 Waffe überlassen</button>` : ''}
+            `}
+          ${hasAbra ? `<button type="button" class="btn" data-surrender="abra_teleport" style="padding:9px 14px; font-size:14px; font-weight:900; background:linear-gradient(90deg,#f59e0b,#eab308); color:#090d16; border:2px solid #fef08a;">🔮 Abras Teleport (Gratis-Flucht!)</button>` : ''}
+          <button type="button" class="btn btn-emerald" id="gc-negotiate-cancel" style="padding:8px 14px; font-size:13.5px; font-weight:800;">← Weiterkämpfen</button>
+        </div>
+      </div>
       <div class="plf-combat-log" id="gc-log">${logText}</div>
       <div id="gc-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid #fbbf24;"></div>
       <div class="plf-combat-actions" id="gc-actions">
         <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
+        <button class="btn" id="gc-poke-btn" style="padding:7px 14px; font-size:13.5px;" disabled>⚡ Pokémon-Spezial [Q]</button>
         <button class="btn" id="gc-cover-btn" style="padding:7px 14px; font-size:13.5px;">🛡️ Deckung [C]</button>
         <button class="btn ${autoGang ? 'btn-emerald' : ''}" id="gc-auto-btn" style="padding:7px 14px; font-size:13.5px;">🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}</button>
         <button class="btn btn-emerald" id="gc-ai-step-btn" style="padding:7px 14px; font-size:13.5px;">⚡ Zug per KI</button>
       </div>
-      <div style="font-size:11.5px; color:var(--text-secondary); text-align:center;">WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · C: Deckung</div>
+      <div style="font-size:11.5px; color:var(--text-secondary); text-align:center;">WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · Q: Pokémon-Spezial · C: Deckung</div>
     </div>
   `;
 
@@ -701,23 +1091,36 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const elEnemies = container.querySelector('#gc-enemies-hp');
   const elLog = container.querySelector('#gc-log');
   const elAuto = container.querySelector('#gc-auto-btn');
+  const elPoke = container.querySelector('#gc-poke-btn');
   const elActions = container.querySelector('#gc-actions');
   const elEndBar = container.querySelector('#gc-end-bar');
+  const elNegotiate = container.querySelector('#gc-negotiate-overlay');
+  const elSurrenderBtn = container.querySelector('#gc-surrender-btn');
 
   function updateHud() {
     if (destroyed.value) return;
     const u = getActiveUnit();
     const alliesHp = units.filter((x) => x.alive && x.team === 'ally').reduce((s, x) => s + x.hp, 0);
     const enemiesAlive = units.filter((x) => x.alive && x.team === 'enemy').length;
+    const pUnit = units.find((x) => x.isPlayer && x.alive);
+    const shieldTxt = pUnit && pUnit.shield > 0 ? ` · 🛡️${pUnit.shield}` : '';
     elRound.textContent = `Runde ${round}`;
     elActive.textContent = u
       ? `Am Zug: ${u.shortName} (${getWeapon(u).emoji} ${getWeapon(u).shortName} · R:${getWeapon(u).range || 1} · 🧠${u.hirn})`
       : 'Gefecht beendet';
-    elAllies.textContent = `🟢 Crew-HP: ${alliesHp}`;
+    elAllies.textContent = `🟢 Crew-HP: ${alliesHp}${shieldTxt}`;
     elEnemies.textContent = `🔴 Gegner: ${enemiesAlive}`;
     elLog.textContent = logText;
     elAuto.textContent = `🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}`;
     elAuto.className = `btn ${autoGang ? 'btn-emerald' : ''}`;
+    if (elPoke) {
+      const canPoke = Boolean(!busy && !finished && u?.isPokemon && u.moveCooldown === 0);
+      elPoke.disabled = !canPoke;
+      elPoke.textContent = u?.isPokemon
+        ? `⚡ ${u.pokeDef.moveName}${u.moveCooldown > 0 ? ` (${u.moveCooldown} Rd.)` : ' [Q]'}`
+        : '⚡ Pokémon-Spezial [Q]';
+      elPoke.className = `btn ${canPoke ? 'btn-amber' : ''}`;
+    }
   }
   updateHud();
 
@@ -735,7 +1138,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     hoverCell = getCellFromEvent(e);
   };
   const onClick = (e) => {
-    if (busy || finished) return;
+    if (busy || finished || negotiateOpen) return;
     const u = getActiveUnit();
     if (!u || u.team !== 'ally') return;
     const cell = getCellFromEvent(e);
@@ -750,6 +1153,15 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       performMove(u, cell.col, cell.row);
     }
   };
+  const closeNegotiate = () => {
+    negotiateOpen = false;
+    if (elNegotiate) elNegotiate.style.display = 'none';
+  };
+  const openNegotiate = () => {
+    if (finished) return;
+    negotiateOpen = true;
+    if (elNegotiate) elNegotiate.style.display = 'flex';
+  };
   const onKey = (e) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
     if (finished) {
@@ -760,11 +1172,24 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       }
       return;
     }
+    if (negotiateOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeNegotiate();
+      }
+      return;
+    }
     if (e.key === 'Escape' && !hasHostAbort) {
       e.preventDefault();
       e.stopPropagation();
       completeFightOnce({
         wonFight: false,
+        surrendered: false,
+        surrenderChoice: null,
+        ...getPlayerHpSnapshot(),
+        paydayCash,
+        faction,
         jackpotKills: 0,
         bonusCash: 0,
         lootedWeapons: [],
@@ -776,7 +1201,16 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const u = getActiveUnit();
     if (!u || u.team !== 'ally') return;
     const k = e.key.toLowerCase();
-    if (e.code === 'Space' || e.key === 'Enter') {
+    if (k === 'q') {
+      if (u.isPokemon && u.moveCooldown === 0) {
+        performPokemonSpecial(u);
+      } else {
+        logText = u.isPokemon
+          ? `⏳ ${u.pokeDef.moveName} braucht noch ${u.moveCooldown} Rd. Abklingzeit.`
+          : '⚡ Nur ein aktives Pokémon kann die Spezial-Attacke [Q] einsetzen!';
+        updateHud();
+      }
+    } else if (e.code === 'Space' || e.key === 'Enter') {
       const targets = getTargetsInRange(u);
       if (targets.length > 0) {
         targets.sort((a, b) => a.hp - b.hp);
@@ -806,21 +1240,27 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   canvas.addEventListener('pointerdown', onClick);
   window.addEventListener('keydown', onKey);
 
-  container.querySelector('#gc-retreat-btn')?.addEventListener('click', () => {
-    if (finished) {
-      completeFightOnce();
-    } else {
-      completeFightOnce({
-        wonFight: false,
-        jackpotKills: 0,
-        bonusCash: 0,
-        lootedWeapons: [],
-        summary: 'Rückzug aus dem Bandenkampf!',
-      });
+  elSurrenderBtn?.addEventListener('click', () => {
+    if (finished) completeFightOnce();
+    else if (negotiateOpen) closeNegotiate();
+    else openNegotiate();
+  });
+  container.querySelector('#gc-negotiate-cancel')?.addEventListener('click', () => closeNegotiate());
+  elNegotiate?.querySelectorAll('[data-surrender]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const choice = btn.dataset.surrender;
+      if (choice) completeSurrender(choice);
+    });
+  });
+  elPoke?.addEventListener('click', () => {
+    if (busy || finished || negotiateOpen) return;
+    const u = getActiveUnit();
+    if (u && u.team === 'ally' && u.isPokemon && u.moveCooldown === 0) {
+      performPokemonSpecial(u);
     }
   });
   container.querySelector('#gc-fire-btn')?.addEventListener('click', () => {
-    if (busy || finished) return;
+    if (busy || finished || negotiateOpen) return;
     const u = getActiveUnit();
     if (!u || u.team !== 'ally') return;
     const targets = getTargetsInRange(u);
@@ -833,7 +1273,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     }
   });
   container.querySelector('#gc-cover-btn')?.addEventListener('click', () => {
-    if (busy || finished) return;
+    if (busy || finished || negotiateOpen) return;
     const u = getActiveUnit();
     if (u && u.team === 'ally') performCover(u);
   });
@@ -841,12 +1281,12 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     autoGang = !autoGang;
     updateHud();
     const u = getActiveUnit();
-    if (autoGang && !busy && !finished && u && u.team === 'ally' && !u.isPlayer) {
+    if (autoGang && !busy && !finished && !negotiateOpen && u && u.team === 'ally' && !u.isPlayer) {
       runAiTurn(u);
     }
   });
   container.querySelector('#gc-ai-step-btn')?.addEventListener('click', () => {
-    if (busy || finished) return;
+    if (busy || finished || negotiateOpen) return;
     const u = getActiveUnit();
     if (u && u.team === 'ally') runAiTurn(u);
   });
@@ -1251,7 +1691,19 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       }
 
       const angle = u.team === 'ally' ? 0 : Math.PI;
-      if (!drawStreetGangUnit(pt.x, pt.y, angle, u.kind, u.isJackpot ? 1.18 : 1.04, u.weaponId)) {
+      if (u.isPokemon && u.pokeDef) {
+        // Crisp elemental type aura
+        ctx.save();
+        ctx.fillStyle = (u.pokeDef.typeColor || '#facc15') + '38';
+        ctx.strokeStyle = u.pokeDef.typeColor || '#facc15';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y + 8, 23, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        drawPokemonSprite(ctx, u.pokeId, pt.x, pt.y + 1, 40, now / 1000);
+      } else if (!drawStreetGangUnit(pt.x, pt.y, angle, u.kind, u.isJackpot ? 1.18 : 1.04, u.weaponId)) {
         drawCharacter(ctx, pt.x, pt.y, angle, u.kind, now / 280, u.muzzle > 0, now, u.isJackpot ? 1.18 : 1.04, {
           gangProfile: u.gangProfile,
           weaponId: u.weaponId,
@@ -1259,27 +1711,53 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         });
       }
 
+      if ((u.shield || 0) > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (u.hurtFlash > 0) {
         ctx.fillStyle = 'rgba(239,68,68,0.45)';
         ctx.beginPath(); ctx.arc(pt.x, pt.y, 20, 0, Math.PI * 2); ctx.fill();
       }
       if (u.muzzle > 0) {
-        ctx.fillStyle = '#fef08a';
+        ctx.fillStyle = u.isPokemon && u.pokeDef?.typeColor ? u.pokeDef.typeColor : '#fef08a';
         ctx.beginPath(); ctx.arc(pt.x + (u.team === 'ally' ? 24 : -24), pt.y, 9, 0, Math.PI * 2); ctx.fill();
       }
 
-      // HP bar
+      // HP bar (+ tiny Pokéball dot for Pokémon units)
       ctx.fillStyle = '#0f172a'; ctx.fillRect(pt.x - 26, pt.y - 30, 52, 7);
-      ctx.fillStyle = u.team === 'ally' ? '#22c55e' : u.isJackpot ? '#f59e0b' : '#ef4444';
+      ctx.fillStyle = u.team === 'ally' ? (u.isPokemon ? (u.pokeDef?.typeColor || '#38bdf8') : '#22c55e') : u.isJackpot ? '#f59e0b' : '#ef4444';
       ctx.fillRect(pt.x - 25, pt.y - 29, Math.max(0, 50 * (u.hp / u.maxHp)), 5);
+      if (u.isPokemon) {
+        ctx.save();
+        const bx = pt.x - 31;
+        const by = pt.y - 26.5;
+        ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#ef4444'; ctx.fill();
+        ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI); ctx.fillStyle = '#f8fafc'; ctx.fill();
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(bx - 4.5, by); ctx.lineTo(bx + 4.5, by); ctx.stroke();
+        ctx.beginPath(); ctx.arc(bx, by, 1.4, 0, Math.PI * 2); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
 
       // Name + weapon badge
       const w = getWeapon(u);
-      const badge = u.isJackpot ? `⚠️ ${u.shortName}` : `${w.emoji} ${u.shortName}`;
+      const badge = u.isJackpot
+        ? `⚠️ ${u.shortName}`
+        : u.isPokemon
+          ? `${u.pokeDef.emoji} ${u.shortName}${u.moveCooldown > 0 ? ` (${u.moveCooldown})` : ''}`
+          : `${w.emoji} ${u.shortName}`;
       ctx.font = 'bold 10.5px "Space Grotesk", sans-serif';
       const bw = Math.max(46, ctx.measureText(badge).width + 10);
       ctx.fillStyle = u.isJackpot ? 'rgba(185,28,28,0.94)' : 'rgba(15,23,42,0.9)';
-      ctx.strokeStyle = u.isJackpot ? '#fde047' : '#0f172a';
+      ctx.strokeStyle = u.isJackpot ? '#fde047' : u.isPokemon ? (u.pokeDef?.typeColor || '#38bdf8') : '#0f172a';
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.roundRect(pt.x - bw / 2, pt.y + 16, bw, 15, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = u.isJackpot ? '#fef08a' : '#f8fafc';
@@ -1331,15 +1809,15 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
     // End overlay
     if (finished) {
-      const won = units.some((u) => u.alive && u.team === 'ally');
+      const won = !surrendered && units.some((u) => u.alive && u.team === 'ally');
       ctx.fillStyle = 'rgba(15,23,42,0.92)';
-      ctx.strokeStyle = won ? '#10b981' : '#ef4444';
+      ctx.strokeStyle = won ? '#10b981' : surrendered ? '#f59e0b' : '#ef4444';
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(CW / 2 - 260, CH / 2 - 64, 520, 128, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = won ? '#4ade80' : '#fca5a5';
+      ctx.fillStyle = won ? '#4ade80' : surrendered ? '#fde047' : '#fca5a5';
       ctx.font = '30px Bangers, Impact, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(won ? '🏆 GEFECHT GEWONNEN!' : '🤕 ABREIBUNG KASSIERT!', CW / 2, CH / 2 - 14);
+      ctx.fillText(won ? '🏆 GEFECHT GEWONNEN!' : surrendered ? '🏳️ VERHANDLUNG BEENDET' : '🤕 ABREIBUNG KASSIERT!', CW / 2, CH / 2 - 14);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 14px "Space Grotesk", sans-serif';
       ctx.fillText(logText.slice(0, 74), CW / 2, CH / 2 + 24);
@@ -1373,9 +1851,12 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       arenaKey,
       faction,
       finished,
+      surrendered,
       hasExitBtn: Boolean(container.querySelector('#gc-exit-btn')),
+      hasSurrenderBtn: Boolean(container.querySelector('#gc-surrender-btn')),
+      pokemonUnitsCount: units.filter((u) => u.isPokemon && u.alive).length,
       hotelBuff: hotelBuff.active ? hotelBuff : null,
-      active: a ? { id: a.id, col: a.col, row: a.row, team: a.team, range: getWeapon(a).range || 1 } : null,
+      active: a ? { id: a.id, col: a.col, row: a.row, team: a.team, isPokemon: Boolean(a.isPokemon), range: getWeapon(a).range || 1 } : null,
       validTargets: a ? getTargetsInRange(a).map((t) => ({ id: t.id, col: t.col, row: t.row })) : [],
       allEnemies: enemies,
     };

@@ -1,4 +1,82 @@
 import { LEGACY_IMAGES } from './assets/legacyImages.js';
+import { preloadCoreAssets, resolveModelPath } from './core/assetLoader.js';
+import { createInputManager } from './core/inputManager.js';
+import { mountComicStageShell } from './ui/comicStageShell.js';
+import {
+  ECONOMY_PRESETS,
+  HOT_MULTIPLIER_MIN,
+  HOT_MULTIPLIER_MAX,
+  SCHEPPERLINGE_MULT,
+  clampHotMultiplier,
+  canAffordClean,
+  payCleanOnly,
+  canAffordUnderworld,
+  payUnderworld,
+  applyVipDiscount,
+  scaleActivityLove,
+  TURF_DEFS,
+  ensureTurfs,
+  claimTurf,
+  collectMonthlyTurfIncome,
+  checkTurfToll,
+  hasCompletedFinaleOrRing,
+  checkWinCondition,
+} from './core/economyV2.js';
+import {
+  TROPHY_CATALOG,
+  ensurePlayerHealth,
+  applyPlayerDamage,
+  healPlayer,
+  useMedikit,
+  addTrophy,
+  hasTrophy,
+  consumeTrophy,
+  rollCombatVictoryTrophy,
+  redeemHandcuffsNight,
+  applySurrenderOutcome,
+} from './core/healthSystem.js';
+import {
+  ENDBOSS_THRESHOLD,
+  ENDBOSS_BUILDINGS,
+  isEndbossBuilding,
+  getEndbossUnlockStatus,
+  getEndbossPillLabel,
+  drawEndbossGround,
+  drawEndbossBuilding,
+  buildEndbossModalHtml,
+  bindEndbossModalEvents,
+} from './world/endbossLocations.js';
+import {
+  POKEMON_ORDER,
+  POKEMON_CATALOG,
+  POKE_ITEMS,
+  ensurePokemonState,
+  addCaughtPokemon,
+  toggleActivePokemon,
+  getPlayerBuddyPerks,
+  drawPokemonSprite,
+  ensureWildPokemonSpawns,
+  respawnWildPokemon,
+  findNearbyWildPokemon,
+  drawWildPokemonOnMap,
+  drawOverworldBuddyPokemon,
+  openPokemonBoxModal,
+} from './core/pokemonSystem.js';
+import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
+import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
+import {
+  OUTFIT_CATALOG,
+  ensureWardrobeState,
+  resolveEffectiveOutfitId,
+  getOutfitDateBonus,
+  drawHeroOutfitSprite,
+  openWardrobeModal,
+} from './core/wardrobeSystem.js';
+import {
+  REAL_PEDESTRIAN_ROSTER,
+  spawnRealPedestrians,
+  drawRealPedestrianBadge,
+} from './world/realPedestrians.js';
 import { mergeWeaponsCatalog, getShopWeapons, FULL_WEAPON_ORDER, tierBadgeHtml } from './features/weaponsCatalog.js';
 import { GANG_CATALOG, ensureGangRoster, hireGangMember, equipGangMemberWeapon, trainGangMember, getActiveSquad, getGangCombatBonus, getLocationRecruits, getGangPortrait, RECRUIT_LOCATIONS } from './features/gangCatalog.js';
 import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META } from './features/enemyArsenal.js';
@@ -1232,7 +1310,7 @@ var z = [
       npcPortrait: `alex`,
       bribeCost: 0,
       bribable: !1,
-      introProllo: `„Espresso steht bereit, Bühne frei – Wortgefecht, Pastéis oder Papa Helmuts goldenes Kapitel!“`,
+      introProllo: `„Espresso steht bereit, Bühne frei – Wortgefecht, Pastéis oder Helmuts goldenes Kapitel!“`,
       introMausi: `„Willkommen am Stammtisch! Hier zählen Schlagfertigkeit, Freunde und großes Herz!“`,
     },
     {
@@ -1685,6 +1763,7 @@ var z = [
       introProllo: `„Sonnenmilch drauf, Minigun raus – hier am Strand gibt’s die ganz schweren Kaliber!“`,
       introMausi: `„Willkommen im Strand-Arsenal von Praia do Barranco! Katana, Railgun oder RPG – was darf’s sein?“`,
     },
+    ...ENDBOSS_BUILDINGS,
   ],
   q = [
     { name: `U-Bahn Westpark`, x: 8, y: 5 },
@@ -8947,7 +9026,11 @@ function Tt(e, t, n, r, i, a, o, s, c = 1, l) {
       (e.strokeStyle = `#090d16`),
       (e.lineWidth = 1),
       e.stroke());
-  else if (i === `prollo`)
+  else if (i === `prollo` || i === `mausi`) {
+    const _ovPl = $ ? $.players.find((p) => p.id === i) : null;
+    const _ovId = l?.outfitId || (_ovPl ? resolveEffectiveOutfitId(_ovPl, null, _ovPl.y) : 'streetwear');
+    drawHeroOutfitSprite(e, i, _ovId, { walkSwing: g, timeMs: s, showDetails: f });
+  } else if (false)
     ((e.fillStyle = w),
       (e.strokeStyle = `#090d16`),
       (e.lineWidth = 2.25),
@@ -8980,7 +9063,7 @@ function Tt(e, t, n, r, i, a, o, s, c = 1, l) {
       e.beginPath(),
       e.arc(7.3, 1.1, 1.5, 0, Math.PI * 2),
       e.fill());
-  else if (i === `mausi`) {
+  else if (false && i === `mausi`) {
     (X(e, -7.2, -11, 14.4, 22, 6.6),
       (e.fillStyle = `#1d4ed8`),
       e.fill(),
@@ -42999,12 +43082,12 @@ function ll(e, t, n) {
       {
         badge: `AKT 1 · DAS GOLDENE BUCH`,
         title: `Geschichten voller Wärme & Schalk`,
-        speaker: `Tobi & Papa Helmuts Erinnerungen`,
+        speaker: `Tobi & Helmuts Erinnerungen`,
         portrait: `helmut`,
         secondaryPortrait: `prollo`,
         sceneBg: `bg_winter`,
         accentColor: `#fbbf24`,
-        text: `Wochenlang hat Tobi bei Freunden, Familie und Wegbegleitern jedes leuchtende Detail gesammelt: Papa Helmuts trockensten Humor, seine wärmsten Ratschläge und die legendären Anekdoten, die sofort jedes Zimmer heller machen.`,
+        text: `Wochenlang hat Tobi bei Freunden, Familie und Wegbegleitern jedes leuchtende Detail gesammelt: Helmuts trockensten Humor, seine wärmsten Ratschläge und die legendären Anekdoten, die sofort jedes Zimmer heller machen.`,
         subnote: `Alle Geschichten liegen bereit – gebunden für Annis golden geprägtes Erinnerungsbuch.`,
         buttonLabel: `Weiter zum Holzschlitten [Space]`,
       },
@@ -43544,7 +43627,7 @@ function ll(e, t, n) {
         [
           {
             badge: `AKT 3 · KAMINFEUER IN DER BERGHÜTTE`,
-            title: `„Geschichten von Papa Helmut“`,
+            title: `„Geschichten von Helmut“`,
             speaker: `Übergabe am knisternden Kaminfeuer`,
             portrait: `helmut`,
             secondaryPortrait: `prollo`,
@@ -43552,7 +43635,7 @@ function ll(e, t, n) {
             sceneBg: `bg_winter`,
             accentColor: `#f59e0b`,
             text: c
-              ? `Drinnen in der warmen Berghütte knistert das Holz im Kamin. Tobi legt Anni das dunkelblau gebundene Buch mit goldener Prägung in die Hände: <strong>„Geschichten von Papa Helmut“</strong> (${Math.min(t, 12)}/12 Laternen-Kapitel & ${a} goldene Seiten). Ein stilles Lächeln, leuchtende Augen – und Papa Helmuts Humor ist mitten im Raum.`
+              ? `Drinnen in der warmen Berghütte knistert das Holz im Kamin. Tobi legt Anni das dunkelblau gebundene Buch mit goldener Prägung in die Hände: <strong>„Geschichten von Helmut“</strong> (${Math.min(t, 12)}/12 Laternen-Kapitel & ${a} goldene Seiten). Ein stilles Lächeln, leuchtende Augen – und Helmuts Humor ist mitten im Raum.`
               : `Im Schnee sind ein paar Kapitel durcheinandergewirbelt (${t}/12 Laternen-Tore), doch am Kaminfeuer trocknet Tobi die Blätter vorsichtig – nächstes Mal sitzt jede Kurve für das komplette Buch!`,
             subnote: c
               ? `Herzblut-Endboss gemeistert: Das goldene Buch bleibt für immer Annis kostbarster Schatz.`
@@ -43566,7 +43649,7 @@ function ll(e, t, n) {
               won: c,
               scoreRatio: Number(l.toFixed(2)),
               headline: c
-                ? `🌟 „Geschichten von Papa Helmut“ am Kaminfeuer überreicht!`
+                ? `🌟 „Geschichten von Helmut“ am Kaminfeuer überreicht!`
                 : `❄️ Schlittenfahrt im tiefen Schnee verweht`,
               summary: c
                 ? `Nach der flüsterleisen Sternennacht-Schlittenfahrt (${Math.min(t, 12)}/12 Laternen-Tore, ${a} goldene Seiten) hält Anni das goldgeprägte Erinnerungsbuch am Kaminfeuer in den Händen.`
@@ -47408,11 +47491,11 @@ function Jl(e, t, n) {
   if (!(i < 0)) return e.dirtItems.splice(i, 1)[0];
 }
 function Yl(e) {
-  let t = [e.stats.kraft, e.stats.hirn, e.stats.charme].filter((e) => e >= 90).length;
+  const _st = getEndbossUnlockStatus(e);
   return {
-    unlocked: t >= 2,
-    qualifiedCount: t,
-    statusText: `💪 Kraft ${e.stats.kraft}/90 · 🧠 Hirn ${e.stats.hirn}/90 · ✨ Charme ${e.stats.charme}/90`,
+    unlocked: _st.unlocked,
+    qualifiedCount: _st.qualifiedCount,
+    statusText: _st.statusText,
   };
 }
 var Xl = {
@@ -47757,7 +47840,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v1.6.1): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.0): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47773,7 +47856,171 @@ function uu(e, t, n = cu()) {
       worldMarks: [],
       cityKarma: 20,
     };
-  return (iu(c, o), s.isAI || iu(c, s), (c.latestTabloid = Oe(c)), c);
+  return (_plfEnsureAllV2State(c), iu(c, o), s.isAI || iu(c, s), (c.latestTabloid = Oe(c)), c);
+}
+function _plfEnsureAllV2State(gs) {
+  if (!gs) return gs;
+  if (typeof gs.requireFinale !== 'boolean') {
+    gs.requireFinale = gs.targetScore >= 9000;
+  }
+  if (typeof gs.priceScale !== 'number' || !Number.isFinite(gs.priceScale)) {
+    gs.priceScale = gs.targetScore <= 4000 ? 0.7 : 1.0;
+  }
+  ensureTurfs(gs);
+  if (Array.isArray(gs.players)) {
+    for (const pl of gs.players) {
+      ensurePlayerHealth(pl);
+      ensurePokemonState(pl);
+      ensureWardrobeState(pl);
+      pl.hotMultiplier = clampHotMultiplier(pl.hotMultiplier ?? HOT_MULTIPLIER_MIN);
+    }
+    const ap = gs.players[gs.activePlayerIndex] || gs.players[0];
+    if (ap) window.__PLF_ACTIVE_POKEMON__ = ap.activePokemon || [];
+  }
+  ensureWildPokemonSpawns(gs, H, ee);
+  return gs;
+}
+function _plfOpenWardrobe(pl) {
+  if (!pl) return;
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  Bd = openWardrobeModal(card, pl, k, {
+    onUpdate: () => { if ($) { gu($); vf(); } },
+    onClose: () => { af(); if ($) { gu($); vf(); } },
+  });
+}
+function _plfOpenPokemonBox(pl) {
+  if (!pl) return;
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  const _pb = openPokemonBoxModal(card, pl, {
+    onUpdate: () => {
+      if ($) {
+        window.__PLF_ACTIVE_POKEMON__ = fu($).activePokemon || [];
+        gu($); vf();
+      }
+    },
+    onClose: () => { af(); if ($) { gu($); vf(); } },
+  });
+  Bd = () => _pb?.destroy?.();
+}
+function _plfLaunchPokemonCatch(spawnOrId) {
+  if (!$) return;
+  const pl = fu($);
+  ensurePokemonState(pl);
+  const spawn = typeof spawnOrId === 'object' ? spawnOrId : null;
+  const pokeId = spawn ? spawn.pokeId : (spawnOrId || 'pikachu');
+  const biomeLabel = spawn ? spawn.biome : 'park';
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  const _pc = launchPokemonCatchMini(card, pl, { pokeId, biomeLabel }, { sound: F, portraits: k }, (res) => {
+    window.__PLF_LAST_POKE_CATCH__ = res;
+    af();
+    if (!$) return;
+    if (res?.caught) {
+      const addRes = addCaughtPokemon(pl, pokeId);
+      if (spawn) respawnWildPokemon($, spawn.id, H, ee);
+      window.__PLF_ACTIVE_POKEMON__ = pl.activePokemon || [];
+      du($, `🔴 ${pl.name} fängt ${POKEMON_CATALOG[pokeId]?.name || pokeId}!`);
+      gu($); vf();
+      Ff({
+        speaker: POKEMON_CATALOG[pokeId]?.name || pokeId,
+        portrait: pl.portrait,
+        headline: addRes.alreadyOwned
+          ? `${POKEMON_CATALOG[pokeId]?.emoji || '⚡'} Bereits in der Box! (+${addRes.bonusCash} € 💚)`
+          : `${POKEMON_CATALOG[pokeId]?.emoji || '⚡'} ${POKEMON_CATALOG[pokeId]?.name || pokeId} gefangen!`,
+        text: addRes.alreadyOwned
+          ? `Du hast ${POKEMON_CATALOG[pokeId]?.name} schon – es gibt +${addRes.bonusCash} € Forschungs-Bonus!`
+          : addRes.autoEquipped
+            ? `Direkt in dein aktives Team aufgenommen (${pl.activePokemon.length}/2)!`
+            : `Sicher in der Sendlinger Pokémon-Box gelagert.`,
+      });
+    } else {
+      if (spawn) respawnWildPokemon($, spawn.id, H, ee);
+      gu($); vf();
+    }
+  });
+  Bd = () => _pc?.cleanup?.();
+}
+function _plfLaunchPokemonDuel(pl) {
+  if (!$ || !pl) return;
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  const _pd = launchPokemonDuelMini(card, pl, {}, { sound: F, portraits: k }, (res) => {
+    window.__PLF_LAST_POKE_DUEL__ = res;
+    af();
+    if (!$) return;
+    if (res?.won) {
+      const bonus = 160 + (res.paydayBonus || res.paydayCash || 0);
+      pl.cleanMoney += bonus;
+      const lv = hu($, pl, 140);
+      du($, `⚔️ ${pl.name} gewinnt das 2v2 Pokémon-Duell (+${bonus} € 💚 & +${lv} ❤️)!`);
+      gu($); vf();
+      Ff({
+        speaker: pl.name,
+        portrait: pl.portrait,
+        headline: `🏆 POKÉMON-DUELL GEWONNEN! (+${bonus} € 💚)`,
+        text: `Starkes 2v2-Teamplay! +${lv} ❤️ Liebhaber-Punkte!`,
+      });
+    } else {
+      const dmgRes = applyPlayerDamage($, pl, 10, 'Pokémon-Duell', (m) => du($, m), getPlayerBuddyPerks(pl));
+      gu($); vf();
+      Ff({
+        speaker: 'Pokémon-Trainer',
+        portrait: pl.portrait,
+        headline: dmgRes.knockedOut ? '🏥 K.O. – Notaufnahme!' : '😅 Duell knapp verloren (−10 HP)',
+        text: dmgRes.knockedOut ? dmgRes.koSummary : 'Trainiere dein Team oder fange stärkere Gen-1-Begleiter!',
+      });
+    }
+  });
+  Bd = () => _pd?.cleanup?.();
+}
+function _plfApplyCombatOutcome(player, res, faction, { onWin, onLoss, onSurrender } = {}) {
+  if (!$ || !player) return;
+  ensurePlayerHealth(player);
+  const perks = getPlayerBuddyPerks(player);
+  if (res?.paydayCash > 0) {
+    const payday = Math.round(res.paydayCash * (perks.mauziCashMult || 1));
+    player.cleanMoney += payday;
+    du($, `💰 Mauzis Zahltag!: +${payday} € 💚!`);
+  }
+  if (res?.surrendered) {
+    const sOut = applySurrenderOutcome($, player, faction || res.faction || 'rival_gang', res.surrenderChoice || 'cash25', (m) => du($, m));
+    gu($); vf();
+    if (onSurrender) { onSurrender(sOut); return; }
+    Ff({
+      speaker: player.name,
+      portrait: player.portrait,
+      headline: sOut.headline,
+      text: sOut.text,
+    });
+    return;
+  }
+  if (res?.wonFight) {
+    if (perks.bisasamPostFightHeal > 0) {
+      healPlayer(player, perks.bisasamPostFightHeal);
+    }
+    const trophyRes = rollCombatVictoryTrophy(faction || res.faction || 'rival_gang', player, de);
+    if (onWin) onWin(trophyRes);
+  } else {
+    const rawDmg = typeof res?.playerHpAfter === 'number'
+      ? Math.max(15, Math.min(45, player.hp - Math.min(player.hp, res.playerHpAfter)))
+      : 32;
+    const dmgRes = applyPlayerDamage($, player, rawDmg, 'Bandenkampf', (m) => du($, m), perks);
+    if (onLoss) onLoss(dmgRes);
+  }
 }
 function du(e, t) {
   (e.logs.unshift(t), e.logs.length > 30 && (e.logs.length = 30));
@@ -47786,22 +48033,25 @@ function pu(e) {
 }
 function mu(e, t, n) {
   if (t <= 0) return;
+  const _clamped = clampHotMultiplier(n);
   let r = e.hotMoney + t;
-  ((e.hotMultiplier = Number(((e.hotMoney * e.hotMultiplier + t * n) / r).toFixed(2))), (e.hotMoney = Math.round(r)));
+  ((e.hotMultiplier = clampHotMultiplier(Number(((e.hotMoney * clampHotMultiplier(e.hotMultiplier || 1.25) + t * _clamped) / r).toFixed(2)))), (e.hotMoney = Math.round(r)));
 }
 function hu(e, t, n) {
   if (n <= 0) return 0;
-  let r = t.schepperlingeTurns > 0 ? 1.25 : 1,
+  let r = t.schepperlingeTurns > 0 ? SCHEPPERLINGE_MULT : 1,
     i = Math.round(n * r);
-  return (
-    (t.lovePoints += i),
-    t.lovePoints >= e.targetScore &&
-      !e.winnerId &&
-      ((e.winnerId = t.id),
-      F.loveFanfare(),
-      du(e, `👑 SIEG! ${t.name} knackt die ${e.targetScore.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`)),
-    i
-  );
+  t.lovePoints += i;
+  const _win = checkWinCondition(e, t);
+  if (_win.won && !e.winnerId) {
+    e.winnerId = t.id;
+    F.loveFanfare();
+    du(e, `👑 SIEG! ${t.name} gewinnt mit ${t.lovePoints.toLocaleString(`de-DE`)} ❤️!`);
+  } else if (_win.needsFinale && !e._finaleHintLogged) {
+    e._finaleHintLogged = !0;
+    du(e, `👑 Ziel-Herzen erreicht! Schließe noch ein Endboss-Finale (2×80) oder den Verlobungsring ab!`);
+  }
+  return i;
 }
 function gu(e, t) {
   try {
@@ -47876,6 +48126,7 @@ function vu(e) {
       typeof r.lastPhoneCallMonth != `number` && (r.lastPhoneCallMonth = -3),
       typeof r.lastErrandSpawnMonth != `number` && (r.lastErrandSpawnMonth = 0),
       (r.latestTabloid ||= Oe(r)),
+      _plfEnsureAllV2State(r),
       r
     );
   } catch {
@@ -47944,7 +48195,9 @@ function Su(e) {
       : i.id === `ordnungsamt` && !t.isAI && !t.hasPoliceScanner && !t.gangMembers.includes(`soso`)
         ? (t.activeDisguise === `bauarbeiter` && (t.disguiseTurns || 0) > 0 && Math.random() < 0.5
             ? (xu(i, n, r), du(e, `👷 Bauarbeiter-Warnweste wirkt! Polizei winkt ${t.name} direkt durch!`), {})
-            : (xu(i, n, r), { triggerPoliceRoadblockExcuse: !0 }))
+            : hasTrophy(t, 'police_kelle')
+    ? (consumeTrophy(t, 'police_kelle'), xu(i, n, r), du(e, `🚔 ${t.name} winkt sich mit der abgenommenen Polizei-Kelle gratis durch!`), {})
+    : (xu(i, n, r), { triggerPoliceRoadblockExcuse: !0 }))
         : { eventOutcome: wu(e, t, i) };
   if (ne(n, r)) return {};
   let a = H[r]?.[n] === `H`,
@@ -48199,8 +48452,12 @@ function Ou(e) {
         subline: `💥 Spuren in der Stadt von ${t.nickname || t.name}: ${n.label}!`,
       }));
   }
-  let a = fu(e),
-    o = (a.grapefruitBuffTurns ?? 0) > 0 ? 4 : 0;
+  let a = fu(e);
+  _plfEnsureAllV2State(e);
+  if (n) {
+    collectMonthlyTurfIncome(e, a, (amt) => mu(a, amt, 1.35), (m) => du(e, m));
+  }
+  let o = (a.grapefruitBuffTurns ?? 0) > 0 ? 4 : 0;
   ((a.stepsLeft = ue(a) + o),
     (a.energy = Math.min(a.maxEnergy, a.energy + 24)),
     a.carinaAlarmActive &&
@@ -48272,7 +48529,7 @@ function ku(e, t) {
   let n = e.bills.findIndex((e) => e.id === t);
   if (n < 0) return !1;
   let r = e.bills[n];
-  return bu(e, r.amount, !1) ? (e.bills.splice(n, 1), F.cashRegister(), !0) : !1;
+  return payCleanOnly(e, r.amount) ? (e.bills.splice(n, 1), F.cashRegister(), !0) : !1;
 }
 function Au(e) {
   let t = 0;
@@ -48633,7 +48890,7 @@ function Ru(t, n) {
             { text: `🚨 Risiko`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Psst! Der Business-Schnösel starrt aufs Abflugboard – jetzt oder nie!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `pickpocket`, locationLabel: n.shortLabel },
         }));
       break;
@@ -48652,7 +48909,7 @@ function Ru(t, n) {
               { text: `🏁 +${n.chaseBonus}`, tone: `emerald` },
               { text: a ? `✅ Aktiv` : `-${i} €`, tone: a ? `neutral` : `amber` },
             ],
-            disabled: a || r.cleanMoney + r.hotMoney < i,
+            disabled: a || !canAffordClean(r, i),
             visualCard: {
               imageUrl: e[t],
               badges: [`⛽ ${n.steps} Schr.`, `🏁 +${n.chaseBonus}`, a ? `✅ Dein Auto` : `💶 ${i} €`],
@@ -48674,7 +48931,7 @@ function Ru(t, n) {
               { text: `🔐 Stufe ${n.stealDifficulty}`, tone: `coral` },
             ],
             cutsceneOneLiner: `„Siggi telefoniert im Container – knack den ${n.shortName}, bevor der Hofhund bellt!“`,
-            disabled: i || r.energy < 15,
+            disabled: i || false && r.energy < 15,
             visualCard: {
               imageUrl: e[t],
               badges: [`⛽ ${n.steps} Schr.`, `🔐 Alarm ${n.stealDifficulty}`, `⚡ -15 En.`],
@@ -48737,19 +48994,19 @@ function Ru(t, n) {
           disabled: r.cleanMoney + r.hotMoney < e,
         });
       }
-      let o = Math.round(260 * l);
+      let o = Math.round(450 * l);
       u.push({
         id: `autohaus_weld_kugel`,
         activityId: `welding_diy`,
         title: `🔮 Schweißbrenner-Werkstatt: Metall-Einheitskugel schmieden`,
-        desc: `Schweiße in Siggis Werkstatt eure handgeschmiedete Liebes-Einheitskugel für Sendling!`,
-        tag: `${o} € · 🎮 SCHWEISSEN`,
+        desc: `Schweiße in Siggis Werkstatt eure handgeschweißte Liebes-Einheitskugel für Sendling!`,
+        tag: `${o} € 💚 · 🎮 SCHWEISSEN`,
         badges: [
-          { text: `-${o} € & -18 En.`, tone: `amber` },
-          { text: `🔮 ~1.875 ❤️ Unikat`, tone: `emerald` },
+          { text: `💚 -${o} €`, tone: `amber` },
+          { text: `🔮 ~750 ❤️ Unikat`, tone: `emerald` },
         ],
         cutsceneOneLiner: `„Schutzmaske runter – heute schweißen wir zwei Hälften zur ewigen Einheitskugel!“`,
-        disabled: r.energy < 18 || r.cleanMoney + r.hotMoney < o,
+        disabled: !canAffordClean(r, o),
         customChallenge: { type: `welding_diy` },
       });
       break;
@@ -48826,7 +49083,7 @@ function Ru(t, n) {
           _selfMenu,
           ..._gangShopMenus,
           { id: 'submenu_crew_strand', title: `👥 Strand-Crew anheuern (Monat ${_plfMonth})`, desc: 'Wechselnde Action-Legenden am Praia do Barranco!', tag: 'CREW ▸', badges: [{ text: `${_recruits.filter((x) => !x.disabled).length} frei`, tone: 'emerald' }], submenuTitle: `🏝️ Crew-Rekrutierung (Monat ${_plfMonth})`, submenuVisualGrid: !0, submenuChoices: _recruits },
-          { id: 'turf_fight_strand', title: '⚔️ Strand-Bandenkampf am Praia do Barranco!', desc: 'Rundenbasiertes Crime-Fighter-Rastergefecht mit deiner Crew gegen das Küsten-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +680 € Beute', tone: 'amber' }, { text: '🎁 Jackpot-Chance', tone: 'coral' }], disabled: r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'beach_barranco', title: '⚔️ STRAND-BANDENKAMPF AM PRAIA DO BARRANCO!', rewardCash: 680 } },
+          { id: 'turf_fight_strand', title: '⚔️ Strand-Bandenkampf am Praia do Barranco!', desc: 'Rundenbasiertes Crime-Fighter-Rastergefecht mit deiner Crew gegen das Küsten-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +680 € Beute', tone: 'amber' }, { text: '🎁 Jackpot-Chance', tone: 'coral' }], disabled: false && r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'beach_barranco', title: '⚔️ STRAND-BANDENKAMPF AM PRAIA DO BARRANCO!', rewardCash: 680 } },
         ];
         break;
       }
@@ -48891,7 +49148,7 @@ function Ru(t, n) {
             { text: `🚨 Alarm-Risiko`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Viktor schaut drei Minuten weg – heb die Stifte sauber auf die Scherlinie!“`,
-          disabled: r.energy < 18,
+          disabled: false && r.energy < 18,
           customChallenge: { type: `lockpick`, difficulty: 3, title: `🗝️ VIP-Suite Zimmersafe per Dietrich knacken` },
         },
         {
@@ -48906,7 +49163,7 @@ function Ru(t, n) {
             { text: `💚 +95 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Das Zimmermädchen kommt gleich – such die verwüstete Suite nach Beweisfotos ab!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `hidden_object`, scenario: `scandal_search` },
         },
         {
@@ -48943,7 +49200,7 @@ function Ru(t, n) {
             { text: `❤️ +190`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Stoppuhr läuft – wer knackt die 1,0-Klausur schneller als Prof. Streng?!“`,
-          disabled: r.cleanMoney + r.hotMoney < i,
+          disabled: !canAffordClean(r, i),
           customChallenge: { type: `math_blitz`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -48999,7 +49256,7 @@ function Ru(t, n) {
             { text: `❤️ +195`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Kreide beiseite – wer löst das Campus-Kreuzwort ohne einen einzigen Spickzettel?!“`,
-          disabled: r.energy < 10,
+          disabled: false && r.energy < 10,
           customChallenge: {
             type: `crossword_arena`,
             theme: `tum_science`,
@@ -49065,7 +49322,7 @@ function Ru(t, n) {
             { text: `💚 +180 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Psst, der Stadtrat weint gleich ins Klangschalen-Kissen – pegel die Frequenz ein!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `wiretap_decoder`, locationLabel: n.shortLabel },
         },
       ];
@@ -49074,7 +49331,7 @@ function Ru(t, n) {
     case `schmuggel_bucht`:
       u = [
         _plfRecruitSubmenu('schmuggel_bucht', r, _plfMonth, l),
-        { id: 'turf_fight_bucht', title: '⚔️ Klippen-Kartell in der Schmuggel-Bucht stürmen!', desc: 'Crime-Fighter Bandenkampf gegen das Algarve-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +620 € Beute', tone: 'amber' }], disabled: r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'harbor', title: '⚔️ SCHMUGGEL-BUCHT BANDENKAMPF!', rewardCash: 620 } },
+        { id: 'turf_fight_bucht', title: '⚔️ Klippen-Kartell in der Schmuggel-Bucht stürmen!', desc: 'Crime-Fighter Bandenkampf gegen das Algarve-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +620 € Beute', tone: 'amber' }], disabled: false && r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'harbor', title: '⚔️ SCHMUGGEL-BUCHT BANDENKAMPF!', rewardCash: 620 } },
         {
           id: `smuggle_lagoon`,
           activityId: `smuggle_lagoon`,
@@ -49087,7 +49344,7 @@ function Ru(t, n) {
             { text: `🚨 Küstenwache`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Licht aus, Fuß aufs Bodenblech – die Küstenwache darf keine Kiste sehen!“`,
-          disabled: r.energy < 22,
+          disabled: false && r.energy < 22,
           customChallenge: { type: `gta_topdown`, scenario: `smuggler_run` },
         },
         {
@@ -49102,7 +49359,7 @@ function Ru(t, n) {
             { text: `🚨 Hafenzoll`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Zündschnur an Container vier – hinter der Stahlwand liegt die Luxus-Fracht!“`,
-          disabled: r.energy < 20,
+          disabled: false && r.energy < 20,
           customChallenge: { type: `bomberman_heist`, scenario: `schmuggel_zoll` },
         },
         {
@@ -49116,7 +49373,7 @@ function Ru(t, n) {
             { text: `🔥 +620 € (2,3×)`, tone: `amber` },
           ],
           cutsceneOneLiner: `„Keine Lücke im Rumpf, Amigo – jede Kiste zählt doppelt!“`,
-          disabled: r.energy < 18,
+          disabled: false && r.energy < 18,
           customChallenge: { type: `tetris`, mode: `smuggler_cargo` },
         },
         {
@@ -49131,7 +49388,7 @@ function Ru(t, n) {
             { text: `💚 +160 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Halt den Parabol-Empfänger auf Deck drei – dort knallen gerade die Korken!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `wiretap_decoder`, locationLabel: n.shortLabel },
         },
       ];
@@ -49195,7 +49452,7 @@ function Ru(t, n) {
               { text: `📂 +1 Gratis-Akte`, tone: `ocean` },
             ],
             cutsceneOneLiner: `„Schieb die Wanze untern Bierdeckel – seine Aktentasche steht schon halb offen!“`,
-            disabled: r.energy < 12,
+            disabled: false && r.energy < 12,
             customChallenge: { type: `wiretap_decoder`, locationLabel: n.shortLabel },
           },
           {
@@ -49290,7 +49547,7 @@ function Ru(t, n) {
             { text: `❤️ +180`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Messinglampe an überm grünen Filz – zeig Uschi deinen saubersten Trickshot!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `pool_billiards`, scenario: `hafen_kneipe` },
         },
         {
@@ -49305,7 +49562,7 @@ function Ru(t, n) {
             { text: `🚨 SEK-Risiko`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Uschi hat den Fahrplan – fangt den Geldzug vor der Hafenbrücke ab!“`,
-          disabled: r.energy < 26,
+          disabled: false && r.energy < 26,
           customChallenge: { type: `armored_train_heist` },
         },
         {
@@ -49322,12 +49579,52 @@ function Ru(t, n) {
           triggersMinigame: `worms`,
         },
         _plfRecruitSubmenu('hafenpub', r, _plfMonth, l),
-        { id: 'turf_fight_hafen', title: '⚔️ Revier-Bandenkampf am Hafen-Kai!', desc: 'Crime-Fighter Rastergefecht mit deiner Gang gegen rivalisierende Schläger!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +520 € Beute', tone: 'amber' }], disabled: r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'harbor', title: '⚔️ HAFEN-KAI REVIERKAMPF!', rewardCash: 520 } },
+        { id: 'turf_fight_hafen', title: '⚔️ Revier-Bandenkampf am Hafen-Kai!', desc: 'Crime-Fighter Rastergefecht mit deiner Gang gegen rivalisierende Schläger!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +520 € Beute', tone: 'amber' }], disabled: false && r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'harbor', title: '⚔️ HAFEN-KAI REVIERKAMPF!', rewardCash: 520 } },
       ];
       break;
     }
     case `sendling`:
-      (r.inventory.length > 0 &&
+      (ensurePlayerHealth(r), ensurePokemonState(r), ensureWardrobeState(r),
+      hasTrophy(r, 'police_handcuffs') &&
+        u.push({
+          id: 'redeem_handcuffs_night',
+          title: '🔒 Abgenommene Polizei-Handschellen einlösen (Freche Nacht!)',
+          desc: 'Besondere Nacht mit deinem Schatz in Sendling (+420 ❤️ & 2 Rd. Schepperlinge)!',
+          tag: '🔥 TROPHÄE',
+          badges: [{ text: '❤️ +420+', tone: 'emerald' }, { text: '🦋 2 Rd. Buff', tone: 'amber' }],
+        }),
+      u.push(
+        {
+          id: 'open_wardrobe_modal',
+          title: '👗 Kleiderschrank & Outfits wechseln',
+          desc: `Aktuell: ${OUTFIT_CATALOG[r.id]?.[r.outfitId]?.label || r.outfitId} · Auto-Wechsel: ${r.autoOutfit ? 'AN' : 'AUS'}`,
+          tag: 'OUTFIT',
+          badges: [{ text: '✨ +10 % Date-❤️', tone: 'ocean' }],
+        },
+        {
+          id: 'open_pokemon_box',
+          title: `🔴 Pokémon-Box & Team (${(r.activePokemon || []).length}/2 aktiv · ${(r.pokemonBox || []).length}/14)`,
+          desc: 'Wähle bis zu 2 Gen-1-Begleiter für Bandenkampf, LF2 & Love Worms!',
+          tag: 'POKÉMON',
+          badges: [{ text: `${(r.pokemonBox || []).length}/14 Dex`, tone: 'amber' }],
+        },
+        {
+          id: 'start_pokemon_duel',
+          title: '⚔️ 2v2 Pokémon-Duell im Sendlinger Wohnzimmer',
+          desc: 'Kämpfe mit deinem Team gegen 2 rivalisierende Gen-1-Pokémon!',
+          tag: '2v2 DUELL',
+          badges: [{ text: '💚 +160 €', tone: 'emerald' }, { text: '❤️ +140', tone: 'ocean' }],
+        },
+        {
+          id: 'buy_medikit',
+          title: '🩹 Apotheken-Medikit kaufen (+45 HP)',
+          desc: `Heilt unterwegs sofort +45 Gesundheit (Besitz: ${r.medikits || 0}).`,
+          tag: `${Math.round(140 * l)} € 💚`,
+          badges: [{ text: '🩺 +45 HP', tone: 'emerald' }],
+          disabled: !canAffordClean(r, Math.round(140 * l)),
+        }
+      ),
+      r.inventory.length > 0 &&
         u.push({
           id: `deliver_gifts`,
           title: `💝 Alle ${r.inventory.length} Geschenke feierlich überreichen!`,
@@ -49390,7 +49687,7 @@ function Ru(t, n) {
               { text: `💚 +90 €`, tone: `ocean` },
             ],
             cutsceneOneLiner: `„Vorsicht mit dem Türrahmen – die Rollküche muss auf den Anschluss-Teppich!“`,
-            disabled: r.energy < 16,
+            disabled: false && r.energy < 16,
             customChallenge: { type: `moving_mix` },
           },
           {
@@ -49405,7 +49702,7 @@ function Ru(t, n) {
               { text: `❤️ +240`, tone: `emerald` },
             ],
             cutsceneOneLiner: `„Danny & Techno-Chris stehen bereit – sprengt den Weg zum verschütteten Modular-Synth frei!“`,
-            disabled: r.energy < 16,
+            disabled: false && r.energy < 16,
             customChallenge: { type: `bomberman_heist`, scenario: `sendling_keller` },
           },
           {
@@ -49430,7 +49727,7 @@ function Ru(t, n) {
               { text: `🦋 +25 % Buff`, tone: `amber` },
             ],
             cutsceneOneLiner: `„Vorhänge zu in Sendling – jetzt zählt nur noch perfektes Rhythmusgefühl!“`,
-            disabled: r.energy < 15,
+            disabled: false && r.energy < 15,
             microChallenge: {
               kind: `piano_rhythm`,
               title: `🔥 Knisternder Rhythmus in Sendling!`,
@@ -49451,7 +49748,7 @@ function Ru(t, n) {
               { text: `❤️ +155`, tone: `emerald` },
             ],
             cutsceneOneLiner: `„Reich mir den Akkuschrauber – heute zähmen wir das Biest auf Rollen!“`,
-            disabled: r.energy < 15,
+            disabled: false && r.energy < 15,
             microChallenge: {
               kind: `random_dexterity`,
               title: `🪛 Schwerpunkt-Sicherung an der Rollküche!`,
@@ -49504,7 +49801,7 @@ function Ru(t, n) {
             { text: `❤️ +215`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Ab an den bunten Wiesn-Flipper – drei Kugeln bis zum großen Glocken-Jackpot!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `cyber_pinball`, scenario: `wiesn_spielhalle` },
         },
         {
@@ -49520,7 +49817,7 @@ function Ru(t, n) {
             { text: `❤️ +210`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Ringglocke läutet auf der Wiesn – saubere Beinarbeit und ab zum Champion-Gürtel!“`,
-          disabled: r.energy < 16,
+          disabled: false && r.energy < 16,
           customChallenge: { type: `ring_showdown`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -49535,7 +49832,7 @@ function Ru(t, n) {
             { text: `🚨 Wiesn-Wache`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Die Kapelle spielt gerade Ein Prosit – greif zu, bevor die Maß abgesetzt wird!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `pickpocket`, locationLabel: `Oktoberfest-Festzelt` },
         },
       ];
@@ -49567,7 +49864,7 @@ function Ru(t, n) {
             { text: `💚 +180 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Bevor der Espresso kalt wird – verlegt mir schnell die glänzende Kupfer-Rohrpost!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `pipe_dream`, host: `christiane` },
         },
         {
@@ -49595,7 +49892,7 @@ function Ru(t, n) {
             { text: `💚 +120 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Irgendwo zwischen Chopin und Kaffeetasse muss meine Stimmgabel stecken!“`,
-          disabled: r.energy < 20,
+          disabled: false && r.energy < 20,
           customChallenge: { type: `hidden_object`, scenario: `christiane_piano` },
         },
         {
@@ -49610,7 +49907,7 @@ function Ru(t, n) {
             { text: `❤️ +185`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Nebelmaschine auf Anschlag – zeig dem Stuttgarter Bunker deinen Takt!“`,
-          disabled: r.energy < 18,
+          disabled: false && r.energy < 18,
           microChallenge: {
             kind: `piano_rhythm`,
             title: `🕺 Techno-Ausdauer im Club Lehmann!`,
@@ -49636,7 +49933,7 @@ function Ru(t, n) {
             { text: `💥 Explosiv`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Gasmaske auf, Schatz – wir kochen heute 99,1 Prozent pures Liebesglück!“`,
-          disabled: r.energy < 25,
+          disabled: false && r.energy < 25,
           customChallenge: { type: `lab_mix` },
         },
       ];
@@ -49657,7 +49954,7 @@ function Ru(t, n) {
             { text: `🚨 SEK-Alarm`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Totenstille im Tresorraum – hör genau hin, wann der dritte Bolzen fällt!“`,
-          disabled: r.energy < 30,
+          disabled: false && r.energy < 30,
           customChallenge: { type: `acoustic_vault` },
         },
         {
@@ -49672,7 +49969,7 @@ function Ru(t, n) {
             { text: `🚨 SEK-Risiko`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Der gepanzerte Sondertransport verlässt gerade den Hof – hängt euch direkt ans Heck!“`,
-          disabled: r.energy < 26,
+          disabled: false && r.energy < 26,
           customChallenge: { type: `armored_train_heist` },
         },
         {
@@ -49687,7 +49984,7 @@ function Ru(t, n) {
             { text: `💥 +2 ⭐`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Keine Heldentaten hinterm Panzerglas – packt die großen Scheine in die Tasche!“`,
-          disabled: r.energy < 25,
+          disabled: false && r.energy < 25,
           microChallenge: {
             kind: `tactical_shootout`,
             title: `🔫 Bewaffneter Bank-Überfall!`,
@@ -49737,7 +50034,7 @@ function Ru(t, n) {
               { text: `💎 Herz-Diamant`, tone: `emerald` },
             ],
             cutsceneOneLiner: `„Spiegelspray zischt – ein Millimeter in den roten Laser und die Panzertür fällt!“`,
-            disabled: r.energy < 25,
+            disabled: false && r.energy < 25,
             customChallenge: { type: `laser_heist` },
           },
           {
@@ -49752,7 +50049,7 @@ function Ru(t, n) {
               { text: `🚨 Panzerglas`, tone: `coral` },
             ],
             cutsceneOneLiner: `„Ein Kratzer am Glas und die Gitter rollen runter – ruhige Hand jetzt!“`,
-            disabled: r.energy < 22,
+            disabled: false && r.energy < 22,
             customChallenge: {
               type: `lockpick`,
               difficulty: 4,
@@ -49797,7 +50094,7 @@ function Ru(t, n) {
             { text: `🚨 Schranken-Alarm`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Ladendetektiv Detlef holt sich gerade Kaffee – schnapp dir die OLED-Kartons!“`,
-          disabled: r.energy < 20,
+          disabled: false && r.energy < 20,
           customChallenge: { type: `mediamarkt_stealth` },
         },
         {
@@ -49823,7 +50120,7 @@ function Ru(t, n) {
             { text: `📂 +1 Geheimakte`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Spind sieben links – da liegt der ungelöschte Laptop vom Oberbürgermeister-Büro!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `lockpick`, difficulty: 2, title: `🗝️ MediaMarkt-Lagerspind per Dietrich öffnen` },
         },
         {
@@ -49838,7 +50135,7 @@ function Ru(t, n) {
             { text: `❤️ +195`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Silberkugel in die Abschussrampe – zeig Gamer-Chris deinen Multiball-Skill!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `cyber_pinball`, scenario: `mediamarkt_8bit` },
         },
       ];
@@ -49874,7 +50171,7 @@ function Ru(t, n) {
             { text: `❤️ +240`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Acht Flaschen glitzern im Abendrot – heute mixt du rein nach Gaumen und Gefühl!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `mixology_lab`, scenario: `bleriot_rooftop` },
         },
         {
@@ -49937,7 +50234,7 @@ function Ru(t, n) {
             { text: `❤️ +210`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Schlag die Wochenend-Beilage auf – fünf Kästchen waagerecht für Münchner Herzblut!“`,
-          disabled: r.energy < 10,
+          disabled: false && r.energy < 10,
           customChallenge: {
             type: `crossword_arena`,
             theme: `munich_life`,
@@ -49990,7 +50287,7 @@ function Ru(t, n) {
             { text: `💚 +130 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Ofen auf 250 Grad, Zimtstreuer bereit – wir holen Lissabon nach München!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `friend_quest`, questId: `nessi_pasteis` },
         },
         {
@@ -50007,15 +50304,15 @@ function Ru(t, n) {
             { text: `❤️ +220 & +150 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Kragen richten, Schultern locker – Adrian macht dich bereit fürs Rampenlicht!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `friend_quest`, questId: `adrian_style` },
         },
         {
           id: `helmut_tribute`,
           activityId: `helmut_tribute`,
-          title: `🌟 TOBI-ENDBOSS: Das goldene Kapitel von Papa Helmut (3-Akt-Finale)`,
+          title: `🌟 TOBI-ENDBOSS: Das goldene Kapitel von Helmut (3-Akt-Finale)`,
           desc: t.unlocked
-            ? `Sternennacht-Schlittenfahrt, goldene Erinnerungen & Ehren-Abend für Papa Helmut!`
+            ? `Sternennacht-Schlittenfahrt, goldene Erinnerungen & Ehren-Abend für Helmut!`
             : `🔒 Braucht 2 Werte auf 90+ (${t.statusText})`,
           tag: t.unlocked ? `420 € · 🌟 ENDBOSS` : `🔒 2× 90 NÖTIG`,
           badges: t.unlocked
@@ -50025,7 +50322,7 @@ function Ru(t, n) {
               ]
             : [{ text: `🔒 2× 90 nötig`, tone: `neutral` }],
           cutsceneOneLiner: `„Unterm Sternenhimmel durch den Winterwald – heute schreiben wir das goldene Kapitel für Helmut!“`,
-          disabled: !t.unlocked || r.cleanMoney + r.hotMoney < 420 || r.energy < 30,
+          disabled: !t.unlocked || r.cleanMoney + r.hotMoney < 420 || false && r.energy < 30,
           ...(t.unlocked ? { customChallenge: { type: `papa_helmut_endboss` } } : {}),
         },
       ];
@@ -50046,7 +50343,7 @@ function Ru(t, n) {
             { text: `❤️ +${r.id === `mausi` ? 320 : 225}`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Kind, du siehst ja ganz blass aus – setz dich sofort hin und iss zwei Stück Kuchen!“`,
-          disabled: r.energy < 18,
+          disabled: false && r.energy < 18,
           microChallenge: {
             kind: `random_dexterity`,
             title: `💛 Geduldsprobe bei Mama Monika`,
@@ -50067,7 +50364,7 @@ function Ru(t, n) {
             { text: `💚 +390 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Leise am Hof vorbei – wenn Albert aufwacht, hält er zwei Stunden Philosophie-Vortrag!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `gta_topdown`, scenario: `wald_escape` },
         },
         {
@@ -50082,7 +50379,7 @@ function Ru(t, n) {
             { text: `🍊 +4 Schritte (3 Rd.)`, tone: `amber` },
           ],
           cutsceneOneLiner: `„Trink erst ein Glas frischen Grapefruitsaft, Schatz – und schau mal, wer auf dem Foto lacht!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `friend_quest`, questId: `oma_thea_memory` },
         },
         {
@@ -50097,7 +50394,7 @@ function Ru(t, n) {
             { text: `💚 +180 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Ohne heißes Tässchen Tee gehst du mir nicht raus – schnell, das Ventil dreht sich!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `pipe_dream`, host: `monika` },
         },
         {
@@ -50111,7 +50408,7 @@ function Ru(t, n) {
             { text: `⚡ +40 En. & 🧠 +6`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Setz dich her, Schatz – mir fehlt noch das Wort mit sechs Buchstaben am Sonntag!“`,
-          disabled: r.energy < 10,
+          disabled: false && r.energy < 10,
           customChallenge: {
             type: `crossword_arena`,
             theme: `oma_sunday`,
@@ -50132,7 +50429,7 @@ function Ru(t, n) {
             { text: `❤️ +235`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Pack den Schraubenschlüssel, Bruderherz – zu zweit regeln wir das in Rekordzeit!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `friend_quest`, questId: `patrick_wingman` },
         },
         {
@@ -50151,7 +50448,7 @@ function Ru(t, n) {
               ]
             : [{ text: `🔒 2× 90 nötig`, tone: `neutral` }],
           cutsceneOneLiner: `„Schleich dich auf Werners Hof – heute schalten wir seine Schüssel live auf die Maus um!“`,
-          disabled: !e.unlocked || r.energy < 40,
+          disabled: !e.unlocked || false && r.energy < 40,
           ...(e.unlocked ? { customChallenge: { type: `werner_endboss_finale` } } : {}),
         },
       ];
@@ -50186,7 +50483,7 @@ function Ru(t, n) {
             { text: `❤️ +210`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Raus in die 2.5D-Arena – Feuerball laden und ab in den Nahkampf!“`,
-          disabled: r.energy < 16,
+          disabled: false && r.energy < 16,
           customChallenge: { type: `ring_showdown`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -50201,7 +50498,7 @@ function Ru(t, n) {
             { text: `❤️ +225`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Wie 1995 auf der DOS-Kiste: Bomben legen, Hecken sprengen, Monster einfrieren!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `dstroy_arena`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -50216,7 +50513,7 @@ function Ru(t, n) {
             { text: `❤️ +230`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Lunte brennt im Olympia-Bunker – ab hinter den Betonpfeiler vor der Druckwelle!“`,
-          disabled: r.energy < 16,
+          disabled: false && r.energy < 16,
           customChallenge: { type: `bomberman_heist`, scenario: `olympia_bunker` },
         },
         {
@@ -50233,7 +50530,7 @@ function Ru(t, n) {
             { text: `❤️ +215`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„In drei Minuten sperrt der Trainer ab – tritt das Gaspedal durchs Bodenblech!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `gta_topdown`, scenario: `mcfit_shoes` },
         },
       ];
@@ -50285,7 +50582,7 @@ function Ru(t, n) {
             { text: `❤️ +210`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„CRT-Monitor an, Puck auf die Linie – wer knackt zuerst 7 Tore?“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `airhockey_pong`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -50300,7 +50597,7 @@ function Ru(t, n) {
             { text: `❤️ +230`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Achtung die Kurve! Kein Kratzer an der Laser-Spur!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `curve_fever`, twoPlayer: t.mode === `2p` },
         },
         {
@@ -50315,7 +50612,7 @@ function Ru(t, n) {
             { text: `❤️ +235`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Flipper im 128-BPM-Takt – schieß die Kugel direkt in den Bass-Drop!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `cyber_pinball`, scenario: `gleis44_techno` },
         },
         {
@@ -50330,7 +50627,7 @@ function Ru(t, n) {
             { text: `💚 +260 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Laser an, Bass auf 145 BPM – gleite mitten durch den bunten Rave-Tunnel!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `neon_trip` },
         },
         {
@@ -50345,7 +50642,7 @@ function Ru(t, n) {
             { text: `💚 +220 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Kopfhörer auf ein Ohr – Jakl zählt den Gleis-44-Drop für dich ein!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `friend_quest`, questId: `jakl_gleis44` },
         },
         {
@@ -50360,7 +50657,7 @@ function Ru(t, n) {
             { text: `💚 +190 €`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Bevor der Kehrdienst über die Wiese rollt – rette unsere Glitzer-Tasche!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `hidden_object`, scenario: `festival_lost` },
         },
         {
@@ -50392,7 +50689,7 @@ function Ru(t, n) {
             { text: `🔥 +${e} € & ❤️`, tone: `amber` },
           ],
           cutsceneOneLiner: `„Alle Einheiten auf den Mittleren Ring – der ${a.shortName} gibt Vollgas!“`,
-          disabled: r.energy < 22,
+          disabled: false && r.energy < 22,
           microChallenge: {
             kind: `highway_chase`,
             title: `🏁 Autobahn-Verfolgungsjagd im ${a.shortName}!`,
@@ -50414,7 +50711,7 @@ function Ru(t, n) {
             { text: `-1 ⭐`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Alarm im Kellertrakt – haltet mir Obermeiers Schicht vom Hals!“`,
-          disabled: r.energy < 25,
+          disabled: false && r.energy < 25,
           microChallenge: {
             kind: `tactical_shootout`,
             title: `🔫 Feuergefecht um die Asservatenkammer!`,
@@ -50501,7 +50798,7 @@ function Ru(t, n) {
             { text: `❤️ +215`, tone: `ocean` },
           ],
           cutsceneOneLiner: `„Kreide das Queue ein, Ragazzo – im Hinterzimmer spricht nur die Schwarze Acht!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `pool_billiards`, scenario: `luigi_hinterzimmer` },
         },
       ];
@@ -50523,7 +50820,7 @@ function Ru(t, n) {
             { text: `🔥 +290 €`, tone: `amber` },
           ],
           cutsceneOneLiner: `„Nicht atmen – die dritte Diele vor Ernas Tür quietscht wie verrückt!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `lockpick`, difficulty: 1, title: `🗝️ Alten Pensions-Koffer per Dietrich öffnen` },
         });
       else if (n.id === `airbnb_glockenbach`) {
@@ -50588,7 +50885,7 @@ function Ru(t, n) {
               ]
             : [{ text: `🏠 Versteck fehlt`, tone: `neutral` }],
           cutsceneOneLiner: `„Eiswaffel hochhalten und im Zickzack an den wütenden Park-Nannys vorbei!“`,
-          disabled: !t || r.energy < 18,
+          disabled: !t || false && r.energy < 18,
           customChallenge: { type: `playground_kidnap`, playgroundId: e.id },
         },
         {
@@ -50661,7 +50958,7 @@ function Ru(t, n) {
             { text: `🚨 Falschgeld-Fahndung`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Vorhang zu bei Hehler-Harry – heute laufen frische Hunderter durch die Walze!“`,
-          disabled: r.energy < 18,
+          disabled: false && r.energy < 18,
           customChallenge: { type: `counterfeit_press`, mode: `print` },
         },
         {
@@ -50685,7 +50982,7 @@ function Ru(t, n) {
             { text: `🚨 Gitter-Alarm`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Harry poliert vorne Taschenuhren – knack die Schatulle, bevor das Gitter fällt!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `lockpick`, difficulty: 2, title: `🗝️ Pfandhaus-Schatulle mit dem Dietrich öffnen` },
         },
       ];
@@ -50697,6 +50994,25 @@ function Ru(t, n) {
         i = r.vehicleId === `fahrrad`;
       u = [
         {
+          id: 'submenu_pokeshop',
+          title: '🔴 Pokébälle, Superbälle & Himmihbeeren',
+          desc: 'Fange bis zu 14 Gen-1-Pokémon (max. 2 aktiv im Kampf)!',
+          tag: 'POKÉ-SHOP ▸',
+          badges: [{ text: `🔴 ${r.pokeballs?.pokeball || 0}`, tone: 'coral' }, { text: `🔵 ${r.pokeballs?.superball || 0}`, tone: 'ocean' }],
+          submenuTitle: '🔴 Poké-Shop am Flohmarkt',
+          submenuChoices: Object.values(POKE_ITEMS).map((it) => {
+            const p = Math.round(it.price * l);
+            return {
+              id: `buy_pokeitem_${it.id}`,
+              title: `${it.emoji} ${it.name} kaufen`,
+              desc: `${it.desc} (Besitz: ${r.pokeballs?.[it.id] || 0})`,
+              tag: `${p} €`,
+              badges: [{ text: `-${p} €`, tone: 'amber' }],
+              disabled: !canAffordUnderworld(r, p),
+            };
+          }),
+        },
+        {
           id: `buy_bike_flohmarkt`,
           title: `🚲 ${t.name} ehrlich kaufen`,
           desc: `Wendig durch jeden Stau und komplett ohne Abgaswolke!`,
@@ -50705,7 +51021,7 @@ function Ru(t, n) {
             { text: `-${n} €`, tone: `amber` },
             { text: `⛽ ${t.steps} Schritte`, tone: `emerald` },
           ],
-          disabled: i || r.cleanMoney + r.hotMoney < n,
+          disabled: i || !canAffordClean(r, n),
           visualCard: {
             imageUrl: e.fahrrad,
             badges: [`⛽ ${t.steps} Schr.`, `🏁 +${t.chaseBonus} Wendigkeit`, i ? `✅ Dein Radl` : `💶 ${n} €`],
@@ -50723,7 +51039,7 @@ function Ru(t, n) {
             { text: `🚨 Ordner-Pfiff`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Tu so, als wär’s dein eigenes Schloss – und dann ab auf den Isar-Radweg!“`,
-          disabled: i || r.energy < 10,
+          disabled: i || false && r.energy < 10,
           customChallenge: { type: `lockpick`, difficulty: 1, title: `🚲 Flohmarkt-Bügelschloss per Dietrich knacken` },
         },
         {
@@ -50737,7 +51053,7 @@ function Ru(t, n) {
             { text: `📷 Geschenk + 145 €`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Zwischen Kuckucksuhr und Vinylkiste blitzt eine echte Rarität hervor!“`,
-          disabled: r.energy < 14,
+          disabled: false && r.energy < 14,
           customChallenge: { type: `hidden_object`, scenario: `flohmarkt_hunt` },
         },
       ];
@@ -50797,7 +51113,7 @@ function Ru(t, n) {
             { text: `❤️ +215`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Kugelschreiber gezückt – vier Buchstaben waagerecht für pure Lebensfreude!“`,
-          disabled: r.energy < 10,
+          disabled: false && r.energy < 10,
           customChallenge: {
             type: `crossword_arena`,
             theme: `culture_travel`,
@@ -50818,7 +51134,7 @@ function Ru(t, n) {
             { text: `❤️ +230`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Hör mal kurz her – Carina weiß genau, wo Obermeiers Zivilstreifen heute lauern!“`,
-          disabled: r.energy < 12,
+          disabled: false && r.energy < 12,
           customChallenge: { type: `friend_quest`, questId: `carina_alarm` },
         },
         {
@@ -50848,7 +51164,7 @@ function Ru(t, n) {
             { text: `🚨 Risiko`, tone: `coral` },
           ],
           cutsceneOneLiner: `„Der Baron bestellt gerade Trüffel-Rührei – sein Kaschmirmantel hängt direkt hinter dir!“`,
-          disabled: r.energy < 15,
+          disabled: false && r.energy < 15,
           customChallenge: { type: `pickpocket`, locationLabel: `Café Luitpold Schwabing` },
         },
       ];
@@ -51032,7 +51348,7 @@ function Uu(e, t, n, r = !0) {
   if (n.startsWith(`hotel_lazarett_`)) {
     let _cost = Math.round(70 * o);
     bu(i, _cost);
-    i.energy = Math.min(i.maxEnergy, i.energy + 30);
+    healPlayer(i, 100);
     i.gangMoraleBuffTurns = Math.max(i.gangMoraleBuffTurns || 0, 3);
     F.loveFanfare();
     du(e, `🚑 ${i.name} gönnt der Crew das Gang-Lazarett (+30 En., +3 Rd. Moral-Buff)!`);
@@ -51279,7 +51595,8 @@ function Uu(e, t, n, r = !0) {
       a = oe[r],
       s = Math.round(a.price * o),
       c = ue(i);
-    (bu(i, s, !1), (i.vehicleId = r));
+    if (!payCleanOnly(i, s)) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Nur Sauberes Geld!', text: 'Siggi braucht sauberes Geld! Wasch erst heißes Geld im Pfandhaus/UV-Labor.' };
+    i.vehicleId = r;
     let l = ue(i);
     return (
       (i.stepsLeft += Math.max(0, l - c)),
@@ -51503,10 +51820,10 @@ function Uu(e, t, n, r = !0) {
   }
   if (t.id === `tum` && n !== `crossword_tum`) {
     if (n === `tum_math_blitz`) {
-      bu(i, Math.round(180 * o));
+      if (!payCleanOnly(i, Math.round(180 * o))) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Sauberes Geld nötig!', text: 'Studiengebühren an der TUM nur in sauberem Geld!' };
       let n = r ? 18 : 6;
       i.stats.hirn = Math.min(100, i.stats.hirn + n);
-      let a = r ? hu(e, i, 190) : 0;
+      let a = r ? hu(e, i, scaleActivityLove(190, 'minor')) : 0;
       return {
         speaker: t.npcName,
         portrait: t.npcPortrait,
@@ -51760,7 +52077,8 @@ function Uu(e, t, n, r = !0) {
       a = z.find((e) => e.id === r),
       s = Math.round(a.price * o),
       c = i.hotMoney >= s;
-    if ((c ? (i.hotMoney -= s) : bu(i, s, !1), F.cashRegister(), a.grantsPoliceScanner))
+    if (!payCleanOnly(i, s)) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Nur Sauberes Geld an der Kasse!', text: 'Bei MediaMarkt musst du sauber zahlen (oder heißes Geld vorher waschen)!' };
+    if ((F.cashRegister(), a.grantsPoliceScanner))
       return (
         (i.hasPoliceScanner = !0),
         du(e, `📡 ${i.name} kauft legal den Polizeifunk-Scanner bei MediaMarkt!`),
@@ -51796,6 +52114,45 @@ function Uu(e, t, n, r = !0) {
         toastBadges: [`${a.emoji} ~${u} ❤️`, `-${s} €`],
       }
     );
+  }
+  if (n === 'open_wardrobe_modal') {
+    setTimeout(() => _plfOpenWardrobe(i), 0);
+    return { speaker: i.name, portrait: i.portrait, headline: '👗 Kleiderschrank geöffnet', text: '', instantToast: !0, toastBadges: ['Outfit'] };
+  }
+  if (n === 'open_pokemon_box') {
+    setTimeout(() => _plfOpenPokemonBox(i), 0);
+    return { speaker: i.name, portrait: i.portrait, headline: '🔴 Pokémon-Box geöffnet', text: '', instantToast: !0, toastBadges: ['Pokédex'] };
+  }
+  if (n === 'start_pokemon_duel') {
+    setTimeout(() => _plfLaunchPokemonDuel(i), 0);
+    return { speaker: i.name, portrait: i.portrait, headline: '⚔️ Pokémon-Duell startet!', text: '', instantToast: !0, toastBadges: ['2v2'] };
+  }
+  if (n === 'redeem_handcuffs_night') {
+    const _ob = getOutfitDateBonus(i, 'sendling', i.y);
+    const _hr = redeemHandcuffsNight(e, i, (amt) => hu(e, i, amt), (m) => du(e, m), _ob);
+    F.loveFanfare();
+    return { speaker: a.name, portrait: a.portrait, headline: _hr.headline, text: _hr.text };
+  }
+  if (n === 'buy_medikit') {
+    const _mc = Math.round(140 * o);
+    if (!payCleanOnly(i, _mc)) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Sauberes Geld nötig!', text: 'Medikits kosten sauberes Geld.' };
+    ensurePlayerHealth(i);
+    i.medikits = (i.medikits || 0) + 1;
+    F.cashRegister();
+    return { speaker: i.name, portrait: i.portrait, headline: '🩹 Medikit eingepackt!', text: `Du besitzt jetzt ${i.medikits} Medikit(s) (+45 HP).`, instantToast: !0, toastBadges: ['🩹 +1 Medikit', `-${_mc} €`] };
+  }
+  if (n.startsWith('buy_pokeitem_')) {
+    const _pid = n.replace('buy_pokeitem_', '');
+    const _pi = POKE_ITEMS[_pid];
+    if (_pi) {
+      const _pc = Math.round(_pi.price * o);
+      if (payUnderworld(i, _pc).ok) {
+        ensurePokemonState(i);
+        i.pokeballs[_pid] = (i.pokeballs[_pid] || 0) + 1;
+        F.cashRegister();
+        return { speaker: t.npcName, portrait: t.npcPortrait, headline: `${_pi.emoji} ${_pi.name} gekauft!`, text: `Bestand: ${i.pokeballs[_pid]} Stück.`, instantToast: !0, toastBadges: [`${_pi.emoji} +1`, `-${_pc} €`] };
+      }
+    }
   }
   switch (n) {
     case `hire_kneipenschlaeger`: {
@@ -51957,9 +52314,12 @@ function Uu(e, t, n, r = !0) {
     case `deliver_gifts`: {
       let t = 0,
         n = [];
+      const _ob = getOutfitDateBonus(i, 'sendling', i.y);
       for (let e of i.inventory) {
-        let r = Math.round(e.baseLovePoints * e.multiplier);
-        ((t += r), n.push(`${e.emoji} ${e.name} (${e.multiplier}×) → +${r} ❤️`));
+        if (e.id === 'verlobungsring') i.deliveredVerlobungsring = !0;
+        let _m = e.isHot ? clampHotMultiplier(e.multiplier) : Math.min(1.25, e.multiplier || 1);
+        let r = Math.round(e.baseLovePoints * _m * _ob);
+        ((t += r), n.push(`${e.emoji} ${e.name} (${_m.toFixed(2)}×${_ob > 1 ? ' · Outfit +10%' : ''}) → +${r} ❤️`));
       }
       i.inventory = [];
       let r = hu(e, i, t);
@@ -51995,17 +52355,15 @@ function Uu(e, t, n, r = !0) {
         );
       }
     case `dinner_1930`:
-      return (
-        (i.energy = i.maxEnergy),
-        {
-          speaker: a.name,
-          portrait: a.portrait,
-          headline: `🥗 19:30-Uhr-Dinner: 100 % Energie!`,
-          text: `Frisch gestärkt für die nächste Runde!`,
-          instantToast: !0,
-          toastBadges: [`🥗 100 % Energie!`],
-        }
-      );
+      healPlayer(i, 40);
+      return {
+        speaker: a.name,
+        portrait: a.portrait,
+        headline: `🥗 19:30-Uhr-Dinner: +40 HP Gesundheit!`,
+        text: `Frisch gestärkt für die nächste Runde (${i.hp}/${i.maxHp} HP)!`,
+        instantToast: !0,
+        toastBadges: [`🩺 +40 HP!`],
+      };
     case `spicy_sendling`:
       if (((i.energy = Math.max(0, i.energy - 15)), !r))
         return {
@@ -52333,20 +52691,20 @@ function Uu(e, t, n, r = !0) {
             speaker: `Mausi`,
             portrait: `mausi`,
             headline: `🌟 Tiefschnee-Dreher im Winterwald (+${hu(e, i, 240)} ❤️ Trostbonus)`,
-            text: `Der Schlitten hing kurz in der Schneewehe – du kannst die Sternennacht-Fahrt für Papa Helmut jederzeit nochmal starten!`,
+            text: `Der Schlitten hing kurz in der Schneewehe – du kannst die Sternennacht-Fahrt für Helmut jederzeit nochmal starten!`,
           }
         );
       let n = (i.completedSpecialQuests ??= []);
       n.includes(`papa_helmut_endboss`) || n.push(`papa_helmut_endboss`);
-      let a = hu(e, i, i.id === `prollo` ? 1650 : 1500);
+      let a = hu(e, i, 2500);
       return (
         F.loveFanfare(),
         du(
           e,
-          `🌟📖 ENDBOSS-TRIUMPH! ${i.name} überreicht „Geschichten von Papa Helmut“ nach der Sternennacht-Schlittenfahrt (+${a} ❤️)!`
+          `🌟📖 ENDBOSS-TRIUMPH! ${i.name} überreicht „Geschichten von Helmut“ nach der Sternennacht-Schlittenfahrt (+${a} ❤️)!`
         ),
         {
-          speaker: `Mausi & Papa Helmut (Erinnerungsbuch)`,
+          speaker: `Mausi & Helmut (Erinnerungsbuch)`,
           portrait: `helmut`,
           headline: `🌟📖 „GESCHICHTEN VON PAPA HELMUT“ VOLLENDET! +${a.toLocaleString(`de-DE`)} ❤️ JACKPOT!`,
           text: `Am knisternden Kaminfeuer der Berghütte hält Anni das goldene Erinnerungsbuch mit allen Kapiteln in den Händen – ein unvergesslicher Moment für die Ewigkeit!`,
@@ -52660,7 +53018,8 @@ function Uu(e, t, n, r = !0) {
       let n = oe.fahrrad,
         r = Math.round(n.price * o),
         a = ue(i);
-      (bu(i, r, !1), (i.vehicleId = `fahrrad`));
+      if (!payCleanOnly(i, r)) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Nur Sauberes Geld!', text: 'Ehrlicher Kauf verlangt sauberes Geld.' };
+      i.vehicleId = `fahrrad`;
       let s = ue(i);
       return (
         (i.stepsLeft += Math.max(0, s - a)),
@@ -52864,16 +53223,15 @@ function Uu(e, t, n, r = !0) {
       );
     }
     case `autohaus_weld_kugel`:
+      if (!payCleanOnly(i, Math.round(450 * o))) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Nur Sauberes Geld!', text: 'Werkstatt-Material kostet sauberes Geld!' };
       return (
-        bu(i, Math.round(260 * o), !1),
-        (i.energy = Math.max(0, i.energy - 18)),
         r
           ? (i.inventory.push({
               id: `einheitskugel_${Date.now()}`,
               name: `Handgeschweißte Metall-Einheitskugel (x²+y²+z² ≤ 1)`,
               emoji: `🔮`,
-              baseLovePoints: 1250,
-              multiplier: 1.5,
+              baseLovePoints: 600,
+              multiplier: 1.25,
               isHot: !1,
               storyNote: `Mit Funkenflug & blau-türkisem Glanz eigenhändig für dich geschweißt!`,
             }),
@@ -53376,6 +53734,7 @@ function Uu(e, t, n, r = !0) {
         e.includes(`oma_thea_memory`) || e.push(`oma_thea_memory`);
       }
       return (
+        healPlayer(i, 35),
         (i.grapefruitBuffTurns = 3),
         (i.stepsLeft += 4),
         {
@@ -53488,7 +53847,7 @@ Werner jagt dich keuchend bis zum Gartentor (-20 Energie, keine Sperre – du ka
     e.includes(`werner_endboss_finale`) || e.push(`werner_endboss_finale`);
   }
   let i = Math.min(180, Math.max(0, t.combosTriggered) * 20 + Math.round(Math.max(0, t.timeRemaining) * 2)),
-    a = hu(e, n, (n.id === `mausi` ? 1650 : 1500) + i);
+    a = hu(e, n, 2500 + i);
   return (
     (n.cleanMoney += 950),
     F.loveFanfare(),
@@ -54017,6 +54376,10 @@ var cd = new (class {
         (e.speed = ed(r.x, r.y) === `H` ? o.highwayCruiseSpeed : o.cityCruiseSpeed));
     }
     spawnInitialPedestrians() {
+      const _real = spawnRealPedestrians(H, ee, (wx, wy) => ad(wx, wy), Math.random);
+      this.pedestrians = _real.pedestrians;
+      this.pedestrianMeta = _real.meta;
+      return;
       ((this.pedestrians = []), this.pedestrianMeta.clear());
       let e = [];
       for (let t = 1; t < U - 1; t++)
@@ -54291,6 +54654,11 @@ var cd = new (class {
         l = this.findNearbyEmergencyProp(o, s, 1.55);
       if (l) {
         this.resolveEmergencyProp(l, e, a, i);
+        return;
+      }
+      let _wp = findNearbyWildPokemon(e, a, 1.45);
+      if (_wp && (e.players[e.activePlayerIndex]?.pokeballs?.pokeball > 0 || e.players[e.activePlayerIndex]?.pokeballs?.superball > 0)) {
+        _plfLaunchPokemonCatch(_wp);
         return;
       }
       let u = this.findNearbyBuilding(a, 1.35);
@@ -54893,8 +55261,8 @@ var cd = new (class {
           o.panicTimer <= 0.3 &&
           ((o.panicTimer = 1.6),
           (o.heading = Math.atan2(o.wy - i, o.wx - r)),
-          (o.bubbleText = Ju[Math.floor(Math.random() * Ju.length)]),
-          (o.bubbleTimer = 2)),
+          (o.bubbleText = null),
+          (o.bubbleTimer = 0)),
           s &&
             ((s.turnTimer -= e),
             s.turnTimer <= 0 &&
@@ -54954,6 +55322,8 @@ var cd = new (class {
     `schmuggel_bucht`,
     `ayahuasca`,
     `strand_waffen`,
+    `helmut_huette`,
+    `werner_hof`,
   ]);
 function md(e, t) {
   return e < 0 || t < 0 || e >= W || t >= U ? `.` : (H[t]?.[e] ?? `.`);
@@ -57999,6 +58369,10 @@ var Ld = class {
         case `strand_waffen`:
           drawBeachWeaponShopGround(e, n, r, Z, Q);
           break;
+        case `helmut_huette`:
+        case `werner_hof`:
+          drawEndbossGround(e, n, r, t.id, Z, Q);
+          break;
         case `spielplatz_sued`:
           ((e.fillStyle = `#f4dc9c`),
             (e.strokeStyle = Z),
@@ -58433,6 +58807,10 @@ var Ld = class {
         }
         case `strand_waffen`:
           drawBeachWeaponShopBuilding(e, n, r, Z, Q);
+          break;
+        case `helmut_huette`:
+        case `werner_hof`:
+          drawEndbossBuilding(e, n, r, t.id, Z, Q, performance.now() / 1000);
           break;
         case `spielplatz_sued`:
           e.strokeStyle = Z;
@@ -60423,6 +60801,7 @@ var Ld = class {
         this.drawSidewalkPedestrians(i, r),
         this.drawRivalTokens(i, n, r),
         this.drawExhaustParticles(i),
+        drawWildPokemonOnMap(i, n, r, this.camX, this.camY, this.camScale),
         this.drawPlayerTokens(i, n, r),
         this.drawActiveAirplaneFlight(i),
         this.drawFloatingPopups(i),
@@ -61021,7 +61400,7 @@ var Ld = class {
         if (Math.abs(s - this.camX) > n || Math.abs(c - this.camY) > r) continue;
         let l = { shirtColor: o.shirtColor, hairColor: o.hairColor, subStyle: i[a % i.length], lod: this.camScale };
         (Tt(e, s, c, o.heading, `civilian`, o.walkPhase, !0, t * 1e3, 0.78, l),
-          o.bubbleText && o.bubbleTimer > 0 && this.drawMiniSpeechBubble(e, s, c - 20, o.bubbleText));
+          o.isRealCharacter && drawRealPedestrianBadge(e, o, s, c, this.camScale));
       }
       e.restore();
     }
@@ -61393,6 +61772,7 @@ var Ld = class {
         plateText: `M-LF 2026`,
       });
       a.activeDisguise && (a.disguiseTurns || 0) > 0 && drawPlayerDisguiseOverlay(e, t, n, r.heading, a.activeDisguise, i === 'foot' ? 1.05 : 0.92);
+      if (a.activePokemon?.length) drawOverworldBuddyPokemon(e, a, o, 140);
     }
     drawFloatingPopups(e) {
       e.save();
@@ -61431,6 +61811,8 @@ var Ld = class {
           `airport_muc`,
           `airport_ost`,
           `airport_sued`,
+          `helmut_huette`,
+          `werner_hof`,
         ]),
         c = [...ee].sort((e, t) => {
           let n = +!s.has(e.id),
@@ -61453,7 +61835,7 @@ var Ld = class {
         let l = i?.id === t.id,
           u = this.hoveredTile?.x === t.tileX && this.hoveredTile?.y === t.tileY,
           d = this.gpsEnabled && this.gpsTargetId === t.id,
-          f = t.id === `bleriot` ? `Bleriot Rooftop` : t.id === `sendling` ? `Sendling` : t.shortLabel,
+          f = isEndbossBuilding(t.id) ? getEndbossPillLabel(t.id, r) : t.id === `bleriot` ? `Bleriot Rooftop` : t.id === `sendling` ? `Sendling` : t.shortLabel,
           _wk = (o ? 'S:' : 'N:') + f,
           _cw = this._pillWidthCache?.get(_wk),
           p = (_cw !== void 0 ? _cw : ((_cw = Math.ceil(e.measureText(f).width)), this._pillWidthCache?.set(_wk, _cw), _cw)) + (o ? 14 : 20),
@@ -61951,7 +62333,7 @@ var Ld = class {
   Ud = Math.random() < 0.5,
   Wd = Math.random() < 0.5,
   Gd = `2p`,
-  Kd = 5e3,
+  Kd = 9e3,
   qd = cu(),
   Jd = `home`;
 function Yd() {
@@ -62099,7 +62481,7 @@ function rf() {
 }
 function af() {
   window.__PLF_CLOSE_KEYBIND_MODAL__?.();
-  Bd &&= (Bd(), null);
+  if (Bd) { const _b = Bd; Bd = null; typeof _b === 'function' ? _b() : (_b.cleanup?.() ?? _b.destroy?.()); }
   let e = document.querySelector(`#plf-modal-backdrop`);
   e && e.remove();
 }
@@ -62376,19 +62758,22 @@ function ff() {
         <div style="display:flex; flex-direction:column; gap:8px;">
           <span style="font-size:16px; font-weight:800; color:var(--accent-amber);">2. Ziel-Liebhaberpunkte (❤️)</span>
           <div class="option-row">
-            <button class="option-chip ${Kd === 2500 ? `active` : ``}" data-score="2500" data-hotkey="3">
-              <strong>[3] ⚡ Spritztour</strong>
-              2.500 ❤️ Punkte
+            <button class="option-chip ${Kd === 4000 ? `active` : ``}" data-score="4000" data-hotkey="3">
+              <strong>[3] ⚡ Feierabend</strong>
+              4.000 ❤️ (Preise 0,7×)
             </button>
-            <button class="option-chip ${Kd === 5e3 ? `active` : ``}" data-score="5000" data-hotkey="4">
+            <button class="option-chip ${Kd === 9000 ? `active` : ``}" data-score="9000" data-hotkey="4">
               <strong>[4] 🔥 Standard</strong>
-              5.000 ❤️ Punkte
+              9.000 ❤️ (3-Akte-Loop)
             </button>
-            <button class="option-chip ${Kd === 1e4 ? `active` : ``}" data-score="10000" data-hotkey="5">
+            <button class="option-chip ${Kd === 18000 ? `active` : ``}" data-score="18000" data-hotkey="5">
               <strong>[5] 👑 Episch</strong>
-              10.000 ❤️ Punkte
+              18.000 ❤️ (Imperium)
             </button>
           </div>
+          <button id="setup-toggle-finale" type="button" class="btn ${(window.__PLF_REQ_FINALE__ ?? (Kd >= 9000)) ? 'btn-emerald' : ''}" style="padding:7px 14px; font-size:13.5px; align-self:flex-start;">
+            🏆 Story-Finale als Pflicht-Krönung: ${(window.__PLF_REQ_FINALE__ ?? (Kd >= 9000)) ? 'AN (Endboss 2×80 oder Verlobungsring)' : 'AUS'}
+          </button>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:6px;">
@@ -62459,14 +62844,23 @@ function ff() {
     }),
     Rd.querySelectorAll(`[data-score]`).forEach((e) => {
       e.addEventListener(`click`, () => {
-        ((Kd = Number(e.dataset.score)), ff());
+        Kd = Number(e.dataset.score);
+        window.__PLF_REQ_FINALE__ = Kd >= 9000;
+        ff();
       });
+    }),
+    Rd.querySelector(`#setup-toggle-finale`)?.addEventListener(`click`, () => {
+      const _cur = window.__PLF_REQ_FINALE__ ?? (Kd >= 9000);
+      window.__PLF_REQ_FINALE__ = !_cur;
+      ff();
     }),
     Rd.querySelector(`#start-new-btn`)?.addEventListener(`click`, () => {
       ((Vd &&= (Vd(), null)),
         lu(qd),
         F.loveFanfare(),
         ($ = uu(Gd, Kd, qd)),
+        ($.requireFinale = window.__PLF_REQ_FINALE__ ?? (Kd >= 9000)),
+        ($.priceScale = Kd <= 4000 ? 0.7 : 1.0),
         F.setMusicEnabled(!!$.musicEnabled),
         hf(),
         pf());
@@ -63527,12 +63921,12 @@ function vf() {
 
     <div class="cockpit-stats-card">
       <div class="cockpit-stat-row">
-        <span class="cockpit-stat-icon">⚡</span>
+        <span class="cockpit-stat-icon">🩺</span>
         <div class="cockpit-stat-bar-outer">
-          <div class="cockpit-stat-bar-fill fill-energy" style="width:${x}%;"></div>
-          <span class="cockpit-stat-bar-label">Energie</span>
+          <div class="hp-bar-fill ${(e.hp ?? 100) <= 30 ? 'is-low' : (e.hp ?? 100) <= 60 ? 'is-mid' : ''}" style="width:${Math.max(0, Math.min(100, Math.round(((e.hp ?? 100) / (e.maxHp || 100)) * 100)))}%;"></div>
+          <span class="cockpit-stat-bar-label">Gesundheit</span>
         </div>
-        <span class="cockpit-stat-num" style="color:#4ade80;">${e.energy}</span>
+        <span class="cockpit-stat-num" style="color:${(e.hp ?? 100) <= 30 ? '#fb7185' : '#4ade80'};">${e.hp ?? 100}</span>
       </div>
       <div class="cockpit-stat-row">
         <span class="cockpit-stat-icon">🔥</span>
@@ -63581,7 +63975,11 @@ function vf() {
       ${e.grapefruitBuffTurns && e.grapefruitBuffTurns > 0 ? `<span title="Oma Theas Grapefruit-Buff">🍊+4</span>` : ``}
     </div>
 
-    <div class="cockpit-quick-strip">${renderCockpitGangStrip(e, de, k)}${C.join(``)}</div>
+    <div class="cockpit-quick-strip">${renderCockpitGangStrip(e, de, k)}
+      ${(e.medikits || 0) > 0 && (e.hp ?? 100) < (e.maxHp || 100) ? `<button id="hud-medikit-btn" class="cockpit-mini-pill" title="Medikit nutzen (+45 HP)">🩹 Medikit (${e.medikits})</button>` : ''}
+      <button id="hud-open-wardrobe" class="cockpit-mini-pill" title="Kleiderschrank &amp; Outfits">👗 Outfit</button>
+      <button id="hud-open-pokebox" class="cockpit-mini-pill pokemon-slot-pill" title="Pokémon-Box &amp; Team (${(e.activePokemon || []).length}/2)">🔴 ${(e.activePokemon || []).length}/2</button>
+    ${C.join(``)}</div>
 
     <div class="cockpit-action-box">
       <div class="cockpit-action-top">
@@ -63623,6 +64021,20 @@ function vf() {
     }),
     S.querySelector(`#hud-open-gang`)?.addEventListener(`click`, () => {
       mf(!1, !1, 'gang');
+    }),
+    S.querySelector(`#hud-medikit-btn`)?.addEventListener(`click`, () => {
+      const _mr = useMedikit(e);
+      if (_mr.ok) {
+        F.loveFanfare();
+        du($, `🩹 ${e.name} nutzt ein Medikit (+${_mr.healed} HP → ${_mr.hp} HP)!`);
+        gu($); vf();
+      }
+    }),
+    S.querySelector(`#hud-open-wardrobe`)?.addEventListener(`click`, () => {
+      _plfOpenWardrobe(e);
+    }),
+    S.querySelector(`#hud-open-pokebox`)?.addEventListener(`click`, () => {
+      _plfOpenPokemonBox(e);
     }),
     S.querySelector(`#hud-open-post`)?.addEventListener(`click`, () => {
       mf(!1, !1);
@@ -63795,6 +64207,43 @@ function Cf(e, t = []) {
   if (!$) return;
   let n = fu($);
   if (n.jailTurns > 0 || n.servingJailTurn) return;
+  if (isEndbossBuilding(e.id)) {
+    rf();
+    let _el = of();
+    let _card = document.createElement('div');
+    _card.className = 'modal-card';
+    _el.appendChild(_card);
+    _card.innerHTML = buildEndbossModalHtml(e.id, n, k);
+    Bd = bindEndbossModalEvents(_card, e.id, n, {
+      onStartFinale: () => {
+        af();
+        Mf(e, e.id === 'helmut_huette' ? 'helmut_tribute' : 'werner_aluhut_boss', {
+          type: e.id === 'helmut_huette' ? 'papa_helmut_endboss' : 'werner_endboss_finale',
+        });
+      },
+      onSetGps: (targetId) => {
+        $.gpsTargetBuildingId = targetId;
+        zd?.setGpsTarget?.(targetId);
+        af();
+        du($, `🧭 GPS gesetzt: ${ee.find((x) => x.id === targetId)?.shortLabel || targetId}`);
+        uf();
+      },
+      onClose: () => af(),
+    });
+    return;
+  }
+  // Check enemy turf toll in 2P mode
+  const _tollInfo = checkTurfToll($, e.id, n, (m) => du($, m));
+  if (_tollInfo?.paid) {
+    $d({
+      speaker: _tollInfo.ownerName,
+      portrait: n.portrait,
+      headline: `🏴‍☠️ Revier-Wegzoll gezahlt (−${_tollInfo.toll} €)`,
+      text: `${_tollInfo.turfName} gehört aktuell ${_tollInfo.ownerName}!`,
+      instantToast: !0,
+      toastBadges: [`−${_tollInfo.toll} € Zoll`],
+    });
+  }
   nf(e);
   let r = Ru($, e),
     i = `${e.emoji} ${e.name}`,
@@ -64478,21 +64927,24 @@ function Mf(e, t, n) {
         { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F },
         (res) => {
           if ((af(), !$)) return;
-          if (res.wonFight) {
-            let total = (n.rewardCash || 520) + (res.bonusCash || 0);
-            mu(r, total, 1.9);
-            let love = hu($, r, 120);
-            r.wantedLevel = Math.min(5, r.wantedLevel + 1);
-            let lootNote = res.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
-            du($, `⚔️ ${r.name} gewinnt den Revier-Bandenkampf (+${total} € 🔥 & +${love} ❤️)!`);
-            gu($); vf();
-            Ff({ speaker: r.name, portrait: r.portrait, headline: `🏆 REVIERKAMPF GEWONNEN! (+${total} € 🔥)`, text: `${res.summary}\n💘 +${love} Liebhaber-Punkte!${lootNote}` });
-          } else {
-            let loss = Math.min(r.cleanMoney, 150);
-            r.cleanMoney -= loss;
-            gu($); vf();
-            Ff({ speaker: 'Rivalen-Boss', portrait: 'donLuigi', headline: '🤕 REVIERKAMPF VERLOREN', text: `Die rivalisierende Bande war zu stark (-${loss} € Verbandszeug). Verbessere Waffen & Crew!` });
-          }
+          _plfApplyCombatOutcome(r, res, 'rival_gang', {
+            onWin: (trophyRes) => {
+              let total = (n.rewardCash || 520) + (res.bonusCash || 0);
+              mu(r, total, 1.45);
+              let love = hu($, r, scaleActivityLove(120, 'minor'));
+              const _turf = claimTurf($, e.id || (n.arena === 'beach_barranco' ? 'strand_waffen' : 'hafenpub'), r);
+              r.wantedLevel = Math.min(5, r.wantedLevel + 1);
+              let lootNote = res.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
+              let turfNote = _turf ? `\n🏴‍☠️ Revier gesichert: ${_turf.name} (+${_turf.income} € 🔥/Monat)!` : '';
+              du($, `⚔️ ${r.name} gewinnt den Revierkampf (+${total} € 🔥)!`);
+              gu($); vf();
+              Ff({ speaker: r.name, portrait: r.portrait, headline: `🏆 REVIERKAMPF GEWONNEN! (+${total} € 🔥)`, text: `${res.summary}\n💘 +${love} ❤️${turfNote}${lootNote}${trophyRes?.summaryLine ? `\n${trophyRes.summaryLine}` : ''}` });
+            },
+            onLoss: (dmgRes) => {
+              gu($); vf();
+              Ff({ speaker: 'Rivalen-Boss', portrait: 'donLuigi', headline: dmgRes.knockedOut ? '🏥 K.O. – NOTAUFNAHME!' : '🤕 REVIERKAMPF VERLOREN', text: dmgRes.knockedOut ? dmgRes.koSummary : `Du hast −${dmgRes.damageTaken} HP erlitten (jetzt ${dmgRes.newHp} HP).` });
+            },
+          });
         }
       );
       break;
@@ -64857,9 +65309,16 @@ function Pf(e) {
         r.appendChild(i),
         (Bd = _launchAlternatingFight(i, t, e.severity, { faction: e.faction || 'police', title: `🔫 POLIZEI-GEFECHT (Schwere ${e.severity}/5)`, enemyLabel: 'Polizei & SEK', badgeEmoji: '👮' }, (n) => {
           if ((af(), $)) {
+            if (n.surrendered) {
+              const _so = applySurrenderOutcome($, t, e.faction || 'police', n.surrenderChoice || 'police_jail', (m) => du($, m));
+              gu($); vf();
+              Ff({ speaker: 'Kommissar Obermeier', portrait: 'obermeier', headline: _so.headline, text: _so.text });
+              return;
+            }
             if (n.wonFight) {
+              const _tr = rollCombatVictoryTrophy(e.faction || 'police', t, de);
               let bonus = n.bonusCash || 0;
-              if (bonus > 0) mu(t, bonus, 1.9);
+              if (bonus > 0) mu(t, bonus, 1.45);
               let lootNote = n.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe abgegriffen: ${n.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
               let wl = Math.max(1, Math.ceil(e.severity / 2));
               ((t.wantedLevel = Math.min(5, t.wantedLevel + wl)),
@@ -64870,7 +65329,7 @@ function Pf(e) {
                   speaker: t.name,
                   portrait: t.portrait,
                   headline: `🔫 FREIGEKÄMPFT! Du bleibst auf freiem Fuß (+${wl} ⭐)!`,
-                  text: `Mit ${de[t.equippedWeapon].name} und deiner Gang hast du die Gegenseite überwältigt! Fahndungslevel: ${t.wantedLevel} ⭐.${bonus > 0 ? `\n💰 Jackpot-Beute: +${bonus} € 🔥!` : ''}${lootNote}`,
+                  text: `Mit ${de[t.equippedWeapon].name} und deiner Gang hast du die Gegenseite überwältigt! Fahndungslevel: ${t.wantedLevel} ⭐.${bonus > 0 ? `\n💰 Jackpot-Beute: +${bonus} € 🔥!` : ''}${lootNote}${_tr?.summaryLine ? `\n${_tr.summaryLine}` : ''}`,
                 }));
             } else {
               let n = ee.find((e) => e.id === `polizei`),
@@ -65180,7 +65639,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 1.6.1)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.0)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -65255,34 +65714,35 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
         window.__PLF_LAST_COMBAT__ = res;
         af();
         if (!$) return;
-        if (res?.wonFight) {
-          let _cash = def.rewardCash + (res.bonusCash || 0);
-          mu(_pl, _cash, 1.9);
-          let _lv = hu($, _pl, def.loveBonus);
-          let _lootNote = res.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
-          du($, `🏆 ${_pl.name} besiegt ${def.name}: +${_cash} € 🔥 & +${_lv} ❤️!`);
-          gu($); vf();
-          if (!$.winnerId) {
-            Ff({
-              speaker: _pl.name,
-              portrait: _pl.portrait,
-              headline: `🏆 ${def.name.toUpperCase()} BESIEGT! (+${_cash} € 🔥)`,
-              text: `${res.summary || 'Starker Sieg!'}\n💘 +${_lv} Liebhaber-Punkte!${_lootNote}`,
-            });
-          }
-        } else {
-          _pl.energy = Math.max(0, (_pl.energy || 20) - 20);
-          du($, `🤕 ${def.name} hat ${_pl.name} aufgemischt (−20 ⚡ En.)!`);
-          gu($); vf();
-          if (!$.winnerId) {
-            Ff({
-              speaker: def.name,
-              portrait: _pl.portrait,
-              headline: `🤕 ${def.name.toUpperCase()} WAR ZU STARK!`,
-              text: `${res?.summary || 'Rückzug aus dem Straßenkampf.'}\n⚡ −20 Energie. Verbessere Waffen &amp; Crew!`,
-            });
-          }
-        }
+        _plfApplyCombatOutcome(_pl, res, def.faction, {
+          onWin: (trophyRes) => {
+            let _cash = def.rewardCash + (res.bonusCash || 0);
+            mu(_pl, _cash, 1.45);
+            let _lv = hu($, _pl, scaleActivityLove(def.loveBonus, 'minor'));
+            let _lootNote = res.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
+            du($, `🏆 ${_pl.name} besiegt ${def.name}: +${_cash} € 🔥!`);
+            gu($); vf();
+            if (!$.winnerId) {
+              Ff({
+                speaker: _pl.name,
+                portrait: _pl.portrait,
+                headline: `🏆 ${def.name.toUpperCase()} BESIEGT! (+${_cash} € 🔥)`,
+                text: `${res.summary || 'Starker Sieg!'}\n💘 +${_lv} ❤️${_lootNote}${trophyRes?.summaryLine ? `\n${trophyRes.summaryLine}` : ''}`,
+              });
+            }
+          },
+          onLoss: (dmgRes) => {
+            gu($); vf();
+            if (!$.winnerId) {
+              Ff({
+                speaker: def.name,
+                portrait: _pl.portrait,
+                headline: dmgRes.knockedOut ? '🏥 K.O. – NOTAUFNAHME!' : `🤕 ${def.name.toUpperCase()} WAR ZU STARK!`,
+                text: dmgRes.knockedOut ? dmgRes.koSummary : `${res?.summary || 'Rückzug.'}\n🩺 −${dmgRes.damageTaken} HP (jetzt ${dmgRes.newHp} HP).`,
+              });
+            }
+          },
+        });
       });
     },
     onDodge: (def, toll) => {
@@ -65419,6 +65879,41 @@ window.__PLF_API__ = {
     Bd = Al(card, fu($).id, $.players[0], $.players[1], true, (res) => { window.__PLF_LAST_WORMS__ = res; af(); });
     return true;
   },
+  openWardrobeTest: () => { if (!$) return null; _plfOpenWardrobe(fu($)); return true; },
+  openPokemonBoxTest: () => { if (!$) return null; _plfOpenPokemonBox(fu($)); return true; },
+  launchPokemonCatchTest: (pokeId = 'pikachu') => { if (!$) return null; _plfLaunchPokemonCatch(pokeId); return true; },
+  launchPokemonDuelTest: () => { if (!$) return null; _plfLaunchPokemonDuel(fu($)); return true; },
+  openEndbossTest: (id = 'helmut_huette') => { let b = ee.find((x) => x.id === id); if (!b) return null; Cf(b); return true; },
+  getV2State: () => {
+    if (!$) return null;
+    const pl = fu($);
+    return {
+      targetScore: $.targetScore,
+      requireFinale: $.requireFinale,
+      priceScale: $.priceScale,
+      turfs: $.turfs,
+      wildPokemonCount: ($.wildPokemonSpawns || []).length,
+      wildPokemon: ($.wildPokemonSpawns || []).slice(0, 3),
+      hp: pl.hp,
+      maxHp: pl.maxHp,
+      medikits: pl.medikits,
+      trophies: pl.trophies,
+      vipDiscountActive: pl.vipDiscountActive,
+      activePokemon: pl.activePokemon,
+      pokemonBox: pl.pokemonBox,
+      outfitId: pl.outfitId,
+      autoOutfit: pl.autoOutfit,
+      realPedestrianCount: cd.pedestrians.filter((p) => p.isRealCharacter).length,
+      firstPedestrian: cd.pedestrians[0],
+      hasComicStageShell: typeof mountComicStageShell === 'function',
+      hasInputManager: typeof createInputManager === 'function',
+      modelPathSample: resolveModelPath('tobi'),
+      endbossStatus: getEndbossUnlockStatus(pl),
+    };
+  },
+  applyDamageTest: (amt = 35) => { if (!$) return null; const r = applyPlayerDamage($, fu($), amt, 'Test', (m) => du($, m), getPlayerBuddyPerks(fu($))); gu($); vf(); return r; },
+  giveTrophyTest: (id = 'police_handcuffs') => { if (!$) return null; const r = addTrophy(fu($), id); gu($); vf(); return r; },
+  catchPokemonTest: (id = 'pikachu') => { if (!$) return null; const r = addCaughtPokemon(fu($), id); window.__PLF_ACTIVE_POKEMON__ = fu($).activePokemon || []; gu($); vf(); return r; },
   launchWormsUnarmedTest: () => {
     if (!$) return null;
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);

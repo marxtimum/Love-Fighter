@@ -1,11 +1,11 @@
 {
   "name": "project-love-fighter",
-  "version": "1.6.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/apply_v1_1_patches.mjs && vite build",
+    "build": "node scripts/apply_v1_1_patches.mjs && node scripts/apply_v2_m1_m3_patches.mjs && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

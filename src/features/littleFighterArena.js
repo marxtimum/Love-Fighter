@@ -3,6 +3,7 @@
 // Customizable P1/P2 controls (Defaults: P1 8456 + - . , m | P2 tfgh + q a y e/q+a)
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
 
 const CW = 800;
 const CH = 460;
@@ -58,6 +59,12 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       { kind: 'bat', x: 465, z: 368, life: 24 },
     ];
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+    const rawPokeList = options?.activePokemon ?? (typeof window !== 'undefined' ? window.__PLF_ACTIVE_POKEMON__ : null) ?? [];
+    const activePokeIds = (Array.isArray(rawPokeList) ? rawPokeList : []).filter((id) => Boolean(POKEMON_CATALOG[id]));
+    let pokeUses = 2;
+    let pokeCd = 0;
+    let pokeUseIdx = 0;
+    let pokeFlash = null;
 
     const makeFighter = (id, name, x, z, facing, color, shirt, portraitKey, isAi) => ({
       id,
@@ -135,6 +142,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
           <button class="btn" id="lf-btn-jmp" style="padding:6px 11px; font-size:12.5px;">🦘 Sprung</button>
           <button class="btn" id="lf-btn-blk" style="padding:6px 11px; font-size:12.5px;">🛡️ Block</button>
           <button class="btn btn-amber" id="lf-btn-spc" style="padding:6px 11px; font-size:12.5px;">🔥 Feuerball (35 MP)</button>
+          ${activePokeIds.length > 0 ? `<button class="btn btn-emerald" id="lf-btn-poke" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
         </div>
       </div>
     `;
@@ -321,6 +329,56 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     const elBtnJmp = container.querySelector('#lf-btn-jmp');
     const elBtnBlk = container.querySelector('#lf-btn-blk');
     const elBtnSpc = container.querySelector('#lf-btn-spc');
+    const elBtnPoke = container.querySelector('#lf-btn-poke');
+    const syncPokeBtn = () => {
+      if (!elBtnPoke) return;
+      if (pokeUses <= 0) {
+        elBtnPoke.disabled = true;
+        elBtnPoke.textContent = '⚡ Assist leer (0/2)';
+        elBtnPoke.className = 'btn';
+      } else if (pokeCd > 0) {
+        elBtnPoke.disabled = true;
+        elBtnPoke.textContent = `⏳ Assist (${Math.ceil(pokeCd)}s · ${pokeUses}/2)`;
+        elBtnPoke.className = 'btn';
+      } else {
+        const nextId = activePokeIds[pokeUseIdx % activePokeIds.length];
+        const def = POKEMON_CATALOG[nextId];
+        elBtnPoke.disabled = false;
+        elBtnPoke.textContent = `${def?.emoji || '⚡'} ${def?.name || 'Pokémon'}-Assist [E] (${pokeUses}/2)`;
+        elBtnPoke.className = 'btn btn-emerald';
+      }
+    };
+    const doPokeAssist = () => {
+      if (finished || activePokeIds.length === 0 || pokeUses <= 0 || pokeCd > 0 || p1.state === 'ko') return;
+      const pokeId = activePokeIds[pokeUseIdx % activePokeIds.length];
+      pokeUseIdx++;
+      pokeUses--;
+      pokeCd = 5.0;
+      const def = POKEMON_CATALOG[pokeId] || { name: 'Pokémon', emoji: '⚡', typeColor: '#facc15', atk: 24 };
+      const px = Math.max(40, Math.min(CW - 40, p1.x + p1.facing * 44));
+      const pz = p1.z + 4;
+      pokeFlash = { pokeId, x: px, z: pz, y: p1.y, timer: 1.05, total: 1.05, color: def.typeColor || '#facc15', label: `${def.emoji} ${def.moveName || def.name}!` };
+      bannerText = `${def.emoji} ${def.name.toUpperCase()}-ASSIST!`;
+      bannerTimer = 0.85;
+      sound?.shinySparkle?.() || sound?.shot?.();
+      spawnParticles(px, pz - 32, def.typeColor || '#facc15', 18);
+      // Fire elemental bolt toward enemy
+      projectiles.push({
+        owner: 'p1',
+        x: px + p1.facing * 20,
+        z: p2.z * 0.3 + p1.z * 0.7,
+        y: 34,
+        vx: p1.facing * 500,
+        color: def.typeColor || '#facc15',
+        dmg: 22,
+        life: 1.9,
+      });
+      // Immediate close shockwave damaging & knocking back nearby enemy
+      if (Math.hypot(p2.x - p1.x, p2.z - p1.z) < 150) {
+        resolveHit(p1, p2, 16, p1.facing * 240, true);
+      }
+      syncPokeBtn();
+    };
     const syncLfLabels = () => {
       const kb = getGameBindings('little_fighter');
       if (elKbSub) {
@@ -330,6 +388,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       if (elBtnJmp) elBtnJmp.textContent = `🦘 Sprung [${formatKeyLabel(kb.p1.jump)}]`;
       if (elBtnBlk) elBtnBlk.textContent = `🛡️ Block [${formatKeyLabel(kb.p1.block)}]`;
       if (elBtnSpc) elBtnSpc.textContent = `🔥 Spezial [${formatKeyLabel(kb.p1.special)}]`;
+      syncPokeBtn();
     };
     syncLfLabels();
 
@@ -359,6 +418,18 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       if (e.repeat) return;
       keys.add(k);
       const kb = getGameBindings('little_fighter');
+      if (
+        k === 'e' &&
+        activePokeIds.length > 0 &&
+        k !== kb.p1.attack &&
+        k !== kb.p1.jump &&
+        k !== kb.p1.block &&
+        k !== kb.p1.special &&
+        (!twoPlayer || (k !== kb.p2.attack && k !== kb.p2.jump && k !== kb.p2.block && k !== kb.p2.special))
+      ) {
+        doPokeAssist();
+        return;
+      }
       if (k === kb.p1.attack) doAttack(p1);
       else if (k === kb.p1.jump) doJump(p1);
       else if (k === kb.p1.special) doSpecial(p1);
@@ -392,6 +463,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     elBtnBlk?.addEventListener('pointerup', () => keys.delete(getGameBindings('little_fighter').p1.block));
     elBtnBlk?.addEventListener('pointerleave', () => keys.delete(getGameBindings('little_fighter').p1.block));
     elBtnSpc?.addEventListener('click', () => doSpecial(p1));
+    elBtnPoke?.addEventListener('click', () => doPokeAssist());
 
     function updateFighter(f, dt, mx, mz, wantBlock) {
       f.mp = Math.min(f.maxMp, f.mp + 8.5 * dt);
@@ -763,6 +835,15 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         });
         particles = particles.filter((pt) => pt.life > 0);
         if (bannerTimer > 0) bannerTimer -= dt;
+        if (pokeCd > 0) {
+          const prevSec = Math.ceil(pokeCd);
+          pokeCd = Math.max(0, pokeCd - dt);
+          if (Math.ceil(pokeCd) !== prevSec) syncPokeBtn();
+        }
+        if (pokeFlash) {
+          pokeFlash.timer -= dt;
+          if (pokeFlash.timer <= 0) pokeFlash = null;
+        }
       }
 
       // ===== RENDER =====
@@ -930,6 +1011,24 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       // Depth-sort fighters (Z order!)
       [p1, p2].sort((a, b) => a.z - b.z).forEach(drawFighter);
 
+      // Active Pokémon-Assist flash beside P1
+      if (pokeFlash) {
+        const k = Math.max(0, Math.min(1, pokeFlash.timer / pokeFlash.total));
+        const px = pokeFlash.x;
+        const py = pokeFlash.z - pokeFlash.y - 26;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, k * 2.2);
+        ctx.fillStyle = `${pokeFlash.color}44`;
+        ctx.strokeStyle = pokeFlash.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(pokeFlash.x, pokeFlash.z + 2, 30 + (1 - k) * 18, 12 + (1 - k) * 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        drawPokemonSprite(ctx, pokeFlash.pokeId, px, py, 56, now / 1000);
+        ctx.restore();
+      }
+
       // Multi-layered plasma fireballs
       for (const pr of projectiles) {
         ctx.save();
@@ -1003,6 +1102,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     window.__PLF_LF_STATE__ = () => ({
       finished,
       hasExitBtn: Boolean(container.querySelector('#lf-exit-btn')),
+      hasPokeAssist: activePokeIds.length > 0,
+      pokeUsesLeft: pokeUses,
+      pokeCooldown: Math.max(0, Number(pokeCd.toFixed(1))),
       forceFinish: (w = true) => finishMatch(w),
     });
 

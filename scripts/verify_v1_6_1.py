@@ -1,8 +1,26 @@
+import functools
+import http.server
+import socketserver
 import sys
+import threading
 from playwright.sync_api import sync_playwright
 
-HTML_PATH = "/home/antigravity/project-love-fighter/dist/index.html"
+DIST_DIR = "/home/antigravity/project-love-fighter/dist"
 errors = []
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+def start_server():
+    handler = functools.partial(QuietHandler, directory=DIST_DIR)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    return httpd, port
 
 
 def dismiss_briefing(page, timeout=220):
@@ -45,13 +63,16 @@ def check_finish_exit(page, name, force_js, exit_selector="[data-plf-finish-exit
 
 
 def run():
-    with sync_playwright() as p:
+    httpd, port = start_server()
+    base_url = f"http://127.0.0.1:{port}/"
+    try:
+      with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 820})
         page.on("console", lambda m: errors.append(f"CONSOLE {m.type}: {m.text}") if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(f"PAGEERROR: {e}"))
 
-        page.goto(f"file://{HTML_PATH}", wait_until="load")
+        page.goto(base_url, wait_until="load")
         page.wait_for_timeout(600)
 
         # 1. Start game
@@ -77,7 +98,7 @@ def run():
         # 2. Gang Combat standalone WIN & LOSS
         page.evaluate("() => { window.__PLF_API__.hireForTest('harley_quinn'); window.__PLF_API__.launchGangCombatTest({ faction: 'bloods_gang', arena: 'beach_barranco', enemyCount: 3 }); }")
         dismiss_briefing(page, 350)
-        assert page.locator("#gc-retreat-btn").count() > 0, "Standalone Gang Combat missing #gc-retreat-btn"
+        assert page.locator("#gc-surrender-btn").count() > 0, "Standalone Gang Combat missing #gc-surrender-btn"
         check_finish_exit(page, "gangCombat win", "() => window.__PLF_FORCE_COMBAT_END__(true)", "#gc-exit-btn")
         assert not modal_open(page), "gangCombat win modal did not close!"
         assert page.evaluate("() => window.__PLF_LAST_COMBAT__?.wonFight === true"), "gangCombat win payload wrong"
@@ -295,6 +316,8 @@ def run():
         print("OK Zentrale Keybindings ESC trap & #ts-top-exit-btn")
 
         browser.close()
+    finally:
+        httpd.shutdown()
 
     if errors:
         print("\nERRORS FOUND:")

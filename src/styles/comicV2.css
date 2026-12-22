@@ -1,0 +1,410 @@
+/* Project Love Fighter V2 – Neo-Retro Pop-Art Design System (V2-M1) */
+
+:root {
+  --v2-ink: #090d16;
+  --v2-paper: #f8f5ec;
+  --v2-surface: #151c29;
+  --v2-surface-alt: #1e2738;
+  --v2-accent: #f59e0b;
+  --v2-win: #10b981;
+  --v2-loss: #ef4444;
+  --v2-ocean: #1eb5eb;
+  --v2-pink: #ec4899;
+  --v2-text: #f8fafc;
+  --v2-text-muted: #94a3b8;
+  --v2-shadow-lg: 6px 6px 0 var(--v2-ink);
+  --v2-shadow-md: 4px 4px 0 var(--v2-ink);
+  --v2-shadow-sm: 2px 2px 0 var(--v2-ink);
+  --v2-font-comic: 'Bangers', 'Impact', 'Arial Black', sans-serif;
+  --v2-font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --v2-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Ink-outlined Pop-Art container */
+.comic-ink-card {
+  background: var(--v2-surface);
+  color: var(--v2-text);
+  border: 3.5px solid var(--v2-ink);
+  border-radius: 16px;
+  box-shadow: var(--v2-shadow-lg);
+  overflow: hidden;
+  font-family: var(--v2-font-sans);
+}
+
+/* Comic Stage Shell */
+.comic-shell {
+  --comic-accent: var(--v2-accent);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: linear-gradient(180deg, #131b28 0%, #0d1320 100%);
+  border: 3.5px solid var(--v2-ink);
+  border-radius: 16px;
+  box-shadow: var(--v2-shadow-lg);
+  overflow: hidden;
+}
+
+.comic-halftone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--v2-ink);
+  background-color: var(--comic-accent, var(--v2-accent));
+  background-image:
+    radial-gradient(rgba(9, 13, 22, 0.22) 1.35px, transparent 1.35px),
+    linear-gradient(110deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 58%);
+  background-size: 7px 7px, 100% 100%;
+  border-bottom: 3.5px solid var(--v2-ink);
+}
+
+.comic-shell-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.comic-shell-header-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.comic-shell-portrait {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 3px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-sm);
+  background: var(--v2-paper);
+  overflow: hidden;
+}
+
+.comic-shell-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.comic-shell-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.comic-shell-title {
+  margin: 0;
+  font-family: var(--v2-font-comic);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0.045em;
+  line-height: 1.05;
+  color: var(--v2-ink);
+  text-shadow: 1.5px 1.5px 0 rgba(248, 245, 236, 0.72);
+}
+
+.comic-shell-subtitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(9, 13, 22, 0.86);
+  line-height: 1.25;
+}
+
+.comic-shell-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.comic-shell-abort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 2.5px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-sm);
+  background: #dc2626;
+  color: #fff;
+  font-family: var(--v2-font-mono);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.comic-shell-abort-btn:hover {
+  background: #ef4444;
+  transform: translate(-1px, -1px);
+}
+
+.comic-shell-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  min-height: 0;
+  flex: 1;
+}
+
+.comic-shell-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+}
+
+.comic-shell-hint {
+  align-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--v2-ink);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-family: var(--v2-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* End Result Bar */
+.comic-shell-endbar {
+  border-top: 3.5px solid var(--v2-ink);
+  background: #0f172a;
+  padding: 12px 16px;
+}
+
+.comic-shell-endbar[hidden] {
+  display: none;
+}
+
+.comic-shell-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.comic-shell-result-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.comic-shell-result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 180px;
+}
+
+.comic-shell-result-summary {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--v2-text);
+  line-height: 1.3;
+}
+
+.comic-shell-result-details {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-text-muted);
+  line-height: 1.35;
+}
+
+.comic-shell-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: 3px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-md);
+  background: var(--v2-accent);
+  color: var(--v2-ink);
+  font-family: var(--v2-font-sans);
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.comic-shell-exit-btn:hover {
+  background: #fbbf24;
+  transform: translate(-1px, -1px);
+}
+
+/* Badges */
+.plf-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-sm);
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  font-family: var(--v2-font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.plf-badge-tone-amber { background: #fde68a; color: var(--v2-ink); }
+.plf-badge-tone-emerald,
+.plf-badge-tone-win { background: #6ee7b7; color: #022c22; }
+.plf-badge-tone-coral,
+.plf-badge-tone-loss { background: #fca5a5; color: #450a0a; }
+.plf-badge-tone-ocean { background: #bae6fd; color: #082f49; }
+.plf-badge-tone-dark { background: #1e293b; color: #f8fafc; }
+
+/* Stamps */
+.comic-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 3px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-sm);
+  font-family: var(--v2-font-comic);
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  white-space: nowrap;
+}
+
+.comic-stamp-win {
+  background: var(--v2-win);
+  color: #022c22;
+}
+
+.comic-stamp-loss {
+  background: var(--v2-loss);
+  color: #fff;
+}
+
+/* Health (HP) Bar */
+.hp-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #16a34a 0%, #34d399 100%);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.hp-bar-fill.is-mid {
+  background: linear-gradient(90deg, #d97706 0%, #fbbf24 100%);
+}
+
+.hp-bar-fill.is-low {
+  background: linear-gradient(90deg, #b91c1c 0%, #f87171 100%);
+}
+
+/* Wardrobe & Outfits */
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 14px;
+}
+
+.wardrobe-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 3px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-md);
+  background: linear-gradient(160deg, #1e293b 0%, #111827 100%);
+  color: var(--v2-text);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.wardrobe-card:hover {
+  transform: translate(-1px, -2px);
+  border-color: var(--v2-accent);
+}
+
+.wardrobe-card.is-equipped {
+  border-color: var(--v2-win);
+  box-shadow: 4px 4px 0 #064e3b;
+}
+
+/* Pokémon Mini-System */
+.pokemon-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-sm);
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  color: #fde68a;
+  font-family: var(--v2-font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pokemon-dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+/* Endboss 2x80 Progress Panel */
+.endboss-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 3px solid var(--v2-ink);
+  box-shadow: var(--v2-shadow-md);
+  background: linear-gradient(155deg, #1f2937 0%, #0f172a 100%);
+  color: var(--v2-text);
+}
+
+.endboss-stat-row {
+  display: grid;
+  grid-template-columns: 92px 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+/* Negotiation / Tribute Overlay */
+.plf-negotiate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 18, 0.84);
+  backdrop-filter: blur(6px);
+}

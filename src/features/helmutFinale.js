@@ -1,4 +1,4 @@
-// Project Love Fighter v1.3 – Tobi's Finale: „Papa Helmut – Das Draufgänger-Abenteuer für Anni“
+// Project Love Fighter v1.3 – Tobi's Finale: „Helmut – Das Draufgänger-Abenteuer für Anni“
 // No invented stories, no letter, no time pressure. Built around:
 // Draufgänger · Pokémon · IKEA · Schriftsteller · Investigativjournalist
 
@@ -17,7 +17,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '🌟 PAPA HELMUT: DAS DRAUFGÄNGER-ABENTEUER',
+      title: '🌟 HELMUT: DAS DRAUFGÄNGER-ABENTEUER',
       subtitle: 'Exklusiv für Tobi · Kein Zeitdruck · Anspruchsvoll & voller Herz',
       icon: '⚡',
       goal: 'Drei besondere Etappen für Anni: <strong>(1)</strong> Sammle bei <strong>IKEA</strong> alle 5 Recherche-Artefakte (Bleistift, Notizblock, Kamera, Pokémon-Anhänger &amp; Schlüssel) · <strong>(2)</strong> Meistern der <strong>Draufgänger-Schlittenfahrt</strong> mit 12 Pokéball-Sternen · <strong>(3)</strong> Öffne das goldene Ehren-Abzeichen!',
@@ -498,9 +498,9 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
         <div id="hl-pokeball" style="font-size:74px; cursor:pointer; transition:transform 0.2s;">🔴</div>
         <div id="hl-reveal" style="display:none; max-width:560px; background:rgba(15,23,42,0.92); border:3px solid #fbbf24; border-radius:14px; padding:18px; box-shadow:0 0 28px rgba(251,191,36,0.35);">
           <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
-            ${portraits?.helmut ? `<img src="${portraits.helmut}" alt="Papa Helmut" style="width:72px; height:72px; border-radius:50%; border:3px solid #fbbf24; object-fit:cover;" />` : ''}
+            ${portraits?.helmut ? `<img src="${portraits.helmut}" alt="Helmut" style="width:72px; height:72px; border-radius:50%; border:3px solid #fbbf24; object-fit:cover;" />` : ''}
             <div style="text-align:left;">
-              <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">PAPA HELMUT · EHREN-ABZEICHEN</div>
+              <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">HELMUT · EHREN-ABZEICHEN</div>
               <div style="font-size:13px; color:#bae6fd; font-weight:700;">Draufgänger · Investigativjournalist · Schriftsteller · IKEA · Pokémon</div>
             </div>
           </div>
@@ -538,7 +538,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       window.removeEventListener('keydown', onKey);
       onFinish({
         won: true,
-        headline: `🏆 Papa Helmuts Ehren-Abzeichen errungen! (${starsCollected} Pokéball-Sterne)`,
+        headline: `🏆 Helmuts Ehren-Abzeichen errungen! (${starsCollected} Pokéball-Sterne)`,
         summary: 'IKEA-Spurensuche & Draufgänger-Schlittenfahrt unterm Polarlicht gemeistert – mit viel Herz für Anni!',
       });
     };
