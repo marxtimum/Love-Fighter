@@ -3,6 +3,8 @@
 // Phase 2: Steering Column Ignition Wires (4-Color Spark Code Sequence)
 // Phase 3: Counter-Rotating Chrome Tachometer (Moving Sweet-Spot + Red Lockout Zone)
 
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
+
 const LUXURY_IDS = new Set([
   'ford_mustang', 'porsche_911', 'ferrari_f40', 'mercedes_amg',
   'bmw_m3', 'lamborghini', 'lamborghini_diablo', 'dodge_challenger',
@@ -116,8 +118,11 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   let finished = false;
   let rafId = 0;
   let lastT = performance.now();
+  let pinAnimNow = lastT;
   let flash = 0;
   let shake = 0;
+  let phaseReady = null;
+  let phaseReadyCount = 0;
   let statusMsg = 'Phase 1/3: Stift an der grünen Scherlinie setzen! [SPACE / ENTER / F]';
 
   const CW = 540;
@@ -145,7 +150,9 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
         <span id="hj-p2" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">2. ⚡ Zündkabel</span>
         <span id="hj-p3" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">3. 🔥 Zündung</span>
       </div>
-      <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #090d16; background:#0b1120; cursor:pointer;"></canvas>
+      <div id="hj-stage" style="position:relative; width:100%; max-width:540px; display:flex; justify-content:center;">
+        <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #090d16; background:#0b1120; cursor:pointer;"></canvas>
+      </div>
       <div id="hj-status" style="font-size:14px; font-weight:800; color:#fef08a; text-align:center; min-height:20px;">${statusMsg}</div>
       <div id="hj-controls" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
         <button id="hj-hit-btn" class="btn btn-amber" style="padding:9px 22px; font-size:15px;">🔓 STIFT SETZEN [SPACE / F]</button>
@@ -157,6 +164,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     </div>
   `;
 
+  const stageEl = container.querySelector('#hj-stage');
   const canvas = container.querySelector('#hj-canvas');
   const ctx = canvas.getContext('2d');
   const elStrikes = container.querySelector('#hj-strikes-tag');
@@ -168,6 +176,59 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   const elP2 = container.querySelector('#hj-p2');
   const elP3 = container.querySelector('#hj-p3');
 
+  function syncTimerUi() {
+    elTimer.textContent = `⏱️ ${timer.toFixed(1)}s`;
+    if (timer <= 5) {
+      elTimer.style.color = '#ef4444';
+      elTimer.style.borderColor = '#ef4444';
+    } else {
+      elTimer.style.color = '#fde047';
+      elTimer.style.borderColor = '#fbbf24';
+    }
+  }
+
+  function showPhaseReady(phaseNum) {
+    if (phaseReady) {
+      phaseReady.destroy();
+      phaseReady = null;
+    }
+    phaseReadyCount++;
+    const configs = {
+      1: {
+        title: 'Türschloss knacken',
+        badge: 'PHASE 1 / 3 · TÜRSCHLOSS',
+        playerColor: '#f59e0b',
+        playerLabel: 'Stifte an der grünen Scherlinie einrasten',
+        controls: ['[SPACE / ENTER / F] wenn Stift grün leuchtet', 'Klick aufs Schloss möglich'],
+        accentColor: '#f59e0b',
+      },
+      2: {
+        title: 'Zündkabel überbrücken',
+        badge: 'PHASE 2 / 3 · ZÜNDKABEL (+4,5s Bonus)',
+        playerColor: '#38bdf8',
+        playerLabel: 'Kabel in der oberen Farb-Reihenfolge brücken',
+        controls: ['Tasten [1] [2] [3] [4] oder Kabel anklicken', 'Leuchtender Pfeil zeigt das nächste Kabel'],
+        accentColor: '#38bdf8',
+      },
+      3: {
+        title: 'Motor zünden!',
+        badge: 'PHASE 3 / 3 · ZÜNDUNG (+4,0s Bonus)',
+        playerColor: '#4ade80',
+        playerLabel: 'Gelbe Nadel im GRÜNEN Feld stoppen!',
+        controls: ['[SPACE / ENTER / F] bei grünem Feld drücken', '⚠️ Rote Sperrzone meiden!'],
+        accentColor: '#4ade80',
+      },
+    };
+    const cfg = configs[phaseNum];
+    if (!cfg || !stageEl) return;
+    phaseReady = mountReadyOverlay(stageEl, {
+      ...cfg,
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
+  }
+
   function syncPhaseUi() {
     elP1.style.background = phase === 1 ? '#f59e0b' : '#15803d';
     elP1.style.color = phase === 1 ? '#090d16' : '#f8fafc';
@@ -176,8 +237,25 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     elP3.style.background = phase === 3 ? '#ef4444' : '#1e293b';
     elP3.style.color = phase === 3 ? '#fef08a' : '#94a3b8';
     elStrikes.textContent = `🔒 ${strikesLeft}/${maxStrikes}`;
+    syncTimerUi();
     const cancelBtn = container.querySelector('#hj-cancel-btn');
     if (cancelBtn) cancelBtn.style.display = hasHostAbortBar() ? 'none' : 'inline-flex';
+    const targetWire = phase === 2 && wireIdx < tier.wires ? wireSeq[wireIdx] : null;
+    container.querySelectorAll('.hj-wire-btn').forEach((btn) => {
+      const wid = Number(btn.dataset.wire);
+      const w = WIRES[wid - 1];
+      const isNext = wid === targetWire;
+      btn.classList.toggle('kb-focus', isNext);
+      if (isNext && w) {
+        btn.style.borderColor = w.color;
+        btn.style.boxShadow = `0 0 12px ${w.color}, 0 0 4px #fde047`;
+        btn.style.background = 'rgba(15, 23, 42, 0.96)';
+      } else {
+        btn.style.borderColor = w ? w.color : '';
+        btn.style.boxShadow = '';
+        btn.style.background = '';
+      }
+    });
     if (phase === 1) {
       elHitBtn.style.display = 'inline-flex';
       elHitBtn.textContent = `🔓 STIFT ${pinIdx + 1}/${tier.pins} SETZEN [SPACE / F]`;
@@ -226,6 +304,10 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   function finish(success, triggerChase = false, reason = '') {
     if (finished) return;
     finished = true;
+    if (phaseReady) {
+      phaseReady.destroy();
+      phaseReady = null;
+    }
     finishPayload = makePayload(success, triggerChase, reason, false);
     success ? sound?.lockPinSet?.() : sound?.siren?.();
     elStatus.textContent = reason;
@@ -260,7 +342,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   function attemptPin() {
-    if (finished || phase !== 1) return;
+    if (finished || phaseReady?.isWaiting() || phase !== 1) return;
     const pin = pinStates[pinIdx];
     const aligned = Math.abs(pin.y - pin.notchOffset) <= pinTol;
     if (aligned) {
@@ -270,7 +352,11 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       sound?.lockPinSet?.();
       if (pinIdx >= tier.pins) {
         phase = 2;
-        elStatus.textContent = `Phase 2/3: Zündkabel-Sequenz [1–4] in Reihenfolge brücken!`;
+        timer += 4.5;
+        elStatus.textContent = `Phase 2/3: Zündkabel-Sequenz [1–4] in Reihenfolge brücken! (+4,5s Bonus)`;
+        syncPhaseUi();
+        showPhaseReady(2);
+        return;
       } else {
         elStatus.textContent = `✅ Stift ${pinIdx}/${tier.pins} eingerastet! Nächster Stift!`;
       }
@@ -285,7 +371,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   function attemptWire(wireId) {
-    if (finished || phase !== 2) return;
+    if (finished || phaseReady?.isWaiting() || phase !== 2) return;
     sparkWire = wireId;
     sparkTimer = 0.26;
     if (wireSeq[wireIdx] === wireId) {
@@ -294,10 +380,14 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       sound?.tone?.(420 + wireIdx * 110, 0.06, 'triangle', 0.09);
       if (wireIdx >= tier.wires) {
         phase = 3;
+        timer += 4.0;
         needleAng = -Math.PI / 2;
         targetStart = Math.random() * Math.PI * 2;
         lockoutStart = (targetStart + Math.PI) % (Math.PI * 2);
-        elStatus.textContent = `Phase 3/3: Im grünen Feld zünden – rote Sperrzone meiden!`;
+        elStatus.textContent = `Phase 3/3: Im grünen Feld zünden – rote Sperrzone meiden! (+4,0s Bonus)`;
+        syncPhaseUi();
+        showPhaseReady(3);
+        return;
       } else {
         elStatus.textContent = `⚡ Kabel ${wireIdx}/${tier.wires} gebrückt! Weiter!`;
       }
@@ -308,7 +398,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   function attemptTach() {
-    if (finished || phase !== 3) return;
+    if (finished || phaseReady?.isWaiting() || phase !== 3) return;
     if (inArc(needleAng, targetStart, arcSize)) {
       pulseIdx++;
       flash = 0.28;
@@ -339,6 +429,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   function primaryAction() {
+    if (phaseReady?.isWaiting()) return;
     if (phase === 1) attemptPin();
     else if (phase === 3) attemptTach();
   }
@@ -364,6 +455,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       completeOnce(makePayload(false, false, '', true));
       return;
     }
+    if (phaseReady?.isWaiting()) return;
     if (performance.now() - openAt < 180) return;
     if (phase === 2 && ['1', '2', '3', '4'].includes(k)) {
       e.preventDefault();
@@ -378,9 +470,13 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   window.addEventListener('keydown', onKeyDown, true);
   elHitBtn?.addEventListener('click', primaryAction);
   container.querySelectorAll('.hj-wire-btn').forEach((btn) => {
-    btn.addEventListener('click', () => attemptWire(Number(btn.dataset.wire)));
+    btn.addEventListener('click', () => {
+      if (phaseReady?.isWaiting()) return;
+      attemptWire(Number(btn.dataset.wire));
+    });
   });
   canvas.addEventListener('pointerdown', (e) => {
+    if (phaseReady?.isWaiting()) return;
     if (phase !== 2) { primaryAction(); return; }
     const rect = canvas.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * CW;
@@ -464,63 +560,123 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   function drawPhase2(now) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
     // Steering column interior + target spark code bar
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(38, 18, CW - 76, 54, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(38, 14, CW - 76, 56, 10); ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
-    ctx.fillText('ZÜND-SEQUENZ (TASTEN 1–4 ODER KABEL KLICKEN):', CW / 2, 33);
+    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px "JetBrains Mono", monospace';
+    ctx.fillText('ZÜND-SEQUENZ (TASTEN 1–4 ODER KABEL KLICKEN):', CW / 2, 28);
 
     const startX = CW / 2 - (tier.wires * 48) / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.01);
     for (let i = 0; i < tier.wires; i++) {
       const wid = wireSeq[i];
       const w = WIRES[wid - 1];
       const done = i < wireIdx;
       const cur = i === wireIdx;
-      // On luxury cars (5 wires), slightly dim future steps after the first press for tension!
-      const dimmed = tier.wires >= 5 && wireIdx >= 1 && i > wireIdx;
       const bx = startX + i * 48;
-      ctx.fillStyle = done ? '#15803d' : dimmed ? '#1e293b' : w.color;
-      ctx.strokeStyle = cur ? '#fef08a' : '#090d16'; ctx.lineWidth = cur ? 3 : 2;
-      ctx.beginPath(); ctx.roundRect(bx, 40, 38, 25, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = done ? '#f8fafc' : dimmed ? '#64748b' : '#090d16';
+      const by = cur ? 35 : 38;
+      ctx.save();
+      if (cur) {
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = 8 + pulse * 8;
+      }
+      ctx.fillStyle = done ? '#15803d' : w.color;
+      ctx.strokeStyle = cur ? '#fde047' : '#090d16';
+      ctx.lineWidth = cur ? 3.5 : 2;
+      ctx.beginPath(); ctx.roundRect(bx, by, 38, 25, 6); ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = done ? '#f8fafc' : '#090d16';
       ctx.font = '900 14px "JetBrains Mono", monospace';
-      ctx.fillText(done ? '✓' : dimmed ? '?' : String(wid), bx + 19, 53);
+      ctx.fillText(done ? '✓' : String(wid), bx + 19, by + 13);
     }
+
+    const targetWid = wireIdx < tier.wires ? wireSeq[wireIdx] : null;
+    const tyTop = 140;
+    const tyBot = 294;
 
     // 4 thick insulated ignition wires
     for (let i = 0; i < 4; i++) {
       const w = WIRES[i];
       const wx = 108 + i * 108;
       const isSpark = sparkTimer > 0 && sparkWire === w.id;
+      const isTarget = w.id === targetWid;
+
       // Cable shadow
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 22; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(wx + 4, 96); ctx.bezierCurveTo(wx - 16, 175, wx + 22, 210, wx + 4, 286); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(wx + 4, tyTop + 4); ctx.bezierCurveTo(wx - 16, 200, wx + 22, 238, wx + 4, tyBot + 4); ctx.stroke();
       // Comic ink outline
       ctx.strokeStyle = '#090d16'; ctx.lineWidth = 20;
-      ctx.beginPath(); ctx.moveTo(wx, 92); ctx.bezierCurveTo(wx - 20, 170, wx + 18, 206, wx, 282); ctx.stroke();
-      // Colored insulation
+      ctx.beginPath(); ctx.moveTo(wx, tyTop); ctx.bezierCurveTo(wx - 20, 196, wx + 18, 234, wx, tyBot); ctx.stroke();
+      // Colored insulation (glows when active target)
+      ctx.save();
+      if (isTarget) {
+        ctx.shadowColor = w.color;
+        ctx.shadowBlur = 10 + pulse * 8;
+      }
       ctx.strokeStyle = isSpark ? '#fef08a' : w.color; ctx.lineWidth = 13;
-      ctx.beginPath(); ctx.moveTo(wx, 92); ctx.bezierCurveTo(wx - 20, 170, wx + 18, 206, wx, 282); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(wx, tyTop); ctx.bezierCurveTo(wx - 20, 196, wx + 18, 234, wx, tyBot); ctx.stroke();
+      ctx.restore();
 
       // Terminal connector blocks
-      for (const ty of [92, 282]) {
-        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+      for (const ty of [tyTop, tyBot]) {
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = isTarget ? '#fde047' : '#090d16';
+        ctx.lineWidth = isTarget ? 3 : 2.5;
         ctx.beginPath(); ctx.roundRect(wx - 24, ty - 14, 48, 28, 6); ctx.fill(); ctx.stroke();
         ctx.fillStyle = w.color;
-        ctx.font = '900 13px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
-        ctx.fillText(ty === 92 ? `[${w.id}]` : w.name.slice(0, 4), wx, ty + 1);
+        ctx.font = '900 13px "JetBrains Mono", monospace';
+        ctx.fillText(ty === tyTop ? `[${w.id}]` : w.name.slice(0, 4), wx, ty + 1);
+      }
+
+      // Animated golden downward arrow + [WID] badge directly above active target wire
+      if (isTarget) {
+        const bob = Math.sin(now * 0.008) * 2.5;
+        const badgeY = 85 + bob;
+        ctx.save();
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = 10 + pulse * 6;
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(wx - 21, badgeY - 11, 42, 22, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(wx - 6, badgeY + 11);
+        ctx.lineTo(wx + 6, badgeY + 11);
+        ctx.lineTo(wx + 6, badgeY + 20);
+        ctx.lineTo(wx + 14, badgeY + 20);
+        ctx.lineTo(wx, badgeY + 36);
+        ctx.lineTo(wx - 14, badgeY + 20);
+        ctx.lineTo(wx - 6, badgeY + 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#090d16';
+        ctx.font = '900 13px "JetBrains Mono", monospace';
+        ctx.fillText(`[${w.id}]`, wx, badgeY + 0.5);
       }
 
       if (isSpark) {
         for (let s = 0; s < 7; s++) {
           const sa = now * 0.02 + s * 0.9;
           ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#ef4444';
-          ctx.beginPath(); ctx.arc(wx + Math.cos(sa) * 24, 188 + Math.sin(sa) * 24, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(wx + Math.cos(sa) * 24, 217 + Math.sin(sa) * 24, 4, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
+    ctx.restore();
   }
 
   function drawPhase3(dt) {
@@ -576,21 +732,25 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
 
   function render(now) {
     if (finished) return;
-    const dt = Math.min(0.05, (now - lastT) / 1000);
+    const waiting = Boolean(phaseReady?.isWaiting());
+    const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
     lastT = now;
-    timer = Math.max(0, timer - dt);
-    elTimer.textContent = `⏱️ ${timer.toFixed(1)}s`;
-    if (timer <= 5) { elTimer.style.color = '#ef4444'; elTimer.style.borderColor = '#ef4444'; }
-    if (timer <= 0) {
-      finish(false, tier.pins >= 5, '🚨 Zeit abgelaufen – Sirene heult los! (+1 ⭐)');
-      return;
+
+    if (!waiting) {
+      pinAnimNow += dt * 1000;
+      timer = Math.max(0, timer - dt);
+      syncTimerUi();
+      if (timer <= 0) {
+        finish(false, tier.pins >= 5, '🚨 Zeit abgelaufen – Sirene heult los! (+1 ⭐)');
+        return;
+      }
+      if (flash > 0) flash = Math.max(0, flash - dt);
+      if (shake > 0) shake = Math.max(0, shake - dt);
+      if (sparkTimer > 0) sparkTimer = Math.max(0, sparkTimer - dt);
     }
-    if (flash > 0) flash = Math.max(0, flash - dt);
-    if (shake > 0) shake = Math.max(0, shake - dt);
-    if (sparkTimer > 0) sparkTimer = Math.max(0, sparkTimer - dt);
 
     ctx.save();
-    if (shake > 0) {
+    if (!waiting && shake > 0) {
       ctx.translate((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 7);
     }
     const bg = ctx.createRadialGradient(CW / 2, CH / 2, 20, CW / 2, CH / 2, 280);
@@ -604,9 +764,9 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       for (let gy = 16; gy < CH; gy += 24) ctx.fillRect(gx, gy, 2, 2);
     }
 
-    if (phase === 1) drawPhase1(now);
+    if (phase === 1) drawPhase1(pinAnimNow);
     else if (phase === 2) drawPhase2(now);
-    else drawPhase3(dt);
+    else drawPhase3(waiting ? 0 : dt);
     ctx.restore();
 
     rafId = requestAnimationFrame(render);
@@ -631,16 +791,23 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     isDealershipHeist,
     finished,
     hasExitBtn: Boolean(container.querySelector('#hj-exit-btn')),
+    readyWaiting: Boolean(phaseReady?.isWaiting()),
+    phaseReadyCount,
     forceFinish,
   });
   window.__PLF_HIJACK_FORCE_END__ = forceFinish;
 
   syncPhaseUi();
-  rafId = requestAnimationFrame(render);
+  showPhaseReady(1);
+  render(performance.now());
 
   function cleanup() {
     if (cleanedUp) return;
     cleanedUp = true;
+    if (phaseReady) {
+      phaseReady.destroy();
+      phaseReady = null;
+    }
     cancelAnimationFrame(rafId);
     if (endTimerId) {
       clearTimeout(endTimerId);

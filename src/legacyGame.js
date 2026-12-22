@@ -87,6 +87,7 @@ import {
 import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
 import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
 import { launchNeonRaveTripV2 } from './features/neonRaveTripV2.js';
+import { launchBankRobberyV2 } from './features/bankRobberyV2.js';
 import { mountReadyOverlay } from './ui/readyOverlay.js';
 import {
   OUTFIT_CATALOG,
@@ -21468,8 +21469,33 @@ function Lr(t, n, r, i) {
     s = de[n.equippedWeapon],
     c = new Image();
   n.vehicleId !== `foot` && (c.src = e[n.vehicleId]);
-  let { resolved: l, rolledDexterityLabel: u } = Fr(r.kind),
-    _mcTheme = resolveMicroChallengeTheme({ ...r, kind: l }, r.buildingId || ''),
+  let { resolved: l, rolledDexterityLabel: u } = Fr(r.kind);
+  if (l === `tactical_shootout`) {
+    return launchBankRobberyV2(
+      t,
+      n,
+      { ...r, kind: l, statValue: a, rolledDexterityLabel: u, buildingId: r.buildingId || '' },
+      {
+        sound: F,
+        weaponsCatalog: de,
+        drawCharacterFn: Tt,
+        getActiveSquad,
+        ensureGangRoster,
+        rollEnemyLoadout,
+        resolveJackpotLoot,
+        computeHitAndSpread,
+        createRealtimePokemonCompanions,
+        stepAndDrawRealtimePokemon,
+        resolveMicroChallengeTheme,
+        drawMicroChallengeBackdrop,
+        drawThemedCoverProp,
+        giveHotMoney: mu,
+        showBriefing: We,
+      },
+      i
+    );
+  }
+  let _mcTheme = resolveMicroChallengeTheme({ ...r, kind: l }, r.buildingId || ''),
     _mcPokeCount = 0,
     d = Ir(l, r, u, o.shortName, s.shortName),
     f = !1,
@@ -47935,7 +47961,7 @@ function uu(e, t, n = cu()) {
       albertTuningBonus: 0,
       activeErrands: [],
       seenErrandTemplateIds: [],
-      lastPanicRaidMonth: -3,
+      lastPanicRaidMonth: -7,
       bills: [],
       mailbox: [
         {
@@ -47997,7 +48023,7 @@ function uu(e, t, n = cu()) {
       albertTuningBonus: 0,
       activeErrands: [],
       seenErrandTemplateIds: [],
-      lastPanicRaidMonth: -3,
+      lastPanicRaidMonth: -7,
       bills: [],
       mailbox: [
         {
@@ -48060,7 +48086,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.3): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.4): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -48340,7 +48366,7 @@ function vu(e) {
         typeof e.albertTuningBonus != `number` && (e.albertTuningBonus = 0),
         Array.isArray(e.activeErrands) || (e.activeErrands = []),
         Array.isArray(e.seenErrandTemplateIds) || (e.seenErrandTemplateIds = []),
-        typeof e.lastPanicRaidMonth != `number` && (e.lastPanicRaidMonth = -3),
+        typeof e.lastPanicRaidMonth != `number` && (e.lastPanicRaidMonth = -7),
         typeof e.grapefruitBuffTurns != `number` && (e.grapefruitBuffTurns = 0),
         typeof e.carinaAlarmActive != `boolean` && (e.carinaAlarmActive = !1),
         Array.isArray(e.completedSpecialQuests) || (e.completedSpecialQuests = []),
@@ -48459,8 +48485,8 @@ function Su(e) {
   let a = H[r]?.[n] === `H`,
     o = ee.find((e) => e.id === `sendling`),
     s = (n === 9 && r === 7) || (o !== void 0 && Math.hypot(n - o.tileX, r - o.tileY) <= 1.2),
-    c = t.wantedLevel >= 3 || t.hotMoney >= 650 || t.inventory.some((e) => e.isHot);
-  return !s && c && e.roundMonth - (t.lastPanicRaidMonth ?? -3) >= 3 && Math.random() < 0.034
+    c = t.wantedLevel >= 3 || t.hotMoney >= 1100 || t.inventory.some((e) => e.isHot);
+  return !s && c && e.roundMonth - (t.lastPanicRaidMonth ?? -7) >= 7 && Math.random() < 0.012
     ? ((t.lastPanicRaidMonth = e.roundMonth),
       du(e, `🚨 EILFUNK FÜR ${t.name.toUpperCase()}: Plötzliche Panik-Razzia in Sendling – Raser-Heimfahrt startet!`),
       { triggerPanicRaidRace: !0 })
@@ -48774,7 +48800,7 @@ function Ou(e) {
   }
   return (
     (a.servingJailTurn = !1),
-    !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -3) >= 2 && Math.random() < 0.42
+    !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -6) >= 6 && Math.random() < 0.16
       ? ((a.lastPanicRaidMonth = e.roundMonth),
         gu(e),
         { triggeredRaidForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
@@ -66046,7 +66072,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.3)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.4)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -66386,6 +66412,13 @@ window.__PLF_API__ = {
   launchNeonTripTest: () => {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
     Bd = launchNeonRaveTripV2(card, { playerId: $ ? fu($).id : 'prollo', playerName: $ ? fu($).name : 'Prollo', difficulty: 1 }, { showBriefing: We, sound: F, portraits: k }, (res) => { window.__PLF_LAST_NEON_TRIP__ = res; af(); });
+    return true;
+  },
+  launchBankRobberyTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    let pl = fu($);
+    Bd = Lr(card, pl, { kind: 'tactical_shootout', buildingId: 'bank', title: '🔫 Bewaffneter Bank-Überfall!', subtitle: 'Nutze Waffe & Gang!', statLabel: 'Kraft & Waffe', statValue: pl.stats.kraft, bonusEase: 12 }, (res) => { window.__PLF_LAST_BANK_ROBBERY__ = res; af(); });
     return true;
   },
   getWildPokemonInfo: () => $ ? ({ count: ($.wildPokemonSpawns || []).length, spawns: ($.wildPokemonSpawns || []).map(s => ({ id: s.id, pokeId: s.pokeId, wx: s.wx, wy: s.wy, heading: s.heading, walkPhase: s.walkPhase, tile: H[Math.floor(s.wy)]?.[Math.floor(s.wx)] })) }) : null,

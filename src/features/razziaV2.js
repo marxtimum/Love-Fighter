@@ -1,7 +1,7 @@
-// Project Love Fighter V2 – Sendlinger Dachgeschoss-Razzia 2.0
-// Neo-Retro Pop-Art illustrated attic floorplan with 2 gameplay phases:
-// Phase 1: Versteck-Sprint (evidence hiding, Rollkueche tip hazard, Coffee decoy)
-// Phase 2: SEK-Durchsuchung (ray-clipped flashlight cones, Obermeier distraction)
+// Project Love Fighter V2 – Sendlinger Wohnung-Razzia 2.4
+// Neo-Retro Pop-Art illustrated floorplan faithful to the real apartment plan:
+// Phase 1: Versteck-Sprint (randomized evidence, pushable rolling desks, coffee decoy)
+// Phase 2: SEK-Durchsuchung (ray-clipped flashlight cones blocked by walls, pillar & rolling desks)
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
@@ -9,70 +9,161 @@ import { mountReadyOverlay } from '../ui/readyOverlay.js';
 const INK = '#090d16';
 const CW = 820;
 const CH = 470;
-const COFFEE_POS = { x: 215, y: 122 };
-const DOOR_POS = { x: 448, y: 438 };
+const COFFEE_POS = { x: 162, y: 170 };
+const DOOR_POS = { x: 458, y: 164 };
 
+// Expanded 16-item humorous evidence pool (shuffled each raid)
 const EVIDENCE_POOL = [
-  { id: 'cash', emoji: '💶', label: 'Bargeld-Bündel', x: 256, y: 374, color: '#22c55e' },
-  { id: 'phone', emoji: '📱', label: 'Zweithandy', x: 642, y: 186, color: '#38bdf8' },
-  { id: 'plate', emoji: '💵', label: 'Druckplatte', x: 472, y: 112, color: '#eab308' },
-  { id: 'picks', emoji: '🗝️', label: 'Dietrich-Set', x: 492, y: 392, color: '#f97316' },
-  { id: 'file', emoji: '📂', label: 'Geheimakte', x: 696, y: 274, color: '#f43f5e' },
-  { id: 'watch', emoji: '⌚', label: 'Gold-Chrono', x: 158, y: 102, color: '#facc15' },
+  { id: 'cash', emoji: '💶', label: 'Bargeld-Bündel', color: '#22c55e' },
+  { id: 'phone', emoji: '📱', label: 'Zweithandy', color: '#38bdf8' },
+  { id: 'plate', emoji: '💵', label: 'Blüten-Druckplatte', color: '#eab308' },
+  { id: 'picks', emoji: '🗝️', label: 'Dietrich-Set', color: '#f97316' },
+  { id: 'file', emoji: '📂', label: 'Geheimakte', color: '#f43f5e' },
+  { id: 'watch', emoji: '⌚', label: 'Gold-Chrono', color: '#facc15' },
+  { id: 'jewelbox', emoji: '💎', label: 'Juwelier-Kassette', color: '#60a5fa' },
+  { id: 'mask', emoji: '🎭', label: 'Sturmhaube', color: '#a855f7' },
+  { id: 'scanner', emoji: '📻', label: 'Funk-Scanner', color: '#14b8a6' },
+  { id: 'carkeys', emoji: '🔑', label: 'Geklaute Autoschlüssel', color: '#fb923c' },
+  { id: 'cards', emoji: '💳', label: 'Klon-Karten', color: '#06b6d4' },
+  { id: 'ring', emoji: '💍', label: 'Diamantring', color: '#f472b6' },
+  { id: 'receipt', emoji: '🧾', label: 'Gefälschte Quittung', color: '#fde047' },
+  { id: 'usb', emoji: '💾', label: 'Steuerfrei-USB', color: '#34d399' },
+  { id: 'passport', emoji: '🕶️', label: 'Flucht-Reisepass', color: '#818cf8' },
+  { id: 'gloves', emoji: '🧤', label: 'Einbrecher-Handschuhe', color: '#fb7185' },
 ];
 
-// Structural interior walls and balcony rail (used for both collision and ray-clipped cones)
+// 16 safe walkable evidence spawn coordinates across all rooms
+const EVIDENCE_SPAWNS = [
+  { x: 58, y: 224 }, // Balkon deck
+  { x: 184, y: 100 }, // Bad 1 center
+  { x: 304, y: 104 }, // Bad 2 center
+  { x: 598, y: 84 }, // Büro center-left
+  { x: 726, y: 74 }, // Büro top-right
+  { x: 724, y: 244 }, // Schlafzimmer north
+  { x: 718, y: 304 }, // Schlafzimmer above bed
+  { x: 146, y: 236 }, // Living near balcony door
+  { x: 162, y: 344 }, // Living between dining & kitchen
+  { x: 268, y: 340 }, // Living near plants
+  { x: 374, y: 282 }, // Living right of pillar
+  { x: 404, y: 368 }, // Runner rug left-center
+  { x: 452, y: 346 }, // Runner rug right
+  { x: 536, y: 274 }, // Living open center-right
+  { x: 544, y: 222 }, // Crossroads near Büro & Schlafzimmer
+  { x: 262, y: 214 }, // Upper open area below bathrooms
+];
+
+// Candidate spawn positions (center coords) for 1–2 pushable rolling desks inside Wohnraum + Küche
+const ROLLING_DESK_SPAWNS = [
+  { x: 392, y: 238 },
+  { x: 488, y: 236 },
+  { x: 366, y: 326 },
+  { x: 264, y: 216 },
+  { x: 416, y: 382 },
+  { x: 358, y: 384 },
+];
+
+// Structural interior/exterior walls, balcony rails, exterior void clamps, and center pillar
 const WALLS = [
-  // Outer border thickness for rays
-  { x: 0, y: 0, w: 28, h: CH, structural: true },
-  { x: 792, y: 0, w: 28, h: CH, structural: true },
-  { x: 0, y: 0, w: CW, h: 26, structural: true },
-  { x: 0, y: 444, w: CW, h: 26, structural: true },
-  // Balcony dusk skyline + wrought-iron railing barrier (walkable balcony starts y >= 84)
-  { x: 522, y: 26, w: 270, h: 56, structural: false, isRail: true },
-  // Kitchen top counter (collision block)
-  { x: 30, y: 28, w: 206, h: 42, structural: false, isCounter: true },
-  // Kitchen bottom wall (doorway x: 186..292)
-  { x: 28, y: 194, w: 158, h: 10, structural: true },
-  // Kitchen right wall (doorway y: 104..194)
-  { x: 292, y: 26, w: 10, h: 78, structural: true },
-  // Balcony left sliding wall (doorway y: 116..186)
-  { x: 522, y: 26, w: 10, h: 90, structural: true },
-  { x: 522, y: 186, w: 10, h: 42, structural: true },
-  // Balcony bottom wall separating balcony and bathroom
-  { x: 522, y: 222, w: 270, h: 10, structural: true },
-  // Living room / hallway divider (doorway y: 274..356)
-  { x: 326, y: 204, w: 10, h: 70, structural: true },
-  { x: 326, y: 356, w: 10, h: 88, structural: true },
-  // Study alcove upper wall (wide archway x: 406..522)
-  { x: 326, y: 204, w: 80, h: 10, structural: true },
-  // Hallway / bathroom divider (doorway y: 290..368)
-  { x: 564, y: 222, w: 10, h: 68, structural: true },
-  { x: 564, y: 368, w: 10, h: 76, structural: true },
+  // Exterior void barriers (keep actors strictly inside apartment silhouette)
+  { x: 0, y: 0, w: 106, h: 152, structural: false, isVoid: true },
+  { x: 0, y: 298, w: 94, h: 172, structural: false, isVoid: true },
+  { x: 372, y: 0, w: 112, h: 154, structural: false, isVoid: true },
+  { x: 0, y: 446, w: CW, h: 24, structural: false, isVoid: true },
+  { x: 798, y: 0, w: 22, h: CH, structural: false, isVoid: true },
+
+  // Balkon wrought-iron railings (non-structural so light/dusk feels airy)
+  { x: 18, y: 152, w: 7, h: 148, structural: false, isRail: true },
+  { x: 18, y: 152, w: 80, h: 6, structural: false, isRail: true },
+  { x: 18, y: 294, w: 80, h: 6, structural: false, isRail: true },
+
+  // Balkon / Wohnraum sliding door wall (opening y: 184..268)
+  { x: 94, y: 146, w: 18, h: 8, structural: true },
+  { x: 94, y: 152, w: 6, h: 32, structural: true },
+  { x: 94, y: 268, w: 6, h: 32, structural: true },
+
+  // Wohnraum lower-left outer wall (below balcony)
+  { x: 94, y: 296, w: 7, h: 152, structural: true },
+
+  // BAD 1 outer & divider walls (x: 112..252, y: 24..148; doorway x: 190..236)
+  { x: 106, y: 20, w: 6, h: 134, structural: true },
+  { x: 106, y: 20, w: 149, h: 6, structural: true },
+  { x: 249, y: 20, w: 6, h: 138, structural: true },
+  { x: 106, y: 146, w: 84, h: 6, structural: true },
+  { x: 236, y: 146, w: 19, h: 6, structural: true },
+
+  // BAD 2 outer & bottom walls (x: 252..372, y: 24..156; doorway x: 294..338)
+  { x: 249, y: 20, w: 126, h: 6, structural: true },
+  { x: 369, y: 20, w: 6, h: 140, structural: true },
+  { x: 249, y: 154, w: 45, h: 6, structural: true },
+  { x: 338, y: 154, w: 37, h: 6, structural: true },
+
+  // Flurwand & Wohnungseingangstür (doorway x: 432..482, DOOR_POS = 458, 164)
+  { x: 372, y: 154, w: 60, h: 6, structural: true },
+  { x: 482, y: 154, w: 7, h: 15, structural: true },
+
+  // BÜRO & CHILLRAUM walls (x: 486..796, y: 24..166; doorway x: 530..578)
+  { x: 483, y: 20, w: 6, h: 149, structural: true },
+  { x: 483, y: 20, w: 316, h: 6, structural: true },
+  { x: 792, y: 20, w: 7, h: 149, structural: true },
+  { x: 483, y: 163, w: 47, h: 6, structural: true },
+  { x: 578, y: 163, w: 221, h: 6, structural: true },
+
+  // SCHLAFZIMMER walls (x: 642..796, y: 166..446; doorway y: 196..244)
+  { x: 639, y: 166, w: 6, h: 30, structural: true },
+  { x: 639, y: 244, w: 6, h: 204, structural: true },
+  { x: 792, y: 166, w: 7, h: 282, structural: true },
+  { x: 639, y: 443, w: 160, h: 6, structural: true },
+
+  // WOHNRAUM + KÜCHE bottom outer wall
+  { x: 94, y: 443, w: 551, h: 6, structural: true },
+
+  // Central structural pillar / shaft (.36 m²) casting real flashlight shadows
+  { x: 302, y: 266, w: 36, h: 36, structural: true, isPillar: true },
 ];
 
-// Ray-blocking walls exclude the low railing/counter so flashlight cones feel natural
+// Ray-blocking structural walls (rolling desks are added dynamically during raycasts)
 const LIGHT_BLOCKING_WALLS = WALLS.filter((w) => w.structural);
+
+// Non-hiding solid fixed apartment fixtures
+const FIXED_FURNITURE = [
+  { id: 'bathtub', x: 114, y: 30, w: 36, h: 106 },
+  { id: 'klo1', x: 222, y: 78, w: 25, h: 34 },
+  { id: 'klo2', x: 342, y: 78, w: 25, h: 34 },
+  // Slightly trimmed right edge (184) so BAD 1 doorway (190..236) stays completely unobstructed
+  { id: 'kitchen_sink', x: 106, y: 152, w: 78, h: 34 },
+  // Shifted slightly left so aisle to central pillar (302) is a comfortable 48px
+  { id: 'dining_table', x: 176, y: 268, w: 78, h: 48 },
+  { id: 'coffee_table', x: 488, y: 320, w: 84, h: 42 },
+  { id: 'tv_console', x: 616, y: 256, w: 22, h: 80 },
+];
 
 // Connected doorway waypoint graph for wall-safe officer navigation
 const NAV_NODES = {
-  entry: { x: 448, y: 410, next: ['hall_mid'] },
-  hall_mid: { x: 448, y: 328, next: ['entry', 'hall_top', 'living_door', 'bath_door'] },
-  hall_top: { x: 452, y: 224, next: ['hall_mid', 'lounge', 'study_nook'] },
-  study_nook: { x: 382, y: 266, next: ['hall_top', 'hall_mid'] },
-  lounge: { x: 424, y: 146, next: ['hall_top', 'kitchen_door', 'balcony_door'] },
-  kitchen_door: { x: 268, y: 148, next: ['lounge', 'kitchen_mid', 'kitchen_south'] },
-  kitchen_mid: { x: 184, y: 132, next: ['kitchen_door', 'kitchen_south'] },
-  kitchen_south: { x: 238, y: 218, next: ['kitchen_door', 'kitchen_mid', 'living_mid'] },
-  living_door: { x: 318, y: 316, next: ['hall_mid', 'living_mid'] },
-  living_mid: { x: 214, y: 320, next: ['living_door', 'kitchen_south', 'living_sofa'] },
-  living_sofa: { x: 152, y: 336, next: ['living_mid'] },
-  balcony_door: { x: 528, y: 150, next: ['lounge', 'balcony_mid'] },
-  balcony_mid: { x: 632, y: 152, next: ['balcony_door'] },
-  bath_door: { x: 568, y: 328, next: ['hall_mid', 'bath_mid'] },
-  bath_mid: { x: 668, y: 332, next: ['bath_door', 'bath_wash', 'bath_wc'] },
-  bath_wash: { x: 626, y: 314, next: ['bath_mid', 'bath_door'] },
-  bath_wc: { x: 694, y: 382, next: ['bath_mid'] },
+  entry: { x: 456, y: 188, next: ['hall_center', 'bad2_door', 'office_door'] },
+  hall_center: { x: 456, y: 256, next: ['entry', 'living_north', 'rug_mid', 'office_hall', 'pillar_east'] },
+  living_north: { x: 356, y: 216, next: ['hall_center', 'bad1_door', 'bad2_door', 'pillar_east'] },
+  bad2_door: { x: 316, y: 184, next: ['entry', 'living_north', 'bad2_in', 'bad1_door'] },
+  bad2_in: { x: 304, y: 114, next: ['bad2_door'] },
+  bad1_door: { x: 213, y: 180, next: ['bad2_door', 'living_north', 'bad1_in', 'kitchen_coffee', 'dining_north'] },
+  bad1_in: { x: 186, y: 110, next: ['bad1_door'] },
+  kitchen_coffee: { x: 156, y: 216, next: ['bad1_door', 'balcony_door', 'dining_north'] },
+  dining_north: { x: 214, y: 230, next: ['bad1_door', 'kitchen_coffee', 'pillar_west', 'balcony_door'] },
+  balcony_door: { x: 122, y: 226, next: ['kitchen_coffee', 'dining_north', 'balcony_in', 'living_sw'] },
+  balcony_in: { x: 58, y: 224, next: ['balcony_door'] },
+  pillar_west: { x: 278, y: 288, next: ['dining_north', 'rug_west', 'bad1_door'] },
+  pillar_east: { x: 368, y: 286, next: ['living_north', 'hall_center', 'rug_mid'] },
+  living_sw: { x: 146, y: 344, next: ['balcony_door', 'kitchen_south'] },
+  kitchen_south: { x: 214, y: 356, next: ['living_sw', 'rug_west'] },
+  rug_west: { x: 306, y: 334, next: ['pillar_west', 'kitchen_south', 'rug_mid'] },
+  rug_mid: { x: 422, y: 346, next: ['rug_west', 'pillar_east', 'hall_center', 'sofa_north'] },
+  sofa_north: { x: 536, y: 284, next: ['rug_mid', 'office_hall'] },
+  office_hall: { x: 554, y: 222, next: ['hall_center', 'sofa_north', 'office_door', 'bed_door'] },
+  office_door: { x: 554, y: 186, next: ['entry', 'office_hall', 'office_in'] },
+  office_in: { x: 562, y: 112, next: ['office_door', 'office_east'] },
+  office_east: { x: 702, y: 86, next: ['office_in'] },
+  bed_door: { x: 626, y: 220, next: ['office_hall', 'bed_in'] },
+  bed_in: { x: 716, y: 220, next: ['bed_door', 'bed_mid'] },
+  bed_mid: { x: 718, y: 304, next: ['bed_in'] },
 };
 
 const NAV_KEYS = Object.keys(NAV_NODES);
@@ -91,11 +182,29 @@ function normAngle(a) {
   return a;
 }
 
-function resolveCircleWalls(x, y, r, walls) {
+function shuffleArray(arr) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh, pad = 0) {
+  return (
+    ax - pad < bx + bw &&
+    ax + aw + pad > bx &&
+    ay - pad < by + bh &&
+    ay + ah + pad > by
+  );
+}
+
+function resolveCircleRects(x, y, r, rects) {
   let nx = x;
   let ny = y;
-  for (let pass = 0; pass < 2; pass++) {
-    for (const w of walls) {
+  for (let pass = 0; pass < 3; pass++) {
+    for (const w of rects) {
       const cx = clamp(nx, w.x, w.x + w.w);
       const cy = clamp(ny, w.y, w.y + w.h);
       const dx = nx - cx;
@@ -108,7 +217,7 @@ function resolveCircleWalls(x, y, r, walls) {
           nx += (dx / d) * push;
           ny += (dy / d) * push;
         } else {
-          // Inside rect fallback: push along nearest edge
+          // Inside rect fallback: push out along nearest edge
           const left = nx - w.x;
           const right = w.x + w.w - nx;
           const top = ny - w.y;
@@ -122,7 +231,32 @@ function resolveCircleWalls(x, y, r, walls) {
       }
     }
   }
-  return { x: clamp(nx, 38, CW - 38), y: clamp(ny, 38, CH - 38) };
+  return { x: clamp(nx, 24 + r, 792 - r), y: clamp(ny, 26 + r, 443 - r) };
+}
+
+function resolveRectAgainstObstacles(rx, ry, rw, rh, obstacles) {
+  let nx = rx;
+  let ny = ry;
+  for (let pass = 0; pass < 3; pass++) {
+    for (const o of obstacles) {
+      if (!rectsOverlap(nx, ny, rw, rh, o.x, o.y, o.w, o.h)) continue;
+      const oxLeft = nx + rw - o.x;
+      const oxRight = o.x + o.w - nx;
+      const oyTop = ny + rh - o.y;
+      const oyBottom = o.y + o.h - ny;
+      const minX = Math.min(oxLeft, oxRight);
+      const minY = Math.min(oyTop, oyBottom);
+      if (minX < minY) {
+        nx += oxLeft < oxRight ? -oxLeft : oxRight;
+      } else {
+        ny += oyTop < oyBottom ? -oyTop : oyBottom;
+      }
+    }
+  }
+  return {
+    x: clamp(nx, 26, 792 - rw),
+    y: clamp(ny, 26, 443 - rh),
+  };
 }
 
 function raySegmentHit(ox, oy, dx, dy, maxDist, x1, y1, x2, y2) {
@@ -138,33 +272,8 @@ function raySegmentHit(ox, oy, dx, dy, maxDist, x1, y1, x2, y2) {
   return maxDist;
 }
 
-function castLightRay(ox, oy, angle, maxDist) {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let best = maxDist;
-  for (const w of LIGHT_BLOCKING_WALLS) {
-    const x1 = w.x;
-    const y1 = w.y;
-    const x2 = w.x + w.w;
-    const y2 = w.y + w.h;
-    best = raySegmentHit(ox, oy, dx, dy, best, x1, y1, x2, y1);
-    best = raySegmentHit(ox, oy, dx, dy, best, x2, y1, x2, y2);
-    best = raySegmentHit(ox, oy, dx, dy, best, x2, y2, x1, y2);
-    best = raySegmentHit(ox, oy, dx, dy, best, x1, y2, x1, y1);
-  }
-  return best;
-}
-
-function hasLineOfSight(ax, ay, bx, by) {
-  const d = dist(ax, ay, bx, by);
-  if (d < 1) return true;
-  const ang = Math.atan2(by - ay, bx - ax);
-  const hit = castLightRay(ax, ay, ang, d);
-  return hit >= d - 4;
-}
-
 function nearestNavNode(x, y) {
-  let bestKey = 'hall_mid';
+  let bestKey = 'hall_center';
   let bestD = Infinity;
   for (const k of NAV_KEYS) {
     const n = NAV_NODES[k];
@@ -211,7 +320,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawInkRect(ctx, x, y, w, h, r, fill, stroke = INK, lw = 2.5) {
+function drawInkRect(ctx, x, y, w, h, r, fill, stroke = INK, lw = 2.4) {
   roundRectPath(ctx, x, y, w, h, r);
   if (fill) {
     ctx.fillStyle = fill;
@@ -238,7 +347,7 @@ export function launchRazziaV2(
   );
 
   // Game state
-  const phase1Duration = (isPanicRaid ? 23 : 26) + Math.max(0, Number(extraTimeBonus) || 0);
+  const phase1Duration = (isPanicRaid ? 24 : 28) + Math.max(0, Number(extraTimeBonus) || 0);
   const phase2Duration = 15.0;
   const totalItems = isPanicRaid ? 6 : 5;
 
@@ -247,137 +356,325 @@ export function launchRazziaV2(
   let noise = 0;
   let detectionMeter = 0;
   let decoyActive = false;
-  let rollkuecheTipped = false;
-  let hpDamage = 0;
+  const rollkuecheTipped = false; // Preserved contract field (real apartment uses fixed furniture + rolling desks)
+  const hpDamage = 0;
   let finished = false;
   let cleanedUp = false;
   let elapsed = 0;
-  let stunTimer = 0;
   let distractCooldown = 0;
   let screenShake = 0;
   let phase2DelayTimer = 0;
   let noisePenaltyFlash = 0;
-  let rollkuecheArmedByBump = false;
-  let rollkuecheWasTouching = false;
   let doorOpen = 0; // 0..1
 
   let carrying = null; // item ref or null
   let hiddenCount = 0;
 
-  const items = EVIDENCE_POOL.slice(0, totalItems).map((it) => ({
-    ...it,
-    hidden: false,
-    carried: false,
-  }));
-
+  // Real apartment hiding spots
   const spots = [
     {
-      id: 'rollkueche',
-      label: 'Rollküche',
-      emoji: '🗄️',
-      note: 'max. 1!',
-      x: 110,
-      y: 138,
-      w: 72,
-      h: 44,
-      coreR: 22,
-      interactR: 58,
-      capacity: 1,
-      stored: [],
-      tipped: false,
-      solid: true,
-    },
-    {
-      id: 'sofa',
-      label: 'Ecksofa',
-      emoji: '🛋️',
-      x: 92,
-      y: 334,
-      w: 72,
-      h: 98,
-      coreR: 24,
-      interactR: 62,
-      capacity: 2,
-      stored: [],
-      solid: true,
-    },
-    {
-      id: 'waschmaschine',
-      label: 'Waschmaschine',
+      id: 'waschmaschine_truhe',
+      label: 'Waschmaschine & Truhe',
       emoji: '🫧',
-      x: 622,
-      y: 266,
-      w: 58,
-      h: 50,
-      coreR: 22,
-      interactR: 58,
+      x: 201,
+      y: 44,
+      w: 86,
+      h: 32,
+      interactR: 60,
       capacity: 2,
       stored: [],
-      solid: true,
+      solidRects: [{ x: 158, y: 28, w: 86, h: 32 }],
+      labelY: 70,
     },
     {
-      id: 'balkon',
-      label: 'Balkon-Kasten',
-      emoji: '🪴',
-      x: 696,
-      y: 116,
-      w: 96,
-      h: 36,
-      coreR: 18,
-      interactR: 58,
+      id: 'bad_regal',
+      label: 'Bad-Regal',
+      emoji: '🧴',
+      x: 311,
+      y: 42,
+      w: 106,
+      h: 28,
+      interactR: 60,
       capacity: 2,
       stored: [],
-      solid: true,
+      solidRects: [{ x: 258, y: 28, w: 106, h: 28 }],
+      labelY: 66,
     },
     {
-      id: 'aktenordner',
-      label: 'DIN-EN-9100 Ordner',
-      emoji: '📁',
-      x: 372,
-      y: 234,
-      w: 62,
-      h: 30,
-      coreR: 16,
+      id: 'flur_sideboard',
+      label: 'Flur-Sideboard',
+      emoji: '🗄️',
+      x: 401,
+      y: 171,
+      w: 50,
+      h: 22,
       interactR: 54,
       capacity: 1,
       stored: [],
-      solid: true,
+      solidRects: [{ x: 376, y: 160, w: 50, h: 22 }],
+      labelY: 193,
     },
     {
-      id: 'spuelkasten',
-      label: 'Spülkasten',
-      emoji: '🚽',
-      x: 742,
-      y: 386,
-      w: 44,
-      h: 64,
-      coreR: 18,
+      id: 'buero_schrank',
+      label: 'Büro-Schrank',
+      emoji: '🚪',
+      x: 509,
+      y: 87,
+      w: 34,
+      h: 114,
+      interactR: 64,
+      capacity: 2,
+      stored: [],
+      solidRects: [{ x: 492, y: 30, w: 34, h: 114 }],
+      labelX: 542,
+      labelY: 54,
+    },
+    {
+      id: 'buero_couch',
+      label: 'Büro-Couch',
+      emoji: '🛋️',
+      x: 719,
+      y: 141,
+      w: 138,
+      h: 38,
+      interactR: 68,
+      capacity: 2,
+      stored: [],
+      solidRects: [{ x: 650, y: 122, w: 138, h: 38 }],
+      labelY: 116,
+    },
+    {
+      id: 'architekten_kasten',
+      label: 'Architekten-Kasten',
+      emoji: '📐',
+      x: 609,
+      y: 183,
+      w: 58,
+      h: 28,
       interactR: 56,
       capacity: 1,
       stored: [],
-      solid: true,
+      solidRects: [{ x: 580, y: 169, w: 58, h: 28 }],
+      labelY: 207,
     },
     {
-      id: 'dielenboden',
-      label: 'Loser Dielenboden',
-      emoji: '🪵',
-      x: 448,
-      y: 330,
-      w: 76,
-      h: 36,
-      coreR: 0,
-      interactR: 56,
+      id: 'bett',
+      label: 'Schlafzimmer-Bett',
+      emoji: '🛏️',
+      x: 719,
+      y: 391,
+      w: 66,
+      h: 94,
+      interactR: 68,
       capacity: 2,
       stored: [],
-      solid: false, // Walkable! Creaks and spikes noise
-      creakPulse: 0,
+      solidRects: [{ x: 686, y: 344, w: 66, h: 94 }],
+      labelY: 334,
+    },
+    {
+      id: 'nachtkaestchen_l',
+      label: 'Nachtkästchen',
+      emoji: '🪔',
+      x: 662,
+      y: 419,
+      w: 28,
+      h: 38,
+      interactR: 54,
+      capacity: 1,
+      stored: [],
+      solidRects: [{ x: 648, y: 400, w: 28, h: 38 }],
+      hideLabel: true,
+    },
+    {
+      id: 'nachtkaestchen_r',
+      label: 'Nachtkästchen',
+      emoji: '🪔',
+      x: 776,
+      y: 419,
+      w: 28,
+      h: 38,
+      interactR: 54,
+      capacity: 1,
+      stored: [],
+      solidRects: [{ x: 762, y: 400, w: 28, h: 38 }],
+      hideLabel: true,
+    },
+    {
+      id: 'kuechenzeile',
+      label: 'Küchenzeile',
+      emoji: '🍳',
+      x: 170,
+      y: 416,
+      w: 124,
+      h: 40,
+      interactR: 64,
+      capacity: 2,
+      stored: [],
+      solidRects: [{ x: 108, y: 396, w: 124, h: 40 }],
+      labelY: 386,
+    },
+    {
+      id: 'pflanzen_truhe',
+      label: 'Pflanzen-Truhe',
+      emoji: '🪴',
+      x: 281,
+      y: 403,
+      w: 70,
+      h: 70,
+      interactR: 64,
+      capacity: 2,
+      stored: [],
+      solidRects: [{ x: 246, y: 368, w: 70, h: 70 }],
+      labelY: 358,
+    },
+    {
+      id: 'ecksofa',
+      label: 'Ecksofa',
+      emoji: '🛋️',
+      x: 562,
+      y: 416,
+      w: 140,
+      h: 88,
+      interactR: 78,
+      capacity: 2,
+      stored: [],
+      // Authentic L-shape around the Couchtisch
+      solidRects: [
+        { x: 492, y: 396, w: 140, h: 40 },
+        { x: 594, y: 344, w: 38, h: 92 },
+      ],
+      labelX: 544,
+      labelY: 388,
+    },
+    {
+      id: 'balkon_kasten',
+      label: 'Balkon-Kasten',
+      emoji: '🌿',
+      x: 59,
+      y: 278,
+      w: 58,
+      h: 24,
+      interactR: 58,
+      capacity: 1,
+      stored: [],
+      solidRects: [{ x: 30, y: 266, w: 58, h: 24 }],
+      labelY: 258,
     },
   ];
 
+  // Collect all fixed solid collision rectangles (walls + fixed furniture + hiding spot furniture)
+  const SPOT_RECTS = spots.flatMap((s) => s.solidRects);
+  const STATIC_COLLIDERS = [...WALLS, ...FIXED_FURNITURE, ...SPOT_RECTS];
+
+  // Spawn 1 or 2 pushable rolling desks at varied clear spots inside Wohnraum + Küche
+  const rollingDeskW = 58;
+  const rollingDeskH = 36;
+  const deskCount = Math.random() < 0.55 ? 2 : 1;
+  const rollingDesks = [];
+  const shuffledDeskSpawns = shuffleArray(ROLLING_DESK_SPAWNS);
+  for (const pt of shuffledDeskSpawns) {
+    if (rollingDesks.length >= deskCount) break;
+    const rx = pt.x - rollingDeskW / 2;
+    const ry = pt.y - rollingDeskH / 2;
+    const hitsStatic = STATIC_COLLIDERS.some((o) =>
+      rectsOverlap(rx, ry, rollingDeskW, rollingDeskH, o.x, o.y, o.w, o.h, 6)
+    );
+    const tooCloseToOther = rollingDesks.some((d) => dist(d.x, d.y, pt.x, pt.y) < 92);
+    if (!hitsStatic && !tooCloseToOther) {
+      rollingDesks.push({
+        id: `roll_desk_${rollingDesks.length + 1}`,
+        x: pt.x,
+        y: pt.y,
+        w: rollingDeskW,
+        h: rollingDeskH,
+        pushFlash: 0,
+        wheelPhase: 0,
+      });
+    }
+  }
+  // Guarantee at least 1 desk spawns even in worst case
+  if (rollingDesks.length === 0) {
+    rollingDesks.push({
+      id: 'roll_desk_1',
+      x: 392,
+      y: 238,
+      w: rollingDeskW,
+      h: rollingDeskH,
+      pushFlash: 0,
+      wheelPhase: 0,
+    });
+  }
+
+  // Dynamic raycast including both structural walls/pillar AND rolling desks (mobile cover!)
+  function castLightRay(ox, oy, angle, maxDist) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let best = maxDist;
+    for (const w of LIGHT_BLOCKING_WALLS) {
+      const x1 = w.x;
+      const y1 = w.y;
+      const x2 = w.x + w.w;
+      const y2 = w.y + w.h;
+      best = raySegmentHit(ox, oy, dx, dy, best, x1, y1, x2, y1);
+      best = raySegmentHit(ox, oy, dx, dy, best, x2, y1, x2, y2);
+      best = raySegmentHit(ox, oy, dx, dy, best, x2, y2, x1, y2);
+      best = raySegmentHit(ox, oy, dx, dy, best, x1, y2, x1, y1);
+    }
+    for (const d of rollingDesks) {
+      const x1 = d.x - d.w / 2;
+      const y1 = d.y - d.h / 2;
+      const x2 = d.x + d.w / 2;
+      const y2 = d.y + d.h / 2;
+      best = raySegmentHit(ox, oy, dx, dy, best, x1, y1, x2, y1);
+      best = raySegmentHit(ox, oy, dx, dy, best, x2, y1, x2, y2);
+      best = raySegmentHit(ox, oy, dx, dy, best, x2, y2, x1, y2);
+      best = raySegmentHit(ox, oy, dx, dy, best, x1, y2, x1, y1);
+    }
+    return best;
+  }
+
+  function hasLineOfSight(ax, ay, bx, by) {
+    const d = dist(ax, ay, bx, by);
+    if (d < 1) return true;
+    const ang = Math.atan2(by - ay, bx - ax);
+    const hit = castLightRay(ax, ay, ang, d);
+    return hit >= d - 4;
+  }
+
+  // Shuffle both evidence items and safe walkable spawn positions
+  const shuffledItems = shuffleArray(EVIDENCE_POOL).slice(0, totalItems);
+  const safeSpawns = shuffleArray(EVIDENCE_SPAWNS).filter((sp) => {
+    const hitsDesk = rollingDesks.some((d) =>
+      rectsOverlap(sp.x - 16, sp.y - 16, 32, 32, d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, 4)
+    );
+    return !hitsDesk;
+  });
+  const items = shuffledItems.map((it, idx) => {
+    const sp = safeSpawns[idx] || EVIDENCE_SPAWNS[idx % EVIDENCE_SPAWNS.length];
+    return {
+      ...it,
+      x: sp.x,
+      y: sp.y,
+      hidden: false,
+      carried: false,
+    };
+  });
+
+  // Player starts inside open living room clear of entrance & rolling desks
+  const initialPlayerPos = resolveCircleRects(
+    456,
+    252,
+    13,
+    [
+      ...STATIC_COLLIDERS,
+      ...rollingDesks.map((d) => ({ x: d.x - d.w / 2, y: d.y - d.h / 2, w: d.w, h: d.h })),
+    ]
+  );
+
   const player = {
-    x: 448,
-    y: 376,
-    r: 14,
+    x: initialPlayerPos.x,
+    y: initialPlayerPos.y,
+    r: 13,
     angle: -Math.PI / 2,
     speed: 178,
     walkPhase: 0,
@@ -386,15 +683,14 @@ export function launchRazziaV2(
   };
 
   let officers = [];
-  const ripples = []; // { x, y, r, maxR, alpha, color }
-  const particles = []; // steam, dust, sparkles
-  const notices = []; // subtle short diegetic callout tags (no onomatopoeia!)
+  const ripples = [];
+  const particles = [];
+  const notices = [];
   let coffeeSteamTimer = 0;
 
   // Input state
   const keys = new Set();
 
-  // Safe audio cue helper
   const playSfx = (name) => {
     try {
       if (deps?.sound && typeof deps.sound[name] === 'function') {
@@ -423,9 +719,9 @@ export function launchRazziaV2(
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp - 10,
-        r: 2.5 + Math.random() * 3,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.8,
+        r: 2.4 + Math.random() * 2.8,
+        life: 0.42 + Math.random() * 0.35,
+        maxLife: 0.77,
         color,
         kind: 'dot',
       });
@@ -434,13 +730,13 @@ export function launchRazziaV2(
 
   const spawnSteam = () => {
     particles.push({
-      x: COFFEE_POS.x + (Math.random() - 0.5) * 14,
-      y: COFFEE_POS.y - 12,
-      vx: (Math.random() - 0.5) * 14,
-      vy: -28 - Math.random() * 18,
-      r: 4 + Math.random() * 3.5,
-      life: 1.2 + Math.random() * 0.5,
-      maxLife: 1.7,
+      x: COFFEE_POS.x + (Math.random() - 0.5) * 12,
+      y: COFFEE_POS.y - 10,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -26 - Math.random() * 16,
+      r: 3.5 + Math.random() * 3.2,
+      life: 1.15 + Math.random() * 0.5,
+      maxLife: 1.65,
       color: 'rgba(255,251,235,0.88)',
       kind: 'steam',
     });
@@ -458,11 +754,12 @@ export function launchRazziaV2(
   // Mount Neo-Retro Pop-Art Shell
   const shell = mountComicStageShell(container, {
     title: isPanicRaid
-      ? '🚨 SENDLINGER DACHGESCHOSS-RAZZIA 2.0 (NOTFALL!)'
-      : '🚨 SENDLINGER DACHGESCHOSS-RAZZIA 2.0',
-    subtitle: 'Phase 1: Beweise verstecken (Rollküche beachten!) · Phase 2: SEK & Obermeier ablenken!',
+      ? '🚨 SENDLINGER WOHNUNGS-RAZZIA 2.4 (NOTFALL!)'
+      : '🚨 SENDLINGER WOHNUNGS-RAZZIA 2.4',
+    subtitle:
+      'Phase 1: Beweise verstecken & Roll-Tische als Deckung schieben · Phase 2: SEK & Obermeier ablenken!',
     controlsHint:
-      'WASD / Pfeiltasten oder Klick zum Laufen · [E] / [SPACE] Verstecken, Kaffee-Tarnung & Obermeier ablenken · [R] Bereit für SEK!',
+      'WASD / Pfeiltasten oder Klick zum Laufen · Roll-Tische einfach verschieben! · [E] / [SPACE] Verstecken, Kaffee & Ablenken · [R] Bereit für SEK!',
     accent: '#ef4444',
     hasHostAbort,
     onAbort: () =>
@@ -522,13 +819,13 @@ export function launchRazziaV2(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   let readyOverlay = mountReadyOverlay(stageWrapEl, {
-    title: 'Dachgeschoss-Razzia 2.0',
-    badge: isPanicRaid ? 'NOTFALL-RAZZIA' : '2 PHASEN · VERSTECKEN',
+    title: 'Wohnungs-Razzia 2.4',
+    badge: isPanicRaid ? 'NOTFALL-RAZZIA' : 'ECHTER GRUNDRISS · 2 PHASEN',
     playerColor: '#fbbf24',
     playerLabel: 'DEINE FIGUR IN DER WOHNUNG',
     accentColor: '#ef4444',
     controls: [
-      'WASD / Pfeiltasten oder Klick: Laufen',
+      'WASD / Pfeiltasten oder Klick: Laufen & Roll-Tische schieben',
       '[E] / [SPACE]: Verstecken & Kaffee-Tarnung',
       '[R]: Bereit für SEK-Durchsuchung',
     ],
@@ -591,14 +888,17 @@ export function launchRazziaV2(
 
     shell.setBadges([
       {
-        text: isPanicRaid ? 'NOTFALL-RAZZIA' : 'ÜBUNG',
+        text: isPanicRaid ? 'NOTFALL-RAZZIA' : 'ECHTER GRUNDRISS',
         tone: isPanicRaid ? 'rose' : 'amber',
       },
       {
         text: decoyActive ? '☕ Tarnung aktiv (-35%)' : '☕ Kaffee bereit',
         tone: decoyActive ? 'emerald' : 'ocean',
       },
-      ...(rollkuecheTipped ? [{ text: '🗄️ Rollküche gekippt', tone: 'rose' }] : []),
+      {
+        text: `🛞 ${rollingDesks.length} Roll-Tisch${rollingDesks.length > 1 ? 'e' : ''}`,
+        tone: 'slate',
+      },
     ]);
   };
 
@@ -609,16 +909,16 @@ export function launchRazziaV2(
         id: 'obermeier',
         name: 'Obermeier',
         isObermeier: true,
-        x: 448,
-        y: 416,
-        angle: -Math.PI / 2,
+        x: 456,
+        y: 184,
+        angle: Math.PI / 2,
         speed: isPanicRaid ? 96 : 86,
-        coneLen: 152,
+        coneLen: 158,
         coneHalf: 0.44,
-        patrolTargets: ['lounge', 'kitchen_mid', 'living_mid', 'bath_mid', 'balcony_mid'],
+        patrolTargets: ['living_north', 'kitchen_coffee', 'balcony_in', 'rug_mid', 'office_east', 'bed_mid'],
         patrolIdx: 0,
         path: [],
-        pauseTimer: 0.5,
+        pauseTimer: 0.45,
         luredTimer: 0,
         luredToCoffee: false,
       },
@@ -626,13 +926,13 @@ export function launchRazziaV2(
         id: 'sek1',
         name: 'SEK 1',
         isObermeier: false,
-        x: 422,
-        y: 426,
-        angle: -Math.PI / 2,
+        x: 444,
+        y: 174,
+        angle: Math.PI / 2,
         speed: isPanicRaid ? 90 : 80,
-        coneLen: 130,
+        coneLen: 136,
         coneHalf: 0.39,
-        patrolTargets: ['living_mid', 'living_sofa', 'hall_top', 'balcony_mid', 'kitchen_door'],
+        patrolTargets: ['bad2_in', 'bad1_in', 'living_sw', 'sofa_north', 'bed_mid'],
         patrolIdx: 0,
         path: [],
         pauseTimer: 0.9,
@@ -645,16 +945,16 @@ export function launchRazziaV2(
         id: 'sek2',
         name: 'SEK 2',
         isObermeier: false,
-        x: 474,
-        y: 426,
-        angle: -Math.PI / 2,
+        x: 470,
+        y: 174,
+        angle: Math.PI / 2,
         speed: 92,
-        coneLen: 130,
+        coneLen: 136,
         coneHalf: 0.39,
-        patrolTargets: ['bath_mid', 'bath_wc', 'balcony_mid', 'study_nook', 'kitchen_south'],
+        patrolTargets: ['office_east', 'bed_mid', 'rug_west', 'balcony_in', 'bad1_in'],
         patrolIdx: 0,
         path: [],
-        pauseTimer: 1.3,
+        pauseTimer: 1.35,
         luredTimer: 0,
         luredToCoffee: false,
       });
@@ -674,25 +974,21 @@ export function launchRazziaV2(
     timeLeft = phase2Duration;
     distractCooldown = 0;
     spawnOfficers();
-    spawnRipple(DOOR_POS.x, DOOR_POS.y, 120, '#ef4444');
-    addNotice(DOOR_POS.x, DOOR_POS.y - 38, 'SEK stürmt herein!', '#fecaca', 1.8);
+    spawnRipple(DOOR_POS.x, DOOR_POS.y + 12, 125, '#ef4444');
+    addNotice(DOOR_POS.x, DOOR_POS.y + 42, 'SEK stürmt herein!', '#fecaca', 1.8);
     screenShake = 0.25;
     playSfx('playHit');
     syncHud();
   }
 
   function autoStashRemainingSafely() {
-    // If carrying, release back to items pool for safe distribution
     if (carrying) {
       carrying.carried = false;
       carrying = null;
     }
     for (const it of items) {
       if (it.hidden) continue;
-      // Prefer non-tipped spots with available capacity; avoid tipping rollkueche
-      const safeSpot =
-        spots.find((s) => s.id !== 'rollkueche' && !s.tipped && s.stored.length < s.capacity) ||
-        spots.find((s) => !s.tipped && s.stored.length < s.capacity);
+      const safeSpot = spots.find((s) => s.stored.length < s.capacity);
       if (safeSpot) {
         it.hidden = true;
         it.carried = false;
@@ -706,57 +1002,20 @@ export function launchRazziaV2(
     if (decoyActive) return false;
     decoyActive = true;
     noise = Math.min(100, noise + 4);
-    spawnRipple(COFFEE_POS.x, COFFEE_POS.y, 72, '#10b981');
-    spawnDust(COFFEE_POS.x, COFFEE_POS.y - 6, 8, '#fde68a');
+    spawnRipple(COFFEE_POS.x, COFFEE_POS.y, 70, '#10b981');
+    spawnDust(COFFEE_POS.x, COFFEE_POS.y + 4, 8, '#fde68a');
     for (let i = 0; i < 4; i++) spawnSteam();
-    addNotice(COFFEE_POS.x, COFFEE_POS.y - 28, 'Kaffee-Tarnung aktiv! (-35%)', '#bbf7d0', 1.8);
+    addNotice(COFFEE_POS.x, COFFEE_POS.y + 38, 'Kaffee-Tarnung aktiv! (-35%)', '#bbf7d0', 1.8);
     playSfx('playPickup');
     syncHud();
     return true;
   }
 
-  function triggerRollkuecheTip(spot) {
-    if (spot.tipped) return;
-    spot.tipped = true;
-    rollkuecheTipped = true;
-    stunTimer = 1.6;
-    noise = Math.min(100, noise + 25);
-    hpDamage += 8;
-    screenShake = 0.42;
-    spawnRipple(spot.x, spot.y, 92, '#ef4444');
-    spawnDust(spot.x, spot.y, 14, '#fca5a5');
-    addNotice(spot.x, spot.y - 34, 'Überladen! Gekippt! (-8 HP, 1.6s)', '#fecaca', 2.0);
-    // Push player gently away
-    const ang = Math.atan2(player.y - spot.y, player.x - spot.x) || 0;
-    const pushed = resolveCircleWalls(
-      player.x + Math.cos(ang) * 24,
-      player.y + Math.sin(ang) * 24,
-      player.r,
-      WALLS
-    );
-    player.x = pushed.x;
-    player.y = pushed.y;
-    player.target = null;
-    playSfx('playHit');
-    syncHud();
-  }
-
   function stashItemIntoSpot(spot, explicitAction = false) {
-    if (!carrying || spot.tipped) return false;
+    if (!carrying) return false;
     if (spot.stored.length >= spot.capacity) {
-      if (spot.id === 'rollkueche') {
-        if (explicitAction || rollkuecheArmedByBump) {
-          triggerRollkuecheTip(spot);
-          rollkuecheArmedByBump = false;
-          return true;
-        }
-        rollkuecheArmedByBump = true;
-        spawnRipple(spot.x, spot.y, 50, '#f97316');
-        addNotice(spot.x, spot.y - 30, 'MAX 1! Nochmals [E] riskant', '#fed7aa', 1.4);
-        return false;
-      }
       if (explicitAction) {
-        addNotice(spot.x, spot.y - 26, 'Voll!', '#fde68a', 0.9);
+        addNotice(spot.x, spot.y - 24, 'Voll!', '#fde68a', 0.9);
       }
       return false;
     }
@@ -768,18 +1027,17 @@ export function launchRazziaV2(
     spot.stored.push(it);
     hiddenCount += 1;
 
-    const addNoise = spot.id === 'rollkueche' ? 18 : 12;
     if (phase === 'scramble') {
-      noise = Math.min(100, noise + addNoise);
+      noise = Math.min(100, noise + 11);
     }
     spawnRipple(spot.x, spot.y, 56, '#10b981');
     spawnDust(spot.x, spot.y, 8, '#bbf7d0');
-    addNotice(spot.x, spot.y - 28, `Versteckt: ${it.emoji}`, '#bbf7d0', 1.15);
+    addNotice(spot.x, spot.y - 26, `Versteckt: ${it.emoji}`, '#bbf7d0', 1.15);
     playSfx('playPickup');
 
     if (phase === 'scramble' && hiddenCount === totalItems && phase2DelayTimer <= 0) {
       phase2DelayTimer = 0.7;
-      addNotice(player.x, player.y - 32, 'Alles versteckt! SEK naht...', '#fef08a', 1.3);
+      addNotice(player.x, player.y - 30, 'Alles versteckt! SEK naht...', '#fef08a', 1.3);
     }
     syncHud();
     return true;
@@ -791,18 +1049,25 @@ export function launchRazziaV2(
     if (!obermeier) return false;
 
     distractCooldown = 3.5;
-    const targetPt = decoyActive ? { x: COFFEE_POS.x, y: COFFEE_POS.y } : { x: player.x, y: player.y };
+    const targetPt = decoyActive
+      ? { x: 156, y: 216 }
+      : { x: player.x, y: player.y };
     const startNode = nearestNavNode(obermeier.x, obermeier.y);
     const goalNode = nearestNavNode(targetPt.x, targetPt.y);
     obermeier.path = findPath(startNode, goalNode);
     obermeier.pauseTimer = 0;
-    obermeier.luredTimer = decoyActive ? 5.2 : 4.0;
+    obermeier.luredTimer = decoyActive ? 5.4 : 4.0;
     obermeier.luredToCoffee = decoyActive;
 
-    spawnRipple(targetPt.x, targetPt.y, 95, decoyActive ? '#10b981' : '#38bdf8');
+    spawnRipple(
+      decoyActive ? COFFEE_POS.x : targetPt.x,
+      decoyActive ? COFFEE_POS.y : targetPt.y,
+      95,
+      decoyActive ? '#10b981' : '#38bdf8'
+    );
     addNotice(
-      targetPt.x,
-      targetPt.y - 28,
+      decoyActive ? COFFEE_POS.x : targetPt.x,
+      decoyActive ? COFFEE_POS.y + 38 : targetPt.y - 28,
       decoyActive ? 'Obermeier riecht Kaffee!' : 'Obermeier abgelenkt!',
       decoyActive ? '#bbf7d0' : '#bae6fd',
       1.6
@@ -812,17 +1077,27 @@ export function launchRazziaV2(
     return true;
   }
 
+  function spotDist(px, py, s) {
+    let best = Infinity;
+    for (const r of s.solidRects) {
+      const cx = clamp(px, r.x, r.x + r.w);
+      const cy = clamp(py, r.y, r.y + r.h);
+      best = Math.min(best, dist(px, py, cx, cy));
+    }
+    return best;
+  }
+
   function findNearestInteractable() {
     const coffeeDist = dist(player.x, player.y, COFFEE_POS.x, COFFEE_POS.y);
-    const canCoffee = !decoyActive && coffeeDist <= 60;
+    const canCoffee = !decoyActive && coffeeDist <= 66;
 
     if (carrying) {
       let bestSpot = null;
       let bestD = Infinity;
       for (const s of spots) {
-        if (s.tipped) continue;
-        const d = dist(player.x, player.y, s.x, s.y);
-        if (d <= s.interactR && d < bestD) {
+        const d = spotDist(player.x, player.y, s);
+        const reach = Math.max(36, s.interactR - 22);
+        if (d <= reach && d < bestD) {
           bestD = d;
           bestSpot = s;
         }
@@ -851,7 +1126,7 @@ export function launchRazziaV2(
   }
 
   function performContextAction() {
-    if (finished || stunTimer > 0) return;
+    if (finished) return;
 
     const hit = findNearestInteractable();
     if (hit) {
@@ -906,7 +1181,7 @@ export function launchRazziaV2(
 
     const extras = [];
     if (decoyActive) extras.push('☕ Kaffee-Tarnung aktiv');
-    if (rollkuecheTipped) extras.push('🗄️ Rollküche gekippt (-8 HP)');
+    extras.push(`🛞 ${rollingDesks.length} Roll-Tisch${rollingDesks.length > 1 ? 'e' : ''} im Einsatz`);
     if (escapedClean) extras.push(`+${loveBonus} Liebe`);
     else extras.push(`-${penaltyCash}€ Strafe${loveBonus > 0 ? ` · +${loveBonus} Liebe` : ''}`);
 
@@ -1003,8 +1278,8 @@ export function launchRazziaV2(
     const sx = CW / Math.max(1, rect.width);
     const sy = CH / Math.max(1, rect.height);
     return {
-      x: clamp((e.clientX - rect.left) * sx, 38, CW - 38),
-      y: clamp((e.clientY - rect.top) * sy, 38, CH - 38),
+      x: clamp((e.clientX - rect.left) * sx, 28, CW - 28),
+      y: clamp((e.clientY - rect.top) * sy, 28, CH - 28),
     };
   };
 
@@ -1013,10 +1288,10 @@ export function launchRazziaV2(
     const pt = canvasCoordsFromEvent(e);
 
     // Check click on Coffee station
-    if (!decoyActive && dist(pt.x, pt.y, COFFEE_POS.x, COFFEE_POS.y) <= 34) {
+    if (!decoyActive && dist(pt.x, pt.y, COFFEE_POS.x, COFFEE_POS.y) <= 36) {
       player.target = {
         x: COFFEE_POS.x,
-        y: COFFEE_POS.y + 18,
+        y: COFFEE_POS.y + 38,
         onArrive: () => brewCoffee(),
       };
       spawnRipple(COFFEE_POS.x, COFFEE_POS.y, 38, '#10b981');
@@ -1025,20 +1300,22 @@ export function launchRazziaV2(
 
     // Check click on hiding spot
     for (const s of spots) {
-      if (Math.abs(pt.x - s.x) <= s.w * 0.56 && Math.abs(pt.y - s.y) <= s.h * 0.56) {
-        if (carrying && !s.tipped) {
-          if (dist(player.x, player.y, s.x, s.y) <= s.interactR) {
-            stashItemIntoSpot(s, true);
-          } else {
-            player.target = {
-              x: s.x,
-              y: s.y,
-              onArrive: () => stashItemIntoSpot(s, true),
-            };
-            spawnRipple(s.x, s.y, 38, s.id === 'rollkueche' ? '#f97316' : '#38bdf8');
-          }
-          return;
+      const hitSpot = s.solidRects.some(
+        (r) => pt.x >= r.x - 8 && pt.x <= r.x + r.w + 8 && pt.y >= r.y - 8 && pt.y <= r.y + r.h + 8
+      );
+      if (hitSpot && carrying) {
+        if (spotDist(player.x, player.y, s) <= Math.max(36, s.interactR - 20)) {
+          stashItemIntoSpot(s, true);
+        } else {
+          player.target = {
+            x: s.x,
+            y: s.y,
+            spotRef: s,
+            onArrive: () => stashItemIntoSpot(s, true),
+          };
+          spawnRipple(s.x, s.y, 38, '#38bdf8');
         }
+        return;
       }
     }
 
@@ -1098,6 +1375,16 @@ export function launchRazziaV2(
     finished,
     readyWaiting: Boolean(readyOverlay?.isWaiting()),
     hasExitBtn: Boolean(container.querySelector('[data-plf-finish-exit="1"]')),
+    floorplan: 'real_apartment_v24',
+    rollingDesksCount: rollingDesks.length,
+    rollingDesks: rollingDesks.map((d) => ({
+      id: d.id,
+      x: Math.round(d.x),
+      y: Math.round(d.y),
+      w: d.w,
+      h: d.h,
+    })),
+    evidenceLabels: items.map((it) => it.label),
   });
 
   const forcePhase2Hook = () => {
@@ -1118,12 +1405,6 @@ export function launchRazziaV2(
 
   // Update Simulation
   function updatePlayer(dt) {
-    if (stunTimer > 0) {
-      stunTimer = Math.max(0, stunTimer - dt);
-      player.moving = false;
-      return;
-    }
-
     let vx = 0;
     let vy = 0;
     if (keys.has('w') || keys.has('arrowup')) vy -= 1;
@@ -1142,11 +1423,16 @@ export function launchRazziaV2(
       } else {
         vx = dx / d;
         vy = dy / d;
-        // Also fire onArrive early if within spot interact range
-        if (player.target.onArrive && d <= 42) {
-          const cb = player.target.onArrive;
-          player.target = null;
-          cb();
+        if (player.target.onArrive) {
+          const arrivedSpot =
+            player.target.spotRef &&
+            spotDist(player.x, player.y, player.target.spotRef) <=
+              Math.max(36, player.target.spotRef.interactR - 20);
+          if (arrivedSpot || d <= 44) {
+            const cb = player.target.onArrive;
+            player.target = null;
+            cb();
+          }
         }
       }
     }
@@ -1154,47 +1440,77 @@ export function launchRazziaV2(
     const mag = Math.hypot(vx, vy);
     player.moving = mag > 0.01;
     if (player.moving) {
-      const nx = vx / mag;
-      const ny = vy / mag;
+      const dirX = vx / mag;
+      const dirY = vy / mag;
       const spd = carrying ? player.speed * 0.92 : player.speed;
-      let nextX = player.x + nx * spd * dt;
-      let nextY = player.y + ny * spd * dt;
-      const resolved = resolveCircleWalls(nextX, nextY, player.r, WALLS);
-      nextX = resolved.x;
-      nextY = resolved.y;
+      let nextX = player.x + dirX * spd * dt;
+      let nextY = player.y + dirY * spd * dt;
 
-      // Gentle push-out from solid furniture cores (keeps player out of sofa/washer graphic)
-      for (const s of spots) {
-        if (!s.solid || s.coreR <= 0) continue;
-        const dx = nextX - s.x;
-        const dy = nextY - s.y;
-        const d = Math.hypot(dx, dy);
-        const minD = player.r + s.coreR;
-        if (d < minD && d > 1e-4) {
-          nextX += (dx / d) * (minD - d);
-          nextY += (dy / d) * (minD - d);
+      // Resolve against static walls & fixed furniture first
+      const resolvedStatic = resolveCircleRects(nextX, nextY, player.r, STATIC_COLLIDERS);
+      nextX = resolvedStatic.x;
+      nextY = resolvedStatic.y;
+
+      // Pushable rolling desks (slide smoothly over parquet & runner rug!)
+      let pushedAnyDesk = false;
+      for (const d of rollingDesks) {
+        const rx = d.x - d.w / 2;
+        const ry = d.y - d.h / 2;
+        const cx = clamp(nextX, rx, rx + d.w);
+        const cy = clamp(nextY, ry, ry + d.h);
+        const dx = nextX - cx;
+        const dy = nextY - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < player.r * player.r) {
+          // Push desk along player movement vector scaled for weighty caster feel
+          const pushDist = spd * 0.72 * dt;
+          const prevX = d.x;
+          const prevY = d.y;
+          const otherDeskRects = rollingDesks
+            .filter((o) => o !== d)
+            .map((o) => ({ x: o.x - o.w / 2, y: o.y - o.h / 2, w: o.w, h: o.h }));
+          const clamped = resolveRectAgainstObstacles(
+            rx + dirX * pushDist,
+            ry + dirY * pushDist,
+            d.w,
+            d.h,
+            [...STATIC_COLLIDERS, ...otherDeskRects]
+          );
+          d.x = clamped.x + d.w / 2;
+          d.y = clamped.y + d.h / 2;
+          const moved = Math.hypot(d.x - prevX, d.y - prevY);
+          if (moved > 0.05) {
+            pushedAnyDesk = true;
+            d.pushFlash = 0.25;
+            d.wheelPhase += moved * 0.35;
+            if (Math.random() < dt * 10) {
+              spawnDust(d.x + (Math.random() - 0.5) * d.w * 0.7, d.y + d.h * 0.45, 1, '#e7d5b8');
+            }
+          }
+          // Keep player cleanly outside desk rect after pushing
+          const pOut = resolveCircleRects(nextX, nextY, player.r, [
+            { x: d.x - d.w / 2, y: d.y - d.h / 2, w: d.w, h: d.h },
+          ]);
+          nextX = pOut.x;
+          nextY = pOut.y;
         }
       }
-      player.x = nextX;
-      player.y = nextY;
-      player.angle = Math.atan2(ny, nx);
+
+      // Final safety pass against static walls (in case desk blocked push-back)
+      const finalPos = resolveCircleRects(nextX, nextY, player.r, STATIC_COLLIDERS);
+      player.x = finalPos.x;
+      player.y = finalPos.y;
+      player.angle = Math.atan2(dirY, dirX);
       player.walkPhase += dt * 11;
+
+      if (pushedAnyDesk && phase === 'scramble') {
+        noise = Math.min(100, noise + 14 * dt);
+      }
     }
 
-    // Check Dielenboden creaking plank noise
-    const plank = spots.find((s) => s.id === 'dielenboden');
-    if (plank) {
-      plank.creakPulse = Math.max(0, plank.creakPulse - dt * 2.2);
-      const onPlank =
-        Math.abs(player.x - plank.x) <= plank.w * 0.5 &&
-        Math.abs(player.y - plank.y) <= plank.h * 0.5;
-      if (onPlank && player.moving && phase === 'scramble') {
-        noise = Math.min(100, noise + 38 * dt);
-        plank.creakPulse = 1;
-        if (Math.random() < dt * 8) {
-          spawnDust(player.x, player.y + 8, 1, '#fde68a');
-        }
-      }
+    // Decay rolling desk visual feedback
+    for (const d of rollingDesks) {
+      if (d.pushFlash > 0) d.pushFlash = Math.max(0, d.pushFlash - dt);
     }
 
     // Auto-pickup evidence on walk-over
@@ -1212,31 +1528,26 @@ export function launchRazziaV2(
       }
     }
 
-    // Auto-stash on direct bump for safe spots; Rollkueche overloaded only on explicit [E]/2nd bump
-    let touchingFullRollkueche = false;
+    // Auto-stash on direct touch with an open hiding spot
     if (carrying) {
       for (const s of spots) {
-        if (s.tipped) continue;
-        const d = dist(player.x, player.y, s.x, s.y);
-        const bumpD = s.solid ? player.r + s.coreR + 10 : 24;
-        if (d <= bumpD) {
-          if (s.id === 'rollkueche' && s.stored.length >= s.capacity) {
-            touchingFullRollkueche = true;
-            if (!rollkuecheWasTouching) {
-              stashItemIntoSpot(s, false);
-            }
-          } else if (s.stored.length < s.capacity) {
-            stashItemIntoSpot(s, false);
-            break;
-          }
+        if (s.stored.length >= s.capacity) continue;
+        if (spotDist(player.x, player.y, s) <= player.r + 7) {
+          stashItemIntoSpot(s, false);
+          break;
         }
       }
     }
-    rollkuecheWasTouching = touchingFullRollkueche;
   }
 
   function updateOfficers(dt) {
     let seenSuspicion = 0;
+    const deskRects = rollingDesks.map((d) => ({
+      x: d.x - d.w / 2,
+      y: d.y - d.h / 2,
+      w: d.w,
+      h: d.h,
+    }));
 
     for (const o of officers) {
       if (o.luredTimer > 0) {
@@ -1245,27 +1556,26 @@ export function launchRazziaV2(
 
       if (o.pauseTimer > 0) {
         o.pauseTimer = Math.max(0, o.pauseTimer - dt);
-        // Gentle flashlight sweep while pausing
         o.angle += Math.sin(elapsed * 2.1 + (o.isObermeier ? 0 : 1.7)) * dt * 1.1;
       } else {
         let wp = null;
         if (o.path.length > 0) {
-          const n = NAV_NODES[o.path[0]];
-          wp = n;
+          wp = NAV_NODES[o.path[0]];
         } else if (o.luredTimer > 0 && o.luredToCoffee) {
-          wp = { x: COFFEE_POS.x + 28, y: COFFEE_POS.y + 18 };
+          wp = { x: 156, y: 216 };
         }
 
         if (wp) {
           const dx = wp.x - o.x;
           const dy = wp.y - o.y;
           const d = Math.hypot(dx, dy);
-          if (d <= 10) {
+          if (d <= 12) {
             if (o.path.length > 0) {
               o.path.shift();
               if (o.path.length === 0) {
-                o.pauseTimer = o.luredTimer > 0 && o.luredToCoffee ? 2.8 : 1.05;
+                o.pauseTimer = o.luredTimer > 0 && o.luredToCoffee ? 3.0 : 1.05;
                 if (o.luredToCoffee && o.luredTimer > 0) {
+                  o.angle = -Math.PI / 2;
                   addNotice(o.x, o.y - 28, 'Kaffee & Kuchen!', '#bbf7d0', 1.4);
                 }
               }
@@ -1277,11 +1587,16 @@ export function launchRazziaV2(
             const diff = normAngle(desiredAngle - o.angle);
             o.angle += clamp(diff, -5.5 * dt, 5.5 * dt);
             const spd = o.luredTimer > 0 ? o.speed * 1.12 : o.speed;
-            o.x += (dx / d) * spd * dt;
-            o.y += (dy / d) * spd * dt;
+            const nextPos = resolveCircleRects(
+              o.x + (dx / d) * spd * dt,
+              o.y + (dy / d) * spd * dt,
+              12,
+              deskRects
+            );
+            o.x = nextPos.x;
+            o.y = nextPos.y;
           }
         } else {
-          // Pick next patrol room waypoint
           o.patrolIdx = (o.patrolIdx + 1) % o.patrolTargets.length;
           const nextKey = o.patrolTargets[o.patrolIdx];
           o.path = findPath(nearestNavNode(o.x, o.y), nextKey);
@@ -1289,7 +1604,7 @@ export function launchRazziaV2(
         }
       }
 
-      // Cone detection check (ray-clipped against structural walls)
+      // Ray-clipped cone detection (blocked by walls, pillar & rolling desks!)
       const inCone = (tx, ty) => {
         const d = dist(o.x, o.y, tx, ty);
         if (d > o.coneLen) return false;
@@ -1298,19 +1613,16 @@ export function launchRazziaV2(
         return hasLineOfSight(o.x, o.y, tx, ty);
       };
 
-      // Unhidden floor items inside cone
       for (const it of items) {
         if (!it.hidden && !it.carried && inCone(it.x, it.y)) {
           seenSuspicion += 42;
         }
       }
 
-      // Carrying an unhidden item right in front of an officer
       if (carrying && inCone(player.x, player.y)) {
         seenSuspicion += 36;
       }
 
-      // Loaded hiding spots inside cone
       const decoyMult = decoyActive ? 0.65 : 1;
       for (const s of spots) {
         if (s.stored.length > 0 && inCone(s.x, s.y)) {
@@ -1331,7 +1643,6 @@ export function launchRazziaV2(
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 1.4);
     if (noisePenaltyFlash > 0) noisePenaltyFlash = Math.max(0, noisePenaltyFlash - dt);
 
-    // Coffee steam curls
     if (decoyActive) {
       coffeeSteamTimer -= dt;
       if (coffeeSteamTimer <= 0) {
@@ -1340,7 +1651,6 @@ export function launchRazziaV2(
       }
     }
 
-    // Update particles/ripples/notices even on end screen briefly for smoothness
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
       rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 6.5) + dt * 28;
@@ -1369,11 +1679,10 @@ export function launchRazziaV2(
     if (phase === 'scramble') {
       timeLeft -= dt;
 
-      // Noise mechanics
       if (player.moving) {
-        noise = Math.min(100, noise + 6 * dt);
+        noise = Math.min(100, noise + 5.5 * dt);
       }
-      noise = Math.max(0, noise - (player.moving ? 4 : 14) * dt);
+      noise = Math.max(0, noise - (player.moving ? 4 : 15) * dt);
 
       if (noise >= 100) {
         noise = 35;
@@ -1413,450 +1722,432 @@ export function launchRazziaV2(
     syncHud();
   }
 
-  // Rendering Functions (Illustrated Neo-Retro Pop-Art Sendling Attic)
-  function drawAtticBackground() {
-    // Deep dusk framing outside walls
-    ctx.fillStyle = '#182032';
-    ctx.fillRect(0, 0, CW, CH);
-
-    // Subtle diagonal attic wood rafters on left & right eaves
+  // Rendering Functions — Real Apartment Floorplan (Neo-Retro Pop-Art)
+  function drawWoodParquet(x, y, w, h, baseColor = '#d9a773', lineColor = 'rgba(92, 52, 24, 0.24)') {
     ctx.save();
-    for (const side of ['left', 'right']) {
-      const rx = side === 'left' ? 0 : CW - 28;
-      const grad = ctx.createLinearGradient(rx, 0, rx + 28, 0);
-      grad.addColorStop(0, side === 'left' ? '#3b2416' : '#6b4226');
-      grad.addColorStop(1, side === 'left' ? '#6b4226' : '#3b2416');
-      ctx.fillStyle = grad;
-      ctx.fillRect(rx, 0, 28, CH);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      for (let y = 36; y < CH; y += 64) {
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(x, y, w, h);
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 1.2;
+    for (let py = y; py < y + h; py += 16) {
+      ctx.beginPath();
+      ctx.moveTo(x, py);
+      ctx.lineTo(x + w, py);
+      ctx.stroke();
+      const offset = ((py / 16) | 0) % 2 === 0 ? 0 : 34;
+      for (let px = x + offset; px < x + w; px += 68) {
         ctx.beginPath();
-        ctx.moveTo(rx, y);
-        ctx.lineTo(rx + 28, y + (side === 'left' ? 14 : -14));
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, py + 16);
         ctx.stroke();
       }
     }
-    ctx.restore();
-
-    // 1. LIVING ROOM + UPPER LOUNGE (warm honey hardwood planks)
-    ctx.fillStyle = '#d9a773';
-    ctx.fillRect(28, 196, 304, 248);
-    ctx.fillRect(294, 26, 232, 184);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(28, 196, 304, 248);
-    ctx.rect(294, 26, 232, 184);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(92, 52, 24, 0.28)';
-    ctx.lineWidth = 1.4;
-    for (let y = 26; y < 444; y += 18) {
-      ctx.beginPath();
-      ctx.moveTo(28, y);
-      ctx.lineTo(526, y);
-      ctx.stroke();
-      const offset = ((y / 18) | 0) % 2 === 0 ? 0 : 42;
-      for (let x = 34 + offset; x < 526; x += 84) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + 18);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-
-    // Skylight glow rectangle in upper living lounge
-    ctx.save();
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
-    ctx.beginPath();
-    ctx.moveTo(352, 42);
-    ctx.lineTo(482, 42);
-    ctx.lineTo(466, 134);
-    ctx.lineTo(336, 134);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(254, 249, 195, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // Skylight muntin bars
-    ctx.beginPath();
-    ctx.moveTo(417, 42);
-    ctx.lineTo(401, 134);
-    ctx.moveTo(344, 88);
-    ctx.lineTo(474, 88);
-    ctx.stroke();
-    ctx.restore();
-
-    // Persian-style accent rug in living room
-    drawInkRect(ctx, 132, 256, 166, 146, 6, '#9f1239', INK, 2.5);
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(141, 265, 148, 128);
-    ctx.fillStyle = '#1e3a5f';
-    ctx.fillRect(150, 274, 130, 110);
-    // Diamond center medallion
-    ctx.fillStyle = '#e11d48';
-    ctx.beginPath();
-    ctx.moveTo(215, 290);
-    ctx.lineTo(256, 329);
-    ctx.lineTo(215, 368);
-    ctx.lineTo(174, 329);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(215, 329, 11, 0, Math.PI * 2);
-    ctx.fill();
-    // Rug fringe
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = 2;
-    for (let x = 140; x <= 290; x += 10) {
-      ctx.beginPath();
-      ctx.moveTo(x, 256);
-      ctx.lineTo(x, 250);
-      ctx.moveTo(x, 402);
-      ctx.lineTo(x, 408);
-      ctx.stroke();
-    }
-
-    // 2. KITCHEN (top-left retro cream/charcoal checkerboard)
-    const tile = 24;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(28, 26, 268, 172);
-    ctx.clip();
-    for (let gy = 0; gy < 8; gy++) {
-      for (let gx = 0; gx < 12; gx++) {
-        ctx.fillStyle = (gx + gy) % 2 === 0 ? '#f5efe0' : '#334155';
-        ctx.fillRect(28 + gx * tile, 26 + gy * tile, tile, tile);
-      }
-    }
-    ctx.restore();
-
-    // Kitchen counter strip along top wall
-    drawInkRect(ctx, 30, 28, 206, 42, 4, '#e2e8f0', INK, 2.5);
-    // Butcher strip lip
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(32, 62, 202, 6);
-    // Sink basin
-    drawInkRect(ctx, 56, 36, 54, 24, 5, '#cbd5e1', INK, 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(83, 48, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    // Retro 4-burner stove
-    drawInkRect(ctx, 148, 34, 64, 28, 4, '#1e293b', INK, 2);
-    for (const [bx, by] of [
-      [164, 42],
-      [196, 42],
-      [164, 54],
-      [196, 54],
-    ]) {
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(bx, by, 5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // 3. BALCONY (top-right terracotta tiles + Munich dusk skyline beyond iron railing)
-    const sky = ctx.createLinearGradient(526, 26, 526, 82);
-    sky.addColorStop(0, '#1e1b4b');
-    sky.addColorStop(0.55, '#831843');
-    sky.addColorStop(1, '#f59e0b');
-    ctx.fillStyle = sky;
-    ctx.fillRect(526, 26, 266, 56);
-
-    // Subtle stars & crescent glow
-    ctx.fillStyle = '#fef9c3';
-    for (const [sx, sy] of [
-      [554, 38],
-      [598, 34],
-      [650, 40],
-      [742, 36],
-      [774, 44],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(sx, sy, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Munich dusk roof silhouette with Frauenkirche twin onion domes
-    ctx.fillStyle = '#111827';
-    ctx.beginPath();
-    ctx.moveTo(526, 82);
-    ctx.lineTo(526, 62);
-    ctx.lineTo(558, 56);
-    ctx.lineTo(574, 68);
-    ctx.lineTo(604, 68);
-    ctx.lineTo(618, 52);
-    ctx.lineTo(648, 52);
-    ctx.lineTo(654, 64);
-    ctx.lineTo(676, 64);
-    // Twin towers
-    ctx.lineTo(676, 36);
-    ctx.lineTo(690, 36);
-    ctx.lineTo(690, 56);
-    ctx.lineTo(698, 56);
-    ctx.lineTo(698, 34);
-    ctx.lineTo(712, 34);
-    ctx.lineTo(712, 62);
-    ctx.lineTo(756, 54);
-    ctx.lineTo(792, 66);
-    ctx.lineTo(792, 82);
-    ctx.closePath();
-    ctx.fill();
-    // Onion domes
-    ctx.beginPath();
-    ctx.arc(683, 35, 7, 0, Math.PI * 2);
-    ctx.arc(705, 33, 7, 0, Math.PI * 2);
-    ctx.fill();
-    // Warm lit distant attic windows
-    ctx.fillStyle = '#fbbf24';
-    for (const [wx, wy] of [
-      [548, 66],
-      [626, 60],
-      [636, 60],
-      [742, 66],
-      [764, 68],
-    ]) {
-      ctx.fillRect(wx, wy, 5, 6);
-    }
-
-    // Terracotta balcony tiles
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(526, 82, 266, 144);
-    ctx.clip();
-    for (let y = 82; y < 228; y += 24) {
-      for (let x = 526; x < 792; x += 24) {
-        ctx.fillStyle = ((x / 24 + y / 24) | 0) % 2 === 0 ? '#c2593f' : '#b24c34';
-        ctx.fillRect(x, y, 24, 24);
-        ctx.strokeStyle = 'rgba(67, 20, 7, 0.35)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(x, y, 24, 24);
-      }
-    }
-    ctx.restore();
-
-    // Wrought-iron balcony railing
-    ctx.fillStyle = '#1f2937';
-    ctx.fillRect(526, 74, 266, 8);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(526, 74, 266, 8);
-    for (let rx = 538; rx < 790; rx += 16) {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(rx, 66, 3, 14);
-    }
-
-    // 4. HALLWAY / STUDY (center-bottom warm walnut + runner)
-    ctx.fillStyle = '#c49b72';
-    ctx.fillRect(332, 208, 236, 236);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(332, 208, 236, 236);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(68, 40, 20, 0.25)';
-    ctx.lineWidth = 1.3;
-    for (let x = 332; x < 568; x += 20) {
-      ctx.beginPath();
-      ctx.moveTo(x, 208);
-      ctx.lineTo(x, 444);
-      ctx.stroke();
-    }
-    ctx.restore();
-    // Hallway runner rug
-    drawInkRect(ctx, 412, 224, 72, 198, 5, '#334155', INK, 2);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(419, 231, 58, 184);
-
-    // 5. BATHROOM (bottom-right cool slate/teal ceramic tiles)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(568, 228, 224, 216);
-    ctx.clip();
-    for (let y = 228; y < 444; y += 22) {
-      for (let x = 568; x < 792; x += 22) {
-        ctx.fillStyle = ((x / 22 + y / 22) | 0) % 2 === 0 ? '#bae6fd' : '#7dd3fc';
-        ctx.fillRect(x, y, 22, 22);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x, y, 22, 22);
-      }
-    }
-    ctx.restore();
-
-    // Shower corner & teal bath mat
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
-    ctx.beginPath();
-    ctx.moveTo(792, 228);
-    ctx.lineTo(792, 316);
-    ctx.arc(792, 228, 88, Math.PI / 2, Math.PI, false);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(792, 228, 88, Math.PI / 2, Math.PI, false);
-    ctx.stroke();
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(762, 258, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawInkRect(ctx, 648, 344, 54, 34, 8, '#0d9488', INK, 2);
-
-    // Subtle crisp room floor labels
-    ctx.save();
-    ctx.font = '800 10.5px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(9,13,22,0.52)';
-    ctx.fillText('KÜCHE', 156, 212);
-    ctx.fillText('WOHNZIMMER', 216, 434);
-    ctx.fillText('BALKON', 606, 214);
-    ctx.fillText('FLUR / BÜRO', 448, 222);
-    ctx.fillText('BAD', 636, 432);
     ctx.restore();
   }
 
-  function drawWalls() {
-    for (const w of WALLS) {
-      if (!w.structural) continue;
-      // Drop shadow on floor
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.24)';
-      ctx.fillRect(w.x + 3, w.y + 3, w.w, w.h);
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(w.x, w.y, w.w, w.h);
+  function drawCeramicTiles(x, y, w, h, tileSize = 18, c1 = '#bae6fd', c2 = '#e0f2fe') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    for (let ty = y; ty < y + h; ty += tileSize) {
+      for (let tx = x; tx < x + w; tx += tileSize) {
+        const even = (((tx - x) / tileSize) | 0) + (((ty - y) / tileSize) | 0);
+        ctx.fillStyle = even % 2 === 0 ? c1 : c2;
+        ctx.fillRect(tx, ty, tileSize, tileSize);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx, ty, tileSize, tileSize);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawApartmentFloors() {
+    // Deep warm-slate exterior blueprint canvas backdrop
+    ctx.fillStyle = '#1b2435';
+    ctx.fillRect(0, 0, CW, CH);
+
+    // Subtle exterior blueprint grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < CW; gx += 32) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, CH);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy < CH; gy += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(CW, gy);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Exterior stairwell landing above the Wohnungseingangstür
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(374, 24, 110, 132);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(374, 24, 110, 132);
+    for (let sy = 40; sy <= 112; sy += 18) {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(386, sy, 86, 15);
+      ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+      ctx.strokeRect(386, sy, 86, 15);
+    }
+    ctx.font = '800 9.5px "Space Grotesk", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(226,232,240,0.65)';
+    ctx.fillText('TREPPENHAUS', 429, 136);
+    ctx.restore();
+
+    // 1. BALKON (left exterior wooden deck planks)
+    drawWoodParquet(24, 158, 70, 138, '#a46c3e', 'rgba(54, 28, 10, 0.34)');
+    // Subtle dusk highlight tint on balcony
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.fillRect(24, 158, 70, 138);
+
+    // 2. WOHNRAUM + KÜCHE (warm honey wood parquet)
+    drawWoodParquet(98, 152, 544, 294, '#dfb17e', 'rgba(92, 52, 24, 0.22)');
+
+    // 3. BAD 1 (top-left cool ceramic tiles)
+    drawCeramicTiles(110, 24, 142, 124, 18, '#dbeafe', '#bfdbfe');
+
+    // 4. BAD 2 (top-center-left cool ceramic tiles)
+    drawCeramicTiles(252, 24, 120, 132, 18, '#d9f2f7', '#bfe6ef');
+
+    // 5. BÜRO & CHILLRAUM (top-right warm walnut-oak parquet)
+    drawWoodParquet(486, 24, 310, 142, '#cfa06e', 'rgba(72, 42, 20, 0.24)');
+
+    // 6. SCHLAFZIMMER (right soft warm oak parquet)
+    drawWoodParquet(642, 166, 154, 280, '#d8aa7c', 'rgba(84, 48, 22, 0.22)');
+
+    // Woven decorative runner rug (Läufer / Teppich) in Wohnraum — walkable!
+    drawInkRect(ctx, 342, 320, 132, 98, 5, '#9f1239', INK, 2.2);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(350, 328, 116, 82);
+    ctx.fillStyle = '#1e3a5f';
+    ctx.fillRect(357, 335, 102, 68);
+    // Geometric diamond pattern
+    ctx.fillStyle = '#e11d48';
+    for (const dx of [380, 408, 436]) {
+      ctx.beginPath();
+      ctx.moveTo(dx, 353);
+      ctx.lineTo(dx + 12, 369);
+      ctx.lineTo(dx, 385);
+      ctx.lineTo(dx - 12, 369);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    // Rug fringes
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 1.8;
+    for (let fy = 328; fy <= 410; fy += 9) {
+      ctx.beginPath();
+      ctx.moveTo(342, fy);
+      ctx.lineTo(336, fy);
+      ctx.moveTo(474, fy);
+      ctx.lineTo(480, fy);
+      ctx.stroke();
     }
 
-    // Bottom-center entry door + police strobe light leaking under threshold
+    // Subtle crisp room labels + real plan m² sizes
+    ctx.save();
+    ctx.textAlign = 'center';
+    const label = (name, area, x, y) => {
+      ctx.font = '900 10px "Space Grotesk", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.62)';
+      ctx.fillText(name, x, y);
+      if (area) {
+        ctx.font = '700 8.5px "Space Grotesk", system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.48)';
+        ctx.fillText(area, x, y + 10.5);
+      }
+    };
+    label('BALKON', '3.14 m²', 59, 190);
+    label('BAD 1', '7.38 m²', 186, 86);
+    label('BAD 2', '6.44 m²', 302, 86);
+    label('BÜRO & CHILLRAUM', '17.28 m²', 668, 72);
+    label('SCHLAFZIMMER', '18.77 m²', 718, 266);
+    label('WOHNRAUM + KÜCHE', '76.49 m²', 382, 246);
+    ctx.restore();
+  }
+
+  function drawWallsAndOpenings() {
+    // Structural walls & central pillar
+    for (const w of WALLS) {
+      if (!w.structural) continue;
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.25)';
+      ctx.fillRect(w.x + 2.5, w.y + 2.5, w.w, w.h);
+      ctx.fillStyle = w.isPillar ? '#334155' : '#1e293b';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+
+      if (w.isPillar) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '800 8.5px "Space Grotesk", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('.36 m²', w.x + w.w / 2, w.y + w.h / 2 + 0.5);
+        ctx.textBaseline = 'alphabetic';
+      }
+    }
+
+    // Wrought-iron balcony railing
+    for (const w of WALLS) {
+      if (!w.isRail) continue;
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+    // Rail spindles
+    ctx.fillStyle = '#0f172a';
+    for (let ry = 166; ry < 292; ry += 14) {
+      ctx.fillRect(20, ry, 3, 4);
+    }
+    for (let rx = 32; rx < 92; rx += 14) {
+      ctx.fillRect(rx, 153, 4, 3);
+      ctx.fillRect(rx, 295, 4, 3);
+    }
+
+    // Sliding balcony glass door track (x: 96, y: 184..268)
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+    ctx.fillRect(95, 184, 4, 84);
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(95, 184, 4, 84);
+
+    // Two bright windows along Schlafzimmer right wall (x: 792)
+    for (const [wy, wh] of [
+      [212, 58],
+      [304, 58],
+    ]) {
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(792, wy, 7, wh);
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(792, wy, 7, wh);
+      // Warm daylight glow cast inward
+      const wg = ctx.createLinearGradient(792, 0, 744, 0);
+      wg.addColorStop(0, 'rgba(254, 249, 195, 0.34)');
+      wg.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(744, wy, 48, wh);
+    }
+
+    // Subtle interior door swing arcs (matching architectural plan)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(9, 13, 22, 0.28)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    // BAD 1 door (x: 190..236, y: 148)
+    ctx.beginPath();
+    ctx.arc(236, 146, 40, Math.PI, Math.PI * 1.45);
+    ctx.stroke();
+    // BAD 2 door (x: 294..338, y: 156)
+    ctx.beginPath();
+    ctx.arc(338, 154, 40, Math.PI, Math.PI * 1.45);
+    ctx.stroke();
+    // Büro door (x: 530..578, y: 166)
+    ctx.beginPath();
+    ctx.arc(578, 163, 42, Math.PI, Math.PI * 1.45);
+    ctx.stroke();
+    // Schlafzimmer door (x: 642, y: 196..244)
+    ctx.beginPath();
+    ctx.arc(645, 244, 42, -Math.PI / 2, -0.05);
+    ctx.stroke();
+    ctx.restore();
+
+    // Police strobe light leaking under Wohnungseingangstür (top-center!)
     const pulse = Math.sin(elapsed * 11) > 0;
     const redAlpha = phase === 'search' ? (pulse ? 0.56 : 0.14) : pulse ? 0.34 : 0.08;
     const blueAlpha = phase === 'search' ? (!pulse ? 0.56 : 0.14) : !pulse ? 0.34 : 0.08;
 
-    // Leaking red & blue strobe wedges
     ctx.save();
-    const rg = ctx.createRadialGradient(DOOR_POS.x - 18, 444, 4, DOOR_POS.x - 18, 412, 92);
+    const rg = ctx.createRadialGradient(DOOR_POS.x - 16, 156, 4, DOOR_POS.x - 16, 196, 86);
     rg.addColorStop(0, `rgba(239,68,68,${redAlpha})`);
     rg.addColorStop(1, 'rgba(239,68,68,0)');
     ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.arc(DOOR_POS.x - 18, 444, 92, Math.PI, 0);
+    ctx.arc(DOOR_POS.x - 16, 156, 86, 0, Math.PI);
     ctx.fill();
 
-    const bg = ctx.createRadialGradient(DOOR_POS.x + 18, 444, 4, DOOR_POS.x + 18, 412, 92);
+    const bg = ctx.createRadialGradient(DOOR_POS.x + 16, 156, 4, DOOR_POS.x + 16, 196, 86);
     bg.addColorStop(0, `rgba(59,130,246,${blueAlpha})`);
     bg.addColorStop(1, 'rgba(59,130,246,0)');
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.arc(DOOR_POS.x + 18, 444, 92, Math.PI, 0);
+    ctx.arc(DOOR_POS.x + 16, 156, 86, 0, Math.PI);
     ctx.fill();
     ctx.restore();
 
-    // Door frame gap cutout
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(412, 442, 72, 12);
-
-    // Animated swinging entry door leaf
+    // Wohnungseingangstür swinging inward
     ctx.save();
-    ctx.translate(414, 444);
-    ctx.rotate(-doorOpen * 1.28);
-    drawInkRect(ctx, 0, -5, 68, 10, 3, '#7c2d12', INK, 2.5);
+    ctx.translate(432, 157);
+    ctx.rotate(doorOpen * 1.25);
+    drawInkRect(ctx, 0, -4, 48, 8, 3, '#7c2d12', INK, 2.2);
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
-    ctx.arc(58, -6, 3.2, 0, Math.PI * 2);
+    ctx.arc(41, 4, 2.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
+  }
+
+  function drawFixedFurniture() {
+    // 1. Bathtub in BAD 1
+    ctx.fillStyle = 'rgba(9,13,22,0.22)';
+    ctx.fillRect(117, 33, 36, 106);
+    drawInkRect(ctx, 114, 30, 36, 106, 6, '#f8fafc', INK, 2.4);
+    drawInkRect(ctx, 119, 36, 26, 94, 10, '#bae6fd', '#38bdf8', 1.8);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(132, 118, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Klo in BAD 1 & BAD 2
+    for (const [kx, ky] of [
+      [222, 78],
+      [342, 78],
+    ]) {
+      ctx.fillStyle = 'rgba(9,13,22,0.2)';
+      ctx.fillRect(kx + 2, ky + 3, 25, 34);
+      drawInkRect(ctx, kx + 14, ky + 2, 11, 30, 3, '#e2e8f0', INK, 2);
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(kx + 9, ky + 17, 9, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 3. Spüle / Küchenblock below BAD 1
+    ctx.fillStyle = 'rgba(9,13,22,0.22)';
+    ctx.fillRect(109, 155, 78, 34);
+    drawInkRect(ctx, 106, 152, 78, 34, 4, '#e2e8f0', INK, 2.4);
+    drawInkRect(ctx, 112, 158, 28, 22, 4, '#cbd5e1', INK, 1.8);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(126, 169, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4. Esstisch mit 4 Stühlen
+    const tx = 176;
+    const ty = 268;
+    const tw = 78;
+    const th = 48;
+    // 4 tucked wooden chairs
+    for (const cx of [tx + 14, tx + 46]) {
+      drawInkRect(ctx, cx, ty - 9, 18, 10, 3, '#9a6b43', INK, 1.8);
+      drawInkRect(ctx, cx, ty + th - 1, 18, 10, 3, '#9a6b43', INK, 1.8);
+    }
+    ctx.fillStyle = 'rgba(9,13,22,0.24)';
+    ctx.fillRect(tx + 4, ty + 4, tw, th);
+    drawInkRect(ctx, tx, ty, tw, th, 6, '#f1e5d1', INK, 2.4);
+    // Small centerpiece vase
+    ctx.fillStyle = '#22c55e';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(tx + tw / 2, ty + th / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 5. Couchtisch in front of L-sofa
+    ctx.fillStyle = 'rgba(9,13,22,0.22)';
+    ctx.fillRect(492, 324, 84, 42);
+    drawInkRect(ctx, 488, 320, 84, 42, 6, '#b08968', INK, 2.4);
+    drawInkRect(ctx, 498, 328, 32, 22, 2, '#f8fafc', INK, 1.4); // magazine
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(552, 341, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6. Slim TV Console & potted plant along bedroom wall
+    ctx.fillStyle = 'rgba(9,13,22,0.22)';
+    ctx.fillRect(619, 259, 22, 80);
+    drawInkRect(ctx, 616, 256, 22, 54, 3, '#334155', INK, 2.2);
+    drawInkRect(ctx, 622, 264, 6, 38, 2, '#38bdf8', INK, 1.4); // TV screen edge
+    // Potted plant below TV
+    ctx.fillStyle = '#16a34a';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(627, 324, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.arc(624, 320, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawCoffeeStation() {
     const { x, y } = COFFEE_POS;
-    // Soft glow halo
-    const glow = ctx.createRadialGradient(x, y, 6, x, y, decoyActive ? 46 : 36);
-    glow.addColorStop(0, decoyActive ? 'rgba(16,185,129,0.42)' : 'rgba(251,191,36,0.34)');
+    const glow = ctx.createRadialGradient(x, y, 4, x, y, decoyActive ? 42 : 30);
+    glow.addColorStop(0, decoyActive ? 'rgba(16,185,129,0.45)' : 'rgba(251,191,36,0.36)');
     glow.addColorStop(1, 'rgba(251,191,36,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y, decoyActive ? 46 : 36, 0, Math.PI * 2);
+    ctx.arc(x, y, decoyActive ? 42 : 30, 0, Math.PI * 2);
     ctx.fill();
 
-    // Small round bistro coffee & cake pedestal
-    ctx.fillStyle = 'rgba(9,13,22,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(x + 2, y + 5, 22, 17, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = decoyActive ? '#ecfdf5' : '#fef3c7';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
+    // Espresso machine on the Küchenblock
+    drawInkRect(ctx, x - 15, y - 13, 30, 24, 5, decoyActive ? '#059669' : '#334155', INK, 2.2);
+    drawInkRect(ctx, x - 9, y - 8, 18, 9, 2, '#94a3b8', INK, 1.5);
     // Coffee mug
-    drawInkRect(ctx, x - 12, y - 7, 11, 11, 3, '#78350f', INK, 2);
-    ctx.fillStyle = '#451a03';
-    ctx.beginPath();
-    ctx.arc(x - 6.5, y - 1.5, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Slice of cake on small plate
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(x + 7, y + 4, 8, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#fef3c7';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = '#fb7185';
     ctx.beginPath();
-    ctx.moveTo(x + 3, y + 1);
-    ctx.lineTo(x + 12, y + 2);
-    ctx.lineTo(x + 8, y + 10);
-    ctx.closePath();
+    ctx.arc(x, y + 6, 4.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Crisp status tag underneath
-    ctx.font = '900 9.5px "Space Grotesk", system-ui, sans-serif';
+    // Compact tag
+    ctx.font = '900 8.5px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    const label = decoyActive ? '☕ Tarnung aktiv' : '☕ Kaffee & Kuchen';
-    const tw = ctx.measureText(label).width + 10;
+    const label = decoyActive ? '☕ Tarnung aktiv' : '☕ Kaffee';
+    const tw = ctx.measureText(label).width + 8;
     drawInkRect(
       ctx,
       x - tw / 2,
-      y + 21,
+      y + 18,
       tw,
-      15,
-      6,
+      13,
+      5,
       decoyActive ? '#bbf7d0' : '#fef08a',
       INK,
-      1.8
+      1.6
     );
     ctx.fillStyle = INK;
-    ctx.fillText(label, x, y + 32);
+    ctx.fillText(label, x, y + 27.5);
   }
 
   function drawHidingSpot(s) {
-    const { x, y, w, h } = s;
     const fillRatio = s.stored.length / s.capacity;
 
-    // Warmth ring when loaded (especially readable in Phase 2)
+    // Loaded aura ring
     if (s.stored.length > 0) {
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.5 + x * 0.03);
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.5 + s.x * 0.03);
       const col =
         phase === 'search'
           ? fillRatio >= 1
@@ -1865,256 +2156,278 @@ export function launchRazziaV2(
           : `rgba(16,185,129,${0.28 + pulse * 0.12})`;
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(w, h) * 0.62, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, Math.max(s.w, s.h) * 0.42 + 12, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.save();
-    ctx.translate(x, y);
-
-    if (s.id === 'rollkueche') {
-      if (s.tipped) {
-        ctx.rotate(0.46);
-      }
-      // Caster wheels
-      for (const [wx, wy] of [
-        [-w / 2 + 8, h / 2 - 2],
-        [w / 2 - 8, h / 2 - 2],
-        [-w / 2 + 8, -h / 2 + 2],
-        [w / 2 - 8, -h / 2 + 2],
-      ]) {
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Drop shadow
-      ctx.fillStyle = 'rgba(9,13,22,0.28)';
-      ctx.fillRect(-w / 2 + 4, -h / 2 + 5, w, h);
-      // Slide-out drawers if tipped
-      if (s.tipped) {
-        drawInkRect(ctx, -w / 2 + 6, h / 2 - 4, w - 12, 16, 3, '#cbd5e1', INK, 2);
-        drawInkRect(ctx, -w / 2 + 12, h / 2 + 6, w - 24, 14, 3, '#94a3b8', INK, 2);
-        // Spilled utensil silhouette
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(w / 2 - 6, h / 2 + 10);
-        ctx.lineTo(w / 2 + 14, h / 2 + 22);
-        ctx.stroke();
-      }
-      // Metallic cart body + butcher top
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 6, s.tipped ? '#94a3b8' : '#cbd5e1', INK, 2.8);
-      drawInkRect(ctx, -w / 2 + 4, -h / 2 + 4, w - 8, 12, 3, '#d97706', INK, 1.8);
-      // 3 visible drawer fronts + chrome pulls
-      for (let i = 0; i < 3; i++) {
-        const dx = -w / 2 + 6 + i * 20;
-        drawInkRect(ctx, dx, 0, 18, 16, 2, '#e2e8f0', INK, 1.5);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(dx + 4, 7, 10, 2.6);
-      }
-    } else if (s.id === 'sofa') {
-      // Drop shadow
-      ctx.fillStyle = 'rgba(9,13,22,0.28)';
-      ctx.fillRect(-w / 2 + 5, -h / 2 + 5, w, h);
-      // Backrest & arms (plum/coral pop-art sectional)
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 10, '#831843', INK, 2.8);
-      drawInkRect(ctx, -w / 2 + 14, -h / 2 + 12, w - 20, h - 24, 7, '#f43f5e', INK, 2.2);
-      // Cushion seam
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-w / 2 + 14, 0);
-      ctx.lineTo(w / 2 - 6, 0);
-      ctx.stroke();
-      // Tuft dimples
-      ctx.fillStyle = '#9f1239';
-      for (const cy of [-20, 20]) {
-        ctx.beginPath();
-        ctx.arc(8, cy, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Goldenrod throw pillow
-      ctx.save();
-      ctx.translate(-8, -24);
-      ctx.rotate(-0.3);
-      drawInkRect(ctx, -10, -10, 20, 20, 5, '#fbbf24', INK, 2);
-      ctx.restore();
-    } else if (s.id === 'waschmaschine') {
-      ctx.fillStyle = 'rgba(9,13,22,0.26)';
-      ctx.fillRect(-w / 2 + 4, -h / 2 + 4, w, h);
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 6, '#f8fafc', INK, 2.8);
-      // Soap drawer + dials
-      drawInkRect(ctx, -w / 2 + 6, -h / 2 + 6, 16, 8, 2, '#cbd5e1', INK, 1.5);
-      ctx.fillStyle = '#334155';
-      ctx.beginPath();
-      ctx.arc(6, -h / 2 + 10, 3.5, 0, Math.PI * 2);
-      ctx.arc(17, -h / 2 + 10, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      // Chrome porthole with swirling cyan water
-      ctx.fillStyle = '#94a3b8';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, 6, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    if (s.id === 'waschmaschine_truhe') {
+      // Washer + chest side by side
+      drawInkRect(ctx, 158, 28, 34, 32, 4, '#f8fafc', INK, 2.2);
       ctx.fillStyle = '#0ea5e9';
-      ctx.beginPath();
-      ctx.arc(0, 6, 10.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 6, 6, elapsed * 2.5, elapsed * 2.5 + Math.PI * 1.1);
-      ctx.stroke();
-    } else if (s.id === 'balkon') {
-      ctx.fillStyle = 'rgba(9,13,22,0.28)';
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 6, '#c2410c', INK, 2.8);
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10);
-      // Lush leaves + red geraniums
-      for (const lx of [-32, -16, 0, 16, 32]) {
-        ctx.fillStyle = lx % 32 === 0 ? '#16a34a' : '#22c55e';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(lx, (lx % 2 === 0 ? -2 : 3), 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      for (const [fx, fy] of [
-        [-28, -2],
-        [-4, -5],
-        [20, -1],
-        [34, 3],
-      ]) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      }
-    } else if (s.id === 'aktenordner') {
-      ctx.fillStyle = 'rgba(9,13,22,0.28)';
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 4, '#92400e', INK, 2.6);
-      // Blue DIN-EN-9100 binders
-      const colors = ['#1d4ed8', '#2563eb', '#1e40af', '#0284c7', '#1d4ed8', '#2563eb'];
-      for (let i = 0; i < 6; i++) {
-        const bx = -w / 2 + 5 + i * 8.8;
-        drawInkRect(ctx, bx, -h / 2 + 4, 7.6, h - 8, 1.5, colors[i], INK, 1.2);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(bx + 1.5, -h / 2 + 9, 4.5, 7);
-      }
-    } else if (s.id === 'spuelkasten') {
-      ctx.fillStyle = 'rgba(9,13,22,0.24)';
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
-      // Elevated cistern
-      drawInkRect(ctx, -w / 2 + 4, -h / 2 + 2, w - 8, 22, 4, '#f8fafc', INK, 2.6);
-      // Dual flush chrome button
-      ctx.fillStyle = '#94a3b8';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(0, -h / 2 + 13, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Bowl oval
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.ellipse(0, 12, 16, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (s.id === 'dielenboden') {
-      const lift = s.creakPulse > 0 ? Math.sin(elapsed * 40) * 1.5 : 0;
-      // Dark subfloor gap
-      drawInkRect(ctx, -w / 2, -h / 2, w, h, 3, '#29150b', INK, 2);
-      // Slightly crooked lifted floorboards
-      ctx.save();
-      ctx.translate(0, lift);
-      ctx.rotate(-0.045);
-      drawInkRect(ctx, -w / 2 + 3, -h / 2 + 4, w - 6, 12, 2, '#b47440', INK, 1.8);
-      drawInkRect(ctx, -w / 2 + 3, 2, w - 6, 12, 2, '#c6864f', INK, 1.8);
-      // Nail heads
-      ctx.fillStyle = '#1e293b';
-      for (const nx of [-w / 2 + 9, w / 2 - 9]) {
-        ctx.beginPath();
-        ctx.arc(nx, -8, 1.7, 0, Math.PI * 2);
-        ctx.arc(nx, 8, 1.7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    ctx.restore();
-
-    // Capacity dots & compact label pill
-    const dotGap = 11;
-    const totalDotW = (s.capacity - 1) * dotGap;
-    const pillY = y + h * 0.5 + 8;
-    for (let i = 0; i < s.capacity; i++) {
-      const dx = x - totalDotW / 2 + i * dotGap;
-      ctx.fillStyle = s.tipped
-        ? '#ef4444'
-        : i < s.stored.length
-        ? '#10b981'
-        : '#f8fafc';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(dx, pillY - 5, 4.2, 0, Math.PI * 2);
+      ctx.arc(175, 45, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawInkRect(ctx, 196, 28, 48, 32, 4, '#b08968', INK, 2.2);
+      ctx.strokeStyle = '#7f5539';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(202, 34, 36, 20);
+    } else if (s.id === 'bad_regal') {
+      drawInkRect(ctx, 258, 28, 106, 28, 4, '#e2e8f0', INK, 2.2);
+      for (const [bx, col] of [
+        [268, '#38bdf8'],
+        [286, '#fb7185'],
+        [306, '#fef08a'],
+        [326, '#34d399'],
+        [346, '#c084fc'],
+      ]) {
+        drawInkRect(ctx, bx, 34, 12, 16, 2, col, INK, 1.4);
+      }
+    } else if (s.id === 'flur_sideboard') {
+      drawInkRect(ctx, 376, 160, 50, 22, 4, '#a47148', INK, 2.2);
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(401, 171, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.id === 'buero_schrank') {
+      drawInkRect(ctx, 492, 30, 34, 114, 5, '#7f5539', INK, 2.4);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(494, 68);
+      ctx.lineTo(524, 68);
+      ctx.moveTo(494, 106);
+      ctx.lineTo(524, 106);
+      ctx.stroke();
+      // Handles
+      ctx.fillStyle = '#fbbf24';
+      for (const hy of [54, 86, 122]) {
+        ctx.fillRect(518, hy, 4, 8);
+      }
+    } else if (s.id === 'buero_couch') {
+      drawInkRect(ctx, 650, 122, 138, 38, 8, '#334155', INK, 2.4);
+      drawInkRect(ctx, 658, 126, 122, 24, 6, '#38bdf8', INK, 1.8);
+      drawInkRect(ctx, 666, 128, 18, 16, 4, '#fbbf24', INK, 1.5);
+    } else if (s.id === 'architekten_kasten') {
+      drawInkRect(ctx, 580, 169, 58, 28, 4, '#e2e8f0', INK, 2.2);
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(588, 174 + i * 7, 42, 4);
+      }
+    } else if (s.id === 'bett') {
+      drawInkRect(ctx, 686, 344, 66, 94, 7, '#f8fafc', INK, 2.5);
+      // Blankets & pillows
+      drawInkRect(ctx, 692, 408, 25, 24, 5, '#e2e8f0', INK, 1.8);
+      drawInkRect(ctx, 721, 408, 25, 24, 5, '#e2e8f0', INK, 1.8);
+      drawInkRect(ctx, 690, 348, 58, 54, 5, '#3b82f6', INK, 2);
+      ctx.strokeStyle = '#93c5fd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(696, 366);
+      ctx.lineTo(742, 366);
+      ctx.stroke();
+    } else if (s.id === 'nachtkaestchen_l' || s.id === 'nachtkaestchen_r') {
+      const r = s.solidRects[0];
+      drawInkRect(ctx, r.x, r.y, r.w, r.h, 4, '#b08968', INK, 2.2);
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (s.id === 'kuechenzeile') {
+      drawInkRect(ctx, 108, 396, 124, 40, 4, '#f1f5f9', INK, 2.4);
+      drawInkRect(ctx, 114, 404, 44, 24, 3, '#1e293b', INK, 1.8); // stove
+      for (const [bx, by] of [
+        [126, 411],
+        [146, 411],
+        [126, 421],
+        [146, 421],
+      ]) {
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawInkRect(ctx, 170, 404, 52, 24, 3, '#cbd5e1', INK, 1.6);
+    } else if (s.id === 'pflanzen_truhe') {
+      drawInkRect(ctx, 246, 368, 70, 70, 6, '#8d5b4c', INK, 2.2);
+      for (const [px, py, pr, col] of [
+        [264, 386, 13, '#15803d'],
+        [292, 388, 12, '#16a34a'],
+        [274, 416, 14, '#22c55e'],
+        [298, 418, 11, '#15803d'],
+        [260, 406, 10, '#4ade80'],
+      ]) {
+        ctx.fillStyle = col;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (s.id === 'ecksofa') {
+      // L-shaped sectional sofa
+      ctx.fillStyle = 'rgba(9,13,22,0.24)';
+      ctx.fillRect(496, 400, 140, 40);
+      ctx.fillRect(598, 348, 38, 92);
+      drawInkRect(ctx, 492, 396, 140, 40, 8, '#831843', INK, 2.5);
+      drawInkRect(ctx, 594, 344, 38, 92, 8, '#831843', INK, 2.5);
+      drawInkRect(ctx, 498, 400, 128, 28, 6, '#f43f5e', INK, 2);
+      drawInkRect(ctx, 598, 350, 26, 78, 6, '#f43f5e', INK, 2);
+      // Throw pillows
+      drawInkRect(ctx, 504, 402, 16, 16, 4, '#fbbf24', INK, 1.5);
+      drawInkRect(ctx, 602, 356, 16, 16, 4, '#fbbf24', INK, 1.5);
+    } else if (s.id === 'balkon_kasten') {
+      drawInkRect(ctx, 30, 266, 58, 24, 5, '#c2410c', INK, 2.2);
+      for (const lx of [42, 59, 76]) {
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(lx, 278, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(48, 276, 3.5, 0, Math.PI * 2);
+      ctx.arc(69, 279, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Capacity dots
+    const dotGap = 9;
+    const totalDotW = (s.capacity - 1) * dotGap;
+    const dotY = s.hideLabel ? s.y - 24 : (s.labelY || s.y + s.h * 0.5 + 10) - 9;
+    const lx = s.labelX || s.x;
+    for (let i = 0; i < s.capacity; i++) {
+      const dx = lx - totalDotW / 2 + i * dotGap;
+      ctx.fillStyle = i < s.stored.length ? '#10b981' : '#f8fafc';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(dx, dotY, 3.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    ctx.font = '800 9.5px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    const text = s.tipped
-      ? `${s.emoji} GEKIPPT!`
-      : s.note
-      ? `${s.emoji} ${s.label} (${s.note})`
-      : `${s.emoji} ${s.label}`;
-    const tw = ctx.measureText(text).width + 8;
-    drawInkRect(
-      ctx,
-      x - tw / 2,
-      pillY + 2,
-      tw,
-      14,
-      5,
-      s.tipped ? '#fecaca' : 'rgba(248,245,236,0.92)',
-      INK,
-      1.6
-    );
-    ctx.fillStyle = s.tipped ? '#991b1b' : INK;
-    ctx.fillText(text, x, pillY + 12.2);
+    if (!s.hideLabel) {
+      ctx.font = '800 8.5px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const txt = `${s.emoji} ${s.label}`;
+      const tw = ctx.measureText(txt).width + 7;
+      const ly = s.labelY || s.y + s.h * 0.5 + 12;
+      drawInkRect(ctx, lx - tw / 2, ly - 4, tw, 12.5, 4, 'rgba(248,245,236,0.9)', INK, 1.4);
+      ctx.fillStyle = INK;
+      ctx.fillText(txt, lx, ly + 5.2);
+    }
+  }
+
+  function drawRollingDesks() {
+    for (const d of rollingDesks) {
+      const rx = d.x - d.w / 2;
+      const ry = d.y - d.h / 2;
+
+      ctx.save();
+      // Subtle highlight glow when actively being shoved
+      if (d.pushFlash > 0) {
+        ctx.fillStyle = `rgba(251, 191, 36, ${d.pushFlash * 1.4})`;
+        roundRectPath(ctx, rx - 5, ry - 5, d.w + 10, d.h + 10, 8);
+        ctx.fill();
+      }
+
+      // Drop shadow
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.30)';
+      ctx.fillRect(rx + 3, ry + 4, d.w, d.h);
+
+      // 4 visible dark caster wheels protruding at corners
+      for (const [wx, wy] of [
+        [rx + 4, ry + 2],
+        [rx + d.w - 4, ry + 2],
+        [rx + 4, ry + d.h - 2],
+        [rx + d.w - 4, ry + d.h - 2],
+      ]) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(
+          wx + Math.cos(d.wheelPhase) * 1.5,
+          wy + Math.sin(d.wheelPhase) * 1.5,
+          1.4,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      // Warm oak desk top
+      drawInkRect(ctx, rx, ry, d.w, d.h, 5, '#d4a373', INK, 2.5);
+      // Inner wood bevel
+      ctx.strokeStyle = '#a47148';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(rx + 3, ry + 3, d.w - 6, d.h - 6);
+
+      // Small laptop
+      drawInkRect(ctx, rx + 7, ry + 8, 22, 16, 2, '#334155', INK, 1.5);
+      drawInkRect(ctx, rx + 9, ry + 10, 18, 9, 1, '#38bdf8', INK, 1);
+
+      // Notepad + yellow sticky note
+      drawInkRect(ctx, rx + 34, ry + 7, 15, 19, 1.5, '#f8fafc', INK, 1.2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(rx + 36, ry + 10, 8, 6);
+
+      // Small coffee mug
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(rx + 46, ry + 27, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp small label
+      ctx.font = '900 7.5px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const lbl = 'ROLL-TISCH';
+      const tw = ctx.measureText(lbl).width + 6;
+      drawInkRect(ctx, d.x - tw / 2, ry + d.h + 2, tw, 11, 4, '#fef08a', INK, 1.4);
+      ctx.fillStyle = INK;
+      ctx.fillText(lbl, d.x, ry + d.h + 10.2);
+
+      ctx.restore();
+    }
   }
 
   function drawEvidenceItems() {
     for (const it of items) {
       if (it.hidden || it.carried) continue;
-      const bob = Math.sin(elapsed * 4.2 + it.x * 0.05) * 3;
-      // Glowing amber ring so players spot items instantly
+      const bob = Math.sin(elapsed * 4.2 + it.x * 0.05) * 2.5;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.38)';
       ctx.beginPath();
-      ctx.arc(it.x, it.y, 17 + Math.sin(elapsed * 5) * 2, 0, Math.PI * 2);
+      ctx.arc(it.x, it.y, 16 + Math.sin(elapsed * 5) * 2, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(it.x, it.y + bob, 13, 0, Math.PI * 2);
+      ctx.arc(it.x, it.y + bob, 12.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = '15px sans-serif';
+      ctx.font = '14.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(it.emoji, it.x, it.y + bob + 1);
@@ -2124,7 +2437,7 @@ export function launchRazziaV2(
 
   function drawOfficerCones() {
     for (const o of officers) {
-      const rays = 24;
+      const rays = 32;
       const startA = o.angle - o.coneHalf;
       const endA = o.angle + o.coneHalf;
       const alert = detectionMeter > 30;
@@ -2164,77 +2477,66 @@ export function launchRazziaV2(
       ctx.save();
       ctx.translate(o.x, o.y);
 
-      // Shadow
       ctx.fillStyle = 'rgba(9,13,22,0.34)';
       ctx.beginPath();
-      ctx.ellipse(2, 8, 15, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(2, 7, 14, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.rotate(o.angle);
-
       if (o.isObermeier) {
-        // Kommissar Obermeier: trenchcoat + badge + fedora
-        drawInkRect(ctx, -10, -14, 20, 28, 8, '#d6b282', INK, 2.6);
-        // Badge gleam
+        drawInkRect(ctx, -9.5, -13, 19, 26, 8, '#d6b282', INK, 2.4);
         ctx.fillStyle = '#facc15';
         ctx.beginPath();
-        ctx.arc(4, -8, 3, 0, Math.PI * 2);
+        ctx.arc(4, -7.5, 2.8, 0, Math.PI * 2);
         ctx.fill();
-        // Flashlight arm
-        drawInkRect(ctx, 8, 6, 12, 6, 2, '#1e293b', INK, 1.8);
-        // Head + Fedora
+        drawInkRect(ctx, 8, 5.5, 11, 5.5, 2, '#1e293b', INK, 1.8);
         ctx.fillStyle = '#fde68a';
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 8.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#78350f';
         ctx.beginPath();
-        ctx.ellipse(-1, 0, 11, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(-1, 0, 10.5, 8.5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#92400e';
-        ctx.fillRect(-5, -5, 7, 10);
+        ctx.fillRect(-5, -4.5, 6.5, 9);
       } else {
-        // SEK officer: tactical vest + helmet + cyan visor
-        drawInkRect(ctx, -10, -14, 20, 28, 6, '#1e293b', INK, 2.6);
-        drawInkRect(ctx, -6, -9, 12, 18, 3, '#334155', INK, 1.5);
-        // Flashlight arm
-        drawInkRect(ctx, 8, 7, 12, 5.5, 2, '#0f172a', INK, 1.8);
-        // Tactical helmet
+        drawInkRect(ctx, -9.5, -13, 19, 26, 6, '#1e293b', INK, 2.4);
+        drawInkRect(ctx, -5.5, -8.5, 11, 17, 3, '#334155', INK, 1.5);
+        drawInkRect(ctx, 8, 6.5, 11, 5, 2, '#0f172a', INK, 1.8);
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 8.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // Glowing visor
         ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(4, -6, 4.5, 12);
+        ctx.fillRect(3.5, -5.5, 4.2, 11);
       }
       ctx.restore();
 
-      // Compact role tag
-      ctx.font = '900 9px "Space Grotesk", system-ui, sans-serif';
+      ctx.font = '900 8.5px "Space Grotesk", system-ui, sans-serif';
       ctx.textAlign = 'center';
       const lbl = o.isObermeier ? 'OBERMEIER' : o.name;
-      const tw = ctx.measureText(lbl).width + 8;
+      const tw = ctx.measureText(lbl).width + 7;
       drawInkRect(
         ctx,
         o.x - tw / 2,
-        o.y - 30,
+        o.y - 28,
         tw,
-        13,
+        12.5,
         4,
         o.isObermeier ? '#fef08a' : '#bae6fd',
         INK,
         1.5
       );
       ctx.fillStyle = INK;
-      ctx.fillText(lbl, o.x, o.y - 20.5);
+      ctx.fillText(lbl, o.x, o.y - 19);
     }
   }
 
@@ -2242,19 +2544,14 @@ export function launchRazziaV2(
     const isMausi = playerId === 'mausi';
     const jacket = isMausi ? '#ec4899' : '#2563eb';
     const accent = isMausi ? '#fef08a' : '#f59e0b';
-    const bob = player.moving ? Math.sin(player.walkPhase) * 2.2 : 0;
+    const bob = player.moving ? Math.sin(player.walkPhase) * 2 : 0;
 
-    ctx.save();
-    ctx.translate(player.x, player.y);
-
-    // Subtle target ring for click-to-move
-    ctx.restore();
     if (player.target) {
       ctx.strokeStyle = 'rgba(254,240,138,0.8)';
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(player.target.x, player.target.y, 9 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+      ctx.arc(player.target.x, player.target.y, 8 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -2262,63 +2559,40 @@ export function launchRazziaV2(
     ctx.save();
     ctx.translate(player.x, player.y + bob);
 
-    // Drop shadow
     ctx.fillStyle = 'rgba(9,13,22,0.34)';
     ctx.beginPath();
-    ctx.ellipse(2, 9 - bob, 14, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, 8 - bob, 13, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotate body slightly toward movement direction
     ctx.save();
     ctx.rotate(player.angle);
-    if (stunTimer > 0) ctx.rotate(Math.sin(elapsed * 20) * 0.25);
-
-    // Shoulders / jacket
-    drawInkRect(ctx, -9, -13, 18, 26, 7, jacket, INK, 2.6);
-    // Accent stripe
+    drawInkRect(ctx, -8.5, -12, 17, 24, 7, jacket, INK, 2.4);
     ctx.fillStyle = accent;
-    ctx.fillRect(-3, -11, 5, 22);
-    // Head
+    ctx.fillRect(-3, -10, 4.5, 20);
     ctx.fillStyle = '#fde68a';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(2, 0, 9.2, 0, Math.PI * 2);
+    ctx.arc(2, 0, 8.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Hair / cap
     ctx.fillStyle = isMausi ? '#451a03' : '#1e293b';
     ctx.beginPath();
-    ctx.arc(-1, 0, 8.8, Math.PI * 0.45, Math.PI * 1.55);
+    ctx.arc(-1, 0, 8.2, Math.PI * 0.45, Math.PI * 1.55);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    // Stun indicator (tiny rotating stars, no text words)
-    if (stunTimer > 0) {
-      for (let i = 0; i < 3; i++) {
-        const a = elapsed * 6 + (i * Math.PI * 2) / 3;
-        ctx.fillStyle = '#facc15';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * 16, -18 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-
-    // Carried evidence icon floating above player
     if (carrying) {
-      const floatY = -28 + Math.sin(elapsed * 7) * 2.5;
+      const floatY = -26 + Math.sin(elapsed * 7) * 2.5;
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, floatY, 12, 0, Math.PI * 2);
+      ctx.arc(0, floatY, 11.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.font = '14px sans-serif';
+      ctx.font = '13.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(carrying.emoji, 0, floatY + 1);
@@ -2329,32 +2603,27 @@ export function launchRazziaV2(
   }
 
   function drawInteractPrompt() {
-    if (finished || stunTimer > 0) return;
+    if (finished) return;
     const hit = findNearestInteractable();
     if (!hit) return;
 
     let label = '';
-    let tx = hit.target.x;
-    let ty = hit.target.y - 36;
+    const tx = hit.target.x;
+    const ty = hit.target.y - 34;
     if (hit.kind === 'coffee') label = '[E] Kaffee brühen';
     else if (hit.kind === 'item') label = `[E] ${hit.target.label}`;
     else if (hit.kind === 'spot') {
-      label =
-        hit.target.stored.length >= hit.target.capacity
-          ? hit.target.id === 'rollkueche'
-            ? '[E] MAX 1! (Riskant)'
-            : 'Voll'
-          : '[E] Verstecken';
+      label = hit.target.stored.length >= hit.target.capacity ? 'Voll' : '[E] Verstecken';
     }
 
-    ctx.font = '900 10.5px "Space Grotesk", system-ui, sans-serif';
+    ctx.font = '900 10px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    const tw = ctx.measureText(label).width + 14;
+    const tw = ctx.measureText(label).width + 12;
     const px = clamp(tx - tw / 2, 10, CW - tw - 10);
-    const py = clamp(ty, 10, CH - 26);
-    drawInkRect(ctx, px, py, tw, 18, 9, '#fef08a', INK, 2);
+    const py = clamp(ty, 10, CH - 24);
+    drawInkRect(ctx, px, py, tw, 17, 8, '#fef08a', INK, 2);
     ctx.fillStyle = INK;
-    ctx.fillText(label, px + tw / 2, py + 12.8);
+    ctx.fillText(label, px + tw / 2, py + 12);
   }
 
   function drawEffects() {
@@ -2362,7 +2631,7 @@ export function launchRazziaV2(
       ctx.save();
       ctx.globalAlpha = clamp(rp.alpha, 0, 1);
       ctx.strokeStyle = rp.color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
       ctx.stroke();
@@ -2378,7 +2647,7 @@ export function launchRazziaV2(
       ctx.fill();
       if (p.kind === 'dot') {
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.stroke();
       }
       ctx.restore();
@@ -2387,14 +2656,14 @@ export function launchRazziaV2(
     for (const n of notices) {
       ctx.save();
       ctx.globalAlpha = clamp(n.ttl / Math.min(0.45, n.maxTtl), 0, 1);
-      ctx.font = '900 11px "Space Grotesk", system-ui, sans-serif';
+      ctx.font = '900 10.5px "Space Grotesk", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      const tw = ctx.measureText(n.text).width + 14;
+      const tw = ctx.measureText(n.text).width + 12;
       const px = clamp(n.x - tw / 2, 12, CW - tw - 12);
-      const py = clamp(n.y, 12, CH - 26);
-      drawInkRect(ctx, px, py, tw, 19, 9, n.color, INK, 2);
+      const py = clamp(n.y, 12, CH - 24);
+      drawInkRect(ctx, px, py, tw, 18, 8, n.color, INK, 2);
       ctx.fillStyle = INK;
-      ctx.fillText(n.text, px + tw / 2, py + 13);
+      ctx.fillText(n.text, px + tw / 2, py + 12.5);
       ctx.restore();
     }
 
@@ -2418,16 +2687,13 @@ export function launchRazziaV2(
       ctx.translate(sx, sy);
     }
 
-    drawAtticBackground();
-    // Draw walkable loose plank before cones/actors
-    const plank = spots.find((s) => s.id === 'dielenboden');
-    if (plank) drawHidingSpot(plank);
+    drawApartmentFloors();
     if (phase === 'search') drawOfficerCones();
-    drawWalls();
+    drawWallsAndOpenings();
+    drawFixedFurniture();
     drawCoffeeStation();
-    for (const s of spots) {
-      if (s.id !== 'dielenboden') drawHidingSpot(s);
-    }
+    for (const s of spots) drawHidingSpot(s);
+    drawRollingDesks();
     drawEvidenceItems();
     drawPlayer();
     if (phase === 'search') drawOfficers();
