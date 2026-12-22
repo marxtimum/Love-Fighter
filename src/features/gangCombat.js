@@ -1034,7 +1034,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <span class="action-tag" id="gc-round-tag">Runde 1</span>
-        <button type="button" class="btn btn-amber" id="gc-surrender-btn" style="padding:5px 11px; font-size:12.5px; font-weight:800;">🏳️ Aufgeben / Verhandeln</button>
+        <button type="button" class="btn btn-amber" id="gc-surrender-btn" style="padding:5px 11px; font-size:12.5px; font-weight:800;">🏳️ Aufgeben / Verhandeln [R]</button>
       </div>
     </div>
     <div class="modal-body plf-combat-modal-body" style="position:relative;">
@@ -1064,6 +1064,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           ${hasAbra ? `<button type="button" class="btn" data-surrender="abra_teleport" style="padding:9px 14px; font-size:14px; font-weight:900; background:linear-gradient(90deg,#f59e0b,#eab308); color:#090d16; border:2px solid #fef08a;">🔮 Abras Teleport (Gratis-Flucht!)</button>` : ''}
           <button type="button" class="btn btn-emerald" id="gc-negotiate-cancel" style="padding:8px 14px; font-size:13.5px; font-weight:800;">← Weiterkämpfen</button>
         </div>
+        <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">⌨️ ↑/↓ / W/S: Wählen · [1–5]: Direkt · [ENTER / SPACE]: Bestätigen · [ESC]: Zurück</div>
       </div>
       <div class="plf-combat-log" id="gc-log">${logText}</div>
       <div id="gc-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid #fbbf24;"></div>
@@ -1074,7 +1075,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         <button class="btn ${autoGang ? 'btn-emerald' : ''}" id="gc-auto-btn" style="padding:7px 14px; font-size:13.5px;">🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}</button>
         <button class="btn btn-emerald" id="gc-ai-step-btn" style="padding:7px 14px; font-size:13.5px;">⚡ Zug per KI</button>
       </div>
-      <div style="font-size:11.5px; color:var(--text-secondary); text-align:center;">WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · Q: Pokémon-Spezial · C: Deckung</div>
+      <div style="font-size:11.5px; color:var(--text-secondary); text-align:center;">WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · Q: Pokémon-Spezial · C: Deckung · R: Aufgeben</div>
     </div>
   `;
 
@@ -1153,19 +1154,49 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       performMove(u, cell.col, cell.row);
     }
   };
+  let negotiateIdx = 0;
+  const getNegotiateButtons = () => {
+    if (!elNegotiate) return [];
+    return Array.from(elNegotiate.querySelectorAll('[data-surrender], #gc-negotiate-cancel')).filter(
+      (btn) => !btn.disabled
+    );
+  };
+  const syncNegotiateFocus = () => {
+    const btns = getNegotiateButtons();
+    if (btns.length === 0) return;
+    negotiateIdx = ((negotiateIdx % btns.length) + btns.length) % btns.length;
+    btns.forEach((btn, i) => {
+      const focused = i === negotiateIdx;
+      btn.classList.toggle('kb-focus', focused);
+      if (focused) {
+        btn.style.outline = '3px solid #fbbf24';
+        btn.style.boxShadow = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+      } else {
+        btn.style.outline = '';
+        btn.style.boxShadow = '';
+      }
+    });
+  };
   const closeNegotiate = () => {
     negotiateOpen = false;
     if (elNegotiate) elNegotiate.style.display = 'none';
+    getNegotiateButtons().forEach((btn) => {
+      btn.classList.remove('kb-focus');
+      btn.style.outline = '';
+      btn.style.boxShadow = '';
+    });
   };
   const openNegotiate = () => {
     if (finished) return;
     negotiateOpen = true;
+    negotiateIdx = 0;
     if (elNegotiate) elNegotiate.style.display = 'flex';
+    syncNegotiateFocus();
   };
   const onKey = (e) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
     if (finished) {
-      if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape') {
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         completeFightOnce();
@@ -1173,10 +1204,33 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       return;
     }
     if (negotiateOpen) {
+      const k = e.key.toLowerCase();
+      const btns = getNegotiateButtons();
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         closeNegotiate();
+      } else if (e.key === 'ArrowDown' || k === 's' || e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
+        e.preventDefault();
+        if (btns.length > 0) {
+          negotiateIdx = (negotiateIdx + 1) % btns.length;
+          syncNegotiateFocus();
+        }
+      } else if (e.key === 'ArrowUp' || k === 'w' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
+        e.preventDefault();
+        if (btns.length > 0) {
+          negotiateIdx = (negotiateIdx - 1 + btns.length) % btns.length;
+          syncNegotiateFocus();
+        }
+      } else if (k >= '1' && k <= '5') {
+        const directIdx = Number(k) - 1;
+        if (btns[directIdx]) {
+          e.preventDefault();
+          btns[directIdx].click();
+        }
+      } else if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (btns[negotiateIdx]) btns[negotiateIdx].click();
       }
       return;
     }
@@ -1186,10 +1240,15 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       openNegotiate();
       return;
     }
+    const k = e.key.toLowerCase();
+    if (k === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      openNegotiate();
+      return;
+    }
     if (busy) return;
     const u = getActiveUnit();
     if (!u || u.team !== 'ally') return;
-    const k = e.key.toLowerCase();
     if (k === 'q') {
       if (u.isPokemon && u.moveCooldown === 0) {
         performPokemonSpecial(u);

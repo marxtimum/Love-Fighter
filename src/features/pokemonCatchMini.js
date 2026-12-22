@@ -347,7 +347,7 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     title: `Wildes ${def.name}!`,
     subtitle: `${biomeMeta.label} · ${def.rarity} · Fang-Aktion`,
     badges: getBadges(),
-    controlsHint: '[SPACE / ENTER / Klick] Werfen · [1] Pokéball · [2] Superball · [3] Beere',
+    controlsHint: '[SPACE / ENTER] Werfen · [←/→ / A/D] Wählen · [1] Pokéball · [2] Superball · [3/B] Beere · [ESC] Zurück',
     accent: def.typeColor || '#ef4444',
     onAbort: () => completeOnce({ caught: false, aborted: true, pokeId, spawnId: options?.spawnId || null }),
     hasHostAbort,
@@ -369,7 +369,7 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
         <button type="button" id="pk-btn-super" style="padding:7px 12px; font-weight:900; font-size:13px; border:2.5px solid ${INK}; border-radius:10px; box-shadow:2.5px 2.5px 0 ${INK}; cursor:pointer;"></button>
         <button type="button" id="pk-btn-berry" style="padding:7px 12px; font-weight:900; font-size:13px; border:2.5px solid ${INK}; border-radius:10px; box-shadow:2.5px 2.5px 0 ${INK}; cursor:pointer;"></button>
       </div>
-      <button type="button" id="pk-btn-throw" style="padding:8px 18px; font-weight:900; font-size:14px; border:2.5px solid ${INK}; border-radius:10px; background:#ef4444; color:#fff; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🎯 Werfen [SPACE]</button>
+      <button type="button" id="pk-btn-throw" class="kb-focus" style="padding:8px 18px; font-weight:900; font-size:14px; border:2.5px solid ${INK}; border-radius:10px; background:#ef4444; color:#fff; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🎯 Werfen [SPACE]</button>
     </div>
   `;
 
@@ -381,22 +381,44 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
   const btnBerry = body.querySelector('#pk-btn-berry');
   const btnThrow = body.querySelector('#pk-btn-throw');
   const controlsBar = body.querySelector('#pk-catch-controls');
+  const actionButtons = [btnPoke, btnSuper, btnBerry, btnThrow];
+  let focusBtnIdx = 3; // Default to Werfen so Enter/Space throws immediately
+
+  const syncKbFocus = () => {
+    const enabled = actionButtons.filter((b) => b && !b.disabled);
+    if (!actionButtons[focusBtnIdx] || actionButtons[focusBtnIdx].disabled) {
+      if (enabled.includes(btnThrow)) focusBtnIdx = 3;
+      else if (enabled.length > 0) focusBtnIdx = actionButtons.indexOf(enabled[0]);
+    }
+    actionButtons.forEach((b, i) => {
+      if (!b) return;
+      const focused = !b.disabled && i === focusBtnIdx;
+      b.classList.toggle('kb-focus', focused);
+      if (focused) {
+        b.style.outline = '3px solid #fbbf24';
+        b.style.boxShadow = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+      } else {
+        b.style.outline = '';
+        b.style.boxShadow = b === btnThrow ? `3px 3px 0 ${INK}` : `2.5px 2.5px 0 ${INK}`;
+      }
+    });
+  };
 
   const syncButtons = () => {
     const pb = player.pokeballs.pokeball;
     const sb = player.pokeballs.superball;
     const br = player.pokeballs.berry;
-    btnPoke.textContent = `🔴 Pokéball (${pb})`;
+    btnPoke.textContent = `🔴 Pokéball [1] (${pb})`;
     btnPoke.style.background = selectedBall === 'pokeball' ? '#fef08a' : '#ffffff';
     btnPoke.disabled = pb <= 0 || phase !== 'aim';
     btnPoke.style.opacity = btnPoke.disabled ? '0.55' : '1';
 
-    btnSuper.textContent = `🔵 Superball (${sb})`;
+    btnSuper.textContent = `🔵 Superball [2] (${sb})`;
     btnSuper.style.background = selectedBall === 'superball' ? '#bfdbfe' : '#ffffff';
     btnSuper.disabled = sb <= 0 || phase !== 'aim';
     btnSuper.style.opacity = btnSuper.disabled ? '0.55' : '1';
 
-    btnBerry.textContent = berryActive ? `🍓 Beere aktiv!` : `🍓 Beere (${br})`;
+    btnBerry.textContent = berryActive ? `🍓 Beere aktiv!` : `🍓 Beere [3/B] (${br})`;
     btnBerry.style.background = berryActive ? '#bbf7d0' : '#ffffff';
     btnBerry.disabled = berryActive || br <= 0 || phase !== 'aim';
     btnBerry.style.opacity = btnBerry.disabled ? '0.55' : '1';
@@ -404,6 +426,7 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     const hasAnyBall = pb > 0 || sb > 0;
     btnThrow.disabled = phase !== 'aim' || !hasAnyBall;
     btnThrow.style.opacity = btnThrow.disabled ? '0.55' : '1';
+    syncKbFocus();
     if (statusSpan) statusSpan.textContent = statusBanner;
     shell.setBadges(getBadges());
   };
@@ -784,24 +807,60 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     rafId = requestAnimationFrame(step);
   };
 
+  const moveFocus = (dir) => {
+    const len = actionButtons.length;
+    for (let step = 1; step <= len; step++) {
+      const next = (focusBtnIdx + dir * step + len * 2) % len;
+      if (actionButtons[next] && !actionButtons[next].disabled) {
+        focusBtnIdx = next;
+        syncKbFocus();
+        return;
+      }
+    }
+  };
+
   const onKeyDown = (e) => {
     if (finished) {
-      if (e.key === 'Enter' || e.key === 'Escape') {
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
         e.preventDefault();
         if (endBarExitBtn) endBarExitBtn.click();
         else completeOnce(finalPayload || { caught, pokeId, spawnId: options?.spawnId || null });
       }
       return;
     }
-    if (e.key === ' ' || e.key === 'Enter') {
+    const k = e.key.toLowerCase();
+    if (e.key === 'ArrowRight' || k === 'd' || (e.key === 'Tab' && !e.shiftKey)) {
+      e.preventDefault();
+      moveFocus(1);
+    } else if (e.key === 'ArrowLeft' || k === 'a' || (e.key === 'Tab' && e.shiftKey)) {
+      e.preventDefault();
+      moveFocus(-1);
+    } else if (e.key === '1') {
+      e.preventDefault();
+      selectBall('pokeball');
+      focusBtnIdx = 3;
+      syncKbFocus();
+    } else if (e.key === '2') {
+      e.preventDefault();
+      selectBall('superball');
+      focusBtnIdx = 3;
+      syncKbFocus();
+    } else if (e.key === '3' || k === 'b') {
+      e.preventDefault();
+      useBerry();
+      focusBtnIdx = 3;
+      syncKbFocus();
+    } else if (e.key === ' ' || e.code === 'Space') {
       e.preventDefault();
       launchThrow();
-    } else if (e.key === '1') {
-      selectBall('pokeball');
-    } else if (e.key === '2') {
-      selectBall('superball');
-    } else if (e.key === '3') {
-      useBerry();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = actionButtons[focusBtnIdx];
+      if (target && !target.disabled && target !== btnThrow) {
+        target.click();
+      } else {
+        launchThrow();
+      }
     } else if (e.key === 'Escape' && !hasHostAbort) {
       e.preventDefault();
       completeOnce({ caught: false, aborted: true, pokeId, spawnId: options?.spawnId || null });

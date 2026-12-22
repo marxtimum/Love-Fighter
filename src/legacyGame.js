@@ -47,6 +47,17 @@ import {
   bindEndbossModalEvents,
 } from './world/endbossLocations.js';
 import {
+  EXTRA_GIFTS,
+  NEW_THEMED_SHOP_BUILDINGS,
+  SHOP_GIFT_ASSIGNMENTS,
+  GIFT_SHOP_IDS,
+  isGiftShopBuilding,
+  isThemedShopId,
+  buildThemedShopChoices,
+  drawThemedShopGround,
+  drawThemedShopFacade,
+} from './world/themedShops.js';
+import {
   POKEMON_ORDER,
   POKEMON_CATALOG,
   POKE_ITEMS,
@@ -606,6 +617,7 @@ var e = {
       storyNoteProllo: `Gedicht aus der Hosentasche, Motor brummt leise heran – auch wenn er eine Nummer zu groß ist: „OK!“`,
       storyNoteMausi: `Funkelt heller als jeder Stern über München – unser Paradies!`,
     },
+    ...EXTRA_GIFTS,
   ];
 function L(e, t) {
   let n = Math.min(1, e / Math.max(500, t));
@@ -1774,6 +1786,7 @@ var z = [
       introMausi: `„Willkommen im Strand-Arsenal von Praia do Barranco! Katana, Railgun oder RPG – was darf’s sein?“`,
     },
     ...ENDBOSS_BUILDINGS,
+    ...NEW_THEMED_SHOP_BUILDINGS,
   ],
   q = [
     { name: `U-Bahn Westpark`, x: 8, y: 5 },
@@ -12291,7 +12304,7 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
       <h2>🏎️ Wiesn-Autoscooter-Derby (${v.shortName} vs. ${y.shortName})</h2>
       <div style="display:flex; gap:6px; align-items:center;">
         <button id="as-keys-btn" class="btn" style="font-size:13px;">⌨️ Steuerung</button>
-        <button id="as-mode-btn" class="btn btn-amber">👥 Live 2P: AN</button>
+        <button id="as-mode-btn" class="btn btn-amber">👥 2P Live-Derby [M]</button>
       </div>
     </div>
     <div class="modal-body">
@@ -12354,13 +12367,13 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
     }
   }
   ((D.onclick = () => {
-    c === `intro` &&
+    (c === `intro` || c === `play`) &&
       ((s = !s),
-      (D.textContent = s ? `👥 Live 2P (WASD + Pfeile): AN` : `🤖 1P (${t === `prollo` ? `Prollo` : `Mausi`} vs. KI)`),
+      (D.textContent = s ? `👥 2P Live-Derby [M]` : `🤖 1P vs. KI-Poser [M]`),
       (D.className = s ? `btn btn-amber` : `btn`));
   }),
     (O.onclick = () => {
-      if (c === `intro`) ((c = `play`), I(), (D.disabled = !0), (O.style.display = `none`));
+      if (c === `intro`) ((c = `play`), I(), (O.style.display = `none`));
       else if (c === `done`) {
         let e = t === `prollo` ? w[0].score : w[1].score,
           r = s ? Math.max(w[0].score, w[1].score) : e,
@@ -12383,7 +12396,7 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
         e.preventDefault(),
         (_k === `enter` || _k === ` `) && (c === `intro` || c === `done`)
           ? (e.preventDefault(), O.click())
-          : _k === `m` && c === `intro`
+          : _k === `m` && (c === `intro` || c === `play`)
             ? D.click()
             : f.add(_k));
     },
@@ -12566,7 +12579,7 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
           (O.style.display = `inline-flex`),
           (O.textContent = `🏆 Preisgeld & Liebhaberpunkte kassieren!`)),
         (k.textContent = `😎 Prollo: ${w[0].score} Pkt.`),
-        (A.textContent = `🧢 Mausi: ${w[1].score} Pkt.`),
+        (A.textContent = s ? `🧢 Mausi: ${w[1].score} Pkt.` : `🤖 KI-Poser: ${w[1].score} Pkt.`),
         (j.textContent = `⏱️ ${l.toFixed(1)}s`));
     }
   }
@@ -16604,7 +16617,7 @@ function Gn(e, t, n) {
     u = t.mode === `1p` && l.isAI,
     d = (Math.floor(t.roundMonth / 8) + (t.seenCouplesQuestionIds?.length ?? 0)) % 2 == 0 ? `mausi` : `prollo`,
     f = 0,
-    p = `mirror`,
+    p = `card`,
     m = `secret`,
     h = Un(t, f),
     g = ``,
@@ -16756,11 +16769,11 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
         }
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:4px;">
-          <button id="cc-mode-mirror" type="button" class="btn ${p === `mirror` ? `btn-amber` : ``}" style="padding:8px 10px; font-size:12.5px;">
-            🪞 Modus 1: „Kennst du deinen Schatz?“
-          </button>
           <button id="cc-mode-card" type="button" class="btn ${p === `card` ? `btn-amber` : ``}" style="padding:8px 10px; font-size:12.5px;">
-            🕯️ Modus 2: „Zweisam-Gesprächskarte“
+            🕯️ Modus 1: „Zweisam-Gesprächskarte“
+          </button>
+          <button id="cc-mode-mirror" type="button" class="btn ${p === `mirror` ? `btn-amber` : ``}" style="padding:8px 10px; font-size:12.5px;">
+            🪞 Modus 2: „Kennst du deinen Schatz?“
           </button>
         </div>
       </div>
@@ -17193,11 +17206,25 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
     }, 60),
       (i = () => window.removeEventListener(`keydown`, R)));
   }
+  let _ccModeKey = (ev) => {
+    if (r || !document.body.contains(e)) {
+      window.removeEventListener(`keydown`, _ccModeKey);
+      return;
+    }
+    let _ae = document.activeElement, _tag = _ae?.tagName;
+    if (_tag === `SELECT` || ((_tag === `INPUT` || _tag === `TEXTAREA`) && (_ae.value || ``).length > 0)) return;
+    if (ev.key === `ArrowLeft` && p !== `card`) {
+      (ev.preventDefault(), (p = `card`), F.tone(560, 0.05, `sine`, 0.08), A(), e.querySelector(`#cc-mode-card`)?.focus());
+    } else if (ev.key === `ArrowRight` && p !== `mirror`) {
+      (ev.preventDefault(), (p = `mirror`), (m = `secret`), (g = ``), (_ = ``), (v = null), S(), F.tone(560, 0.05, `sine`, 0.08), A(), e.querySelector(`#cc-mode-mirror`)?.focus());
+    }
+  };
   return (
+    window.addEventListener(`keydown`, _ccModeKey),
     S(),
     A(),
     () => {
-      ((r = !0), s());
+      ((r = !0), window.removeEventListener(`keydown`, _ccModeKey), s());
     }
   );
 }
@@ -22374,6 +22401,8 @@ function Rr(e, t, n) {
     o = 8,
     s = 0,
     c = 0,
+    _mhAiScore = 0,
+    _mhAiTimer = 1.6,
     l = 550,
     u = 400,
     d = 250,
@@ -22394,7 +22423,7 @@ function Rr(e, t, n) {
     <div class="modal-header">
       <h2>🌹 Wiesn-Moorhuhn: Panorama-Rosenjagd</h2>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button id="mh-mode-btn" class="btn">👥 2P-Duell [M]: AUS</button>
+        <button id="mh-mode-btn" class="btn">🤖 1P vs. KI-Schütze [M]</button>
         <button id="mh-reload-btn" class="btn btn-amber">🔄 Nachladen [LEERTASTE / Rechtsklick]</button>
       </div>
     </div>
@@ -22556,7 +22585,7 @@ function Rr(e, t, n) {
       }
   }
   function V(e) {
-    ((i = e), (a = 30), (o = 8), (f = 0), (l = 550), (m = []), N(), P(), (D.disabled = !0), (k.style.display = `none`));
+    ((i = e), (a = 30), (o = 8), (f = 0), (l = 550), (m = []), e === `play1` && ((_mhAiScore = 0), (_mhAiTimer = 1.5)), N(), P(), (D.disabled = !0), (k.style.display = `none`));
   }
   function H() {
     if (i === `intro`) V(`play1`);
@@ -22567,6 +22596,7 @@ function Rr(e, t, n) {
         scoreP1: s,
         scoreP2: r ? c : null,
         twoPlayer: r,
+        aiScore: r ? null : _mhAiScore,
         wonRose: e >= 210,
         loveBonus: e >= 85 ? Math.round(e * 0.85) + (e >= 210 ? 160 : 35) : 0,
       });
@@ -22575,7 +22605,7 @@ function Rr(e, t, n) {
   ((D.onclick = () => {
     i === `intro` &&
       ((r = !r),
-      (D.textContent = r ? `👥 2P-Duell [M]: AN!` : `👥 2P-Duell [M]: AUS`),
+      (D.textContent = r ? `👥 2P-Duell [M]: AN!` : `🤖 1P vs. KI-Schütze [M]`),
       (D.className = r ? `btn btn-amber` : `btn`));
   }),
     (O.onclick = () => L()),
@@ -22658,9 +22688,10 @@ function Rr(e, t, n) {
     for (let t of v) ((t.y -= 34 * e), (t.life -= e));
     v = v.filter((e) => e.life > 0);
     let t = i === `play2` ? c : s;
+    !r && i === `play1` && ((_mhAiTimer -= e), _mhAiTimer <= 0 && ((_mhAiTimer = 1.5 + Math.random() * 1.15), (_mhAiScore += [5, 10, 10, 15, 25][Math.floor(Math.random() * 5)])));
     ((A.textContent = i === `play2` ? `🎯 ${w}` : `🎯 ${C}`),
       (j.textContent = `⏱️ ${a.toFixed(1)}s`),
-      (M.textContent = `🏆 ${t} Pkt.`));
+      (M.textContent = r ? `🏆 ${t} Pkt.` : `🏆 ${s} Pkt. | 🤖 KI: ${_mhAiScore}`));
   }
   function ne(e) {
     let t = e.worldX - l;
@@ -22821,12 +22852,12 @@ function Rr(e, t, n) {
           E.fillText(`${C}: ${s} Pkt.   |   ${w}: ${c} Pkt.`, 400, 218);
           let e = s === c ? `Unentschieden – doppelte Liebe!` : s > c ? `${C} gewinnt!` : `${w} gewinnt!`;
           ((E.fillStyle = `#34d399`), E.fillText(e, 400, 258));
-        } else
-          E.fillText(
-            `Dein Score: ${s} Punkte ${s >= 210 ? `– PRACHT-ROSE GEWONNEN! 🌹` : s >= 85 ? `– Saubere Ausbeute!` : `– Zu wenig Treffer!`}`,
-            400,
-            232
-          );
+        } else {
+          E.fillText(`${C}: ${s} Pkt.   |   🤖 KI-Schütze: ${_mhAiScore} Pkt.`, 400, 218);
+          let _mw = s > _mhAiScore ? `🏆 ${C} schlägt den KI-Schützen!` : s === _mhAiScore ? `🤝 Unentschieden gegen den KI-Schützen!` : `🤖 KI-Schütze liegt knapp vorn!`;
+          ((E.fillStyle = s >= _mhAiScore ? `#34d399` : `#fb7185`), E.fillText(_mw, 400, 252));
+          ((E.fillStyle = `#f8fafc`), (E.font = `15px "Space Grotesk", sans-serif`), E.fillText(s >= 210 ? `🌹 PRACHT-ROSE GEWONNEN!` : s >= 85 ? `Saubere Ausbeute!` : `Mind. 85 Pkt. für die Ausbeute!`, 400, 286));
+        }
         ((E.fillStyle = `#fbbf24`),
           (E.font = `14px "JetBrains Mono", monospace`),
           E.fillText(`[Drücke ENTER zum Einsammeln]`, 400, 325));
@@ -27978,7 +28009,7 @@ function sa(e, t, n) {
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button type="button" id="bm-mode-btn" class="btn" style="padding:6px 11px; font-size:12.5px; border-color:${i.accent}; color:#fef08a;">
-            🎮 Modus [M]: 1P Solo
+            🤖 1P vs. KI-Wächter [M]
           </button>
           <button type="button" id="bm-keys-btn" class="btn" style="padding:6px 11px; font-size:12.5px;">
             ⌨️ Steuerung
@@ -28024,10 +28055,10 @@ function sa(e, t, n) {
     function K() {
       V.textContent =
         s === `1p`
-          ? `🎮 Modus [M]: 1P Solo`
+          ? `🤖 1P vs. KI-Wächter [M]`
           : s === `2p_coop`
-            ? `🤝 Modus [M]: 2P Koop (Tobi & Mausi)`
-            : `⚔️ Modus [M]: 2P Vs-Duell`;
+            ? `👥 2P Koop (Tobi & Mausi) [M]`
+            : `⚔️ 2P Vs-Duell [M]`;
     }
     function ee() {
       ((v = []),
@@ -35730,9 +35761,9 @@ function Zs(e, t, n) {
       goal: `Ziele mit der <strong>Ghost-Ball-Vorschau</strong>, versenke deine Kugel-Gruppe (Volle ● oder Halbe ◐) und kröne das Match mit der <strong>🎱 Schwarzen Acht</strong>!`,
       controls: [
         `<strong>← / → oder A / D</strong>: Zielen ([Shift] halten = Ultra-Feinjustierung!)`,
-        `<strong>↑ / ↓ oder W / S</strong>: Stoßkraft wählen (10%–100%)`,
+        `<strong>↑ / ↓ oder W / S</strong>: Stoßkraft vorab wählen (10%–100%)`,
         `<strong>Q / E</strong>: Effet wählen (Rückläufer / Neutral / Nachläufer)`,
-        `<strong>LEERTASTE / ENTER</strong>: Stoß ausführen (auch Maus-Zielen & Ziehen!)`,
+        `<strong>LEERTASTE / ENTER (halten & loslassen!)</strong>: Kraft aufladen & Stoß ausführen ([ESC] = Abbrechen)`,
       ],
       risk: `Fällt die weiße Spielkugel (Scratch), bekommt der Gegner Ball-in-Hand – und die Schwarze 8 darf erst ganz zum Schluss fallen!`,
       accentColor: i.accent,
@@ -35773,6 +35804,8 @@ function Zs(e, t, n) {
       x = `aim`,
       S = 0,
       C = 0.68,
+      _pbCharging = !1,
+      _pbChargeDir = 1,
       w = 0,
       T = 0,
       E = !1,
@@ -35806,7 +35839,7 @@ function Zs(e, t, n) {
             🤖 1P vs. KI [M]
           </button>
           <button type="button" id="pb-shoot-btn" class="btn btn-amber" style="padding:5px 12px; font-size:12px;">
-            🎱 Stoß! [SPACE]
+            ⚡ Halten zum Stoß! [SPACE]
           </button>
         </div>
       </div>
@@ -35819,7 +35852,7 @@ function Zs(e, t, n) {
             <kbd class="hotkey-pill">A/D</kbd> / <kbd class="hotkey-pill">←/→</kbd> Zielen (<kbd class="hotkey-pill">Shift</kbd> Fein) ·
             <kbd class="hotkey-pill">W/S</kbd> Kraft ·
             <kbd class="hotkey-pill">Q/E</kbd> Effet ·
-            <kbd class="hotkey-pill">SPACE</kbd> Stoß
+            <kbd class="hotkey-pill">SPACE halten &amp; loslassen</kbd> Stoß (<kbd class="hotkey-pill">ESC</kbd> Abbruch)
           </div>
           <div style="color:#94a3b8; font-weight:700;">Maus: Zielen & Ziehen möglich · Klick auf Effet-Kugel rechts</div>
         </div>
@@ -35876,6 +35909,8 @@ function Zs(e, t, n) {
         (v = 1),
         (S = 0),
         (C = 0.72),
+        (_pbCharging = !1),
+        (_pbChargeDir = 1),
         (w = 0),
         (N = 0),
         (P = 0),
@@ -36371,8 +36406,12 @@ function Zs(e, t, n) {
         let n = t ? 0.34 : 1.75;
         ((z.has(`ArrowLeft`) || z.has(`KeyA`)) && (S -= n * e),
           (z.has(`ArrowRight`) || z.has(`KeyD`)) && (S += n * e),
-          (z.has(`ArrowUp`) || z.has(`KeyW`)) && (C = Ys(C + 0.55 * e, 0.1, 1)),
-          (z.has(`ArrowDown`) || z.has(`KeyS`)) && (C = Ys(C - 0.55 * e, 0.1, 1)));
+          _pbCharging
+            ? ((C += _pbChargeDir * 0.95 * e),
+              C >= 1 && ((C = 1), (_pbChargeDir = -1)),
+              C <= 0.12 && ((C = 0.12), (_pbChargeDir = 1)))
+            : ((z.has(`ArrowUp`) || z.has(`KeyW`)) && (C = Ys(C + 0.55 * e, 0.1, 1)),
+              (z.has(`ArrowDown`) || z.has(`KeyS`)) && (C = Ys(C - 0.55 * e, 0.1, 1))));
       } else if (x === `ball_in_hand` && te()) {
         let n = p[0],
           r = t ? 95 : 220,
@@ -36641,7 +36680,7 @@ function Zs(e, t, n) {
               U.lineTo(t.ghostX + t.cueDeflectX * 55, t.ghostY + t.cueDeflectY * 55),
               U.stroke()),
           U.restore());
-        let r = x === `strike_anim` ? (1 - D) * (16 + C * 54) : 16 + C * 54;
+        let r = x === `strike_anim` ? (1 - D) * (16 + C * 54) : 16 + C * 54 + (_pbCharging ? 10 : 0);
         (U.save(),
           U.translate(e.x, e.y),
           U.rotate(S + Math.PI),
@@ -36704,9 +36743,22 @@ function Zs(e, t, n) {
         (U.strokeStyle = `#090d16`),
         U.stroke(),
         (U.textAlign = `center`),
+        _pbCharging &&
+          ((U.save()),
+          X(U, 730, 70, 132, 22, 7),
+          (U.fillStyle = `rgba(245, 158, 11, 0.95)`),
+          U.fill(),
+          (U.lineWidth = 2),
+          (U.strokeStyle = `#090d16`),
+          U.stroke(),
+          (U.font = `bold 9.5px "JetBrains Mono", monospace`),
+          (U.fillStyle = `#090d16`),
+          (U.textAlign = `center`),
+          U.fillText(`⚡ ${Math.round(C * 100)}% (LOSLASSEN!)`, 796, 84.5),
+          (U.restore())),
         (U.font = `bold 11.5px "JetBrains Mono", monospace`),
-        (U.fillStyle = `#94a3b8`),
-        U.fillText(`STOSSKRAFT`, 796, 108),
+        (U.fillStyle = _pbCharging ? `#facc15` : `#94a3b8`),
+        U.fillText(_pbCharging ? `KRAFT LÄDT` : `STOSSKRAFT`, 796, 108),
         (U.font = `bold 21px Bangers, Impact, sans-serif`),
         (U.fillStyle = `#fef08a`),
         U.fillText(`${Math.round(C * 100)}%`, 796, 132),
@@ -36839,19 +36891,37 @@ function Zs(e, t, n) {
                           ? ce(p[0].x, p[0].y)
                             ? (F.lockPinSet(), (x = `aim`))
                             : (F.bump(), se(p[0].x, p[0].y - 18, `PLATZ BELEGT!`, `#ef4444`))
-                          : x === `aim` && ue()))));
+                          : x === `aim` && !_pbCharging && ((_pbCharging = !0), (C = 0.14), (_pbChargeDir = 1))))),
+          _pbCharging &&
+            (e.code === `Escape` || e.code === `Backspace`) &&
+            (e.preventDefault(), e.stopPropagation(), (_pbCharging = !1), (C = 0.5)));
       },
       je = (e) => {
-        z.delete(e.code);
+        (z.delete(e.code),
+          _pbCharging &&
+            (e.code === `Space` || e.code === `Enter`) &&
+            x === `aim` &&
+            te() &&
+            ((_pbCharging = !1), ue()));
       },
       Me = () => {
-        (z.clear(), (B = !1));
+        (z.clear(), (B = !1), (_pbCharging = !1));
       };
     (W.addEventListener(`click`, () => we()),
       G.addEventListener(`click`, () => Te()),
       K.addEventListener(`click`, () => {
-        x === `ball_in_hand` && ce(p[0].x, p[0].y) ? (F.lockPinSet(), (x = `aim`)) : x === `aim` && te() && ue();
+        x === `ball_in_hand` && ce(p[0].x, p[0].y) && (F.lockPinSet(), (x = `aim`));
       }),
+      K.addEventListener(`pointerdown`, (ev) => {
+        (ev.preventDefault(), x === `aim` && te() && !_pbCharging && ((_pbCharging = !0), (C = 0.14), (_pbChargeDir = 1)));
+      }),
+      K.addEventListener(`pointerup`, () => {
+        _pbCharging && x === `aim` && te() && ((_pbCharging = !1), ue());
+      }),
+      K.addEventListener(`pointerleave`, () => {
+        _pbCharging && x === `aim` && te() && ((_pbCharging = !1), ue());
+      }),
+      (window.__PLF_POOL_STATE__ = () => ({ phase: x, power: Number(C.toFixed(2)), charging: _pbCharging, mode: s, shots: P })),
       H.addEventListener(`pointermove`, De),
       H.addEventListener(`pointerdown`, Oe),
       window.addEventListener(`pointerup`, ke),
@@ -36877,7 +36947,8 @@ function Zs(e, t, n) {
           window.removeEventListener(`pointerup`, ke),
           window.removeEventListener(`keydown`, Ae),
           window.removeEventListener(`keyup`, je),
-          window.removeEventListener(`blur`, Me));
+          window.removeEventListener(`blur`, Me),
+          delete window.__PLF_POOL_STATE__);
       }
     );
   }
@@ -40762,6 +40833,9 @@ function Gc(e, t, n) {
         d = 430,
         f = 0,
         p = 0,
+        _mbAiScore = 0,
+        _mbAiTimer = 3.2,
+        _mbAiDoneRound = -1,
         m = !1,
         h = 0,
         g = 1.1,
@@ -41941,7 +42015,7 @@ function Qc(e, t, n) {
           <span style="font-size:26px;">📐</span>
           <div>
             <h2 style="font-size:22px; color:#34d399;">TUM 1,0-MATHE- &amp; LOGIK-BLITZDUELL</h2>
-            <span style="font-size:12px; color:var(--text-secondary);">${a ? `2P Buzzer-Duell: ${Mc(t.playerName)} [1/2/3/4] vs ${Mc(o)} [7/8/9/0 oder ←/↑/↓/→]!` : `1P Hörsaal-Prüfung gegen Prof. Strengs Stoppuhr — mindestens 3/5 richtig für die 1,0!`}</span>
+            <span style="font-size:12px; color:var(--text-secondary);">${a ? `2P Buzzer-Duell: ${Mc(t.playerName)} [1/2/3/4] vs ${Mc(o)} [7/8/9/0 oder ←/↑/↓/→]!` : `1P Hörsaal-Duell gegen 🤖 KI-Kommilitone & Prof. Strengs Uhr — mind. 3/5 für die 1,0!`}</span>
           </div>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
@@ -41953,7 +42027,7 @@ function Qc(e, t, n) {
         <div class="minigame-hud-bar">
           <span id="mb-p1" style="color:#fbbf24;">🎓 ${Mc(t.playerName)}: 0 Pkt</span>
           <span id="mb-clock" style="color:#38bdf8;">⏱️ ${d.toFixed(1)}s</span>
-          <span id="mb-p2" style="color:#f472b6;">${a ? `🎓 ${Mc(o)}: 0 Pkt` : `🎯 Ziel: 3 / 5 Treffer`}</span>
+          <span id="mb-p2" style="color:#f472b6;">${a ? `🎓 ${Mc(o)}: 0 Pkt` : `🤖 KI-Kommilitone: 0 Pkt`}</span>
         </div>
         <canvas id="mb-canvas" class="minigame-canvas"></canvas>
         <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
@@ -41978,7 +42052,7 @@ function Qc(e, t, n) {
             (h = !1),
             l >= c.length
               ? ((S = `done`), (C = 1.2), a || f >= 3 ? F.shinySparkle() : F.bump())
-              : ((d = u), (j.textContent = `📝 Runde: ${l + 1} / 5`)));
+              : ((d = u), (_mbAiTimer = 2.6 + Math.random() * 2.2), (j.textContent = `📝 Runde: ${l + 1} / 5`)));
         },
         N = (e, n) => {
           if (S !== `playing` || g > 0 || (e && m) || (!e && h)) return;
@@ -42084,8 +42158,8 @@ function Qc(e, t, n) {
             summary: a
               ? `Hörsaal-Buzzer-Duell: ${t.playerName} (${f}) : ${o} (${p})!`
               : e
-                ? `Prof. Streng zieht den Hut: ${f}/5 Blitz-Aufgaben gelöst — glatte 1,0!`
-                : `Nur ${f}/5 Aufgaben vor Ablauf der Hörsaal-Uhr geknackt!`,
+                ? `Prof. Streng zieht den Hut: ${f}/5 gelöst (${f}:${_mbAiScore} vs. 🤖 KI-Kommilitone) — glatte 1,0!`
+                : `Nur ${f}/5 gelöst (${f}:${_mbAiScore} vs. 🤖 KI-Kommilitone)!`,
           });
         },
         V = (e) => {
@@ -42097,10 +42171,11 @@ function Qc(e, t, n) {
               let e = c[l];
               ((v = `„Zeit um! Die Lösung lautete [${e.correctIdx + 1}]: ${e.options[e.correctIdx]}!“`), (g = 0.85));
             }
-            ((O.textContent = `🎓 ${t.playerName}: ${f} Pkt${m ? ` (Gesperrt)` : ``}`),
+            (!a && _mbAiDoneRound !== l && ((_mbAiTimer -= e), _mbAiTimer <= 0 && ((_mbAiDoneRound = l), Math.random() < 0.7 && _mbAiScore++)),
+              (O.textContent = `🎓 ${t.playerName}: ${f} Pkt${m ? ` (Gesperrt)` : ``}`),
               a
                 ? (k.textContent = `🎓 ${o}: ${p} Pkt${h ? ` (Gesperrt)` : ``}`)
-                : (k.textContent = `🎯 Treffer: ${f} / 3 nötig`),
+                : (k.textContent = `🤖 KI-Kommilitone: ${_mbAiScore} Pkt`),
               (A.textContent = `⏱️ ${d.toFixed(1)}s`));
           }
         },
@@ -42196,7 +42271,7 @@ function Qc(e, t, n) {
                 : e
                   ? `📐 GLATTE 1,0 BEI PROF. STRENG!`
                   : `📚 NACHPRÜFUNG IM HÖRSAAL!`,
-              a ? `Endstand: ${t.playerName} ${f} — ${o} ${p}` : `${f} von 5 Aufgaben im Kopf geknackt!`
+              a ? `Endstand: ${t.playerName} ${f} — ${o} ${p}` : `${f}/5 gelöst · 🤖 KI-Kommilitone: ${_mbAiScore}/5`
             );
           }
         },
@@ -42222,9 +42297,9 @@ function Qc(e, t, n) {
         ],
         extraHtml: `
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:rgba(30,41,59,0.9); border:2px solid #090d16; border-radius:10px; padding:8px 12px;">
-          <span style="font-size:13.5px; font-weight:800; color:#6ee7b7;">🎓 Modus wählen ([TAB] zum Umschalten):</span>
+          <span style="font-size:13.5px; font-weight:800; color:#6ee7b7;">🎓 Modus wählen ([M] / [TAB] zum Umschalten):</span>
           <div style="display:flex; gap:8px;">
-            <button type="button" id="mb-mode-1p" class="btn ${a ? `` : `btn-emerald`}" style="padding:6px 12px; font-size:13px;">⏱️ 1P vs Prof. Strengs Uhr</button>
+            <button type="button" id="mb-mode-1p" class="btn ${a ? `` : `btn-emerald`}" style="padding:6px 12px; font-size:13px;">🤖 1P vs. KI-Kommilitone</button>
             <button type="button" id="mb-mode-2p" class="btn ${a ? `btn-emerald` : ``}" style="padding:6px 12px; font-size:13px;">⚡ 2P Couch-Buzzer-Duell</button>
           </div>
         </div>
@@ -42246,7 +42321,7 @@ function Qc(e, t, n) {
       (e.stopPropagation(), (a = !0), F.safeTick(!0), d());
     }),
     (l = (e) => {
-      e.key === `Tab` && (e.preventDefault(), (a = !a), F.safeTick(!0), d());
+      (e.key === `Tab` || e.key === `m` || e.key === `M`) && (e.preventDefault(), (a = !a), F.safeTick(!0), d());
     }),
     window.addEventListener(`keydown`, l),
     (i = () => {
@@ -47876,7 +47951,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.1): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.2): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -48238,12 +48313,23 @@ function xu(e, t, n) {
     s = o[Math.floor(Math.random() * o.length)];
   ((e.x = s.x), (e.y = s.y), (e.wx = void 0), (e.wy = void 0), (e.isPosing = !1), (e.bubbleText = null));
 }
+function _plfDismissStreetGang(rival, player, intimidateRounds = 0) {
+  if (!rival || !player) return;
+  rival.safePassUntil = Date.now() + 9000;
+  rival.safePassMonth = Math.max(rival.safePassMonth || 0, ($?.roundMonth || 1) + intimidateRounds);
+  xu(rival, Math.floor(player.wx ?? player.x), Math.floor(player.wy ?? player.y));
+  let _rm = cd?.rivalMeta?.get?.(rival.id);
+  if (_rm) _rm.encounterCooldown = 12;
+}
 function Su(e) {
   let t = fu(e);
   if (e.winnerId || t.jailTurns > 0 || t.isAI) return {};
   let n = typeof t.wx == `number` ? Math.floor(t.wx) : t.x,
     r = typeof t.wy == `number` ? Math.floor(t.wy) : t.y,
+    _sgNow = Date.now(),
+    _sgMonth = e.roundMonth || 1,
     i = e.rivals.find((e) => {
+      if (e.isStreetGang && ((e.safePassUntil && _sgNow < e.safePassUntil) || (e.safePassMonth && e.safePassMonth > _sgMonth))) return !1;
       let i = typeof e.wx == `number` ? e.wx : e.x + 0.5,
         a = typeof e.wy == `number` ? e.wy : e.y + 0.5;
       return typeof t.wx == `number` && typeof t.wy == `number`
@@ -49644,7 +49730,7 @@ function Ru(t, n) {
         {
           id: `play_worms_pub`,
           activityId: `worms`,
-          title: `💥 LOVE WORMS – Artillerie am Hafenbecken`,
+          title: `💥 Kaimauer-Krach: Verteidige dein Revier mit der Bazooka!`,
           desc: `Tobi vs. Anni mit echten Waffen und Krater-Physik!`,
           tag: `🎮 MINIGAME`,
           badges: [
@@ -49693,7 +49779,7 @@ function Ru(t, n) {
         },
         {
           id: 'buy_medikit',
-          title: '🩹 Apotheken-Medikit kaufen (+45 HP)',
+          title: '🩹 Hausapotheke auffüllen (Medikit +45 HP)',
           desc: `Heilt unterwegs sofort +45 Gesundheit (Besitz: ${r.medikits || 0}).`,
           tag: `${Math.round(140 * l)} € 💚`,
           badges: [{ text: '🩺 +45 HP', tone: 'emerald' }],
@@ -49868,7 +49954,7 @@ function Ru(t, n) {
         {
           id: `pinball_wiesn`,
           activityId: `cyber_pinball`,
-          title: `🕹️ Retro-Festzelt-Flipper in der Wiesn-Spielhalle`,
+          title: `🥨 Wiesn-Lebkuchenherz-Flipper: Schieß das Herz für deinen Schatz!`,
           desc: `Schieß Lebkuchenherz-Targets ab, läute die Festzelt-Glocke & zünde den Multiball!`,
           tag: `-14 En. · 🕹️ FLIPPER`,
           badges: [
@@ -49883,8 +49969,7 @@ function Ru(t, n) {
         {
           id: `ring_showdown_duel`,
           activityId: `ring_showdown`,
-          title:
-            t.mode === `2p` ? `🤼 Showdown im Wiesn-Boxring (1P / 2P Gaudi-Duell)` : `🤼 Showdown im Wiesn-Boxring`,
+          title: `🍺 Wiesn-Keilerei: Beschütze deinen Schatz vorm Festzelt-Stänkerer!`,
           desc: `Ausweichen, Konter-Haken & Spezial-Finisher unter Flutlicht im Festzelt-Ring!`,
           tag: `-16 En. · 🎮 RING-DUELL`,
           badges: [
@@ -49931,7 +50016,7 @@ function Ru(t, n) {
         {
           id: `pipe_dream_christiane`,
           activityId: `pipe_dream_christiane`,
-          title: `🔧 Christianes Espresso-Rohrpost (Loopz / Pipe Dream)`,
+          title: `☕ Rette Christianes Espresso-Leitung vorm Sonntags-Kaffee!`,
           desc: `Verbinde die Kupferrohre quer durch den Heidelberger Musiksalon – Kreuzrohre doppelt nutzen (+300 Bonus)!`,
           tag: `-12 En. · 🔧 PIPE DREAM`,
           badges: [
@@ -50074,29 +50159,7 @@ function Ru(t, n) {
       break;
     }
     case `juwelier`:
-      ((u = I.map((e) => {
-        let t = Math.round(e.price * l),
-          n = r.hotMoney >= t,
-          i = Math.round(e.baseLovePoints * r.hotMultiplier);
-        return {
-          id: `buy_${e.id}`,
-          title: `${e.emoji} ${e.name}`,
-          desc: n
-            ? `Bezahlt mit Heißem Geld zündet der ${r.hotMultiplier}×-Turbo in Sendling!`
-            : `Ehrlich funkelndes Schmuckstück für deinen Schatz!`,
-          tag: `${t} €`,
-          badges: n
-            ? [
-                { text: `🔥 -${t} €`, tone: `amber` },
-                { text: `❤️ ~${i}`, tone: `emerald` },
-              ]
-            : [
-                { text: `-${t} €`, tone: `amber` },
-                { text: `❤️ +${e.baseLovePoints}`, tone: `emerald` },
-              ],
-          disabled: r.cleanMoney + r.hotMoney < t,
-        };
-      })),
+      ((u = buildThemedShopChoices(`juwelier`, r, l, I)),
         u.push(
           {
             id: `juwelier_laser_heist`,
@@ -50183,7 +50246,7 @@ function Ru(t, n) {
             { text: `0 ⭐ Risiko`, tone: `ocean` },
           ],
           submenuTitle: `🛍️ MediaMarkt – Regulärer Einkauf`,
-          submenuChoices: e,
+          submenuChoices: [...e, ...buildThemedShopChoices(`mediamarkt`, r, l, I)],
         },
         {
           id: `recover_laptop_dirt`,
@@ -50202,7 +50265,7 @@ function Ru(t, n) {
         {
           id: `pinball_mediamarkt`,
           activityId: `cyber_pinball`,
-          title: `🕹️ Gamer-Chris’ 8-Bit-Highscore-Flipper knacken`,
+          title: `🕹️ MediaMarkt-Rabatt-Flipper: Knack Gamer-Chris’ Rekord!`,
           desc: `Triff die L-O-V-E-Targets, zünde den Multiball und brich Chris’ Laden-Rekord!`,
           tag: `-14 En. · 🕹️ PINBALL`,
           badges: [
@@ -50223,7 +50286,7 @@ function Ru(t, n) {
         {
           id: `doodle_jump_rooftop`,
           activityId: `doodle_jump_rooftop`,
-          title: `🪜 Balkon-Sprung-Sprint (Doodle Jump → Rooftop-Lounge!)`,
+          title: `🪜 Balkon-Kletter-Sprint zum Rooftop-Date!`,
           desc: `Hüpfe an der Münchner Fassade über Balkone & rote Markisen 1.500 m hoch zur Dachterrasse!`,
           tag: `${e} € · 🪜 JUMP`,
           badges: [
@@ -50461,7 +50524,7 @@ function Ru(t, n) {
         {
           id: `pipe_dream_monika`,
           activityId: `pipe_dream_monika`,
-          title: `🫖 Monikas Tee- & Tupper-Rohrpost (Loopz / Pipe Dream)`,
+          title: `🫖 Monikas Tupper- & Tee-Rohrpost: Kein Tropfen daneben!`,
           desc: `Leite den dampfenden Kräutertee sicher durch die Kupferleitungen in die Thermoskanne!`,
           tag: `-12 En. · 🔧 LOOPZ`,
           badges: [
@@ -50537,7 +50600,7 @@ function Ru(t, n) {
         {
           id: `play_worms_park`,
           activityId: `worms`,
-          title: `💥 LOVE WORMS – Artillerie im Park`,
+          title: `💥 Park-Krach am McFit: Bazooka-Duell um deinen Schatz!`,
           desc: `Zerstörbares Hügelgelände, Windböen und deine echten Waffen!`,
           tag: `🎮 MINIGAME`,
           badges: [
@@ -50550,7 +50613,7 @@ function Ru(t, n) {
         {
           id: `ring_showdown_duel`,
           activityId: `ring_showdown`,
-          title: `🥋 Little Fighter 2.5D-Arena (McFit-Ring, 1P / 2P)`,
+          title: `🥊 Schütze deinen Schatz vor dem Roidrage-Pumper!`,
           desc: `Echter 2.5D-Brawler mit 3-Hit-Kombos, Sprungtritten, Items & Feuerball-Spezialattacken!`,
           tag: `-16 En. · 🥋 LF2-ARENA`,
           badges: [
@@ -50565,7 +50628,7 @@ function Ru(t, n) {
         {
           id: `dstroy_retro_arena`,
           activityId: `dstroy_retro_arena`,
-          title: `💣 DSTROY (MS-DOS 1995 Retro-Arena, 1P / 2P)`,
+          title: `💣 Spind-Chaos im McFit: Spreng den Weg zu deinem Schatz frei!`,
           desc: `Klassisches Hecken- & Stein-Labyrinth mit Bomben, Freeze, Mega-Flamme & Monstern!`,
           tag: `-15 En. · 💣 MS-DOS`,
           badges: [
@@ -50649,7 +50712,7 @@ function Ru(t, n) {
         {
           id: `airhockey_festival`,
           activityId: `airhockey_festival`,
-          title: `🏒 Retro-Airhockey „DOS-Pong 1993“ (Festival-Chill-Zone)`,
+          title: `💿 Bass-Scheiben-Duell am DJ-Pult der Isle of Summer!`,
           desc: `Pures MS-DOS-Pong-Feeling im CRT-Phosphor-Look – zuerst 7 Tore! (1P / 2P)`,
           tag: `-12 En. · 🏒 PONG`,
           badges: [
@@ -50664,7 +50727,7 @@ function Ru(t, n) {
         {
           id: `curve_fever_festival`,
           activityId: `curve_fever_festival`,
-          title: `🌈 Curve Fever „Laser-Floor-Duell“ (1P vs. KI / 2P)`,
+          title: `✨ Neon-Tanzflächen-Duell: Schneide den Rave-Posern den Weg ab!`,
           desc: `Wachsende Neon-Spuren, Lücken & Power-Ups im Isle-of-Summer-Laserzelt!`,
           tag: `-14 En. · 🌈 CURVE`,
           badges: [
@@ -50679,7 +50742,7 @@ function Ru(t, n) {
         {
           id: `pinball_gleis44`,
           activityId: `cyber_pinball`,
-          title: `🕹️ Melodic-Techno Drop-Flipper im Gleis 44`,
+          title: `🔊 Gleis-44-Backstage-Flipper: Hol dir den VIP-Pass!`,
           desc: `Lade den 128-BPM-Drop-Meter über Neon-Bumper auf bis der Multiball explodiert!`,
           tag: `-14 En. · 🕹️ SYNTH-PINBALL`,
           badges: [
@@ -51247,6 +51310,11 @@ function Ru(t, n) {
       ];
       break;
     }
+    case `lotus_bistro`:
+    case `atelier_rahmen`:
+    case `casa_nata`:
+      u = buildThemedShopChoices(n.id, r, l, I);
+      break;
   }
   let d = (r.activeErrands ?? []).filter((e) => e.targetBuildingId === n.id);
   if (
@@ -52120,10 +52188,11 @@ function Uu(e, t, n, r = !0) {
             },
           }
     );
-  if (t.id === `juwelier` && n.startsWith(`buy_`)) {
+  if (isGiftShopBuilding(t.id) && n.startsWith(`buy_`) && !n.startsWith(`buy_mm_`) && !n.startsWith(`buy_pokeitem_`) && n !== `buy_medikit`) {
     let e = n.replace(`buy_`, ``),
-      r = I.find((t) => t.id === e),
-      a = Math.round(r.price * o),
+      r = I.find((t) => t.id === e);
+    if (!r) return null;
+    let a = Math.round(r.price * o),
       s = i.hotMoney >= a;
     s ? (i.hotMoney -= a) : bu(i, a, !1);
     let c = s ? i.hotMultiplier : 1,
@@ -55317,6 +55386,7 @@ var cd = new (class {
               c.encounterCooldown <= 0 &&
               Math.hypot(i - s.wx, a - s.wy) <= 0.68 &&
               !this.findNearbyBuilding(n, 0.55) &&
+              !(s.isStreetGang && ((s.safePassUntil && Date.now() < s.safePassUntil) || (s.safePassMonth && s.safePassMonth > (t.roundMonth || 1)))) &&
               (s.isStreetGang ? ((c.encounterCooldown = 9), window.__PLF_TRIGGER_STREET_GANG__?.(s)) : ((c.encounterCooldown = 1.8), r.onRoadStepMilestone?.(t)), r.onStateMutated?.()));
         }
       }
@@ -55401,6 +55471,9 @@ var cd = new (class {
     `strand_waffen`,
     `helmut_huette`,
     `werner_hof`,
+    `lotus_bistro`,
+    `atelier_rahmen`,
+    `casa_nata`,
   ]);
 function md(e, t) {
   return e < 0 || t < 0 || e >= W || t >= U ? `.` : (H[t]?.[e] ?? `.`);
@@ -58464,6 +58537,11 @@ var Ld = class {
         case `werner_hof`:
           drawEndbossGround(e, n, r, t.id, Z, Q);
           break;
+        case `lotus_bistro`:
+        case `atelier_rahmen`:
+        case `casa_nata`:
+          drawThemedShopGround(e, t, n, r);
+          break;
         case `spielplatz_sued`:
           ((e.fillStyle = `#f4dc9c`),
             (e.strokeStyle = Z),
@@ -58902,6 +58980,11 @@ var Ld = class {
         case `helmut_huette`:
         case `werner_hof`:
           drawEndbossBuilding(e, n, r, t.id, Z, Q, performance.now() / 1000);
+          break;
+        case `lotus_bistro`:
+        case `atelier_rahmen`:
+        case `casa_nata`:
+          drawThemedShopFacade(e, t, n, r);
           break;
         case `spielplatz_sued`:
           e.strokeStyle = Z;
@@ -65130,17 +65213,18 @@ function Mf(e, t, n) {
       });
       break;
     case `ring_showdown`: {
-      let e = pu($),
-        t = !(!n.twoPlayer || $.mode !== `2p` || e.isAI);
+      let _lfVariant = e?.id === `oktoberfest` ? `oktoberfest` : `mcfit`,
+        _lfPartner = pu($),
+        t = !(!n.twoPlayer || $.mode !== `2p` || _lfPartner.isAI);
       Bd = launchLittleFighterArena(
         o,
-        { p1Name: r.name, p2Name: e.name, p1Portrait: r.portrait, p2Portrait: e.portrait, twoPlayer: t },
+        { p1Name: r.name, p2Name: _lfPartner.name, p1Portrait: r.portrait, p2Portrait: _lfPartner.portrait, twoPlayer: t, variant: _lfVariant },
         { showBriefing: We, portraits: k, sound: F },
         (n) => {
           let r = n.summary;
-          if (t && n.p2Won && $ && !e.isAI) {
-            let t = hu($, e, 190);
-            r = `${r}\n🥊 2P-Konter-Sieg für ${e.name}: +${t} ❤️!`;
+          if (t && n.p2Won && $ && !_lfPartner.isAI) {
+            let t = hu($, _lfPartner, 190);
+            r = `${r}\n🥊 2P-Konter-Sieg für ${_lfPartner.name}: +${t} ❤️!`;
           }
           s(n.won, r);
         }
@@ -65789,7 +65873,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.1)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.2)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -65863,6 +65947,7 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
       Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: `${def.emoji} ${def.name.toUpperCase()}!` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => {
         window.__PLF_LAST_COMBAT__ = res;
         af();
+        _plfDismissStreetGang(rival, _pl, res?.wonFight ? 2 : 0);
         if (!$) return;
         _plfApplyCombatOutcome(_pl, res, def.faction, {
           onWin: (trophyRes) => {
@@ -65898,7 +65983,8 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
     onDodge: (def, toll) => {
       if (toll > 0) bu(_pl, toll);
       else _pl.energy = Math.max(0, (_pl.energy || 10) - 10);
-      du($, `💨 ${_pl.name} weicht ${def.name} aus${toll > 0 ? ` (−${toll} € Wegzoll)` : ` (−10 ⚡ En.)`}!`);
+      _plfDismissStreetGang(rival, _pl, 0);
+      du($, `💨 ${_pl.name} weicht ${def.name} aus${toll > 0 ? ` (−${toll} € Wegzoll)` : ` (−10 ⚡ En.)`} – die Gang zieht ab & macht den Weg frei!`);
       gu($); vf(); uf();
     },
   });
@@ -66095,6 +66181,33 @@ window.__PLF_API__ = {
     let p0 = { ...$.players[0], weapons: ['faust'] };
     let p1 = { ...$.players[1], weapons: ['faust'] };
     Bd = Al(card, 'prollo', p0, p1, true, (res) => { window.__PLF_LAST_WORMS__ = res; af(); });
+    return true;
+  },
+  launchPoolTest: (scenario = 'hafen_kneipe') => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Zs(card, { scenario, mode: '1p', activePlayerId: $ ? fu($).id : 'prollo', difficulty: 1 }, (res) => { window.__PLF_LAST_POOL__ = res; af(); });
+    return true;
+  },
+  launchCouplesTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card'; el.appendChild(card);
+    Bd = Gn(card, $, (res) => { window.__PLF_LAST_COUPLES__ = res; af(); });
+    return true;
+  },
+  launchMoorhuhnTest: () => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Rr(card, $ ? fu($).id : 'prollo', (res) => { window.__PLF_LAST_MOORHUHN__ = res; af(); });
+    return true;
+  },
+  launchMathBlitzTest: () => {
+    let pl = $ ? fu($) : { id: 'prollo', name: 'Prollo' };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Qc(card, { playerName: pl.name, playerId: pl.id, partnerName: 'Mausi', twoPlayer: false, difficulty: 1 }, (res) => { window.__PLF_LAST_MATH__ = res; af(); });
+    return true;
+  },
+  launchAutoscooterTest: () => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = dn(card, $ ? fu($).id : 'prollo', (res) => { window.__PLF_LAST_SCOOTER__ = res; af(); });
     return true;
   },
 };

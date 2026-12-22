@@ -13,6 +13,13 @@ const GRAVITY = 1150;
 
 export function launchLittleFighterArena(container, options, deps, onFinish) {
   const { showBriefing, portraits, sound } = deps;
+  const isOktoberfest = options?.variant === 'oktoberfest';
+  const arenaTitle = isOktoberfest
+    ? '🍺 WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!'
+    : '🥊 SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!';
+  const aiEnemyName = isOktoberfest
+    ? 'Festzelt-Stänkerer „Maßkrug-Wastl“'
+    : 'Roidrage-Pumper „Bizeps-Benni“';
   let twoPlayer = Boolean(options?.twoPlayer);
   let destroyed = false;
   let innerCleanup = null;
@@ -21,9 +28,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '🥋 LITTLE FIGHTER 2.5D-ARENA (McFit-Ring)',
-      subtitle: twoPlayer ? '2P Couch-Duell: Tobi vs. Mausi!' : '1P vs. Gym-Champion · Echte 2.5D-Action!',
-      icon: '🥋',
+      title: arenaTitle,
+      subtitle: twoPlayer ? '2P Couch-Duell: Tobi vs. Mausi!' : `1P vs. ${aiEnemyName} · Echte 2.5D-Action!`,
+      icon: isOktoberfest ? '🍺' : '🥊',
       goal: 'Besiege dein Gegenüber im klassischen <strong>Little-Fighter-2.5D-Stil</strong>! Nutze Tiefe (oben/unten), 3-Hit-Kombos, Sprungtritte, aufhebbare <strong>Arena-Items</strong> (Klappstuhl, Milch +HP, Energy +MP) &amp; <strong>🔥 Feuerball-Spezialattacken</strong>!',
       controls: [
         `<strong>P1:</strong> <strong>${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)}</strong> bewegen · <strong>${formatKeyLabel(kbInit.p1.attack)}</strong> Kombo · <strong>${formatKeyLabel(kbInit.p1.jump)}</strong> Sprung · <strong>${formatKeyLabel(kbInit.p1.block)}</strong> Block · <strong>${formatKeyLabel(kbInit.p1.special)}</strong> Spezial (35 MP)`,
@@ -108,7 +115,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     );
     const p2 = makeFighter(
       'p2',
-      twoPlayer ? (options?.p2Name || 'Mausi (Anni)') : 'Gym-Boss „Bizeps-Benni“',
+      twoPlayer ? (options?.p2Name || 'Mausi (Anni)') : aiEnemyName,
       590,
       335,
       -1,
@@ -121,9 +128,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     container.innerHTML = `
       <div class="modal-header" style="padding:9px 14px;">
         <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:26px;">🥋</span>
+          <span style="font-size:26px;">${isOktoberfest ? '🍺' : '🥊'}</span>
           <div>
-            <h2 style="font-size:21px; color:#fbbf24; margin:0;">LITTLE FIGHTER 2.5D-ARENA (${twoPlayer ? '2P COUCH-DUELL' : '1P VS. CHAMPION'})</h2>
+            <h2 style="font-size:18px; color:#fbbf24; margin:0;">${isOktoberfest ? 'WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!' : 'SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!'}</h2>
             <span id="lf-kb-sub" style="font-size:12px; color:var(--text-secondary);"></span>
           </div>
         </div>
@@ -454,7 +461,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     elMode?.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       p2.isAi = !twoPlayer;
-      p2.name = twoPlayer ? (options?.p2Name || 'Mausi (Anni)') : 'Gym-Boss „Bizeps-Benni“';
+      p2.name = twoPlayer ? (options?.p2Name || 'Mausi (Anni)') : aiEnemyName;
       elMode.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
     });
     elBtnAtk?.addEventListener('click', () => doAttack(p1));
@@ -904,7 +911,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       ctx.font = '900 22px Bangers, Impact, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('★ McFIT ARENA · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
+      ctx.fillText(isOktoberfest ? '★ WIESN-FESTZELT · 2.5D ★' : '★ McFIT ARENA · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
       ctx.restore();
 
       // Bleacher tiers + animated crowd silhouettes with phone lights

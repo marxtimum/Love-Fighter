@@ -483,6 +483,9 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
         }
         <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:10px 16px; font-size:14px;">🚪 EXIT / Zurück [ESC]</button>
       </div>
+      <div style="font-size:11.5px; color:#94a3b8; font-weight:700; text-align:center;">
+        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [1/2/3]: GPS direkt · [ENTER / SPACE]: Ausführen · [ESC]: Schließen
+      </div>
     </div>
   `;
 }
@@ -500,6 +503,45 @@ export function bindEndbossModalEvents(
   const exitBtn = container.querySelector('#endboss-exit-btn');
   const gpsButtons = Array.from(container.querySelectorAll('[data-endboss-gps]'));
 
+  const btns = [];
+  if (startBtn && !startBtn.disabled) btns.push(startBtn);
+  for (const gb of gpsButtons) {
+    if (!gb.disabled) btns.push(gb);
+  }
+  if (exitBtn && !exitBtn.disabled) btns.push(exitBtn);
+
+  let idx = 0;
+  const syncFocus = (shouldScroll = false) => {
+    btns.forEach((b, i) => {
+      const focused = i === idx;
+      b.classList.toggle('kb-focus', focused);
+      if (focused) {
+        b.style.outline = '3px solid #fbbf24';
+        b.style.boxShadow = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+        if (shouldScroll) {
+          try {
+            b.scrollIntoView({ block: 'nearest' });
+          } catch {
+            // Ignore scroll errors
+          }
+        }
+      } else {
+        b.style.outline = '';
+        b.style.boxShadow = '';
+      }
+    });
+  };
+
+  if (btns.length > 0) syncFocus(false);
+
+  const kbHook = () => ({
+    focusedId: btns[idx]?.id || btns[idx]?.getAttribute('data-endboss-gps') || null,
+    count: btns.length,
+  });
+  if (typeof window !== 'undefined') {
+    window.__PLF_ENDBOSS_KB__ = kbHook;
+  }
+
   const handleStart = () => {
     if (!unlocked) return;
     if (typeof onStartFinale === 'function') onStartFinale(buildingId);
@@ -516,9 +558,49 @@ export function bindEndbossModalEvents(
     return [btn, fn];
   });
   const onKeyDown = (e) => {
+    const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
+      return;
+    }
+    if (k === '1' || k === '2' || k === '3') {
+      const gpsIdx = Number(k) - 1;
+      const targetBtn = gpsButtons[gpsIdx];
+      if (targetBtn && !targetBtn.disabled) {
+        e.preventDefault();
+        targetBtn.click();
+      }
+      return;
+    }
+    if (btns.length === 0) return;
+    if (
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowRight' ||
+      k === 's' ||
+      k === 'd' ||
+      (e.key === 'Tab' && !e.shiftKey)
+    ) {
+      e.preventDefault();
+      idx = (idx + 1) % btns.length;
+      syncFocus(true);
+      return;
+    }
+    if (
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowLeft' ||
+      k === 'w' ||
+      k === 'a' ||
+      (e.key === 'Tab' && e.shiftKey)
+    ) {
+      e.preventDefault();
+      idx = (idx - 1 + btns.length) % btns.length;
+      syncFocus(true);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      btns[idx]?.click();
     }
   };
 
@@ -532,6 +614,9 @@ export function bindEndbossModalEvents(
     window.removeEventListener('keydown', onKeyDown);
     for (const [btn, fn] of gpsListeners) {
       btn.removeEventListener('click', fn);
+    }
+    if (typeof window !== 'undefined' && window.__PLF_ENDBOSS_KB__ === kbHook) {
+      delete window.__PLF_ENDBOSS_KB__;
     }
   };
 }

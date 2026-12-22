@@ -2449,32 +2449,69 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     canvas.classList.remove('is-dragging');
   }
 
+  const keyToCanonicalCode = (e) => {
+    const c = e.code;
+    if (
+      c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight' ||
+      c === 'KeyW' || c === 'KeyA' || c === 'KeyS' || c === 'KeyD'
+    ) {
+      return c;
+    }
+    const lower = String(e.key || '').toLowerCase();
+    return {
+      arrowup: 'ArrowUp',
+      arrowdown: 'ArrowDown',
+      arrowleft: 'ArrowLeft',
+      arrowright: 'ArrowRight',
+      w: 'KeyW',
+      a: 'KeyA',
+      s: 'KeyS',
+      d: 'KeyD',
+    }[lower] || null;
+  };
+
   function onKeyDown(e) {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing') {
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
+        e.preventDefault();
+        const exitBtn = container?.querySelector?.('[data-plf-finish-exit="1"]');
+        if (exitBtn) exitBtn.click();
+        else finishOnce();
+      }
+      return;
+    }
     const code = e.code;
-    if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight' || code === 'Space') {
+    const isSpace = code === 'Space' || e.key === ' ';
+    const moveCode = keyToCanonicalCode(e);
+    if (moveCode || isSpace) {
       e.preventDefault();
     }
-    if (code === 'Space') {
+    if (isSpace) {
       if (!e.repeat) triggerDistraction();
       return;
     }
-    if (
-      code === 'ArrowUp' ||
-      code === 'ArrowDown' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight' ||
-      code === 'KeyW' ||
-      code === 'KeyA' ||
-      code === 'KeyS' ||
-      code === 'KeyD'
-    ) {
-      keysHeld.add(code);
+    if (e.key === 'Escape' && !hasHostAbort) {
+      e.preventDefault();
+      finishOnce({
+        won: false,
+        cashStolen: 0,
+        gotBonusDirt: false,
+        reasonIfCaught: 'Abgebrochen',
+        lootCount: 0,
+        hpDamage: 0,
+        cancelled: true,
+      });
+      return;
+    }
+    if (moveCode) {
+      keysHeld.add(moveCode);
     }
   }
 
   function onKeyUp(e) {
-    keysHeld.delete(e.code);
+    const moveCode = keyToCanonicalCode(e);
+    if (moveCode) keysHeld.delete(moveCode);
+    if (e.code) keysHeld.delete(e.code);
   }
 
   function onWindowBlur() {

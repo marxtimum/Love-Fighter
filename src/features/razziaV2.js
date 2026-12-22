@@ -461,7 +461,7 @@ export function launchRazziaV2(
       : '🚨 SENDLINGER DACHGESCHOSS-RAZZIA 2.0',
     subtitle: 'Phase 1: Beweise verstecken (Rollküche beachten!) · Phase 2: SEK & Obermeier ablenken!',
     controlsHint:
-      'WASD / Pfeiltasten oder Klick zum Laufen · [E] / [SPACE] Verstecken, Kaffee-Tarnung & Obermeier ablenken!',
+      'WASD / Pfeiltasten oder Klick zum Laufen · [E] / [SPACE] Verstecken, Kaffee-Tarnung & Obermeier ablenken · [R] Bereit für SEK!',
     accent: '#ef4444',
     hasHostAbort,
     onAbort: () =>
@@ -496,7 +496,7 @@ export function launchRazziaV2(
           <span id="rz-v2-meter-val" style="font-family:var(--v2-font-mono, monospace); font-variant-numeric:tabular-nums; min-width:34px; text-align:right;">0%</span>
         </div>
       </div>
-      <button type="button" id="rz-v2-action-btn" style="padding:6px 13px; border-radius:9px; border:2.5px solid ${INK}; box-shadow:2.5px 2.5px 0 ${INK}; background:#10b981; color:#fff; font-size:12.5px; font-weight:900; cursor:pointer; white-space:nowrap;">🚪 Bereit für SEK</button>
+      <button type="button" id="rz-v2-action-btn" style="padding:6px 13px; border-radius:9px; border:2.5px solid ${INK}; box-shadow:2.5px 2.5px 0 ${INK}; background:#10b981; color:#fff; font-size:12.5px; font-weight:900; cursor:pointer; white-space:nowrap;">🚪 Bereit für SEK [R]</button>
     </div>
     <div style="position:relative; width:100%; border:3.5px solid ${INK}; border-radius:14px; overflow:hidden; box-shadow:4px 4px 0 ${INK}; background:#182032;">
       <canvas id="rz-v2-canvas" width="${CW}" height="${CH}" style="display:block; width:100%; height:auto; aspect-ratio:${CW} / ${CH}; cursor:pointer;"></canvas>
@@ -530,7 +530,7 @@ export function launchRazziaV2(
       meterFillEl.style.background =
         noisePenaltyFlash > 0 || pct >= 80 ? '#ef4444' : pct >= 50 ? '#f97316' : '#f59e0b';
       meterValEl.textContent = `${pct}%`;
-      actionBtn.textContent = '🚪 Bereit für SEK';
+      actionBtn.textContent = '🚪 Bereit für SEK [R]';
       actionBtn.style.background = '#10b981';
       actionBtn.style.color = '#fff';
       actionBtn.disabled = finished;
@@ -921,7 +921,15 @@ export function launchRazziaV2(
 
   // Event Handlers
   const onKeyDown = (e) => {
-    if (finished) return;
+    if (finished) {
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
+        e.preventDefault();
+        const exitBtn = container?.querySelector?.('[data-plf-finish-exit="1"]');
+        if (exitBtn) exitBtn.click();
+        else finishOnce();
+      }
+      return;
+    }
     const k = e.key;
     const lower = k.toLowerCase();
     if (
@@ -942,6 +950,11 @@ export function launchRazziaV2(
     if (lower === 'e' || k === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) performContextAction();
+      return;
+    }
+    if (lower === 'r' && phase === 'scramble' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) enterPhase2();
       return;
     }
     if (k === 'Escape' && !hasHostAbort) {

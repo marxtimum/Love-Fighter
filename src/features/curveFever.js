@@ -15,9 +15,9 @@ export function launchCurveFever(container, options, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '🌈 CURVE FEVER „LASER-FLOOR-DUELL“',
+      title: '✨ NEON-TANZFLÄCHEN-DUELL: SCHNEIDE DEN RAVE-POSERN DEN WEG AB!',
       subtitle: 'Isle of Summer & Gleis 44 · Achtung die Kurve im Neon-Look!',
-      icon: '🌈',
+      icon: '✨',
       goal: 'Lenke deine wachsende Neon-Spur über den Festival-Laser-Floor, schlüpfe durch <strong>zufällige Lücken</strong> und zwinge deine Gegner in die Wand oder deine Spur! <strong>Best of 3 Runden!</strong>',
       controls: [
         `<strong>P1 (Gelb):</strong> <strong>${formatKeyLabel(kbInit.p1.left)} / ${formatKeyLabel(kbInit.p1.right)}</strong> (im 1P-Modus auch ◀ / ▶)`,
@@ -74,9 +74,9 @@ export function launchCurveFever(container, options, deps, onFinish) {
     container.innerHTML = `
       <div class="modal-header" style="padding:8px 14px; background:#090d16; border-bottom:3px solid #38bdf8;">
         <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">🌈</span>
+          <span style="font-size:24px;">✨</span>
           <div>
-            <h2 style="font-size:20px; color:#38bdf8; margin:0;">CURVE FEVER · LASER-FLOOR</h2>
+            <h2 style="font-size:17px; color:#38bdf8; margin:0;">NEON-TANZFLÄCHEN-DUELL: SCHNEIDE DEN RAVE-POSERN DEN WEG AB!</h2>
             <span style="font-size:12px; color:#e2e8f0;" id="cf-hud">Runde 1/3 · Prollo: 0 · Rivalen: 0</span>
           </div>
         </div>

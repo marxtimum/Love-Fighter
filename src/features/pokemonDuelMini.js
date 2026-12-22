@@ -307,7 +307,7 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
     title: 'Pokémon 2v2 Duell',
     subtitle: usingTrialTeam ? 'Arena-Probelauf (Leih-Team Pikachu & Schiggy)' : 'Rundenbasiertes Gen-1 Arena-Duell',
     badges: getBadges(),
-    controlsHint: '[1] Angriff · [2] Signatur-Attacke · [3] Tauschen',
+    controlsHint: '[1] Angriff · [2] Signatur · [3] Tauschen · [←/→ / A/D] Wählen · [SPACE / ENTER] Ausführen · [ESC] Zurück',
     accent: '#2563eb',
     onAbort: () => completeOnce({ won: false, aborted: true, paydayBonus: 0, cashReward: 0 }),
     hasHostAbort,
@@ -322,7 +322,7 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
     </div>
     <div id="pk-duel-log" style="padding:7px 12px; border:2.5px solid ${INK}; border-radius:10px; background:#ffffff; font-weight:800; font-size:13px; color:${INK}; min-height:22px;"></div>
     <div id="pk-duel-controls" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-      <button type="button" id="pk-act-atk" style="flex:1; min-width:140px; padding:9px 14px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#fef08a; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">⚔️ Angriff [1]</button>
+      <button type="button" id="pk-act-atk" class="kb-focus" style="flex:1; min-width:140px; padding:9px 14px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#fef08a; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">⚔️ Angriff [1]</button>
       <button type="button" id="pk-act-sig" style="flex:1.35; min-width:185px; padding:9px 14px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#38bdf8; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;"></button>
       <button type="button" id="pk-act-swap" style="flex:0.9; min-width:130px; padding:9px 14px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#e2e8f0; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🔄 Tauschen [3]</button>
     </div>
@@ -335,6 +335,27 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
   const btnAtk = body.querySelector('#pk-act-atk');
   const btnSig = body.querySelector('#pk-act-sig');
   const btnSwap = body.querySelector('#pk-act-swap');
+  const actionButtons = [btnAtk, btnSig, btnSwap];
+  let focusBtnIdx = 0;
+
+  const syncKbFocus = () => {
+    const enabled = actionButtons.filter((b) => b && !b.disabled);
+    if (!actionButtons[focusBtnIdx] || actionButtons[focusBtnIdx].disabled) {
+      if (enabled.length > 0) focusBtnIdx = actionButtons.indexOf(enabled[0]);
+    }
+    actionButtons.forEach((b, i) => {
+      if (!b) return;
+      const focused = !b.disabled && i === focusBtnIdx;
+      b.classList.toggle('kb-focus', focused);
+      if (focused) {
+        b.style.outline = '3px solid #fbbf24';
+        b.style.boxShadow = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+      } else {
+        b.style.outline = '';
+        b.style.boxShadow = `3px 3px 0 ${INK}`;
+      }
+    });
+  };
 
   const spawnRing = (x, y, color, count = 12) => {
     fxRings.push({ x, y, r: 10, maxR: 56, color, age: 0, life: 0.45 });
@@ -394,6 +415,7 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
 
     btnSwap.disabled = busy || finished || !otherAlive;
     btnSwap.style.opacity = btnSwap.disabled ? '0.5' : '1';
+    syncKbFocus();
     shell.setBadges(getBadges());
   };
 
@@ -797,9 +819,21 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
     rafId = requestAnimationFrame(step);
   };
 
+  const moveFocus = (dir) => {
+    const len = actionButtons.length;
+    for (let step = 1; step <= len; step++) {
+      const next = (focusBtnIdx + dir * step + len * 2) % len;
+      if (actionButtons[next] && !actionButtons[next].disabled) {
+        focusBtnIdx = next;
+        syncKbFocus();
+        return;
+      }
+    }
+  };
+
   const onKeyDown = (e) => {
     if (finished) {
-      if (e.key === 'Enter' || e.key === 'Escape') {
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
         e.preventDefault();
         if (endBarExitBtn) endBarExitBtn.click();
         else completeOnce(finalPayload || { won, playerAlive: aliveCount(playerTeam), enemyAlive: aliveCount(enemyTeam) });
@@ -807,15 +841,32 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === '1' || k === 'a') {
+    if (e.key === 'ArrowRight' || k === 'd' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
+      moveFocus(1);
+    } else if (e.key === 'ArrowLeft' || k === 'a' || (e.key === 'Tab' && e.shiftKey)) {
+      e.preventDefault();
+      moveFocus(-1);
+    } else if (k === '1') {
+      e.preventDefault();
+      focusBtnIdx = 0;
       performPlayerAction('atk');
-    } else if (k === '2' || k === 's' || k === ' ') {
+    } else if (k === '2') {
       e.preventDefault();
+      focusBtnIdx = 1;
       performPlayerAction('sig');
-    } else if (k === '3' || k === 't' || k === 'tab') {
+    } else if (k === '3') {
       e.preventDefault();
+      focusBtnIdx = 2;
       performPlayerAction('swap');
+    } else if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
+      e.preventDefault();
+      const target = actionButtons[focusBtnIdx];
+      if (target && !target.disabled) {
+        target.click();
+      } else {
+        performPlayerAction('atk');
+      }
     } else if (k === 'escape' && !hasHostAbort) {
       e.preventDefault();
       completeOnce({ won: false, aborted: true, paydayBonus: 0, cashReward: 0 });

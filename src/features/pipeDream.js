@@ -43,7 +43,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
 
   const theme = isMonika
     ? {
-        title: '🫖 MONIKAS TEE- & TUPPER-ROHRPOST (PIPE DREAM / LOOPZ)',
+        title: '🫖 MONIKAS TUPPER- & TEE-ROHRPOST: KEIN TROPFEN DANEBEN!',
         subtitle: 'Hunding · Verbinde den Samowar mit der Thermoskanne!',
         goal: 'Verlege die <strong>Kupferrohre</strong> vom Start-Ventil links bis zur <strong>Ziel-Kanne rechts</strong>, bevor der dampfende Kräutertee ausläuft! Überquere <strong>Kreuzrohre (┼) zweimal</strong> für den <strong>+300 LOOPZ-BONUS</strong>!',
         liquidColor: '#10b981',
@@ -59,7 +59,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
         goalLabel: 'KANNE',
       }
     : {
-        title: '☕ CHRISTIANES ESPRESSO-ROHRPOST (PIPE DREAM / LOOPZ)',
+        title: '☕ RETTE CHRISTIANES ESPRESSO-LEITUNG VORM SONNTAGS-KAFFEE!',
         subtitle: 'Heidelberg · Verbinde die Siebträgermaschine mit der Goldtasse!',
         goal: 'Leite den heißen <strong>Gold-Espresso</strong> durch ein geschlossenes Kupferrohr-Netz vom Start-Ventil links bis zur <strong>Tasse rechts</strong>! Nutze <strong>Kreuzrohre (┼)</strong> für echte <strong>Loopz (+300 Bonus)</strong>!',
         liquidColor: '#f59e0b',

@@ -131,7 +131,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
   const closeBrief = showBriefing(
     container,
     {
-      title: '💥 LOVE WORMS 2.5 – Große Arenen, Sprung & Luftabwürfe!',
+      title: '💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!',
       subtitle: `1280×600 Zerstörbare Welten · Fäuste = reiner Nahkampf · Fallschirm-Waffen-Kisten!`,
       icon: '🎯',
       goal: 'Besiege dein Gegenüber in einer <strong>riesigen zerstörbaren Arena</strong>! <strong>Wichtig:</strong> <em>Fäuste &amp; Nahkampfwaffen können NICHT schießen</em> – spring oder lauf nah ran für einen harten Schwinger ODER schnapp dir eine <strong>🔫 Waffen-Kiste vom Himmel</strong>!',
@@ -522,7 +522,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       container.innerHTML = `
         <div class="modal-header" style="padding:8px 14px; gap:10px; flex-wrap:wrap;">
           <div>
-            <h2 style="font-size:20px; color:#fbbf24; margin:0;">💥 LOVE WORMS 2.5 – ${arena.badge}</h2>
+            <h2 style="font-size:17px; color:#fbbf24; margin:0;">💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!</h2>
             <span id="wm-sub-hint" style="font-size:12px; color:var(--text-secondary);">
               1280×600 Arena · Fäuste = reiner Nahkampf · 🔫 Waffen-Kisten fallen vom Himmel!
             </span>

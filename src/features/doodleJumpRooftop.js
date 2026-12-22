@@ -12,7 +12,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '🪜 BALKON-SPRUNG-SPRINT (Bleriotstraße)',
+      title: '🪜 BALKON-KLETTER-SPRINT ZUM ROOFTOP-DATE!',
       subtitle: 'Im Doodle-Jump-Stil hoch auf die Rooftop-Date-Lounge!',
       icon: '🪜',
       goal: `Hüpfe an der Münchner Fassade von Balkon zu Markise bis auf <strong>${GOAL_ALTITUDE} m Höhe</strong> zur Rooftop-Lounge! Sammle schwebende <strong>🌹 Rosen</strong> und weiche neugierigen Tauben aus (oder verscheuche sie mit einer Rose)!`,
@@ -72,7 +72,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:24px;">🪜</span>
           <div>
-            <h2 style="font-size:20px; color:#f472b6; margin:0;">BALKON-SPRUNG-SPRINT</h2>
+            <h2 style="font-size:18px; color:#f472b6; margin:0;">BALKON-KLETTER-SPRINT ZUM ROOFTOP-DATE!</h2>
             <span style="font-size:12px; color:var(--text-secondary);" id="dj-hud">Höhe: 0 / ${GOAL_ALTITUDE} m · 🌹 0</span>
           </div>
         </div>

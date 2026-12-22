@@ -302,11 +302,35 @@ export function openStreetGangEncounterModal(container, rival, player, callbacks
         </div>
       </div>
       <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
-        <button id="sg-fight-btn" class="btn btn-coral kb-focus" style="padding:13px 26px; font-size:17px;">⚔️ Bandenkampf aufnehmen! [ENTER]</button>
-        <button id="sg-dodge-btn" class="btn" style="padding:13px 22px; font-size:15.5px;">💨 ${canPayToll ? `Wegzoll zahlen (-${toll} €)` : 'Flüchten (-10 ⚡ En.)'} [ESC]</button>
+        <button id="sg-fight-btn" class="btn btn-coral kb-focus" style="padding:13px 26px; font-size:17px;">⚔️ Bandenkampf aufnehmen! [1 / ENTER]</button>
+        <button id="sg-dodge-btn" class="btn" style="padding:13px 22px; font-size:15.5px;">💨 ${canPayToll ? `Wegzoll zahlen (-${toll} € · Gang zieht ab!)` : 'Ausweichen (-10 ⚡ · Gang zieht ab!)'} [2 / ESC]</button>
+      </div>
+      <div style="font-size:12px; color:#cbd5e1; text-align:center; font-weight:700;">
+        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [ENTER / SPACE]: Ausführen · [1]: Kampf · [2 / ESC]: Ausweichen
       </div>
     </div>
   `;
+
+  const fightBtn = container.querySelector('#sg-fight-btn');
+  const dodgeBtn = container.querySelector('#sg-dodge-btn');
+  const buttons = [fightBtn, dodgeBtn];
+  let focusIdx = 0;
+
+  const syncFocus = () => {
+    buttons.forEach((btn, i) => {
+      if (!btn) return;
+      const focused = i === focusIdx;
+      btn.classList.toggle('kb-focus', focused);
+      if (focused) {
+        btn.style.outline = '3px solid #fbbf24';
+        btn.style.boxShadow = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+      } else {
+        btn.style.outline = '';
+        btn.style.boxShadow = '';
+      }
+    });
+  };
+  syncFocus();
 
   const fight = () => {
     cleanup();
@@ -317,12 +341,36 @@ export function openStreetGangEncounterModal(container, rival, player, callbacks
     callbacks.onDodge?.(def, canPayToll ? toll : 0);
   };
   const onKey = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fight(); }
-    else if (e.key === 'Escape') { e.preventDefault(); dodge(); }
+    const k = e.key.toLowerCase();
+    if (
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'Tab' ||
+      k === 'w' ||
+      k === 'a' ||
+      k === 's' ||
+      k === 'd'
+    ) {
+      e.preventDefault();
+      focusIdx = focusIdx === 0 ? 1 : 0;
+      syncFocus();
+    } else if (k === '1') {
+      e.preventDefault();
+      fight();
+    } else if (k === '2' || e.key === 'Escape') {
+      e.preventDefault();
+      dodge();
+    } else if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      if (focusIdx === 0) fight();
+      else dodge();
+    }
   };
   window.addEventListener('keydown', onKey);
-  container.querySelector('#sg-fight-btn')?.addEventListener('click', fight);
-  container.querySelector('#sg-dodge-btn')?.addEventListener('click', dodge);
+  fightBtn?.addEventListener('click', fight);
+  dodgeBtn?.addEventListener('click', dodge);
 
   function cleanup() {
     window.removeEventListener('keydown', onKey);

@@ -19,10 +19,10 @@ export function launchDstroyArena(container, options, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '💣 DSTROY (MS-DOS 1995 RETRO-ARENA)',
-      subtitle: twoPlayer ? '2P Couch-Battle!' : '1P Monster-Jagd im Hecken-Labyrinth!',
+      title: '💣 SPIND-CHAOS IM MCFIT: SPRENG DEN WEG ZU DEINEM SCHATZ FREI!',
+      subtitle: twoPlayer ? '2P Couch-Duell!' : '1P vs. Spind-Rivale Benni (KI-Bomber) & Monster!',
       icon: '💣',
-      goal: 'Ganz im Stil des MS-DOS-Klassikers <strong>Dstroy (1995)</strong>: Sprenge Büsche &amp; Holzkisten, sammle <strong>Power-Ups</strong> (💣 Extra-Bombe, 🔥 Mega-Flamme, 👟 Speed, ❄️ Monster-Freeze, 🛡️ Schild) und erledige alle Monster!',
+      goal: 'Sprenge Büsche &amp; Holzkisten, sammle <strong>Power-Ups</strong> (💣 Extra-Bombe, 🔥 Mega-Flamme, 👟 Speed, ❄️ Monster-Freeze, 🛡️ Schild) und besiege <strong>Spind-Rivale Benni (KI)</strong> sowie alle Monster!',
       controls: [
         `<strong>P1:</strong> <strong>${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)}</strong> bewegen · <strong>${formatKeyLabel(kbInit.p1.bomb)}</strong> Bombe legen`,
         `<strong>P2 (2P):</strong> <strong>${formatKeyLabel(kbInit.p2.up)}${formatKeyLabel(kbInit.p2.left)}${formatKeyLabel(kbInit.p2.down)}${formatKeyLabel(kbInit.p2.right)}</strong> bewegen · <strong>${formatKeyLabel(kbInit.p2.bomb)}</strong> Bombe legen`,
@@ -64,11 +64,41 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       grid.push(row);
     }
 
+    function clearCorner(r0, c0) {
+      grid[r0][c0] = 0;
+      if (r0 - 1 >= 0 && grid[r0 - 1][c0] === 2) grid[r0 - 1][c0] = 0;
+      if (c0 - 1 >= 0 && grid[r0][c0 - 1] === 2) grid[r0][c0 - 1] = 0;
+    }
+
+    function createAiBomber() {
+      clearCorner(ROWS - 2, COLS - 2);
+      return {
+        id: 'ai',
+        name: 'Spind-Rivale Benni (KI)',
+        x: (COLS - 1.5) * TILE,
+        y: (ROWS - 1.5) * TILE,
+        color: '#06b6d4',
+        accent: '#fb7185',
+        hp: 3,
+        maxBombs: 1,
+        range: 2,
+        speed: 138,
+        shield: 0,
+        invuln: 1.4,
+        bombCooldown: 0.9,
+        thinkTimer: 0,
+        targetDir: null,
+      };
+    }
+
     const players = [
       { id: 1, name: 'Prollo', x: 1.5 * TILE, y: 1.5 * TILE, color: '#f59e0b', hp: 3, maxBombs: 1, range: 2, speed: 155, shield: 0, invuln: 1.2 },
     ];
+    let aiBomber = null;
     if (twoPlayer) {
       players.push({ id: 2, name: 'Mausi', x: (COLS - 1.5) * TILE, y: (ROWS - 1.5) * TILE, color: '#ec4899', hp: 3, maxBombs: 1, range: 2, speed: 155, shield: 0, invuln: 1.2 });
+    } else {
+      aiBomber = createAiBomber();
     }
 
     // Spawn classic MS-DOS monsters (slimes & bugs)
@@ -84,13 +114,13 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:24px;">💣</span>
           <div>
-            <h2 style="font-size:20px; color:#fde047; margin:0; font-family:monospace;">DSTROY · MS-DOS 1995</h2>
-            <span style="font-size:12px; color:#bbf7d0;" id="ds-status">Monster: ${monsters.length} · P1: ❤️❤️❤️</span>
+            <h2 style="font-size:16.5px; color:#fde047; margin:0; font-family:monospace;">SPIND-CHAOS IM MCFIT: SPRENG DEN WEG ZU DEINEM SCHATZ FREI!</h2>
+            <span style="font-size:12px; color:#bbf7d0;" id="ds-status">Monster: ${monsters.length} · P1: ❤️❤️❤️${aiBomber ? ' · Benni (KI): ❤️❤️❤️' : ''}</span>
           </div>
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <button id="ds-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="ds-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P Monster-Jagd'}</button>
+          <button id="ds-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">${twoPlayer ? '👥 2P Duell' : '🤖 1P vs. KI-Bomber'}</button>
           ${hasHostAbort ? '' : `<button type="button" id="ds-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
         </div>
       </div>
@@ -181,22 +211,20 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       if (finished) return;
       twoPlayer = !twoPlayer;
       if (twoPlayer) {
+        aiBomber = null;
         if (!players[1]) {
-          grid[ROWS - 2][COLS - 2] = 0;
-          grid[ROWS - 2][COLS - 3] = 0;
-          grid[ROWS - 3][COLS - 2] = 0;
+          clearCorner(ROWS - 2, COLS - 2);
           players.push({ id: 2, name: 'Mausi', x: (COLS - 1.5) * TILE, y: (ROWS - 1.5) * TILE, color: '#ec4899', hp: 3, maxBombs: 1, range: 2, speed: 155, shield: 0, invuln: 1.5 });
         }
       } else {
         players.length = 1;
+        aiBomber = createAiBomber();
         if (players[0].hp <= 0) {
-          finish(false, 'Im MS-DOS Dstroy-Labyrinth erwischt!');
-        } else if (monsters.every((m) => !m.alive)) {
-          finish(true, 'Alle MS-DOS Dstroy-Monster weggesprengt!');
+          finish(false, 'Im McFit-Spind-Chaos erwischt!');
         }
       }
       const modeBtn = container.querySelector('#ds-mode-btn');
-      if (modeBtn) modeBtn.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P Monster-Jagd'}`;
+      if (modeBtn) modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. KI-Bomber';
     }
 
     const elKbHint = container.querySelector('#ds-kb-hint');
@@ -279,7 +307,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       sound?.bump?.();
       if (!twoPlayer) {
         if (players[0].hp <= 0) {
-          finish(false, 'Im MS-DOS Dstroy-Labyrinth erwischt!');
+          finish(false, 'Im McFit-Spind-Chaos erwischt!');
         }
       } else {
         const aliveP = players.filter((x) => x.hp > 0);
@@ -287,6 +315,172 @@ export function launchDstroyArena(container, options, deps, onFinish) {
           const w = aliveP[0];
           finish(Boolean(w && w.id === 1), w ? `${w.name} gewinnt das Dstroy-Duell!` : 'Unentschieden im Dstroy-Labyrinth!');
         }
+      }
+    }
+
+    function hurtAiBomber() {
+      if (!aiBomber || aiBomber.invuln > 0 || aiBomber.shield > 0 || aiBomber.hp <= 0) return;
+      aiBomber.hp--;
+      aiBomber.invuln = 1.6;
+      sound?.bump?.();
+    }
+
+    function addBombDanger(dangerSet, bc, br, range) {
+      dangerSet.add(`${bc},${br}`);
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (let step = 1; step <= range; step++) {
+          const nc = bc + dc * step;
+          const nr = br + dr * step;
+          if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS || grid[nr][nc] === 1) break;
+          dangerSet.add(`${nc},${nr}`);
+          if (grid[nr][nc] === 2) break;
+        }
+      }
+    }
+
+    function buildDangerSet(extraBomb = null) {
+      const danger = new Set();
+      for (const fl of flames) danger.add(`${fl.c},${fl.r}`);
+      for (const b of bombs) addBombDanger(danger, b.c, b.r, b.range);
+      if (extraBomb) addBombDanger(danger, extraBomb.c, extraBomb.r, extraBomb.range);
+      return danger;
+    }
+
+    function isAiWalkable(c, r, curC, curR) {
+      if (tileBlocked(c, r)) return false;
+      if (c === curC && r === curR) return true;
+      return !bombs.some((b) => b.c === c && b.r === r);
+    }
+
+    function bfsFirstStep(startC, startR, goalFn, dangerAvoidSet = null, maxDepth = 9) {
+      const q = [{ c: startC, r: startR, first: null, d: 0 }];
+      const seen = new Set([`${startC},${startR}`]);
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (q.length > 0) {
+        const cur = q.shift();
+        if (cur.d > 0 && goalFn(cur.c, cur.r)) return cur.first;
+        if (cur.d >= maxDepth) continue;
+        for (const [dc, dr] of dirs) {
+          const nc = cur.c + dc;
+          const nr = cur.r + dr;
+          const key = `${nc},${nr}`;
+          if (seen.has(key)) continue;
+          if (!isAiWalkable(nc, nr, startC, startR)) continue;
+          if (dangerAvoidSet && dangerAvoidSet.has(key)) continue;
+          seen.add(key);
+          q.push({ c: nc, r: nr, first: cur.first || [dc, dr], d: cur.d + 1 });
+        }
+      }
+      return null;
+    }
+
+    function canAiEscapeBomb(bc, br, range) {
+      const futureDanger = buildDangerSet({ c: bc, r: br, range });
+      return Boolean(bfsFirstStep(bc, br, (c, r) => !futureDanger.has(`${c},${r}`), null, 6));
+    }
+
+    function hasClearBlastLine(c1, r1, c2, r2, range) {
+      if (c1 === c2 && Math.abs(r1 - r2) <= range) {
+        const dr = Math.sign(r2 - r1);
+        for (let r = r1 + dr; r !== r2; r += dr) if (tileBlocked(c1, r)) return false;
+        return true;
+      }
+      if (r1 === r2 && Math.abs(c1 - c2) <= range) {
+        const dc = Math.sign(c2 - c1);
+        for (let c = c1 + dc; c !== c2; c += dc) if (tileBlocked(c, r1)) return false;
+        return true;
+      }
+      return false;
+    }
+
+    function updateAiBomber(dt) {
+      if (!aiBomber || aiBomber.hp <= 0) return;
+      if (aiBomber.invuln > 0) aiBomber.invuln -= dt;
+      if (aiBomber.shield > 0) aiBomber.shield -= dt;
+      if (aiBomber.bombCooldown > 0) aiBomber.bombCooldown -= dt;
+
+      const curC = Math.floor(aiBomber.x / TILE);
+      const curR = Math.floor(aiBomber.y / TILE);
+      const danger = buildDangerSet();
+      const inDanger = danger.has(`${curC},${curR}`);
+      const onBomb = bombs.some((b) => b.c === curC && b.r === curR);
+
+      aiBomber.thinkTimer -= dt;
+      if (aiBomber.thinkTimer <= 0 || inDanger || onBomb) {
+        aiBomber.thinkTimer = inDanger ? 0.08 : 0.16;
+
+        // 1. Escape active bomb blast lines / flames immediately
+        if (inDanger || onBomb) {
+          aiBomber.targetDir = bfsFirstStep(curC, curR, (c, r) => !danger.has(`${c},${r}`), null, 7) || aiBomber.targetDir;
+        } else {
+          // 2. Drop a bomb if threatening crate / player / monster AND escape exists
+          const adjCrate = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => {
+            const nc = curC + dc;
+            const nr = curR + dr;
+            return nc >= 0 && nr >= 0 && nc < COLS && nr < ROWS && grid[nr][nc] === 2;
+          });
+          const p1C = Math.floor(players[0].x / TILE);
+          const p1R = Math.floor(players[0].y / TILE);
+          const hitsPlayer = players[0].hp > 0 && hasClearBlastLine(curC, curR, p1C, p1R, aiBomber.range);
+          const hitsMonster = monsters.some((m) => m.alive && hasClearBlastLine(curC, curR, Math.floor(m.x / TILE), Math.floor(m.y / TILE), aiBomber.range));
+          const activeOwnBombs = bombs.filter((b) => b.owner === aiBomber.id).length;
+
+          if (
+            aiBomber.bombCooldown <= 0 &&
+            activeOwnBombs < aiBomber.maxBombs &&
+            (hitsPlayer || hitsMonster || adjCrate) &&
+            canAiEscapeBomb(curC, curR, aiBomber.range)
+          ) {
+            placeBomb(aiBomber);
+            aiBomber.bombCooldown = 1.8;
+            const nextDanger = buildDangerSet();
+            aiBomber.targetDir = bfsFirstStep(curC, curR, (c, r) => !nextDanger.has(`${c},${r}`), null, 6);
+          } else {
+            // 3. Collect nearby safe power-up
+            let step = null;
+            if (powerups.length > 0) {
+              step = bfsFirstStep(curC, curR, (c, r) => powerups.some((pu) => pu.c === c && pu.r === r), danger, 6);
+            }
+            // 4. Advance toward destructible crates, monsters, or P1
+            if (!step) {
+              step = bfsFirstStep(
+                curC,
+                curR,
+                (c, r) =>
+                  (Math.abs(c - p1C) + Math.abs(r - p1R) <= 2) ||
+                  [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => {
+                    const nc = c + dc;
+                    const nr = r + dr;
+                    return nc >= 0 && nr >= 0 && nc < COLS && nr < ROWS && grid[nr][nc] === 2;
+                  }),
+                danger,
+                9
+              );
+            }
+            if (!step) {
+              step = bfsFirstStep(
+                curC,
+                curR,
+                (c, r) => monsters.some((m) => m.alive && Math.abs(Math.floor(m.x / TILE) - c) + Math.abs(Math.floor(m.y / TILE) - r) <= 2),
+                danger,
+                9
+              );
+            }
+            aiBomber.targetDir = step;
+          }
+        }
+      }
+
+      if (aiBomber.targetDir) {
+        const [dc, dr] = aiBomber.targetDir;
+        const centerX = (curC + 0.5) * TILE;
+        const centerY = (curR + 0.5) * TILE;
+        let dx = dc;
+        let dy = dr;
+        // Center onto corridor axis so AI turns cleanly without catching masonry corners
+        if (dc !== 0 && Math.abs(aiBomber.y - centerY) > 4) dy = Math.sign(centerY - aiBomber.y) * 0.85;
+        if (dr !== 0 && Math.abs(aiBomber.x - centerX) > 4) dx = Math.sign(centerX - aiBomber.x) * 0.85;
+        movePlayer(aiBomber, dt, dx, dy);
       }
     }
 
@@ -311,6 +505,8 @@ export function launchDstroyArena(container, options, deps, onFinish) {
           const dx2 = (keys.has(kb.p2.right) ? 1 : 0) - (keys.has(kb.p2.left) ? 1 : 0);
           const dy2 = (keys.has(kb.p2.down) ? 1 : 0) - (keys.has(kb.p2.up) ? 1 : 0);
           movePlayer(players[1], dt, dx2, dy2);
+        } else if (aiBomber) {
+          updateAiBomber(dt);
         }
 
         // Bombs
@@ -328,6 +524,9 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         for (const fl of flames) {
           for (const pl of players) {
             if (Math.floor(pl.x / TILE) === fl.c && Math.floor(pl.y / TILE) === fl.r) hurtPlayer(pl);
+          }
+          if (aiBomber && aiBomber.hp > 0 && Math.floor(aiBomber.x / TILE) === fl.c && Math.floor(aiBomber.y / TILE) === fl.r) {
+            hurtAiBomber();
           }
           for (const m of monsters) {
             if (m.alive && Math.floor(m.x / TILE) === fl.c && Math.floor(m.y / TILE) === fl.r) {
@@ -357,14 +556,21 @@ export function launchDstroyArena(container, options, deps, onFinish) {
             for (const pl of players) {
               if (Math.hypot(pl.x - m.x, pl.y - m.y) < 26) hurtPlayer(pl);
             }
+            if (aiBomber && aiBomber.hp > 0 && Math.hypot(aiBomber.x - m.x, aiBomber.y - m.y) < 26) {
+              hurtAiBomber();
+            }
           }
         }
 
         const aliveM = monsters.filter((m) => m.alive).length;
-        const p2Txt = twoPlayer && players[1] ? ` · P2: ${'🩷'.repeat(Math.max(0, players[1].hp))}` : '';
+        const p2Txt = twoPlayer && players[1]
+          ? ` · P2: ${'🩷'.repeat(Math.max(0, players[1].hp))}`
+          : aiBomber
+            ? ` · Benni (KI): ${aiBomber.hp > 0 ? '🩵'.repeat(aiBomber.hp) : 'K.O.'}`
+            : '';
         elStatus.textContent = `Monster: ${aliveM}${freezeTimer > 0 ? ' (❄️ FROST)' : ''} · P1: ${'❤️'.repeat(Math.max(0, players[0].hp))}${p2Txt}`;
-        if (aliveM === 0 && !twoPlayer) {
-          finish(true, 'Alle MS-DOS Dstroy-Monster weggesprengt!');
+        if (!twoPlayer && aliveM === 0 && (!aiBomber || aiBomber.hp <= 0)) {
+          finish(true, 'Spind-Rivale Benni (KI) & alle Monster weggesprengt!');
         } else if (aliveM === 0 && twoPlayer) {
           const aliveP = players.filter((x) => x.hp > 0);
           if (aliveP.length <= 1) {
@@ -493,6 +699,42 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         }
       }
 
+      // Distinct cyan/coral Pop-Art sprite for Spind-Rivale Benni (KI-Bomber)
+      if (aiBomber && aiBomber.hp > 0 && !(aiBomber.invuln > 0 && Math.floor(now / 90) % 2 === 0)) {
+        const ax = aiBomber.x;
+        const ay = aiBomber.y;
+        const bob = Math.sin(now / 120) * 1.5;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath(); ctx.ellipse(ax, ay + 14, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+        // Antenna tip glowing coral
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(ax, ay - 14 + bob); ctx.lineTo(ax, ay - 21 + bob); ctx.stroke();
+        ctx.fillStyle = '#fb7185'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ax, ay - 22 + bob, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Cyan armored helmet body
+        ctx.fillStyle = '#06b6d4'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ax, ay + bob, 15.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Coral headband stripe
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(ax - 13, ay - 10 + bob, 26, 4.5);
+        ctx.strokeRect(ax - 13, ay - 10 + bob, 26, 4.5);
+        // Glowing visor plate
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.roundRect(ax - 10, ay - 4 + bob, 20, 9, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(ax - 6, ay - 1 + bob, 4.5, 3);
+        ctx.fillRect(ax + 1.5, ay - 1 + bob, 4.5, 3);
+        // Tiny heart pips above rival
+        ctx.fillStyle = '#22d3ee';
+        for (let i = 0; i < aiBomber.hp; i++) {
+          ctx.beginPath(); ctx.arc(ax - (aiBomber.hp - 1) * 4.5 + i * 9, ay - 30 + bob, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        if (aiBomber.shield > 0) {
+          ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(ax, ay, 21, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+
       if (finished) {
         const won = players.some((x) => x.hp > 0);
         ctx.fillStyle = 'rgba(15,23,42,0.88)';
@@ -525,6 +767,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       finished,
       twoPlayer,
       playerCount: players.length,
+      hasAiBomber: Boolean(aiBomber),
       hasExitBtn: Boolean(container.querySelector('#ds-exit-btn')),
       forceFinish: (w = true) => finish(w, 'Test-Ende'),
     });

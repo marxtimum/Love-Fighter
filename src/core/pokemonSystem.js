@@ -1519,6 +1519,19 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   let statusMsg = '';
   let statusTone = '#0f172a';
   const liveCanvases = [];
+  const initialFocusId = player.activePokemon[0] || player.pokemonBox[0] || POKEMON_ORDER[0];
+  let selectedIdx = Math.max(0, POKEMON_ORDER.indexOf(initialFocusId));
+
+  const KB_FOCUS_OUTLINE = '3px solid #fbbf24';
+  const KB_FOCUS_SHADOW = '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)';
+
+  const kbHook = () => ({
+    selectedIdx,
+    selectedId: POKEMON_ORDER[selectedIdx],
+  });
+  if (typeof window !== 'undefined') {
+    window.__PLF_POKEBOX_KB__ = kbHook;
+  }
 
   const getBadges = () => [
     { text: `Pokédex ${player.pokemonBox.length} / ${POKEMON_ORDER.length}`, tone: 'amber' },
@@ -1532,6 +1545,9 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     closed = true;
     cancelAnimationFrame(rafId);
     window.removeEventListener('keydown', onKeyDown);
+    if (typeof window !== 'undefined' && window.__PLF_POKEBOX_KB__ === kbHook) {
+      delete window.__PLF_POKEBOX_KB__;
+    }
     if (shell && typeof shell.destroy === 'function') shell.destroy();
     if (typeof onClose === 'function') onClose();
   };
@@ -1540,7 +1556,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     title: 'Pokébox & Pokédex',
     subtitle: 'Gen-1 Team-Verwaltung · Maximal 2 aktive Begleiter',
     badges: getBadges(),
-    controlsHint: 'Klicken zum Aktivieren/Parken · ESC zum Schließen',
+    controlsHint: '⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen',
     accent: '#ef4444',
     onAbort: closeModal,
     hasHostAbort: Boolean(container.closest?.('.modal-card')?.querySelector?.('.minigame-abort-bar')),
@@ -1549,11 +1565,67 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   const body = shell.stageEl || shell.bodyEl;
   body.style.cssText = 'display:flex; flex-direction:column; gap:12px; padding:12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:68vh;';
 
+  const detectGridCols = () => {
+    const cards = Array.from(body.querySelectorAll('[data-poke-toggle]'));
+    if (cards.length < 2 || typeof cards[0].getBoundingClientRect !== 'function') return 4;
+    const firstTop = cards[0].getBoundingClientRect().top;
+    let cols = 0;
+    for (let i = 0; i < cards.length; i++) {
+      if (Math.abs(cards[i].getBoundingClientRect().top - firstTop) <= 8) cols++;
+      else break;
+    }
+    return cols > 0 ? cols : 4;
+  };
+
+  const syncCardFocus = (shouldScroll = false) => {
+    const targetId = POKEMON_ORDER[selectedIdx];
+    const ownedSet = new Set(player.pokemonBox);
+    const cards = body.querySelectorAll('[data-poke-toggle]');
+    cards.forEach((btn) => {
+      const id = btn.getAttribute('data-poke-toggle');
+      const isFocused = id === targetId;
+      btn.classList.toggle('kb-focus', isFocused);
+      if (isFocused) {
+        btn.style.outline = KB_FOCUS_OUTLINE;
+        btn.style.boxShadow = KB_FOCUS_SHADOW;
+        if (shouldScroll) {
+          try {
+            btn.scrollIntoView({ block: 'nearest' });
+          } catch {
+            // Ignore scroll errors in non-layout environments
+          }
+        }
+      } else {
+        btn.style.outline = 'none';
+        btn.style.boxShadow = ownedSet.has(id) ? `2.5px 2.5px 0 ${INK}` : 'none';
+      }
+    });
+  };
+
+  const toggleSelectedPokemon = () => {
+    const id = POKEMON_ORDER[selectedIdx];
+    if (!id || !POKEMON_CATALOG[id]) return;
+    if (!player.pokemonBox.includes(id)) {
+      statusMsg = `${POKEMON_CATALOG[id].name} wurde noch nicht gefangen.`;
+      statusTone = '#b45309';
+      render();
+      syncCardFocus(true);
+      return;
+    }
+    const res = toggleActivePokemon(player, id);
+    statusMsg = res.msg || '';
+    statusTone = res.ok ? (res.equipped ? '#15803d' : '#0369a1') : '#dc2626';
+    if (typeof onUpdate === 'function') onUpdate(player, res);
+    render();
+    syncCardFocus(true);
+  };
+
   const render = () => {
     liveCanvases.length = 0;
     shell.setBadges(getBadges());
     const ownedSet = new Set(player.pokemonBox);
     const active = player.activePokemon;
+    const focusedId = POKEMON_ORDER[selectedIdx];
 
     const teamSlotsHtml = [0, 1].map((slotIdx) => {
       const id = active[slotIdx];
@@ -1589,13 +1661,15 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       const p = POKEMON_CATALOG[id];
       const owned = ownedSet.has(id);
       const isActive = active.includes(id);
+      const isFocused = id === focusedId;
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
-        <button type="button" data-poke-toggle="${id}" ${owned ? '' : 'disabled'}
+        <button type="button" data-poke-toggle="${id}" class="${isFocused ? 'kb-focus' : ''}" ${owned ? '' : 'disabled'}
           style="display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 6px; border-radius:12px; text-align:center;
           border:${isActive ? '3px' : '2.5px'} solid ${owned ? INK : '#94a3b8'};
           background:${isActive ? '#fef08a' : owned ? '#ffffff' : '#f1f5f9'};
-          box-shadow:${owned ? `2.5px 2.5px 0 ${INK}` : 'none'};
+          outline:${isFocused ? KB_FOCUS_OUTLINE : 'none'};
+          box-shadow:${isFocused ? KB_FOCUS_SHADOW : owned ? `2.5px 2.5px 0 ${INK}` : 'none'};
           cursor:${owned ? 'pointer' : 'default'}; color:${INK};">
           <div style="position:relative; width:62px; height:58px; display:flex; align-items:center; justify-content:center;">
             <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:58px;"></canvas>
@@ -1620,7 +1694,8 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px;">
         ${gridHtml}
       </div>
-      <div style="display:flex; justify-content:flex-end; margin-top:2px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:2px;">
+        <div style="font-size:11.5px; font-weight:800; color:#334155;">⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen</div>
         <button type="button" id="pokebox-close-btn" data-plf-finish-exit="1" style="padding:8px 18px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#22c55e; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🚪 Schließen [ESC]</button>
       </div>
     `;
@@ -1635,6 +1710,8 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     body.querySelectorAll('[data-poke-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-poke-toggle');
+        const idx = POKEMON_ORDER.indexOf(id);
+        if (idx >= 0) selectedIdx = idx;
         const res = toggleActivePokemon(player, id);
         statusMsg = res.msg || '';
         statusTone = res.ok ? '#15803d' : '#dc2626';
@@ -1646,6 +1723,8 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     body.querySelectorAll('[data-team-remove]').forEach((card) => {
       card.addEventListener('click', () => {
         const id = card.getAttribute('data-team-remove');
+        const idx = POKEMON_ORDER.indexOf(id);
+        if (idx >= 0) selectedIdx = idx;
         const res = toggleActivePokemon(player, id);
         statusMsg = res.msg || '';
         statusTone = res.ok ? '#0369a1' : '#dc2626';
@@ -1671,9 +1750,43 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' || e.key === 'Enter') {
+    if (closed) return;
+    const k = e.key.toLowerCase();
+    const total = POKEMON_ORDER.length;
+    if (e.key === 'Escape' || e.key === 'Backspace') {
       e.preventDefault();
       closeModal();
+      return;
+    }
+    if (e.key === 'ArrowRight' || k === 'd') {
+      e.preventDefault();
+      selectedIdx = (selectedIdx + 1) % total;
+      syncCardFocus(true);
+      return;
+    }
+    if (e.key === 'ArrowLeft' || k === 'a') {
+      e.preventDefault();
+      selectedIdx = (selectedIdx - 1 + total) % total;
+      syncCardFocus(true);
+      return;
+    }
+    if (e.key === 'ArrowDown' || k === 's') {
+      e.preventDefault();
+      const cols = detectGridCols();
+      selectedIdx = Math.min(total - 1, selectedIdx + cols);
+      syncCardFocus(true);
+      return;
+    }
+    if (e.key === 'ArrowUp' || k === 'w') {
+      e.preventDefault();
+      const cols = detectGridCols();
+      selectedIdx = Math.max(0, selectedIdx - cols);
+      syncCardFocus(true);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      toggleSelectedPokemon();
     }
   };
 

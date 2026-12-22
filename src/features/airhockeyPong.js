@@ -16,9 +16,9 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
   const closeBrief = showBriefing(
     container,
     {
-      title: '🏒 RETRO-AIRHOCKEY „DOS-PONG 1993“',
+      title: '💿 BASS-SCHEIBEN-DUELL AM DJ-PULT DER ISLE OF SUMMER!',
       subtitle: 'Isle of Summer Chill-Zone · Klassischer CRT-Phosphor-Look!',
-      icon: '🏒',
+      icon: '💿',
       goal: `Schieß zuerst <strong>${WIN_SCORE} Tore</strong> im kultigen MS-DOS-Pong-Stil! Mit jedem Abpraller wird der Puck schneller und funkelt über die Scanlines.`,
       controls: [
         `<strong>P1 (Links):</strong> <strong>${formatKeyLabel(kbInit.p1.up)} / ${formatKeyLabel(kbInit.p1.down)}</strong> (im 1P-Modus auch ▲ / ▼ oder Maus)`,
@@ -54,9 +54,9 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     container.innerHTML = `
       <div class="modal-header" style="padding:8px 14px; background:#020617; border-bottom:3px solid #22c55e;">
         <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">🏒</span>
+          <span style="font-size:24px;">💿</span>
           <div>
-            <h2 style="font-size:20px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">DOS-PONG // AIRHOCKEY.EXE</h2>
+            <h2 style="font-size:17px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">BASS-SCHEIBEN-DUELL AM DJ-PULT DER ISLE OF SUMMER!</h2>
             <span id="ah-kb-hint" style="font-size:12px; color:#86efac;"></span>
           </div>
         </div>

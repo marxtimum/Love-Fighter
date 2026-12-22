@@ -265,7 +265,7 @@ def run():
         # 6. Keybindings modal ESC trap inside cf()-wrapped Little Fighter (from mcfit)
         page.evaluate("() => { const p = window.__PLF_API__.getState().players[0]; p.energy = 100; window.__PLF_API__.openBuilding('mcfit'); }")
         page.wait_for_timeout(300)
-        lf_btn = page.locator("button:has-text('Little Fighter')").first
+        lf_btn = page.locator("button:has-text('Roidrage-Pumper')").first
         assert lf_btn.count() > 0 and lf_btn.is_visible(), "mcfit Little Fighter button missing"
         lf_btn.click()
         dismiss_briefing(page, 350)

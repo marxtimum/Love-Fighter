@@ -1476,7 +1476,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <button type="button" id="ws-auto-btn" class="btn ${player.autoOutfit ? 'btn-emerald' : ''}" style="padding:6px 12px; font-size:12.5px; font-weight:800;">
-            🔄 Auto-Situationswechsel: ${player.autoOutfit ? 'AN' : 'AUS'}
+            🔄 Auto-Situationswechsel [T]: ${player.autoOutfit ? 'AN' : 'AUS'}
           </button>
         </div>
       </div>
@@ -1486,12 +1486,14 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
             .map((item) => {
               const active = item.id === player.outfitId;
               return `
-                <button type="button" class="ws-outfit-card" data-outfit-id="${item.id}" style="
+                <button type="button" class="ws-outfit-card${active ? ' kb-focus' : ''}" data-outfit-id="${item.id}" style="
                   display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:8px;
                   border-radius:12px; cursor:pointer; text-align:left;
                   background:${active ? 'linear-gradient(180deg,#1e3a5f,#0f172a)' : '#0f172a'};
                   border:3px solid ${active ? '#fbbf24' : '#334155'};
-                  box-shadow:${active ? '0 0 0 2px #090d16, 0 6px 18px rgba(251,191,36,0.28)' : '0 4px 10px rgba(0,0,0,0.35)'};
+                  outline:${active ? '3px solid #fbbf24' : 'none'};
+                  outline-offset:${active ? '1px' : '0'};
+                  box-shadow:${active ? '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)' : '0 4px 10px rgba(0,0,0,0.35)'};
                   color:#f8fafc; transition:transform 0.12s ease, border-color 0.12s ease;
                 ">
                   <div style="position:relative; border-radius:8px; overflow:hidden; border:2px solid #090d16;">
@@ -1512,9 +1514,12 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
             <span style="font-size:13.5px; font-weight:800; color:#fde047;">Aktives Outfit: ${current.emoji} ${current.label}</span>
             <span style="font-size:12px; color:#cbd5e1;">${current.desc}${player.autoOutfit ? ' · Wechselt automatisch bei McFit, Strand & Date!' : ' · Manuelle Auswahl fixiert.'}</span>
           </div>
-          <button type="button" id="ws-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:9px 22px; font-size:15px; font-weight:900;">
+          <button type="button" id="ws-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="padding:9px 22px; font-size:15px; font-weight:900;">
             🚪 EXIT / Fertig [ENTER]
           </button>
+        </div>
+        <div style="font-size:11.5px; font-weight:700; color:#cbd5e1; text-align:center;">
+          ⌨️ Pfeiltasten / WASD: Outfit wählen · [T]: Auto-Wechsel · [ENTER / ESC]: Fertig
         </div>
       </div>
     `;
@@ -1544,20 +1549,60 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
     container.querySelector('#ws-exit-btn')?.addEventListener('click', () => close());
   };
 
+  const detectCols = () => {
+    const cards = Array.from(container.querySelectorAll('.ws-outfit-card'));
+    if (cards.length < 2 || typeof cards[0].getBoundingClientRect !== 'function') return entries.length;
+    const firstTop = cards[0].getBoundingClientRect().top;
+    let cols = 0;
+    for (let i = 0; i < cards.length; i++) {
+      if (Math.abs(cards[i].getBoundingClientRect().top - firstTop) <= 8) cols++;
+      else break;
+    }
+    return cols > 0 ? cols : entries.length;
+  };
+
   const onKeyDown = (e) => {
     if (closed) return;
-    if (e.key === 'Escape' || e.key === 'Enter') {
+    const k = e.key.toLowerCase();
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
       e.preventDefault();
       e.stopPropagation();
       close();
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    } else if (k === 't' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      player.autoOutfit = !player.autoOutfit;
+      onUpdate?.(player.outfitId, player.autoOutfit);
+      render();
+    } else if (e.key === 'ArrowRight' || k === 'd' || e.key === 'ArrowLeft' || k === 'a') {
       e.preventDefault();
       const ids = entries.map((x) => x.id);
       const idx = Math.max(0, ids.indexOf(player.outfitId));
-      const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
+      const dir = e.key === 'ArrowRight' || k === 'd' ? 1 : -1;
+      const next = (idx + dir + ids.length) % ids.length;
       player.outfitId = ids[next];
       onUpdate?.(player.outfitId, player.autoOutfit);
       render();
+      try {
+        container.querySelector(`.ws-outfit-card[data-outfit-id="${player.outfitId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+      } catch {
+        // Ignore scroll errors
+      }
+    } else if (e.key === 'ArrowDown' || k === 's' || e.key === 'ArrowUp' || k === 'w') {
+      e.preventDefault();
+      const ids = entries.map((x) => x.id);
+      const idx = Math.max(0, ids.indexOf(player.outfitId));
+      const cols = detectCols();
+      const step = cols < ids.length ? cols : 1;
+      const dir = e.key === 'ArrowDown' || k === 's' ? step : -step;
+      const next = (idx + dir + ids.length * 2) % ids.length;
+      player.outfitId = ids[next];
+      onUpdate?.(player.outfitId, player.autoOutfit);
+      render();
+      try {
+        container.querySelector(`.ws-outfit-card[data-outfit-id="${player.outfitId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+      } catch {
+        // Ignore scroll errors
+      }
     }
   };
 

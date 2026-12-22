@@ -15,7 +15,7 @@ const GRAVITY = 690;
 const SCENARIOS = {
   mediamarkt_8bit: {
     id: 'mediamarkt_8bit',
-    title: '🕹️ MEDIA-MARKT 8-BIT SPACE PINBALL',
+    title: '🕹️ MEDIAMARKT-RABATT-FLIPPER: KNACK GAMER-CHRIS’ REKORD!',
     subtitle: 'Retro Arcade-Cabinet · L-O-V-E Multiball & Cosmic Ramp',
     targetScore: 22000,
     accent: '#22d3ee',
@@ -34,7 +34,7 @@ const SCENARIOS = {
   },
   gleis44_techno: {
     id: 'gleis44_techno',
-    title: '🔊 GLEIS 44 BASS-DROP PINBALL',
+    title: '🔊 GLEIS-44-BACKSTAGE-FLIPPER: HOL DIR DEN VIP-PASS!',
     subtitle: '128-BPM Synthwave-Cabinet · D-R-O-P Multiball',
     targetScore: 24000,
     accent: '#c084fc',
@@ -53,7 +53,7 @@ const SCENARIOS = {
   },
   wiesn_spielhalle: {
     id: 'wiesn_spielhalle',
-    title: '🥨 WIESN RETRO-FESTZELT-FLIPPER',
+    title: '🥨 WIESN-LEBKUCHENHERZ-FLIPPER: SCHIESS DAS HERZ FÜR DEINEN SCHATZ!',
     subtitle: 'Oktoberfest-Kult-Automat · Lebkuchenherz-Multiball',
     targetScore: 21000,
     accent: '#fbbf24',
@@ -155,11 +155,23 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       flash: 0,
     }));
 
-    // Walls (generous 58px gap between slingshots and flippers so ball NEVER traps!)
+    const PIVOT_LX = 160;
+    const PIVOT_LY = 506;
+    const PIVOT_RX = 356;
+    const PIVOT_RY = 506;
+    const FLIP_LEN = 76;
+
+    // Walls (generous clearance between slingshots and flippers + zero-gap lower apron guards!)
     const segs = [
-      // Outer angled inlanes guiding cleanly onto flippers
-      { x1: WALL_L, y1: 424, x2: 148, y2: 498, kick: 0 },
-      { x1: WALL_R, y1: 424, x2: 368, y2: 498, kick: 0 },
+      // Outer angled inlanes connected directly to flipper pivots (zero gap!)
+      { x1: WALL_L, y1: 424, x2: PIVOT_LX, y2: PIVOT_LY, kick: 0, apron: true },
+      { x1: WALL_R, y1: 424, x2: PIVOT_RX, y2: PIVOT_RY, kick: 0, apron: true },
+      // Solid backup apron segments underneath the inlanes
+      { x1: WALL_L, y1: 444, x2: PIVOT_LX - 4, y2: PIVOT_LY + 14, kick: 0, apron: true },
+      { x1: WALL_R, y1: 444, x2: PIVOT_RX + 4, y2: PIVOT_RY + 14, kick: 0, apron: true },
+      // Vertical side stops preventing side drain past flipper pivots
+      { x1: PIVOT_LX - 4, y1: PIVOT_LY + 14, x2: PIVOT_LX - 4, y2: CH, kick: 0, apron: true },
+      { x1: PIVOT_RX + 4, y1: PIVOT_RY + 14, x2: PIVOT_RX + 4, y2: CH, kick: 0, apron: true },
       // Slingshot triangles (raised well above flippers!)
       { x1: 86, y1: 368, x2: 132, y2: 438, kick: 540, sling: 'L' },
       { x1: 430, y1: 368, x2: 384, y2: 438, kick: 540, sling: 'R' },
@@ -171,12 +183,6 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       { x1: 221, y1: 44, x2: 221, y2: 86, kick: 0 },
       { x1: 291, y1: 44, x2: 291, y2: 86, kick: 0 },
     ];
-
-    const PIVOT_LX = 160;
-    const PIVOT_LY = 506;
-    const PIVOT_RX = 356;
-    const PIVOT_RY = 506;
-    const FLIP_LEN = 76;
 
     function spawnBall(inLane = true) {
       balls.push({
@@ -337,190 +343,255 @@ export function launchRetroPinball(container, options, deps, onFinish) {
 
       if (plungerHeld) plungerPull = Math.min(1, plungerPull + dt * 1.45);
 
-      prevFlipL = flipL;
-      prevFlipR = flipR;
+      const SUB = 4;
+      const sdt = dt / SUB;
+      const lenL = Math.hypot(PIVOT_LX - WALL_L, PIVOT_LY - 424);
+      const normLX = (PIVOT_LY - 424) / lenL;
+      const normLY = -(PIVOT_LX - WALL_L) / lenL;
+      const lenR = Math.hypot(WALL_R - PIVOT_RX, PIVOT_RY - 424);
+      const normRX = -(PIVOT_RY - 424) / lenR;
+      const normRY = -(WALL_R - PIVOT_RX) / lenR;
+
       const targetL = tiltTimer <= 0 && leftHeld ? -0.56 : 0.44;
       const targetR = tiltTimer <= 0 && rightHeld ? Math.PI + 0.56 : Math.PI - 0.44;
-      flipL += (targetL - flipL) * Math.min(1, dt * 26);
-      flipR += (targetR - flipR) * Math.min(1, dt * 26);
-      const angVelL = (flipL - prevFlipL) / Math.max(0.004, dt);
-      const angVelR = (flipR - prevFlipR) / Math.max(0.004, dt);
 
-      const alive = [];
-      for (const b of balls) {
-        // Elevated neon purple ramp ride!
-        if (b.onRamp) {
-          b.rampT += dt * 1.45;
-          // Smooth S-curve down the left ramp back to the left inlane
-          const t = b.rampT;
-          b.x = 112 - Math.sin(t * Math.PI) * 34 + t * 28;
-          b.y = 148 + t * 305;
-          b.trail.push({ x: b.x, y: b.y });
-          if (b.trail.length > 10) b.trail.shift();
-          if (b.rampT >= 1) {
-            b.onRamp = false;
-            b.vx = 55;
-            b.vy = 180;
-            addScore(1200, b.x, b.y, '#c084fc', 'RAMP +1200!');
-            ledTicker = 'COSMIC RAMP BONUS!';
-            sound?.shinySparkle?.();
-          }
-          alive.push(b);
-          continue;
-        }
+      for (let step = 0; step < SUB; step++) {
+        prevFlipL = flipL;
+        prevFlipR = flipR;
+        flipL += (targetL - flipL) * Math.min(1, sdt * 26);
+        flipR += (targetR - flipR) * Math.min(1, sdt * 26);
+        const angVelL = (flipL - prevFlipL) / Math.max(0.002, sdt);
+        const angVelR = (flipR - prevFlipR) / Math.max(0.002, sdt);
 
-        b.vy += GRAVITY * dt;
-        b.vx *= Math.pow(0.996, dt * 60);
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-
-        // Clamp max speed
-        const spd = Math.hypot(b.vx, b.vy);
-        if (spd > 1300) { b.vx = (b.vx / spd) * 1300; b.vy = (b.vy / spd) * 1300; }
-
-        // Top arch curve guiding shot from shooter lane into upper playfield!
-        if (b.y < 145) {
-          const acx = 285;
-          const acy = 145;
-          const ar = 258;
-          const dx = b.x - acx;
-          const dy = b.y - acy;
-          const d = Math.hypot(dx, dy);
-          if (d > ar - BALL_R && dy < 0) {
-            const nx = dx / d;
-            const ny = dy / d;
-            b.x = acx + nx * (ar - BALL_R);
-            b.y = acy + ny * (ar - BALL_R);
-            const vn = b.vx * nx + b.vy * ny;
-            if (vn > 0) { b.vx -= 1.65 * vn * nx; b.vy -= 1.65 * vn * ny; }
-          }
-        }
-        // Left & right cabinet walls
-        if (b.x < WALL_L + BALL_R) { b.x = WALL_L + BALL_R; b.vx = Math.abs(b.vx) * 0.72; }
-        if (b.inLane) {
-          if (b.x > PF_W - 14 - BALL_R) { b.x = PF_W - 14 - BALL_R; b.vx = -Math.abs(b.vx) * 0.6; }
-          if (b.y < 108 && b.x < WALL_R - 2) { b.inLane = false; }
-          // Plunger floor
-          if (b.y > 518) { b.y = 518; b.vy = 0; b.vx = 0; }
-        } else {
-          if (b.x > WALL_R - BALL_R) { b.x = WALL_R - BALL_R; b.vx = -Math.abs(b.vx) * 0.72; }
-        }
-
-        // Check elevated ramp entry (upper-left glowing mouth)
-        if (!b.inLane && b.vy < -160 && Math.abs(b.x - 104) < 28 && Math.abs(b.y - 165) < 26) {
-          b.onRamp = true;
-          b.rampT = 0;
-          sound?.tone?.(520, 0.08, 'triangle', 0.07, 940);
-          continue;
-        }
-
-        // Wall & slingshot collisions
-        for (const s of segs) {
-          if (collideSegment(b, s.x1, s.y1, s.x2, s.y2, s.kick ? 0.9 : 0.65, s.kick)) {
-            if (s.sling === 'L') { slingFlashL = 1; addScore(200, b.x, b.y, '#38bdf8'); sound?.tone?.(480, 0.04, 'square', 0.06); }
-            if (s.sling === 'R') { slingFlashR = 1; addScore(200, b.x, b.y, '#38bdf8'); sound?.tone?.(480, 0.04, 'square', 0.06); }
-          }
-        }
-
-        // Flipper collisions
         const lx2 = PIVOT_LX + Math.cos(flipL) * FLIP_LEN;
         const ly2 = PIVOT_LY + Math.sin(flipL) * FLIP_LEN;
-        if (collideSegment(b, PIVOT_LX, PIVOT_LY, lx2, ly2, 0.7, 0, Math.sin(flipL) * -angVelL * 14, Math.min(0, -Math.abs(angVelL) * 42))) {
-          sound?.tone?.(300, 0.04, 'triangle', 0.06);
-        }
         const rx2 = PIVOT_RX + Math.cos(flipR) * FLIP_LEN;
         const ry2 = PIVOT_RY + Math.sin(flipR) * FLIP_LEN;
-        if (collideSegment(b, PIVOT_RX, PIVOT_RY, rx2, ry2, 0.7, 0, -Math.sin(flipR) * angVelR * 14, Math.min(0, -Math.abs(angVelR) * 42))) {
-          sound?.tone?.(300, 0.04, 'triangle', 0.06);
-        }
 
-        // Bumper hits
-        for (const bm of bumpers) {
-          const dx = b.x - bm.x;
-          const dy = b.y - bm.y;
-          const d = Math.hypot(dx, dy);
-          if (d < bm.r + BALL_R) {
-            const nx = dx / (d || 1);
-            const ny = dy / (d || 1);
-            b.x = bm.x + nx * (bm.r + BALL_R + 1);
-            b.y = bm.y + ny * (bm.r + BALL_R + 1);
-            b.vx = nx * 560;
-            b.vy = ny * 560;
-            bm.flash = 1;
-            shake = 3.5;
-            missionRing = Math.min(12, missionRing + 1);
-            addScore(bm.pts, bm.x, bm.y - 18, bm.color);
-            addSparks(b.x, b.y, bm.color, 9);
-            sound?.tone?.(580 + Math.random() * 180, 0.06, 'triangle', 0.08);
-            if (missionRing >= 12) {
-              missionRing = 0;
-              triggerJackpot();
+        const alive = [];
+        const spawned = [];
+        for (const b of balls) {
+          // Elevated neon purple ramp ride!
+          if (b.onRamp) {
+            b.rampT += sdt * 1.45;
+            // Smooth S-curve down the left ramp back to the left inlane
+            const t = b.rampT;
+            b.x = 112 - Math.sin(t * Math.PI) * 34 + t * 28;
+            b.y = 148 + t * 305;
+            if (b.rampT >= 1) {
+              b.onRamp = false;
+              b.vx = 55;
+              b.vy = 180;
+              addScore(1200, b.x, b.y, '#c084fc', 'RAMP +1200!');
+              ledTicker = 'COSMIC RAMP BONUS!';
+              sound?.shinySparkle?.();
+            }
+            alive.push(b);
+            continue;
+          }
+
+          b.vy += GRAVITY * sdt;
+          b.vx *= Math.pow(0.996, sdt * 60);
+          b.x += b.vx * sdt;
+          b.y += b.vy * sdt;
+
+          // Clamp max speed so ball moves at most ~5.2px (< BALL_R=9) per substep
+          const spd = Math.hypot(b.vx, b.vy);
+          if (spd > 1300) { b.vx = (b.vx / spd) * 1300; b.vy = (b.vy / spd) * 1300; }
+
+          // Top arch curve guiding shot from shooter lane into upper playfield!
+          if (b.y < 145) {
+            const acx = 285;
+            const acy = 145;
+            const ar = 258;
+            const dx = b.x - acx;
+            const dy = b.y - acy;
+            const d = Math.hypot(dx, dy);
+            if (d > ar - BALL_R && dy < 0) {
+              const nx = dx / d;
+              const ny = dy / d;
+              b.x = acx + nx * (ar - BALL_R);
+              b.y = acy + ny * (ar - BALL_R);
+              const vn = b.vx * nx + b.vy * ny;
+              if (vn > 0) { b.vx -= 1.65 * vn * nx; b.vy -= 1.65 * vn * ny; }
             }
           }
-        }
+          // Left & right cabinet walls
+          if (b.x < WALL_L + BALL_R) { b.x = WALL_L + BALL_R; b.vx = Math.abs(b.vx) * 0.72; }
+          if (b.inLane) {
+            if (b.x > PF_W - 14 - BALL_R) { b.x = PF_W - 14 - BALL_R; b.vx = -Math.abs(b.vx) * 0.6; }
+            if (b.y < 108 && b.x < WALL_R - 2) { b.inLane = false; }
+            // Plunger floor
+            if (b.y > 518) { b.y = 518; b.vy = 0; b.vx = 0; }
+          } else {
+            if (b.x > WALL_R - BALL_R) { b.x = WALL_R - BALL_R; b.vx = -Math.abs(b.vx) * 0.72; }
+          }
 
-        // Rollovers
-        for (const ro of rollovers) {
-          if (Math.hypot(b.x - ro.x, b.y - ro.y) < 16 && !ro.lit) {
-            ro.lit = true;
-            addScore(ro.pts, ro.x, ro.y, '#4ade80');
-            sound?.tone?.(720, 0.05, 'sine', 0.06);
-            if (rollovers.every((r) => r.lit)) {
-              rollovers.forEach((r) => (r.lit = false));
-              multiplier = Math.min(5, multiplier + 1);
-              ledTicker = `MULTIPLIER ${multiplier}X!!`;
-              sound?.cashRegister?.();
+          // Check elevated ramp entry (upper-left glowing mouth)
+          if (!b.inLane && b.vy < -160 && Math.abs(b.x - 104) < 28 && Math.abs(b.y - 165) < 26) {
+            b.onRamp = true;
+            b.rampT = 0;
+            sound?.tone?.(520, 0.08, 'triangle', 0.07, 940);
+            alive.push(b);
+            continue;
+          }
+
+          // Wall, apron & slingshot collisions
+          for (const s of segs) {
+            if (collideSegment(b, s.x1, s.y1, s.x2, s.y2, s.kick ? 0.9 : 0.65, s.kick)) {
+              if (s.sling === 'L') { slingFlashL = 1; addScore(200, b.x, b.y, '#38bdf8'); sound?.tone?.(480, 0.04, 'square', 0.06); }
+              if (s.sling === 'R') { slingFlashR = 1; addScore(200, b.x, b.y, '#38bdf8'); sound?.tone?.(480, 0.04, 'square', 0.06); }
             }
           }
-        }
 
-        // Drop targets (L-O-V-E / D-R-O-P -> 3-BALL MULTIBALL!)
-        for (const dr of drops) {
-          if (!dr.down && Math.hypot(b.x - dr.x, b.y - dr.y) < 20) {
-            dr.down = true;
-            dr.flash = 1;
-            addScore(750, dr.x, dr.y, '#facc15', `${dr.ch}! +${750 * multiplier}`);
-            sound?.lockPinSet?.();
-            if (drops.every((d) => d.down)) {
-              drops.forEach((d) => (d.down = false));
-              ledTicker = `${sc.dropLetters.join('-')} MULTIBALL!!`;
-              triggerJackpot();
-              if (balls.length < 3) {
-                spawnBall(false);
-                spawnBall(false);
+          // Flipper collisions
+          if (collideSegment(b, PIVOT_LX, PIVOT_LY, lx2, ly2, 0.7, 0, Math.sin(flipL) * -angVelL * 14, Math.min(0, -Math.abs(angVelL) * 42))) {
+            sound?.tone?.(300, 0.04, 'triangle', 0.06);
+          }
+          if (collideSegment(b, PIVOT_RX, PIVOT_RY, rx2, ry2, 0.7, 0, -Math.sin(flipR) * angVelR * 14, Math.min(0, -Math.abs(angVelR) * 42))) {
+            sound?.tone?.(300, 0.04, 'triangle', 0.06);
+          }
+
+          // Hard geometric apron clamp: balls can NEVER tunnel or drain on the left/right sides!
+          if (!b.inLane && b.y > 420) {
+            if (b.x < WALL_L + BALL_R) { b.x = WALL_L + BALL_R; b.vx = Math.abs(b.vx) * 0.72; }
+            if (b.x > WALL_R - BALL_R) { b.x = WALL_R - BALL_R; b.vx = -Math.abs(b.vx) * 0.72; }
+
+            if (b.x < PIVOT_LX - 2) {
+              const yLineL = 424 + ((b.x - WALL_L) / (PIVOT_LX - WALL_L)) * (PIVOT_LY - 424);
+              if (b.y + BALL_R > yLineL) {
+                b.y = yLineL - BALL_R - 0.5;
+                const vn = b.vx * normLX + b.vy * normLY;
+                if (vn < 0) {
+                  b.vx -= 1.38 * vn * normLX;
+                  b.vy -= 1.38 * vn * normLY;
+                }
+              }
+            } else if (b.x > PIVOT_RX + 2) {
+              const yLineR = 424 + ((WALL_R - b.x) / (WALL_R - PIVOT_RX)) * (PIVOT_RY - 424);
+              if (b.y + BALL_R > yLineR) {
+                b.y = yLineR - BALL_R - 0.5;
+                const vn = b.vx * normRX + b.vy * normRY;
+                if (vn < 0) {
+                  b.vx -= 1.38 * vn * normRX;
+                  b.vy -= 1.38 * vn * normRY;
+                }
               }
             }
           }
-        }
 
-        // Anti-stuck watchdog (never let a ball sit dead outside shooter lane!)
-        if (!b.inLane && Math.hypot(b.vx, b.vy) < 18) {
-          b.stuckTime += dt;
-          if (b.stuckTime > 0.7) {
-            b.vx = (Math.random() < 0.5 ? -1 : 1) * 190;
-            b.vy = -260;
+          // Bumper hits
+          for (const bm of bumpers) {
+            const dx = b.x - bm.x;
+            const dy = b.y - bm.y;
+            const d = Math.hypot(dx, dy);
+            if (d < bm.r + BALL_R) {
+              const nx = dx / (d || 1);
+              const ny = dy / (d || 1);
+              b.x = bm.x + nx * (bm.r + BALL_R + 1);
+              b.y = bm.y + ny * (bm.r + BALL_R + 1);
+              b.vx = nx * 560;
+              b.vy = ny * 560;
+              bm.flash = 1;
+              shake = 3.5;
+              missionRing = Math.min(12, missionRing + 1);
+              addScore(bm.pts, bm.x, bm.y - 18, bm.color);
+              addSparks(b.x, b.y, bm.color, 9);
+              sound?.tone?.(580 + Math.random() * 180, 0.06, 'triangle', 0.08);
+              if (missionRing >= 12) {
+                missionRing = 0;
+                triggerJackpot();
+              }
+            }
+          }
+
+          // Rollovers
+          for (const ro of rollovers) {
+            if (Math.hypot(b.x - ro.x, b.y - ro.y) < 16 && !ro.lit) {
+              ro.lit = true;
+              addScore(ro.pts, ro.x, ro.y, '#4ade80');
+              sound?.tone?.(720, 0.05, 'sine', 0.06);
+              if (rollovers.every((r) => r.lit)) {
+                rollovers.forEach((r) => (r.lit = false));
+                multiplier = Math.min(5, multiplier + 1);
+                ledTicker = `MULTIPLIER ${multiplier}X!!`;
+                sound?.cashRegister?.();
+              }
+            }
+          }
+
+          // Drop targets (L-O-V-E / D-R-O-P -> 3-BALL MULTIBALL!)
+          for (const dr of drops) {
+            if (!dr.down && Math.hypot(b.x - dr.x, b.y - dr.y) < 20) {
+              dr.down = true;
+              dr.flash = 1;
+              addScore(750, dr.x, dr.y, '#facc15', `${dr.ch}! +${750 * multiplier}`);
+              sound?.lockPinSet?.();
+              if (drops.every((d) => d.down)) {
+                drops.forEach((d) => (d.down = false));
+                ledTicker = `${sc.dropLetters.join('-')} MULTIBALL!!`;
+                triggerJackpot();
+                if (balls.length + spawned.length < 3) {
+                  spawned.push({
+                    x: 120 + Math.random() * 200,
+                    y: 120,
+                    vx: (Math.random() - 0.5) * 180,
+                    vy: 120,
+                    inLane: false,
+                    trail: [],
+                    onRamp: false,
+                    rampT: 0,
+                    stuckTime: 0,
+                  });
+                }
+                if (balls.length + spawned.length < 3) {
+                  spawned.push({
+                    x: 120 + Math.random() * 200,
+                    y: 120,
+                    vx: (Math.random() - 0.5) * 180,
+                    vy: 120,
+                    inLane: false,
+                    trail: [],
+                    onRamp: false,
+                    rampT: 0,
+                    stuckTime: 0,
+                  });
+                }
+              }
+            }
+          }
+
+          // Anti-stuck watchdog (never let a ball sit dead outside shooter lane!)
+          if (!b.inLane && Math.hypot(b.vx, b.vy) < 18) {
+            b.stuckTime += sdt;
+            if (b.stuckTime > 0.7) {
+              b.vx = (Math.random() < 0.5 ? -1 : 1) * 190;
+              b.vy = -260;
+              b.stuckTime = 0;
+            }
+          } else {
             b.stuckTime = 0;
           }
-        } else {
-          b.stuckTime = 0;
-        }
 
-        b.trail.push({ x: b.x, y: b.y });
-        if (b.trail.length > 9) b.trail.shift();
-
-        // Drain check
-        if (b.y > CH + 12) {
-          if (ballSaver > 0) {
-            b.x = 260; b.y = 140; b.vx = (Math.random() - 0.5) * 120; b.vy = 100;
-            ledTicker = 'BALL SAVED!!';
-            sound?.shinySparkle?.();
+          // Drain check (center gap only)
+          if (b.y > CH + 12) {
+            if (ballSaver > 0) {
+              b.x = 260; b.y = 140; b.vx = (Math.random() - 0.5) * 120; b.vy = 100;
+              ledTicker = 'BALL SAVED!!';
+              sound?.shinySparkle?.();
+              alive.push(b);
+            }
+          } else {
             alive.push(b);
           }
-        } else {
-          alive.push(b);
         }
+        balls = spawned.length > 0 ? alive.concat(spawned) : alive;
       }
-      balls = alive;
+
+      for (const b of balls) {
+        b.trail.push({ x: b.x, y: b.y });
+        if (b.trail.length > 9) b.trail.shift();
+      }
 
       if (balls.length === 0 && !finished) {
         ballsLeft--;
@@ -671,13 +742,67 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       ctx.stroke();
       ctx.strokeRect(WALL_L, 12, PF_W - WALL_L - 12, CH - 24);
 
-      // Static divider & inlane rails
+      // Static divider rails (apron rails drawn below as solid Pop-Art barriers)
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 5;
       for (const s of segs) {
-        if (s.sling) continue;
+        if (s.sling || s.apron) continue;
         ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
       }
+
+      // Solid Pop-Art lower apron guards (100% synced with physical collision rails!)
+      const drawApronGuard = (outerX, pivotX, pivotY, sideStopX) => {
+        ctx.save();
+        const grad = ctx.createLinearGradient(outerX, 424, sideStopX, CH - 12);
+        grad.addColorStop(0, '#334155');
+        grad.addColorStop(0.5, '#1e293b');
+        grad.addColorStop(1, '#0f172a');
+        ctx.beginPath();
+        ctx.moveTo(outerX, 424);
+        ctx.lineTo(pivotX, pivotY);
+        ctx.lineTo(sideStopX, pivotY + 14);
+        ctx.lineTo(sideStopX, CH - 12);
+        ctx.lineTo(outerX, CH - 12);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Diagonal metallic ribbing
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(outerX, 444);
+        ctx.lineTo(sideStopX, pivotY + 14);
+        ctx.stroke();
+
+        // Glowing accent top guide rail directly into flipper pivot
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(outerX, 424);
+        ctx.lineTo(pivotX, pivotY);
+        ctx.stroke();
+        ctx.strokeStyle = sc.accent;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // Corner rivet posts
+        for (const [rx, ry] of [[outerX + (outerX < pivotX ? 6 : -6), 432], [pivotX + (outerX < pivotX ? -8 : 8), pivotY + 14]]) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+      drawApronGuard(WALL_L, PIVOT_LX, PIVOT_LY, PIVOT_LX - 4);
+      drawApronGuard(WALL_R, PIVOT_RX, PIVOT_RY, PIVOT_RX + 4);
 
       // Detailed glowing plasma Slingshots (left & right triangles)
       const drawSling = (pts, flash) => {
@@ -1018,7 +1143,15 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     }
     window.__PLF_PINBALL_STATE__ = () => ({
       score,
-      balls: balls.length,
+      substeps: 4,
+      apronGuardActive: true,
+      ballsLeft,
+      balls: balls.map((b) => ({
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        vx: Math.round(b.vx),
+        vy: Math.round(b.vy),
+      })),
       ballNum,
       multiplier,
       jackpotsHit,
@@ -1026,6 +1159,24 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       finished,
       hasExitBtn: Boolean(container.querySelector('#pb-exit-btn')),
       forceFinish: () => finishGame(),
+      testDropSideBall: (side = 'left') => {
+        const testBall = {
+          x: side === 'left' ? 70 : 460,
+          y: 410,
+          vx: 0,
+          vy: 950,
+          inLane: false,
+          trail: [],
+          onRamp: false,
+          rampT: 0,
+          stuckTime: 0,
+        };
+        const deadIdx = balls.findIndex((b) => b.y > CH);
+        if (deadIdx >= 0) balls[deadIdx] = testBall;
+        else if (balls.length < 3) balls.push(testBall);
+        else balls[balls.length - 1] = testBall;
+        return { x: testBall.x, y: testBall.y, vx: testBall.vx, vy: testBall.vy };
+      },
     });
     return cleanup;
   }
