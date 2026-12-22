@@ -2,6 +2,7 @@
 // Placed at Christiane (Heidelberg: Espresso-Rohrpost) & Monika (Hunding: Tee- & Tupper-Rohrpost)
 
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const COLS = 9;
 const ROWS = 7;
@@ -115,7 +116,12 @@ export function launchPipeDream(container, options, deps, onFinish) {
     let sparks = [];
     let cursorC = 2;
     let cursorR = 3;
+    let justPlacedC = -1;
+    let justPlacedR = -1;
+    let justPlacedUntil = 0;
+    let queueSlideAnim = 0;
     let readyOverlay = null;
+    let resultOverlay = null;
 
     // Grid cells: { pipe: string|null, blocked: bool, visitedDirs: Set<number>, isStart?:bool, isGoal?:bool }
     const grid = Array.from({ length: ROWS }, () =>
@@ -174,7 +180,6 @@ export function launchPipeDream(container, options, deps, onFinish) {
         <div id="pd-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
           <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
         </div>
-        <div id="pd-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid ${theme.accent};"></div>
       </div>
     `;
 
@@ -188,9 +193,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
 
     const elHud = container.querySelector('#pd-hud');
     const elTurbo = container.querySelector('#pd-turbo-btn');
-    const elEndBar = container.querySelector('#pd-end-bar');
     let exitDispatched = false;
-    let endTimerId = 0;
     let finishPayload = null;
     let cleanedUp = false;
     const imgHost = new Image();
@@ -235,6 +238,10 @@ export function launchPipeDream(container, options, deps, onFinish) {
       const overwriting = Boolean(cell.pipe);
       cell.pipe = queue.shift();
       queue.push(randomPipe());
+      justPlacedC = c;
+      justPlacedR = r;
+      justPlacedUntil = performance.now() + 240;
+      queueSlideAnim = 1.0;
       if (overwriting) {
         score = Math.max(0, score - 25);
         sound?.tone?.(210, 0.05, 'sawtooth', 0.05);
@@ -266,19 +273,13 @@ export function launchPipeDream(container, options, deps, onFinish) {
         summary: reason,
       };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
-      if (elEndBar) {
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = won ? '#4ade80' : '#f472b6';
-        elEndBar.innerHTML = `
-          <span style="font-size:14px; font-weight:800; color:${won ? '#4ade80' : '#fde047'};">${reason}</span>
-          <button type="button" id="pd-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#pd-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimerId) clearTimeout(endTimerId);
-      endTimerId = window.setTimeout(() => completeOnce(), 2200);
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won,
+        stampText: won ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: reason,
+        exitBtnId: 'pd-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     function advanceFlow(dt) {
@@ -513,6 +514,11 @@ export function launchPipeDream(container, options, deps, onFinish) {
           ctx.strokeRect(tx + 0.5, ty + 0.5, CELL - 1, CELL - 1);
 
           const cell = grid[r][c];
+          const placeable = !finished && !readyOverlay?.isWaiting() && !cell.blocked && !cell.isStart && !cell.isGoal && cell.visited === 0 && !(flowing && c === flowC && r === flowR);
+          const isCursor = c === cursorC && r === cursorR;
+          const isFlashing = c === justPlacedC && r === justPlacedR && now < justPlacedUntil;
+          const showPreview = isCursor && placeable && !isFlashing;
+
           if (cell.blocked) {
             // Detailed brick/wood pillar block
             ctx.fillStyle = '#334155';
@@ -529,14 +535,28 @@ export function launchPipeDream(container, options, deps, onFinish) {
             }
           } else if (cell.pipe) {
             const isAct = flowing && c === flowC && r === flowR;
-            drawPipeShape(
-              tx, ty, CELL, cell.pipe,
-              cell.flowList,
-              isAct ? flowFromDir : 0,
-              isAct ? flowToDir : 0,
-              isAct ? flowProgress : 0,
-              cell.visited > 0
-            );
+            if (showPreview) {
+              ctx.save();
+              ctx.globalAlpha = 0.18;
+              drawPipeShape(
+                tx, ty, CELL, cell.pipe,
+                cell.flowList,
+                isAct ? flowFromDir : 0,
+                isAct ? flowToDir : 0,
+                isAct ? flowProgress : 0,
+                cell.visited > 0
+              );
+              ctx.restore();
+            } else {
+              drawPipeShape(
+                tx, ty, CELL, cell.pipe,
+                cell.flowList,
+                isAct ? flowFromDir : 0,
+                isAct ? flowToDir : 0,
+                isAct ? flowProgress : 0,
+                cell.visited > 0
+              );
+            }
           }
 
           if (cell.isStart) {
@@ -563,13 +583,27 @@ export function launchPipeDream(container, options, deps, onFinish) {
             ctx.fillText(theme.goalLabel, tx + CELL / 2, ty + CELL - 7);
           }
 
-          // Cursor highlight
-          if (c === cursorC && r === cursorR && !finished && !cell.blocked && !cell.isStart && !cell.isGoal) {
+          // Placement confirmation flash OR exact AKTIV ghost preview
+          if (isFlashing && cell.pipe) {
+            ctx.strokeStyle = '#4ade80';
+            ctx.lineWidth = 3.5;
+            ctx.strokeRect(tx + 2.5, ty + 2.5, CELL - 5, CELL - 5);
+          } else if (showPreview) {
+            ctx.save();
+            ctx.globalAlpha = 0.85;
+            drawPipeShape(tx, ty, CELL, queue[0]);
+            ctx.restore();
             ctx.strokeStyle = '#fde047';
             ctx.lineWidth = 3;
             ctx.setLineDash([6, 4]);
             ctx.strokeRect(tx + 3, ty + 3, CELL - 6, CELL - 6);
             ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+            ctx.fillRect(tx + 12, ty + 2, CELL - 24, 12);
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 8.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('AKTIV', tx + CELL / 2, ty + 11);
           }
         }
       }
@@ -612,10 +646,15 @@ export function launchPipeDream(container, options, deps, onFinish) {
       ctx.fillText('NÄCHSTE', sx + 74, 60);
       ctx.fillText('ROHRE:', sx + 74, 73);
 
-      // 5 preview pipes (bottom-up or top-down with active highlighted!)
+      // 5 preview pipes (top-down with active highlighted + smooth slide-up on place)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx + 2, 84, sw - 4, CH - 102);
+      ctx.clip();
+      const slideOffset = queueSlideAnim * 78;
       for (let i = 0; i < queue.length; i++) {
         const px = sx + (sw - 68) / 2;
-        const py = 92 + i * 78;
+        const py = 92 + i * 78 + slideOffset;
         ctx.fillStyle = i === 0 ? 'rgba(250,204,21,0.16)' : 'rgba(30,41,59,0.75)';
         ctx.beginPath(); ctx.roundRect(px, py, 68, 68, 10); ctx.fill();
         ctx.strokeStyle = i === 0 ? '#fde047' : '#334155';
@@ -629,6 +668,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
           ctx.fillText('AKTIV', px + 34, py + 11);
         }
       }
+      ctx.restore();
 
       // Steam & Sparks
       for (const st of steamPuffs) {
@@ -640,14 +680,6 @@ export function launchPipeDream(container, options, deps, onFinish) {
         ctx.globalAlpha = Math.max(0, sp.life * 2);
         ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.5, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
-      }
-
-      if (finished && leakMsg) {
-        ctx.fillStyle = 'rgba(9,13,22,0.9)';
-        ctx.beginPath(); ctx.roundRect(60, CH / 2 - 42, CW - 120, 84, 14); ctx.fill();
-        ctx.strokeStyle = theme.accent; ctx.lineWidth = 3; ctx.stroke();
-        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 20px Bangers, Impact, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(leakMsg.slice(0, 62), CW / 2, CH / 2 + 6);
       }
     }
 
@@ -707,6 +739,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
       if (destroyed) return;
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
+      if (queueSlideAnim > 0) queueSlideAnim = Math.max(0, queueSlideAnim - dt * 6.5);
       if (!finished && !readyOverlay?.isWaiting()) advanceFlow(dt);
       steamPuffs.forEach((s) => { s.y += s.vy * dt; s.r += 5 * dt; s.life -= dt; });
       steamPuffs = steamPuffs.filter((s) => s.life > 0);
@@ -722,11 +755,9 @@ export function launchPipeDream(container, options, deps, onFinish) {
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
-      if (endTimerId) {
-        clearTimeout(endTimerId);
-        endTimerId = 0;
-      }
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
@@ -737,6 +768,8 @@ export function launchPipeDream(container, options, deps, onFinish) {
       loopzCount,
       flowing,
       activePipe: queue[0],
+      previewPipe: queue[0],
+      justPlacedUntil,
       cursorC,
       cursorR,
       finished,

@@ -124,10 +124,10 @@ def run():
             poke_hud = page.locator("#top-poke-hud")
             assert poke_hud.count() == 1 and poke_hud.is_visible(), "Missing #top-poke-hud in top bar"
             ph_txt = poke_hud.inner_text()
-            assert "🔴" in ph_txt and "🔵" in ph_txt and "🍓" in ph_txt, f"Unexpected #top-poke-hud text: {ph_txt}"
+            assert "🔴" in ph_txt and "🔵" in ph_txt and "🍓" not in ph_txt, f"Unexpected #top-poke-hud text: {ph_txt}"
             cockpit_poke = page.locator("#hud-open-pokebox").inner_text()
-            assert "🔵" in cockpit_poke and "🍓" in cockpit_poke, f"Cockpit pokebox pill missing balls/berries: {cockpit_poke}"
-            print(f"OK 1. Top-bar money & Pokéball/Berry HUD ({ph_txt} | {cockpit_poke})")
+            assert "🔵" in cockpit_poke and "🍓" not in cockpit_poke, f"Cockpit pokebox pill unexpected: {cockpit_poke}"
+            print(f"OK 1. Top-bar money & Pokéball HUD ({ph_txt} | {cockpit_poke})")
 
             # =========================================================
             # 2. SYMMETRICAL 7x2 POKEDEX IN OFFICIAL GEN-1 ORDER

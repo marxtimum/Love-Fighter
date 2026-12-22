@@ -76,6 +76,7 @@ import {
   createRealtimePokemonCompanions,
   stepAndDrawRealtimePokemon,
   openPokemonBoxModal,
+  healAllPokemonAndCrewBattleHp,
 } from './core/pokemonSystem.js';
 import { launchPickpocketV2 } from './features/pickpocketV2.js';
 import { launchRazziaV2 } from './features/razziaV2.js';
@@ -86,6 +87,22 @@ import {
 } from './features/microChallengeThemes.js';
 import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
 import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
+import { launchPokemonGbaBattle } from './features/pokemonGbaBattle.js';
+import {
+  EXPANSION_BUILDINGS,
+  EXPANSION_GIFTS,
+  isExpansionBuildingId,
+  drawExpansionBuildingGround,
+  drawExpansionBuildingFacade,
+  buildExpansionBuildingChoices,
+  drawCompressedAlgarveCoastExtras,
+} from './world/munichExpansionLocations.js';
+import {
+  launchIceBathMini,
+  launchPfandbonMini,
+  launchHandstandMini,
+  launchThermeSpannerMini,
+} from './features/retreatAndNewMinigames.js';
 import { launchNeonRaveTripV2 } from './features/neonRaveTripV2.js';
 import { launchBankRobberyV2 } from './features/bankRobberyV2.js';
 import { launchMoorhuhnV2 } from './features/moorhuhnV2.js';
@@ -633,6 +650,7 @@ var e = {
       storyNoteMausi: `Funkelt heller als jeder Stern über München – unser Paradies!`,
     },
     ...EXTRA_GIFTS,
+    ...EXPANSION_GIFTS,
   ];
 function L(e, t) {
   let n = Math.min(1, e / Math.max(500, t));
@@ -1177,10 +1195,10 @@ var z = [
     `~~~~~=~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~`,
     `~~~~~=~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~`,
     `~~~,,#,,,,,,,,,,,,,,,,,,,#,,,,,,,,~~~~`,
-    `~~,,###########################,,,~~~~`,
-    `~~,,#,,,,,,,,,#,,,,,,,,,,,,,,,#,,,~~~~`,
-    `~~,,###########################,,,~~~~`,
-    `~~~,,,,,,,,,,,,,,,,,,,,,A,,,,,,,,,~~~~`,
+    `~~~,,#########################,,,,~~~~`,
+    `~~~,,,,,,,,,,,,,,,,,,,,A,,,,,,,,,,~~~~`,
+    `~~~~~,,,,,,,,,,,,,,,,,,,,,,,,,~~~~~~~~`,
+    `~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
     `~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`,
   ],
   U = H.length,
@@ -1199,8 +1217,8 @@ var z = [
       id: `airport_sued`,
       name: `Küsten-Piste Praia do Barranco (Algarve / Portugal)`,
       shortName: `Piste Barranco Süd`,
-      x: 24,
-      y: 22,
+      x: 23,
+      y: 20,
       ticketPrice: 150,
     },
   ],
@@ -1537,8 +1555,8 @@ var z = [
       emoji: `🌿`,
       district: `Barranco-Tal (Algarve / Portugal)`,
       archRegion: `tropics`,
-      tileX: 30,
-      tileY: 20,
+      tileX: 29,
+      tileY: 18,
       roofColor: `#16a34a`,
       accentColor: `#fde047`,
       npcName: `Schamane Don Mateo`,
@@ -1609,8 +1627,8 @@ var z = [
       emoji: `🛫`,
       district: `Praia do Barranco (Portugal)`,
       archRegion: `tropics`,
-      tileX: 24,
-      tileY: 22,
+      tileX: 23,
+      tileY: 20,
       roofColor: `#0d9488`,
       accentColor: `#ccfbf1`,
       npcName: `Insel-Pilot`,
@@ -1802,6 +1820,7 @@ var z = [
     },
     ...ENDBOSS_BUILDINGS,
     ...NEW_THEMED_SHOP_BUILDINGS,
+    ...EXPANSION_BUILDINGS,
   ],
   q = [
     { name: `U-Bahn Westpark`, x: 8, y: 5 },
@@ -21591,13 +21610,12 @@ function Lr(t, n, r, i) {
           window.addEventListener('keydown', _mcExitKey);
           const _endBar = document.createElement('div');
           _endBar.id = 'mc-exit-bar';
-          _endBar.style.cssText = 'position:absolute; left:18px; right:18px; bottom:14px; z-index:45; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; border-radius:10px; background:rgba(15,23,42,0.96); border:3px solid ' + (e ? '#10b981' : '#ef4444') + '; box-shadow:0 4px 0 #090d16;';
-          _endBar.innerHTML = '<span style="font-weight:900; letter-spacing:0.02em; color:' + (e ? '#4ade80' : '#fca5a5') + ';">' + (e ? '✅ Geschafft! Weiter zur Belohnung…' : '❌ Leider nicht geschafft!') + '</span><button type="button" id="mc-exit-btn" data-plf-finish-exit="1" class="btn ' + (e ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900; border:2.5px solid #090d16; box-shadow:0 3px 0 #090d16;">🚪 EXIT / Weiter [ENTER]</button>';
+          _endBar.style.cssText = 'position:absolute; inset:0; z-index:65; display:flex; align-items:center; justify-content:center; background:rgba(6,10,18,0.78); backdrop-filter:blur(3px); padding:18px;';
+          _endBar.innerHTML = '<div style="max-width:480px; width:min(92%,480px); border-radius:16px; border:3.5px solid ' + (e ? '#10b981' : '#ef4444') + '; box-shadow:0 8px 0 #090d16, 0 22px 48px rgba(0,0,0,0.68); background:linear-gradient(180deg,#172236 0%,#0f172a 100%); padding:22px 26px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:14px;"><div style="font-family:Bangers,sans-serif; font-size:32px; letter-spacing:0.05em; line-height:1.05; color:' + (e ? '#4ade80' : '#fca5a5') + ';">' + (e ? '✅ GESCHAFFT!' : '❌ VERGEIGT!') + '</div><div style="font-size:14px; font-weight:700; color:#e2e8f0; line-height:1.45;">' + (e ? 'Stark gemeistert! Bereit für deine Belohnung.' : 'Knapp daneben – nächstes Mal sitzt es!') + '</div><button type="button" id="mc-exit-btn" data-plf-finish-exit="1" class="btn ' + (e ? 'btn-emerald' : 'btn-amber') + '" style="padding:10px 24px; font-size:15px; font-weight:900; border:3px solid #090d16; box-shadow:0 4px 0 #090d16;">🚪 Weiter [ENTER]</button></div>';
           const _mcWrap = _mcHost.querySelector('#mc-canvas')?.parentElement || _mcHost.querySelector('.modal-body') || _mcHost;
           if (getComputedStyle(_mcWrap).position === 'static') _mcWrap.style.position = 'relative';
           _mcWrap.appendChild(_endBar);
           _endBar.querySelector('#mc-exit-btn')?.addEventListener('click', _done);
-          x = window.setTimeout(_done, 2400);
         })());
     }
     if (l === `piano_rhythm`) {
@@ -21681,7 +21699,7 @@ function Lr(t, n, r, i) {
           (g.font = `13px "JetBrains Mono", monospace`),
           (g.textAlign = `center`),
           g.fillText(`Zielzonen-Breite durch ${r.statLabel}: ${n}px · Tempo: ${o} px/s`, 380, 390),
-          (p = requestAnimationFrame(D)));
+          !f && (p = requestAnimationFrame(D)));
       };
       p = requestAnimationFrame(D);
     } else if (l === `vault_lockpick`) {
@@ -21747,7 +21765,7 @@ function Lr(t, n, r, i) {
         ((g.font = `28px sans-serif`),
           (g.textAlign = `center`),
           g.fillText(e >= 3 ? `🔓` : `🔐`, 380, 215),
-          (p = requestAnimationFrame(b)));
+          !f && (p = requestAnimationFrame(b)));
       };
       p = requestAnimationFrame(b);
     } else if (l === `highway_chase`) {
@@ -21855,7 +21873,7 @@ function Lr(t, n, r, i) {
               (g.strokeStyle = o.accentColor),
               (g.lineWidth = 3),
               g.strokeRect(n - 24, 302, 48, 66)),
-            (p = requestAnimationFrame(D)));
+            !f && (p = requestAnimationFrame(D)));
         };
       p = requestAnimationFrame(D);
     } else if (l === `tactical_shootout`) {
@@ -22276,7 +22294,7 @@ function Lr(t, n, r, i) {
             (g.font = `19px sans-serif`),
             (g.textAlign = `center`),
             g.fillText(`🕵️`, e, t + 7)),
-            (p = requestAnimationFrame(j)));
+            !f && (p = requestAnimationFrame(j)));
         };
       p = requestAnimationFrame(j);
     } else if (l === `spark_reaction`) {
@@ -22384,7 +22402,7 @@ function Lr(t, n, r, i) {
               (g.textAlign = `center`),
               g.fillText(t.label, t.x, t.y + 5));
           }
-          p = requestAnimationFrame(x);
+          !f && (p = requestAnimationFrame(x));
         };
       p = requestAnimationFrame(x);
     } else {
@@ -45418,13 +45436,13 @@ function Cl(e, t, n, r) {
       window.addEventListener('keydown', _ttExitKey);
       const _ttBar = document.createElement('div');
       _ttBar.id = 'tt-exit-bar';
-      _ttBar.style.cssText = 'position:absolute; left:18px; right:18px; bottom:14px; z-index:45; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; border-radius:10px; background:rgba(15,23,42,0.96); border:3px solid ' + (_won ? '#10b981' : '#ef4444') + '; box-shadow:0 4px 0 #090d16;';
-      _ttBar.innerHTML = '<span style="font-weight:900; color:' + (_won ? '#4ade80' : '#fca5a5') + ';">' + (_won ? '✅ ' + _msg : '❌ ' + _msg) + '</span><button type="button" id="tt-exit-btn" data-plf-finish-exit="1" class="btn ' + (_won ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900; border:2.5px solid #090d16; box-shadow:0 3px 0 #090d16;">🚪 EXIT / Weiter [ENTER]</button>';
+      const _ttSafeMsg = String(_msg ?? '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+      _ttBar.style.cssText = 'position:absolute; inset:0; z-index:65; display:flex; align-items:center; justify-content:center; background:rgba(6,10,18,0.78); backdrop-filter:blur(3px); padding:18px;';
+      _ttBar.innerHTML = '<div style="max-width:480px; width:min(92%,480px); border-radius:16px; border:3.5px solid ' + (_won ? '#10b981' : '#ef4444') + '; box-shadow:0 8px 0 #090d16, 0 22px 48px rgba(0,0,0,0.68); background:linear-gradient(180deg,#172236 0%,#0f172a 100%); padding:22px 26px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:14px;"><div style="font-family:Bangers,sans-serif; font-size:32px; letter-spacing:0.05em; line-height:1.05; color:' + (_won ? '#4ade80' : '#fca5a5') + ';">' + (_won ? '✅ GESCHAFFT!' : '❌ VERGEIGT!') + '</div><div style="font-size:14px; font-weight:700; color:#e2e8f0; line-height:1.45;">' + _ttSafeMsg + '</div><button type="button" id="tt-exit-btn" data-plf-finish-exit="1" class="btn ' + (_won ? 'btn-emerald' : 'btn-amber') + '" style="padding:10px 24px; font-size:15px; font-weight:900; border:3px solid #090d16; box-shadow:0 4px 0 #090d16;">🚪 Weiter [ENTER]</button></div>';
       const _ttWrap = _ttHost.querySelector('#tt-canvas')?.parentElement || _ttHost.querySelector('.modal-body') || _ttHost;
       if (getComputedStyle(_ttWrap).position === 'static') _ttWrap.style.position = 'relative';
       _ttWrap.appendChild(_ttBar);
       _ttBar.querySelector('#tt-exit-btn')?.addEventListener('click', _ttDone);
-      N = window.setTimeout(_ttDone, 2600);
     }
     function I() {
       for (let [e, t] of p.cells) {
@@ -45632,7 +45650,7 @@ function Cl(e, t, n, r) {
           (D.font = `24px Bangers, sans-serif`),
           (D.textAlign = `center`),
           D.fillText(x, 380, 236)),
-        (C = requestAnimationFrame(W)));
+        !b && (C = requestAnimationFrame(W)));
     }
     return (
       (C = requestAnimationFrame(W)),
@@ -47613,7 +47631,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.5): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.7): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47657,7 +47675,7 @@ function _plfBuildPokeShopSubmenu(player, priceScale, placeLabel = 'Flohmarkt') 
   ensurePokemonState(player);
   return {
     id: 'submenu_pokeshop',
-    title: '🔴 Pokébälle, Superbälle & Himmihbeeren',
+    title: '🔴 Pokébälle & Superbälle',
     desc: 'Fange bis zu 14 Gen-1-Pokémon (max. 2 aktiv im Kampf)!',
     tag: 'POKÉ-SHOP ▸',
     badges: [
@@ -47720,14 +47738,24 @@ function _plfLaunchPokemonCatch(spawnOrId) {
   const card = document.createElement('div');
   card.className = 'modal-card minigame-modal';
   el.appendChild(card);
-  const _pc = launchPokemonCatchMini(card, pl, { pokeId, biomeLabel }, { sound: F, portraits: k }, (res) => {
+  const _pc = launchPokemonGbaBattle(card, pl, { mode: 'wild', pokeId, biome: biomeLabel, biomeLabel }, { sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
     window.__PLF_LAST_POKE_CATCH__ = res;
     af();
     if (!$) return;
+    if (res?.paydayCash > 0) {
+      pl.cleanMoney += res.paydayCash;
+      du($, `💰 Mauzis Zahltag!: +${res.paydayCash} € 💚!`);
+    }
+    const _lvlNote = Array.isArray(res?.levelUps) && res.levelUps.length
+      ? `\n⬆️ Level-Up: ${res.levelUps.map((u) => `${u.name || POKEMON_CATALOG[u.id]?.name || u.id} Lv.${u.level}`).join(', ')}!`
+      : '';
+    if (Array.isArray(res?.levelUps) && res.levelUps.length) {
+      du($, `⬆️ ${pl.name}s Team Level-Up: ${res.levelUps.map((u) => `${u.name || POKEMON_CATALOG[u.id]?.name || u.id} Lv.${u.level}`).join(', ')}!`);
+    }
+    if (spawn) respawnWildPokemon($, spawn.id, H, ee, ad);
+    window.__PLF_ACTIVE_POKEMON__ = pl.activePokemon || [];
     if (res?.caught) {
-      const addRes = addCaughtPokemon(pl, pokeId);
-      if (spawn) respawnWildPokemon($, spawn.id, H, ee, ad);
-      window.__PLF_ACTIVE_POKEMON__ = pl.activePokemon || [];
+      const addRes = res.alreadyAddedToBox ? (res.addRes || { alreadyOwned: false, bonusCash: 0, autoEquipped: false }) : addCaughtPokemon(pl, pokeId);
       du($, `🔴 ${pl.name} fängt ${POKEMON_CATALOG[pokeId]?.name || pokeId}!`);
       gu($); vf();
       Ff({
@@ -47736,14 +47764,27 @@ function _plfLaunchPokemonCatch(spawnOrId) {
         headline: addRes.alreadyOwned
           ? `${POKEMON_CATALOG[pokeId]?.emoji || '⚡'} Bereits in der Box! (+${addRes.bonusCash} € 💚)`
           : `${POKEMON_CATALOG[pokeId]?.emoji || '⚡'} ${POKEMON_CATALOG[pokeId]?.name || pokeId} gefangen!`,
-        text: addRes.alreadyOwned
+        text: (addRes.alreadyOwned
           ? `Du hast ${POKEMON_CATALOG[pokeId]?.name} schon – es gibt +${addRes.bonusCash} € Forschungs-Bonus!`
           : addRes.autoEquipped
             ? `Direkt in dein aktives Team aufgenommen (${pl.activePokemon.length}/2)!`
-            : `Sicher in der Sendlinger Pokémon-Box gelagert.`,
+            : `Sicher in der Sendlinger Pokémon-Box gelagert.`) + _lvlNote,
       });
+    } else if (res?.defeatedWild) {
+      pl.cleanMoney += 45;
+      const _xpText = res.xpGain ? ` +${res.xpGain} XP` : '';
+      du($, `⚔️ ${pl.name} besiegt wildes ${POKEMON_CATALOG[pokeId]?.name || pokeId} (+45 € 💚${_xpText})!`);
+      gu($); vf();
+      Ff({
+        speaker: POKEMON_CATALOG[pokeId]?.name || pokeId,
+        portrait: pl.portrait,
+        headline: `⚔️ Wildes ${POKEMON_CATALOG[pokeId]?.name || pokeId} besiegt! (+45 € 💚)`,
+        text: `Stark gekämpft!${_xpText ? ` Dein Team erhält${_xpText}.` : ''}${_lvlNote}`,
+      });
+    } else if (res?.fled) {
+      du($, `💨 ${pl.name} entkommt dem wilden ${POKEMON_CATALOG[pokeId]?.name || pokeId}.`);
+      gu($); vf();
     } else {
-      if (spawn) respawnWildPokemon($, spawn.id, H, ee, ad);
       gu($); vf();
     }
   });
@@ -47756,30 +47797,39 @@ function _plfLaunchPokemonDuel(pl) {
   const card = document.createElement('div');
   card.className = 'modal-card minigame-modal';
   el.appendChild(card);
-  const _pd = launchPokemonDuelMini(card, pl, {}, { sound: F, portraits: k }, (res) => {
+  const _pd = launchPokemonGbaBattle(card, pl, { mode: 'trainer', encounterName: 'Team-Rocket-Duo' }, { sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
     window.__PLF_LAST_POKE_DUEL__ = res;
     af();
     if (!$) return;
+    const _lvlNote = Array.isArray(res?.levelUps) && res.levelUps.length
+      ? `\n⬆️ Level-Up: ${res.levelUps.map((u) => `${u.name || POKEMON_CATALOG[u.id]?.name || u.id} Lv.${u.level}`).join(', ')}!`
+      : '';
+    if (Array.isArray(res?.levelUps) && res.levelUps.length) {
+      du($, `⬆️ ${pl.name}s Team Level-Up: ${res.levelUps.map((u) => `${u.name || POKEMON_CATALOG[u.id]?.name || u.id} Lv.${u.level}`).join(', ')}!`);
+    }
     if (res?.won) {
       const bonus = 160 + (res.paydayBonus || res.paydayCash || 0);
       pl.cleanMoney += bonus;
       const lv = hu($, pl, 140);
-      du($, `⚔️ ${pl.name} gewinnt das 2v2 Pokémon-Duell (+${bonus} € 💚 & +${lv} ❤️)!`);
+      du($, `⚔️ ${pl.name} gewinnt gegen das Team-Rocket-Duo (+${bonus} € 💚 & +${lv} ❤️)!`);
       gu($); vf();
       Ff({
         speaker: pl.name,
         portrait: pl.portrait,
         headline: `🏆 POKÉMON-DUELL GEWONNEN! (+${bonus} € 💚)`,
-        text: `Starkes 2v2-Teamplay! +${lv} ❤️ Liebhaber-Punkte!`,
+        text: `Starkes Teamplay gegen das Team-Rocket-Duo! +${lv} ❤️ Liebhaber-Punkte!${_lvlNote}`,
       });
+    } else if (res?.fled) {
+      du($, `💨 ${pl.name} zieht sich aus dem Kampf gegen das Team-Rocket-Duo zurück.`);
+      gu($); vf();
     } else {
       const dmgRes = applyPlayerDamage($, pl, 10, 'Pokémon-Duell', (m) => du($, m), getPlayerBuddyPerks(pl));
       gu($); vf();
       Ff({
-        speaker: 'Pokémon-Trainer',
+        speaker: 'Team-Rocket-Duo',
         portrait: pl.portrait,
         headline: dmgRes.knockedOut ? '🏥 K.O. – Notaufnahme!' : '😅 Duell knapp verloren (−10 HP)',
-        text: dmgRes.knockedOut ? dmgRes.koSummary : 'Trainiere dein Team oder fange stärkere Gen-1-Begleiter!',
+        text: (dmgRes.knockedOut ? dmgRes.koSummary : 'Trainiere dein Team oder fange stärkere Gen-1-Begleiter!') + _lvlNote,
       });
     }
   });
@@ -49060,9 +49110,9 @@ function Ru(t, n) {
           cutsceneOneLiner: `„Schutzbrille auf – ein Zittern am Regler und der Hörsaal leuchtet grün!“`,
           disabled: r.cleanMoney + r.hotMoney < n || r.stats.hirn >= 100,
           microChallenge: {
-            kind: `random_dexterity`,
+            kind: `spark_reaction`,
             title: `🔬 TUM-Kybernetik-Laborprüfung`,
-            subtitle: `Immer ein anderes Präzisions-Experiment!`,
+            subtitle: `Zünde die richtigen Spulen, bevor der Funkenring kollabiert!`,
             statLabel: `Hirn`,
             statValue: r.stats.hirn + 6,
             bonusEase: c,
@@ -49115,23 +49165,18 @@ function Ru(t, n) {
         {
           id: `aya_kraft`,
           activityId: `aya_kraft`,
-          title: `🔥 Dschungel-Krieger-Ritual & Eisbad`,
-          desc: `Zähne zusammenbeißen für Bärenkräfte und mehr Ausdauer!`,
-          tag: `${e} € · 🎮`,
+          title: `🧊 Eisbad-Atemprobe beim Schamanen`,
+          desc: `Halte ruhigen Atem in der eisigen Zedern-Tonne – stärkt Kraft & Gesundheit!`,
+          tag: `${e} € · 🎮 EISBAD`,
           badges: [
             { text: `-${e} €`, tone: `amber` },
             { text: `💪 +14 Kraft`, tone: `coral` },
-            { text: `⚡ +8 Max-En.`, tone: `emerald` },
+            { text: `🩺 +20 HP`, tone: `emerald` },
           ],
           cutsceneOneLiner: `„Rein in die Eistonne – echter Bizeps wächst im Schamanen-Frost!“`,
           disabled: r.cleanMoney + r.hotMoney < e || r.stats.kraft >= 100,
-          microChallenge: {
-            kind: `random_dexterity`,
-            title: `🔥 Krieger-Prüfung im Dschungel-Camp`,
-            subtitle: `Jedes Mal eine neue Körperbeherrschungs-Probe!`,
-            statLabel: `Kraft`,
-            statValue: r.stats.kraft + 15,
-            bonusEase: c,
+          customChallenge: {
+            type: `ice_bath_ritual`,
           },
         },
         {
@@ -49574,7 +49619,7 @@ function Ru(t, n) {
             cutsceneOneLiner: `„Reich mir den Akkuschrauber – heute zähmen wir das Biest auf Rollen!“`,
             disabled: false && r.energy < 15,
             microChallenge: {
-              kind: `random_dexterity`,
+              kind: `balance_meter`,
               title: `🪛 Schwerpunkt-Sicherung an der Rollküche!`,
               subtitle: `Nicht nach vorne kippen lassen!`,
               statLabel: `Kraft`,
@@ -50146,7 +50191,7 @@ function Ru(t, n) {
           cutsceneOneLiner: `„Kind, du siehst ja ganz blass aus – setz dich sofort hin und iss zwei Stück Kuchen!“`,
           disabled: false && r.energy < 18,
           microChallenge: {
-            kind: `random_dexterity`,
+            kind: `balance_meter`,
             title: `💛 Geduldsprobe bei Monika`,
             subtitle: `Ruhig atmen und liebevoll kontern!`,
             statLabel: `Charme`,
@@ -50797,7 +50842,7 @@ function Ru(t, n) {
       u = [
         {
           id: 'submenu_pokeshop',
-          title: '🔴 Pokébälle, Superbälle & Himmihbeeren',
+          title: '🔴 Pokébälle & Superbälle',
           desc: 'Fange bis zu 14 Gen-1-Pokémon (max. 2 aktiv im Kampf)!',
           tag: 'POKÉ-SHOP ▸',
           badges: [{ text: `🔴 ${r.pokeballs?.pokeball || 0}`, tone: 'coral' }, { text: `🔵 ${r.pokeballs?.superball || 0}`, tone: 'ocean' }],
@@ -50976,6 +51021,11 @@ function Ru(t, n) {
     case `atelier_rahmen`:
     case `casa_nata`:
       u = buildThemedShopChoices(n.id, r, l, I);
+      break;
+    case `bahnwaerter_thiel`:
+    case `sonebite`:
+    case `therme_erding`:
+      u = buildExpansionBuildingChoices(n, r, l);
       break;
   }
   let d = (r.activeErrands ?? []).filter((e) => e.targetBuildingId === n.id);
@@ -51156,6 +51206,7 @@ function Uu(e, t, n, r = !0) {
     let _cost = Math.round(70 * o);
     bu(i, _cost);
     healPlayer(i, 100);
+    healAllPokemonAndCrewBattleHp(i);
     i.gangMoraleBuffTurns = Math.max(i.gangMoraleBuffTurns || 0, 3);
     F.loveFanfare();
     du(e, `🚑 ${i.name} gönnt der Crew das Gang-Lazarett (+30 En., +3 Rd. Moral-Buff)!`);
@@ -51685,14 +51736,14 @@ function Uu(e, t, n, r = !0) {
       let n = r ? 14 : 5;
       return (
         (i.stats.kraft = Math.min(100, i.stats.kraft + n)),
-        r && ((i.maxEnergy = Math.min(150, i.maxEnergy + 8)), (i.energy = i.maxEnergy)),
+        r && (i.hp = Math.min(100, (i.hp ?? 100) + 20)),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🔥 Urkraft erwacht! +${n} Kraft (jetzt ${i.stats.kraft})!`,
-          text: r ? `Außerdem +8 Max-Energie und 100 % Frische!` : `Solides Training im Dschungel!`,
+          headline: `🧊 Eisbad gemeistert! +${n} Kraft (jetzt ${i.stats.kraft})!`,
+          text: r ? `Ruhiger Atem in der Zedern-Tonne: außerdem +20 HP Gesundheit!` : `Tapfer durchgehalten im Eiswasser!`,
           instantToast: !0,
-          toastBadges: [`💪 +${n} Kraft`, ...(r ? [`⚡ +8 Max-En.`] : []), `-${e} €`],
+          toastBadges: [`💪 +${n} Kraft`, ...(r ? [`🩺 +20 HP`] : []), `-${e} €`],
         }
       );
     }
@@ -51850,7 +51901,7 @@ function Uu(e, t, n, r = !0) {
             },
           }
     );
-  if (isGiftShopBuilding(t.id) && n.startsWith(`buy_`) && !n.startsWith(`buy_mm_`) && !n.startsWith(`buy_pokeitem_`) && n !== `buy_medikit`) {
+  if ((isGiftShopBuilding(t.id) || isExpansionBuildingId(t.id)) && n.startsWith(`buy_`) && !n.startsWith(`buy_mm_`) && !n.startsWith(`buy_pokeitem_`) && n !== `buy_medikit`) {
     let e = n.replace(`buy_`, ``),
       r = I.find((t) => t.id === e);
     if (!r) return null;
@@ -51963,6 +52014,194 @@ function Uu(e, t, n, r = !0) {
     }
   }
   switch (n) {
+    case `thiel_pfandbons`: {
+      let _cash = Math.max(0, Number(i._plfLastPfandbonCash) || 220);
+      delete i._plfLastPfandbonCash;
+      if (((i.energy = Math.max(0, i.energy - 12)), !r))
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `♻️ Pfandbon-Jagd knapp vorbei`,
+          text: `Die Rückgabe am Container hat gerade dichtgemacht – versuch es gleich nochmal!`,
+        };
+      return (
+        (i.cleanMoney += _cash),
+        du(e, `♻️ ${i.name} sammelt Pfandbons beim Bahnwärter Thiel (+${_cash} € 💚)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `♻️ Pfandbons abgeräumt! (+${_cash} € 💚)`,
+          text: `Sauberes Kleingeld aus der Container-Kulturbühne direkt auf dein Konto!`,
+        }
+      );
+    }
+    case `thiel_buy_mate`: {
+      let _cost = Math.round(85 * o);
+      return (
+        bu(i, _cost),
+        healPlayer(i, 25),
+        (i.stepsLeft = (i.stepsLeft || 0) + 4),
+        F.cashRegister(),
+        du(e, `🧉 ${i.name} trinkt einen Mate-Spritz beim Bahnwärter Thiel (+25 HP, +4 Schritte)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🧉 Mate-Spritz zischt! (+25 HP & +4 Schritte)`,
+          text: `Frisch belebt für die nächste Tour durch München!`,
+          instantToast: !0,
+          toastBadges: [`🩺 +25 HP`, `👟 +4 Schr.`, `-${_cost} €`],
+        }
+      );
+    }
+    case `thiel_graffiti`: {
+      let _cost = Math.round(60 * o);
+      bu(i, _cost);
+      i.stats.charme = Math.min(100, i.stats.charme + 9);
+      let _lv = hu(e, i, 110);
+      return (
+        F.loveFanfare(),
+        du(e, `🎨 ${i.name} sprüht ein Pop-Art-Herz beim Bahnwärter Thiel (+9 Charme, +${_lv} ❤️)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🎨 Container-Wand verschönert! (+9 Charme & +${_lv} ❤️)`,
+          text: `Dein leuchtendes Neo-Retro-Graffiti ist jetzt der Blickfang am Viehhof!`,
+          instantToast: !0,
+          toastBadges: [`✨ +9 Charme`, `❤️ +${_lv}`, `-${_cost} €`],
+        }
+      );
+    }
+    case `thiel_waggon_date`: {
+      let _cost = Math.round(120 * o);
+      bu(i, _cost);
+      let _schep = Math.random() < 0.65;
+      _schep && (i.schepperlingeTurns = Math.max(i.schepperlingeTurns || 0, 3));
+      let _lv = hu(e, i, 240);
+      return (
+        F.loveFanfare(),
+        du(e, `🚋 ${i.name} feiert ein U-Bahn-Waggon-Date beim Thiel (+${_lv} ❤️${_schep ? `, 🦋 Schepperlinge!` : ``})!`),
+        {
+          speaker: a.name,
+          portrait: a.portrait,
+          headline: `🚋 U-Bahn-Waggon-Date unterm Lichterketten-Himmel! (+${_lv} ❤️)`,
+          text: _schep
+            ? `Es kribbelt gewaltig: 🦋 Schepperlinge-Buff (+25 % für 3 Runden) aktiviert!`
+            : `Unvergesslicher Abend über den Gleisen des Viehhofs!`,
+          instantToast: !0,
+          toastBadges: [`❤️ +${_lv}`, ...(_schep ? [`🦋 Buff 3 Rd.`] : []), `-${_cost} €`],
+        }
+      );
+    }
+    case `sonebite_handstand`: {
+      let _cost = Math.round(110 * o);
+      bu(i, _cost);
+      if (!r)
+        return (
+          (i.stats.kraft = Math.min(100, i.stats.kraft + 3)),
+          {
+            speaker: t.npcName,
+            portrait: t.npcPortrait,
+            headline: `🤸 Knapp aus dem Handstand gekippt (+3 Kraft)`,
+            text: `Gute Körperspannung geübt – beim nächsten Versuch steht er wie eine Eins!`,
+          }
+        );
+      return (
+        (i.stats.kraft = Math.min(100, i.stats.kraft + 12)),
+        (i.stats.charme = Math.min(100, i.stats.charme + 8)),
+        du(e, `🤸 ${i.name} meistert die Handstand-Session bei Sonebite (+12 Kraft, +8 Charme)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🤸 Handstand wie aus dem Lehrbuch! (+12 Kraft & +8 Charme)`,
+          text: `Perfekte Balance im Studio – das ganze Team applaudiert!`,
+        }
+      );
+    }
+    case `sonebite_choreo`: {
+      let _cost = Math.round(120 * o);
+      bu(i, _cost);
+      if (!r)
+        return (
+          (i.stats.charme = Math.min(100, i.stats.charme + 3)),
+          {
+            speaker: t.npcName,
+            portrait: t.npcPortrait,
+            headline: `💃 Einmal kurz aus dem Takt geraten (+3 Charme)`,
+            text: `Kopf hoch – der Beat sitzt beim nächsten Durchlauf!`,
+          }
+        );
+      i.stats.charme = Math.min(100, i.stats.charme + 10);
+      let _lv = hu(e, i, 195);
+      return (
+        du(e, `💃 ${i.name} rockt die Choreo bei Sonebite (+10 Charme, +${_lv} ❤️)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `💃 Studio-Choreo gerockt! (+10 Charme & +${_lv} ❤️)`,
+          text: `Synchron, geschmeidig und voller Energie durchs ganze Studio!`,
+        }
+      );
+    }
+    case `therme_spanner_defense`: {
+      if (!r)
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🚿 Der Spanner ist ins Dampfbad entwischt!`,
+          text: `Beim nächsten Mal zielsicherer mit dem Handtuch wedeln!`,
+        };
+      i.cleanMoney += 180;
+      i.stats.charme = Math.min(100, i.stats.charme + 10);
+      let _lv = hu(e, i, 210);
+      return (
+        du(e, `🚿 ${i.name} verscheucht den Therme-Spanner (+180 € 💚, +10 Charme, +${_lv} ❤️)!`),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🚿 Saubere Abwehr in der Therme! (+180 € 💚, +10 Charme & +${_lv} ❤️)`,
+          text: `Applaus im Palmenparadies – der Bademeister spendiert eine Ehrenprämie!`,
+        }
+      );
+    }
+    case `therme_vital_oase`: {
+      let _cost = Math.round(140 * o);
+      bu(i, _cost);
+      i.hp = 100;
+      healAllPokemonAndCrewBattleHp(i);
+      if (i.gangRoster && typeof i.gangRoster === `object`) {
+        for (let _gm of Object.values(i.gangRoster)) {
+          _gm && typeof _gm === `object` && _gm.maxHp != null && (_gm.hp = _gm.maxHp);
+        }
+      }
+      F.loveFanfare();
+      du(e, `♨️ ${i.name} regeneriert in der Vital-Oase der Therme Erding (100 HP, Crew & Pokémon geheilt)!`);
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: `♨️ Vollständige Erholung in der Vital-Oase!`,
+        text: `Du, deine Crew und alle Pokémon sind wieder bei 100 % Kampf-Fitness!`,
+        instantToast: !0,
+        toastBadges: [`🩺 100 HP`, `🐾 Team geheilt`, `-${_cost} €`],
+      };
+    }
+    case `therme_poolbar_date`: {
+      let _cost = Math.round(160 * o);
+      bu(i, _cost);
+      healPlayer(i, 20);
+      let _lv = hu(e, i, 285);
+      return (
+        F.loveFanfare(),
+        du(e, `🍹 ${i.name} genießt ein Poolbar-Date in der Therme Erding (+${_lv} ❤️, +20 HP)!`),
+        {
+          speaker: a.name,
+          portrait: a.portrait,
+          headline: `🍹 Tropisches Poolbar-Date unter Palmen! (+${_lv} ❤️ & +20 HP)`,
+          text: `Cocktails im warmen Thermalwasser – besser als jede Urlaubs-Postkarte!`,
+          instantToast: !0,
+          toastBadges: [`❤️ +${_lv}`, `🩺 +20 HP`, `-${_cost} €`],
+        }
+      );
+    }
     case `hire_kneipenschlaeger`: {
       let e = Math.round((GANG_CATALOG.kneipenschlaeger?.price || 590) * o);
       return (
@@ -52164,6 +52403,7 @@ function Uu(e, t, n, r = !0) {
       }
     case `dinner_1930`:
       healPlayer(i, 40);
+      healAllPokemonAndCrewBattleHp(i);
       return {
         speaker: a.name,
         portrait: a.portrait,
@@ -54247,10 +54487,10 @@ var cd = new (class {
         { kind: `vending`, wx: 29.45, wy: 12.5, maxHp: 40 },
         { kind: `smoking_car`, wx: 29.45, wy: 2.5, maxHp: 35 },
         { kind: `hydrant`, wx: 33.45, wy: 5.5, maxHp: 30 },
-        { kind: `hydrant`, wx: 6.5, wy: 20.45, maxHp: 30 },
-        { kind: `burning_grill`, wx: 15.5, wy: 20.45, maxHp: 35 },
-        { kind: `vending`, wx: 21.5, wy: 20.45, maxHp: 40 },
-        { kind: `smoking_car`, wx: 27.5, wy: 20.45, maxHp: 35 },
+        { kind: `hydrant`, wx: 6.5, wy: 20.28, maxHp: 30 },
+        { kind: `burning_grill`, wx: 15.5, wy: 20.28, maxHp: 35 },
+        { kind: `vending`, wx: 21.5, wy: 20.28, maxHp: 40 },
+        { kind: `smoking_car`, wx: 25.4, wy: 20.28, maxHp: 35 },
       ];
       this.props = e.map((e, t) => ({
         id: `prop_${t + 1}`,
@@ -54467,11 +54707,7 @@ var cd = new (class {
       }
       let _wp = findNearbyWildPokemon(e, a, 1.65);
       if (_wp) {
-        if ((a.pokeballs?.pokeball || 0) > 0 || (a.pokeballs?.superball || 0) > 0) {
-          _plfLaunchPokemonCatch(_wp);
-          return;
-        }
-        this.spawnFloatingPopup(o, s, `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`, `#f87171`);
+        _plfLaunchPokemonCatch(_wp);
         return;
       }
       let u = this.findNearbyBuilding(a, 1.35);
@@ -54754,16 +54990,12 @@ var cd = new (class {
         let _wpKey = `${n.id}:${_wpAuto.id}`;
         if (this.lastWildPokeZoneKey !== _wpKey && S > 5e-4 && !document.querySelector(`#plf-modal-backdrop`)) {
           this.lastWildPokeZoneKey = _wpKey;
-          if ((n.pokeballs?.pokeball || 0) > 0 || (n.pokeballs?.superball || 0) > 0) {
-            (zd?.pressedKeys?.clear?.(),
-              (this.playerSpeed = 0),
-              (this.velX = 0),
-              (this.velY = 0),
-              (this.isDrifting = !1),
-              _plfLaunchPokemonCatch(_wpAuto));
-          } else {
-            this.spawnFloatingPopup(n.wx, n.wy, `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`, `#f87171`);
-          }
+          (zd?.pressedKeys?.clear?.(),
+            (this.playerSpeed = 0),
+            (this.velX = 0),
+            (this.velY = 0),
+            (this.isDrifting = !1),
+            _plfLaunchPokemonCatch(_wpAuto));
         }
       } else if (this.lastWildPokeZoneKey && !findNearbyWildPokemon(t, n, 1.35)) {
         this.lastWildPokeZoneKey = null;
@@ -55161,6 +55393,9 @@ var cd = new (class {
     `lotus_bistro`,
     `atelier_rahmen`,
     `casa_nata`,
+    `bahnwaerter_thiel`,
+    `sonebite`,
+    `therme_erding`,
   ]);
 function md(e, t) {
   return e < 0 || t < 0 || e >= W || t >= U ? `.` : (H[t]?.[e] ?? `.`);
@@ -55194,7 +55429,7 @@ var _d = Math.min(ld / ud, 720 / dd),
     { label: `Siegestor`, wx: 13.5, wy: 4.86 },
     { label: `Heidelberger Schloss`, wx: 2, wy: 1.72 },
     { label: `Rathaus Deggendorf`, wx: 32, wy: 5.95 },
-    { label: `Praia do Barranco`, wx: 18.5, wy: 22.55 },
+    { label: `Praia do Barranco`, wx: 18.5, wy: 21.02 },
   ],
   Sd = [
     { y: -0.4, cx: 25.8, halfW: 1.44 },
@@ -55233,7 +55468,7 @@ var _d = Math.min(ld / ud, 720 / dd),
     [34.95, 6.95, 36.05, 8.05],
     [0.45, 8.1, 1.25, 8.9],
 
-    [9.25, 21.85, 10.85, 22.55],
+    [9.25, 20.55, 10.85, 21.1],
   ];
 function Q(e, t, n, r, i, a) {
   let o = Math.max(0, Math.min(a, r / 2, i / 2));
@@ -55268,7 +55503,7 @@ function Nd(e) {
   let t = kd((e - 4.8) / 27.4, 0, 1),
     n = Math.sin(t * Math.PI) * 0.48,
     r = Math.sin(e * 0.85) * 0.04;
-  return 22.92 - n + r;
+  return 21.26 - n * 0.42 + r;
 }
 function Pd(e) {
   if (e < -0.5 || e > 15.32) return null;
@@ -56195,7 +56430,7 @@ var Ld = class {
           e.moveTo(t * 140 - r * 0.5, n * 140),
           e.quadraticCurveTo(t * 140, n * 140 - 4, t * 140 + r * 0.5, n * 140 + 1),
           e.stroke());
-      for (let t = 18; t <= 22; t++)
+      for (let t = 18; t <= 21; t++)
         for (let n = 0; n < W; n++) {
           let r = md(n, t),
             i = n * 140,
@@ -56241,7 +56476,7 @@ var Ld = class {
         e.lineTo(r * 140, n(r));
       }
       (e.lineTo(ud, dd), e.lineTo(0, dd), e.closePath());
-      let r = e.createLinearGradient(0, 3122, 0, dd);
+      let r = e.createLinearGradient(0, 2940, 0, dd);
       (r.addColorStop(0, `#38e2d8`),
         r.addColorStop(0.28, `#14b8c4`),
         r.addColorStop(0.65, `#0884a6`),
@@ -56314,15 +56549,15 @@ var Ld = class {
       for (let _sx of [2.5, 34.5]) {
         e.save();
         e.fillStyle = `rgba(248, 252, 255, 0.78)`;
-        e.beginPath(); e.ellipse(_sx * 140, 21 * 140, 175, 420, 0, 0, Math.PI * 2); e.fill();
+        e.beginPath(); e.ellipse(_sx * 140, 19.8 * 140, 175, 290, 0, 0, Math.PI * 2); e.fill();
         e.fillStyle = `#f3dfa4`;
-        e.beginPath(); e.ellipse((_sx < 10 ? 3.2 : 33.8) * 140, 20.6 * 140, 155, 360, 0, 0, Math.PI * 2); e.fill();
+        e.beginPath(); e.ellipse((_sx < 10 ? 3.2 : 33.8) * 140, 19.8 * 140, 155, 240, 0, 0, Math.PI * 2); e.fill();
         e.restore();
       }
       for (let t of [
-        { x: 777, y: 3273.2, rx: 34, ry: 18 },
-        { x: 2002, y: 23.52 * 140, rx: 24, ry: 14 },
-        { x: 4389, y: 3270.4, rx: 38, ry: 20 },
+        { x: 777, y: 3070, rx: 34, ry: 18 },
+        { x: 2002, y: 22.15 * 140, rx: 24, ry: 14 },
+        { x: 4389, y: 3065, rx: 38, ry: 20 },
       ])
         ((e.strokeStyle = `rgba(248, 252, 255, 0.85)`),
           (e.lineWidth = 3.5),
@@ -56344,7 +56579,7 @@ var Ld = class {
         (e.textAlign = `center`),
         (e.textBaseline = `middle`),
         (e.fillStyle = `rgba(224, 247, 250, 0.68)`),
-        e.fillText(`Praia do Barranco · Algarve`, 2940, 3297),
+        e.fillText(`Praia do Barranco · Algarve`, 2940, 3025),
         e.restore(),
         e.save(),
         (e.fillStyle = `#3f843c`),
@@ -57355,20 +57590,21 @@ var Ld = class {
           i = Od(n, 22, 72);
         for (let t of [0.28, 0.74]) {
           let r = n + t,
-            i = 21.82 + Od(n, 21, Math.round(t * 100)) * 0.16;
+            i = 20.38 + Od(n, 21, Math.round(t * 100)) * 0.28;
           Od(n, 21, Math.round(t * 50)) < 0.55 &&
             Id(r, i, 0.08, 0.07, { waterMargin: 0.22, roadMargin: 0.08 }) &&
             Yt(e, r * 140, i * 140, 0.92);
         }
         if (r < 0.46) {
           let a = n + 0.32 + i * 0.36,
-            o = Math.min(22.18, Nd(a) - 0.44);
+            o = Math.min(20.88, Nd(a) - 0.34);
           if (Id(a, o, 0.16, 0.14, { waterMargin: 0.18, roadMargin: 0.1 })) {
             let s = t[(n + Math.round(i * 10)) % t.length];
             Jt(e, a * 140, o * 140, (r - 0.23) * 0.6, s, 0.94);
           }
         }
       }
+      drawCompressedAlgarveCoastExtras(e);
       e.restore();
     }
     renderLivingParksAndUrbanBlocks(e) {
@@ -57622,7 +57858,7 @@ var Ld = class {
             continue;
           }
           if (s === `,`) {
-            if (n <= 20 && c < 0.44) {
+            if (n <= 20 && c < 0.72) {
               let t = r + 0.4 + l * 0.22,
                 i = n + 0.46;
               Id(t, i, 0.21, 0.19, { waterMargin: 0.28, roadMargin: 0.08 }) &&
@@ -58229,6 +58465,11 @@ var Ld = class {
         case `casa_nata`:
           drawThemedShopGround(e, t, n, r);
           break;
+        case `bahnwaerter_thiel`:
+        case `sonebite`:
+        case `therme_erding`:
+          drawExpansionBuildingGround(e, t, n, r);
+          break;
         case `spielplatz_sued`:
           ((e.fillStyle = `#f4dc9c`),
             (e.strokeStyle = Z),
@@ -58672,6 +58913,11 @@ var Ld = class {
         case `atelier_rahmen`:
         case `casa_nata`:
           drawThemedShopFacade(e, t, n, r);
+          break;
+        case `bahnwaerter_thiel`:
+        case `sonebite`:
+        case `therme_erding`:
+          drawExpansionBuildingFacade(e, t, n, r);
           break;
         case `spielplatz_sued`:
           e.strokeStyle = Z;
@@ -61793,14 +62039,13 @@ var Ld = class {
       }
       let _wpHud = findNearbyWildPokemon(t, r, 1.65);
       if (_wpHud) {
-        let _hasBall = (r.pokeballs?.pokeball || 0) > 0 || (r.pokeballs?.superball || 0) > 0,
-          _wpName = POKEMON_CATALOG[_wpHud.pokeId]?.name || `Pokémon`;
+        let _wpName = POKEMON_CATALOG[_wpHud.pokeId]?.name || `Pokémon`;
         (this.drawHudPill(
           e,
           16,
           l,
-          _hasBall ? `🔴 Wildes ${_wpName}  ·  [E / Enter] Fangen!` : `🔴 Wildes ${_wpName}  ·  Keine Pokébälle!`,
-          _hasBall ? `#4ade80` : `#f87171`,
+          `⚔️ Wildes ${_wpName}  ·  [E / Enter] Kampf!`,
+          `#4ade80`,
           `rgba(15, 20, 29, 0.9)`
         ),
           (l += 36));
@@ -63661,7 +63906,7 @@ function hf() {
           <div class="scoreboard-strip" id="top-scoreboard"></div>
 
           <div class="top-utility-btns">
-            <button id="top-poke-hud" class="top-pill-btn" title="Poké-Inventar &amp; Pokédex öffnen">🔴 0 · 🔵 0 · 🍓 0</button>
+            <button id="top-poke-hud" class="top-pill-btn" title="Poké-Inventar &amp; Pokédex öffnen">🔴 0 · 🔵 0</button>
             <button id="btn-closeup" class="top-pill-btn" title="Bis auf 380 % direkt auf Tobi & Anni auf der Straße heranzoomen [+]">🔍 Nahzoom [+]</button>
             <button id="btn-fullmap" class="top-pill-btn" title="Komplette Weltkarte live ein-/auszoomen [V]">🌍 Karte [V]</button>
             <button id="btn-music" class="top-pill-btn" title="Synthwave/Techno-Groove an/aus [K]">🎵 Musik [K]</button>
@@ -63808,8 +64053,8 @@ function vf() {
       .join(``));
   const _tph = document.querySelector(`#top-poke-hud`);
   if (_tph) {
-    const _pb = e.pokeballs || { pokeball: 0, superball: 0, berry: 0 };
-    _tph.textContent = `🔴 ${_pb.pokeball || 0} · 🔵 ${_pb.superball || 0} · 🍓 ${_pb.berry || 0}`;
+    const _pb = e.pokeballs || { pokeball: 0, superball: 0 };
+    _tph.textContent = `🔴 ${_pb.pokeball || 0} · 🔵 ${_pb.superball || 0}`;
   }
   let p = document.querySelector(`#latest-log-toast`);
   p && (p.textContent = $.logs[0] ?? ``);
@@ -63919,7 +64164,7 @@ function vf() {
     <div class="cockpit-quick-strip">${renderCockpitGangStrip(e, de, k)}
       ${(e.medikits || 0) > 0 && (e.hp ?? 100) < (e.maxHp || 100) ? `<button id="hud-medikit-btn" class="cockpit-mini-pill" title="Medikit nutzen (+45 HP)">🩹 Medikit (${e.medikits})</button>` : ''}
       <button id="hud-open-wardrobe" class="cockpit-mini-pill" title="Kleiderschrank &amp; Outfits">👗 Outfit</button>
-      <button id="hud-open-pokebox" class="cockpit-mini-pill pokemon-slot-pill" title="Pokémon-Box &amp; Team (${(e.activePokemon || []).length}/2)">🔴 ${(e.activePokemon || []).length}/2 · ⚪${e.pokeballs?.pokeball || 0} 🔵${e.pokeballs?.superball || 0} 🍓${e.pokeballs?.berry || 0}</button>
+      <button id="hud-open-pokebox" class="cockpit-mini-pill pokemon-slot-pill" title="Pokémon-Box &amp; Team (${(e.activePokemon || []).length}/2)">🔴 ${(e.activePokemon || []).length}/2 · 🔴${e.pokeballs?.pokeball || 0} 🔵${e.pokeballs?.superball || 0}</button>
     ${C.join(``)}</div>
 
     <div class="cockpit-action-box">
@@ -63955,17 +64200,7 @@ function vf() {
     </div>
   `),
     S.querySelector(`#hud-enter-bld`)?.addEventListener(`click`, () => {
-      m
-        ? Cf(m)
-        : _wpCockpit &&
-          ((e.pokeballs?.pokeball || 0) > 0 || (e.pokeballs?.superball || 0) > 0
-            ? _plfLaunchPokemonCatch(_wpCockpit)
-            : cd.spawnFloatingPopup(
-                e.wx ?? e.x + 0.5,
-                e.wy ?? e.y + 0.5,
-                `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`,
-                `#f87171`
-              ));
+      m ? Cf(m) : _wpCockpit && _plfLaunchPokemonCatch(_wpCockpit);
     }),
     S.querySelector(`#hud-bribe-btn`)?.addEventListener(`click`, () => {
       m && v && _f(m);
@@ -65145,6 +65380,28 @@ function Mf(e, t, n) {
       Bd = vl(o, n.questId, r, (e) => {
         s(e.won, `${e.headline}\n${e.summary}`);
       });
+      break;
+    case `ice_bath_ritual`:
+      Bd = launchIceBathMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(res.won, res.summary);
+      });
+      break;
+    case `pfandbon_hunt`:
+      Bd = launchPfandbonMini(o, r, { sound: F, portraits: k }, (res) => {
+        r._plfLastPfandbonCash = res?.cashPrize || 220;
+        s(res.won, res.summary);
+      });
+      break;
+    case `handstand_class`:
+      Bd = launchHandstandMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(res.won, res.summary);
+      });
+      break;
+    case `therme_spanner`:
+      Bd = launchThermeSpannerMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(res.won, res.summary);
+      });
+      break;
   }
   let c = Bd;
   Bd = cf(i, a, () => c, e);
@@ -65599,7 +65856,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.5)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.7)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -65974,6 +66231,40 @@ window.__PLF_API__ = {
     Bd = Gc(card, { playerName: pl.name, playerId: pl.id, difficulty: 1 }, (res) => { window.__PLF_LAST_POSTZUG__ = res; af(); });
     return true;
   },
+  launchGbaWildBattleTest: (pokeId = 'pikachu') => { if (!$) return null; _plfLaunchPokemonCatch(pokeId); return true; },
+  launchGbaTrainerBattleTest: () => { if (!$) return null; _plfLaunchPokemonDuel(fu($)); return true; },
+  launchIceBathTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchIceBathMini(card, fu($), { sound: F, portraits: k }, (res) => { window.__PLF_LAST_ICE_BATH__ = res; af(); });
+    return true;
+  },
+  launchPfandbonTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPfandbonMini(card, fu($), { sound: F, portraits: k }, (res) => { window.__PLF_LAST_PFANDBON__ = res; af(); });
+    return true;
+  },
+  launchHandstandTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchHandstandMini(card, fu($), { sound: F, portraits: k }, (res) => { window.__PLF_LAST_HANDSTAND__ = res; af(); });
+    return true;
+  },
+  launchThermeSpannerTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchThermeSpannerMini(card, fu($), { sound: F, portraits: k }, (res) => { window.__PLF_LAST_THERME_SPANNER__ = res; af(); });
+    return true;
+  },
+  getMapInfo: () => ({
+    ayahuasca: ee.find((b) => b.id === 'ayahuasca'),
+    airport_sued: ee.find((b) => b.id === 'airport_sued'),
+    bahnwaerter_thiel: ee.find((b) => b.id === 'bahnwaerter_thiel'),
+    sonebite: ee.find((b) => b.id === 'sonebite'),
+    therme_erding: ee.find((b) => b.id === 'therme_erding'),
+    gridRows: H,
+  }),
   getWildPokemonInfo: () => $ ? ({ count: ($.wildPokemonSpawns || []).length, spawns: ($.wildPokemonSpawns || []).map(s => ({ id: s.id, pokeId: s.pokeId, wx: s.wx, wy: s.wy, heading: s.heading, walkPhase: s.walkPhase, tile: H[Math.floor(s.wy)]?.[Math.floor(s.wx)] })) }) : null,
 };
 initGamepadSupport();

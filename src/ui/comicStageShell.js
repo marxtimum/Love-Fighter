@@ -109,6 +109,8 @@ export function mountComicStageShell(
 
   const endBarEl = document.createElement('div');
   endBarEl.className = 'comic-shell-endbar';
+  endBarEl.setAttribute('role', 'dialog');
+  endBarEl.setAttribute('aria-modal', 'true');
   endBarEl.hidden = true;
 
   bodyEl.appendChild(stageEl);
@@ -175,6 +177,7 @@ export function mountComicStageShell(
     const stampClass = won ? 'comic-stamp comic-stamp-win' : 'comic-stamp comic-stamp-loss';
 
     endBarEl.hidden = false;
+    endBarEl.setAttribute('aria-label', resolvedStamp);
     endBarEl.innerHTML = `
       <div class="comic-shell-result ${won ? 'is-win' : 'is-loss'}">
         <div class="comic-shell-result-info">

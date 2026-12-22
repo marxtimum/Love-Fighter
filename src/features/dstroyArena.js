@@ -3,6 +3,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const COLS = 15;
 const ROWS = 11;
@@ -40,8 +41,8 @@ export function launchDstroyArena(container, options, deps, onFinish) {
   function startDstroy() {
     let finished = false;
     let exitDispatched = false;
-    let endTimerId = 0;
     let finishPayload = null;
+    let resultOverlay = null;
     let cleanedUp = false;
     let rafId = 0;
     let lastT = performance.now();
@@ -130,7 +131,6 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         <div id="ds-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
           <canvas id="ds-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
         </div>
-        <div id="ds-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #22c55e;"></div>
         <div id="ds-kb-hint" style="font-size:12px; color:#bbf7d0;"></div>
       </div>
     `;
@@ -198,8 +198,6 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       }
     }
 
-    const elEndBar = container.querySelector('#ds-end-bar');
-
     function completeOnce(override = null) {
       if (exitDispatched || destroyed) return;
       exitDispatched = true;
@@ -214,19 +212,13 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       readyOverlay?.destroy();
       finishPayload = { won, summary: msg };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
-      if (elEndBar) {
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = won ? '#22c55e' : '#ef4444';
-        elEndBar.innerHTML = `
-          <span style="font-size:14.5px; font-weight:800; color:${won ? '#4ade80' : '#fca5a5'};">${msg}</span>
-          <button type="button" id="ds-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#ds-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimerId) clearTimeout(endTimerId);
-      endTimerId = window.setTimeout(() => completeOnce(), 2200);
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won,
+        stampText: won ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: msg,
+        exitBtnId: 'ds-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     function toggleMode() {
@@ -758,18 +750,6 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         }
       }
 
-      if (finished) {
-        const won = players.some((x) => x.hp > 0);
-        ctx.fillStyle = 'rgba(15,23,42,0.88)';
-        ctx.fillRect(140, 200, CW - 280, 120);
-        ctx.strokeStyle = won ? '#22c55e' : '#ef4444';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(140, 200, CW - 280, 120);
-        ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 30px Bangers, Impact, sans-serif';
-        ctx.fillText(won ? '🏆 LABYRINTH GESPRENGT!' : '💥 ERWISCHT!', CW / 2, 266);
-      }
-
       rafId = requestAnimationFrame(loop);
     }
     rafId = requestAnimationFrame(loop);
@@ -778,11 +758,9 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
-      if (endTimerId) {
-        clearTimeout(endTimerId);
-        endTimerId = 0;
-      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     }

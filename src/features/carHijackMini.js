@@ -4,6 +4,7 @@
 // Phase 3: Counter-Rotating Chrome Tachometer (Moving Sweet-Spot + Red Lockout Zone)
 
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const LUXURY_IDS = new Set([
   'ford_mustang', 'porsche_911', 'ferrari_f40', 'mercedes_amg',
@@ -144,7 +145,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
         <span class="action-tag" id="hj-timer-tag" style="border-color:#fbbf24; color:#fde047; font-family:var(--font-mono);">⏱️ ${timer.toFixed(1)}s</span>
       </div>
     </div>
-    <div class="modal-body" style="align-items:center; gap:10px; padding:14px;">
+    <div class="modal-body" id="hj-modal-body" style="position:relative; align-items:center; gap:10px; padding:14px;">
       <div style="display:flex; gap:8px; width:100%; max-width:${CW}px; justify-content:space-between; font-size:12px; font-weight:800;">
         <span id="hj-p1" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#f59e0b; color:#090d16;">1. 🔓 Türschloss</span>
         <span id="hj-p2" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">2. ⚡ Zündkabel</span>
@@ -164,6 +165,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     </div>
   `;
 
+  const elModalBody = container.querySelector('#hj-modal-body');
   const stageEl = container.querySelector('#hj-stage');
   const canvas = container.querySelector('#hj-canvas');
   const ctx = canvas.getContext('2d');
@@ -276,8 +278,8 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   }
 
   let exitDispatched = false;
-  let endTimerId = 0;
   let finishPayload = null;
+  let resultOverlay = null;
   let cleanedUp = false;
 
   function makePayload(success, triggerChase = false, reason = '', cancelled = false) {
@@ -311,15 +313,13 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     finishPayload = makePayload(success, triggerChase, reason, false);
     success ? sound?.lockPinSet?.() : sound?.siren?.();
     elStatus.textContent = reason;
-    const controls = container.querySelector('#hj-controls');
-    if (controls) {
-      controls.innerHTML = `<button type="button" id="hj-exit-btn" data-plf-finish-exit="1" class="btn ${success ? 'btn-emerald' : 'btn-amber'} kb-focus" style="padding:9px 24px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>`;
-      const exitBtn = controls.querySelector('#hj-exit-btn');
-      exitBtn?.addEventListener('click', () => completeOnce());
-      exitBtn?.focus();
-    }
-    if (endTimerId) clearTimeout(endTimerId);
-    endTimerId = window.setTimeout(() => completeOnce(), 1200);
+    resultOverlay = showCenteredResultOverlay(elModalBody || stageEl || container, {
+      won: success,
+      stampText: success ? 'GEKNACKT!' : 'ALARM!',
+      summaryHtml: reason || (success ? 'Fahrzeug erfolgreich geknackt!' : 'Der Alarm wurde ausgelöst!'),
+      exitBtnId: 'hj-exit-btn',
+      onExit: () => completeOnce(),
+    });
   }
 
   function registerMistake(msg, penaltySec = 2.2) {
@@ -808,11 +808,11 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       phaseReady.destroy();
       phaseReady = null;
     }
-    cancelAnimationFrame(rafId);
-    if (endTimerId) {
-      clearTimeout(endTimerId);
-      endTimerId = 0;
+    if (resultOverlay) {
+      resultOverlay.destroy();
+      resultOverlay = null;
     }
+    cancelAnimationFrame(rafId);
     window.removeEventListener('keydown', onKeyDown, true);
     if (document.activeElement && container.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();

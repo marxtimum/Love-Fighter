@@ -34,6 +34,7 @@
 /* Comic Stage Shell */
 .comic-shell {
   --comic-accent: var(--v2-accent);
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -179,39 +180,65 @@
   text-align: center;
 }
 
-/* End Result Bar */
+/* End Result Modal Overlay */
 .comic-shell-endbar {
-  border-top: 3.5px solid var(--v2-ink);
-  background: #0f172a;
-  padding: 12px 16px;
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 10, 18, 0.78);
+  backdrop-filter: blur(3px);
+  padding: 18px;
+  border-top: none;
 }
 
 .comic-shell-endbar[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .comic-shell-result {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
+  justify-content: center;
+  text-align: center;
+  gap: 16px;
+  max-width: 520px;
+  width: min(92%, 520px);
+  padding: 24px 28px;
+  border-radius: 16px;
+  border: 3.5px solid #090d16;
+  box-shadow: 0 8px 0 #090d16, 0 22px 48px rgba(0, 0, 0, 0.68);
+  background: linear-gradient(180deg, #172236 0%, #0f172a 100%);
+}
+
+.comic-shell-result.is-win {
+  border-color: #10b981;
+}
+
+.comic-shell-result.is-loss {
+  border-color: #ef4444;
 }
 
 .comic-shell-result-info {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
+  text-align: center;
+  gap: 10px;
   min-width: 0;
-  flex: 1;
+  width: 100%;
 }
 
 .comic-shell-result-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 180px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
 }
 
 .comic-shell-result-summary {

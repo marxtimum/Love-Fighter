@@ -1,0 +1,2125 @@
+// Project Love Fighter – GBA-Style Battle Catalog, 8-Type Chart, Catch Math & Complete Move Sets
+// Pure ES module shared across the Pokémon battle UI, catch flow & party builders.
+
+import {
+  POKEMON_CATALOG,
+  POKEMON_ORDER,
+  ensurePokemonState,
+  getEffectivePokemonStats,
+} from './pokemonSystem.js';
+
+export const BATTLE_TYPES = [
+  'Elektro',
+  'Wasser',
+  'Feuer',
+  'Pflanze',
+  'Geist',
+  'Psycho',
+  'Kampf',
+  'Street',
+];
+
+export const TYPE_COLORS = {
+  Elektro: '#facc15',
+  Wasser: '#38bdf8',
+  Feuer: '#f97316',
+  Pflanze: '#22c55e',
+  Geist: '#9333ea',
+  Psycho: '#ec4899',
+  Kampf: '#dc2626',
+  Street: '#64748b',
+};
+
+export const TYPE_CHART = {
+  Elektro: { Wasser: 1.5, Pflanze: 0.65, Elektro: 0.65, Street: 0.65 },
+  Wasser: { Feuer: 1.5, Wasser: 0.65, Pflanze: 0.65, Elektro: 0.65 },
+  Feuer: { Pflanze: 1.5, Feuer: 0.65, Wasser: 0.65 },
+  Pflanze: { Wasser: 1.5, Feuer: 0.65, Pflanze: 0.65 },
+  Geist: { Psycho: 1.5, Geist: 1.5, Street: 0.65 },
+  Psycho: { Kampf: 1.5, Psycho: 0.65, Geist: 0.65 },
+  Kampf: { Street: 1.5, Psycho: 0.65, Geist: 0.65 },
+  Street: { Geist: 1.5, Elektro: 1.5, Kampf: 0.65 },
+};
+
+export function normalizeBattleType(rawType) {
+  if (!rawType || typeof rawType !== 'string') return 'Street';
+  const primary = rawType.split('/')[0].trim();
+  if (BATTLE_TYPES.includes(primary)) return primary;
+  const lower = primary.toLowerCase();
+  if (lower === 'normal' || lower === 'fee' || lower === 'stahl' || lower === 'unlicht') return 'Street';
+  if (lower === 'elektro' || lower === 'electric') return 'Elektro';
+  if (lower === 'wasser' || lower === 'water' || lower === 'eis') return 'Wasser';
+  if (lower === 'feuer' || lower === 'fire' || lower === 'drache' || lower === 'dragon') return 'Feuer';
+  if (lower === 'pflanze' || lower === 'grass' || lower === 'gift' || lower === 'käfer') return 'Pflanze';
+  if (lower === 'geist' || lower === 'ghost') return 'Geist';
+  if (lower === 'psycho' || lower === 'psychic') return 'Psycho';
+  if (lower === 'kampf' || lower === 'fighting' || lower === 'boden' || lower === 'gestein') return 'Kampf';
+  return 'Street';
+}
+
+export function getTypeEffectiveness(moveType, targetType) {
+  const m = normalizeBattleType(moveType);
+  const t = normalizeBattleType(targetType);
+  const row = TYPE_CHART[m];
+  if (!row || row[t] === undefined) return 1.0;
+  return row[t];
+}
+
+export const ALL_ANIM_KEYS = [
+  'pole_spear',
+  'hyperfocus',
+  'roundhouse_kick',
+  'frisbee_throw',
+  'dumbbell_hurl',
+  'headlock',
+  'intimidate',
+  'freekick',
+  'electric',
+  'water',
+  'fire',
+  'grass',
+  'shadow_psy',
+  'sleep_song',
+  'brawl_slap',
+  'coin_rain',
+  'heal_buff',
+];
+
+export const STATUS_META = {
+  sleep: {
+    id: 'sleep',
+    label: 'Schlaf',
+    shortTag: 'SLF',
+    color: '#a855f7',
+    bg: '#f3e8ff',
+    catchMult: 1.45,
+    defaultTurns: 2,
+    desc: 'Schläft tief und setzt 1–2 Züge aus.',
+  },
+  par: {
+    id: 'par',
+    label: 'Gelähmt',
+    shortTag: 'PAR',
+    color: '#eab308',
+    bg: '#fef9c3',
+    catchMult: 1.25,
+    defaultTurns: 3,
+    desc: 'Eingeschränkt – setzt mit 30 % Chance aus.',
+  },
+  confuse: {
+    id: 'confuse',
+    label: 'Verwirrt',
+    shortTag: 'VRW',
+    color: '#ec4899',
+    bg: '#fce7f3',
+    catchMult: 1.25,
+    defaultTurns: 3,
+    desc: 'Sieht doppelt – trifft sich manchmal selbst.',
+  },
+  fear: {
+    id: 'fear',
+    label: 'Eingeschüchtert',
+    shortTag: 'RES',
+    color: '#64748b',
+    bg: '#e2e8f0',
+    catchMult: 1.25,
+    defaultTurns: 2,
+    desc: 'Hat ordentlich Respekt – leichtere Beute beim Fangen.',
+  },
+  burn: {
+    id: 'burn',
+    label: 'Brand',
+    shortTag: 'BRN',
+    color: '#f97316',
+    bg: '#ffedd5',
+    catchMult: 1.15,
+    defaultTurns: 3,
+    desc: 'Verliert jede Runde KP durch Flammen.',
+  },
+};
+
+// ---------- Immediate Pokéball Consumption & True GBA Catch Math (ZERO berries) ----------
+
+export function consumePokeballImmediate(player, ballKey, onHudSync = null) {
+  ensurePokemonState(player);
+  if (ballKey !== 'pokeball' && ballKey !== 'superball') {
+    return { ok: false, remaining: 0 };
+  }
+  const current = Math.max(0, Math.floor(Number(player?.pokeballs?.[ballKey]) || 0));
+  if (current <= 0) {
+    return { ok: false, remaining: 0 };
+  }
+  player.pokeballs[ballKey] = Math.max(0, current - 1);
+  if (typeof onHudSync === 'function') {
+    onHudSync(player);
+  }
+  return { ok: true, remaining: player.pokeballs[ballKey] };
+}
+
+export function computeGbaCatchChance({
+  pokeId,
+  hp,
+  maxHp,
+  ballKey = 'pokeball',
+  status = null,
+} = {}) {
+  const def = POKEMON_CATALOG[pokeId];
+  const diff = Number.isFinite(def?.catchDifficulty) ? def.catchDifficulty : 0.45;
+  const safeMax = Math.max(1, Number(maxHp) || def?.hp || 100);
+  const rawHp = Number.isFinite(Number(hp)) ? Number(hp) : safeMax;
+  const safeHp = Math.max(1, Math.min(safeMax, rawHp));
+
+  // True GBA HP-weakening curve: 0.333 at 100% HP → ~0.933 at 10% HP → ~0.993 at 1% HP
+  const hpFactor = (3 * safeMax - 2 * safeHp) / (3 * safeMax);
+
+  // Calibrated so at 100% HP with Pokéball & no status:
+  // common/uncommon ≈ 18–26%, rare (gengar/abra/dratini/relaxo) ≈ 10–15%
+  const baseRate = Math.max(0.28, 0.90 - diff * 0.70);
+  const ballMult = ballKey === 'superball' ? 1.75 : 1.0;
+  const statusMult = status === 'sleep'
+    ? 1.45
+    : (status === 'par' || status === 'confuse' || status === 'fear')
+      ? 1.25
+      : status === 'burn'
+        ? 1.15
+        : 1.0;
+
+  const chance = baseRate * hpFactor * ballMult * statusMult;
+  return Math.max(0.08, Math.min(0.96, chance));
+}
+
+// ---------- Player Move Sets (EXACT names for Anni & Tobi) ----------
+
+export const PLAYER_MOVES = {
+  mausi: [
+    {
+      name: 'Pole-Speerstoß',
+      type: 'Kampf',
+      power: 35,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'pole_spear',
+      critBonus: 0.25,
+      desc: 'Akrobatischer Schwung-Stoß mit hoher Volltreffer-Quote.',
+    },
+    {
+      name: 'Hyperfokus',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 2, accBoost: true, nextMercy1Hp: true },
+      desc: '+50 % Angriff, 100 % Treffer & nächster Angriff lässt mind. 1 KP zum Fangen!',
+    },
+    {
+      name: 'Roundhouse Kick',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'roundhouse_kick',
+      statusEffect: 'par',
+      statusChance: 0.32,
+      desc: 'Wuchtiger Drehkick mit Betäubungs-Chance.',
+    },
+    {
+      name: 'Frisbee-Wurf',
+      type: 'Street',
+      power: 27,
+      accuracy: 1.0,
+      pp: 15,
+      anim: 'frisbee_throw',
+      targetDebuff: { defStage: -1 },
+      desc: 'Kurvenwurf – trifft immer & senkt gegnerische Abwehr.',
+    },
+  ],
+  prollo: [
+    {
+      name: 'Hantel-Schleuder',
+      type: 'Kampf',
+      power: 43,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'dumbbell_hurl',
+      targetDebuff: { defStage: -1, chance: 0.4 },
+      desc: 'Schleudert eine 20-kg-Hantel im hohen Bogen aufs Ziel.',
+    },
+    {
+      name: 'Schwitzkasten',
+      type: 'Kampf',
+      power: 29,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      targetDebuff: { defStage: -1 },
+      desc: 'Kontrollierter Griff: Lässt wilde Pokémon sicher bei mind. 1 KP zum Fangen!',
+    },
+    {
+      name: 'Einschüchtern',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'par',
+      statusChance: 0.55,
+      desc: 'Senkt Gegner-Angriff stark & lähmt oft vor Respekt (bessere Fangchance!).',
+    },
+    {
+      name: 'Freistoß',
+      type: 'Street',
+      power: 46,
+      accuracy: 0.92,
+      pp: 10,
+      anim: 'freekick',
+      critBonus: 0.22,
+      desc: 'Zirkelt einen feurigen Effet-Schuss direkt in den Winkel!',
+    },
+  ],
+};
+
+// ---------- Complete 4-Move Sets for ALL 14 Gen-1 Pokémon ----------
+
+export const POKEMON_MOVES = {
+  bisasam: [
+    {
+      name: 'Rankenhieb',
+      type: 'Pflanze',
+      power: 32,
+      accuracy: 0.98,
+      pp: 15,
+      anim: 'grass',
+      desc: 'Peitscht mit flexiblen Ranken nach dem Gegner.',
+    },
+    {
+      name: 'Schlafpuder',
+      type: 'Pflanze',
+      power: 0,
+      accuracy: 0.85,
+      pp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.95,
+      desc: 'Feine Blütenwolke, die den Gegner tief einschlafen lässt.',
+    },
+    {
+      name: 'Egelsamen',
+      type: 'Pflanze',
+      power: 24,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'grass',
+      healRatio: 0.45,
+      desc: 'Entzieht KP und heilt Bisasam direkt.',
+    },
+    {
+      name: 'Rasierblatt',
+      type: 'Pflanze',
+      power: 42,
+      accuracy: 0.92,
+      pp: 10,
+      anim: 'frisbee_throw',
+      critBonus: 0.25,
+      desc: 'Scharfe Blätter im Bogen mit hoher Volltreffer-Quote.',
+    },
+  ],
+  glumanda: [
+    {
+      name: 'Glut',
+      type: 'Feuer',
+      power: 34,
+      accuracy: 0.98,
+      pp: 15,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.3,
+      desc: 'Kleine Flammensalve mit Brand-Chance.',
+    },
+    {
+      name: 'Kratzer',
+      type: 'Street',
+      power: 28,
+      accuracy: 1.0,
+      pp: 18,
+      anim: 'brawl_slap',
+      mercy1Hp: true,
+      desc: 'Schneller Krallenhieb – ideal zum vorsichtigen Schwächen.',
+    },
+    {
+      name: 'Flammenwurf',
+      type: 'Feuer',
+      power: 48,
+      accuracy: 0.9,
+      pp: 8,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.22,
+      desc: 'Heißer Feuerstrahl mit starker Durchschlagskraft.',
+    },
+    {
+      name: 'Grimasse',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { defStage: -1, atkStage: -1 },
+      statusEffect: 'fear',
+      statusChance: 0.4,
+      desc: 'Faucht bedrohlich und senkt Angriff sowie Abwehr.',
+    },
+  ],
+  schiggy: [
+    {
+      name: 'Aquaknarre',
+      type: 'Wasser',
+      power: 34,
+      accuracy: 0.98,
+      pp: 15,
+      anim: 'water',
+      desc: 'Druckvoller Wasserstrahl mitten aufs Ziel.',
+    },
+    {
+      name: 'Panzerschutz',
+      type: 'Wasser',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'heal_buff',
+      selfBuff: { defStage: 2, shield: true },
+      desc: 'Zieht sich in den Panzer zurück und baut einen Schutzschild auf.',
+    },
+    {
+      name: 'Turbodreher',
+      type: 'Kampf',
+      power: 30,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'roundhouse_kick',
+      targetDebuff: { defStage: -1, chance: 0.5 },
+      desc: 'Dreht sich im Panzer auf den Gegner und lockert die Abwehr.',
+    },
+    {
+      name: 'Hydropumpe',
+      type: 'Wasser',
+      power: 52,
+      accuracy: 0.84,
+      pp: 6,
+      anim: 'water',
+      desc: 'Gigantische Wasserfontäne mit enormem Schaden.',
+    },
+  ],
+  pikachu: [
+    {
+      name: 'Donnerschock',
+      type: 'Elektro',
+      power: 30,
+      accuracy: 1.0,
+      pp: 16,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.18,
+      desc: 'Flinker Elektro-Funke, der immer trifft.',
+    },
+    {
+      name: 'Donnerwelle',
+      type: 'Elektro',
+      power: 0,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.95,
+      desc: 'Lähmt das Ziel zuverlässig für bessere Fangchancen.',
+    },
+    {
+      name: 'Donnerblitz',
+      type: 'Elektro',
+      power: 48,
+      accuracy: 0.92,
+      pp: 8,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.25,
+      desc: 'Mächtiger Blitzschlag aus vollem Lauf.',
+    },
+    {
+      name: 'Ruckzuckhieb',
+      type: 'Street',
+      power: 28,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'freekick',
+      priority: 1,
+      desc: 'Blitzschneller Vorstoß mit Erstschlag-Garantie.',
+    },
+  ],
+  pummeluff: [
+    {
+      name: 'Gesang',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 0.82,
+      pp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.95,
+      desc: 'Beruhigendes Lied – wiegt den Gegner sanft in den Schlaf.',
+    },
+    {
+      name: 'Pfund',
+      type: 'Street',
+      power: 28,
+      accuracy: 1.0,
+      pp: 16,
+      anim: 'brawl_slap',
+      mercy1Hp: true,
+      desc: 'Freundlicher Klaps, der wilde Gegner auf mind. 1 KP lässt.',
+    },
+    {
+      name: 'Säuselstimme',
+      type: 'Psycho',
+      power: 36,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'confuse',
+      statusChance: 0.35,
+      desc: 'Ohrwurm-Welle mit Verwirrungs-Chance.',
+    },
+    {
+      name: 'Erholungsschub',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.45,
+      selfBuff: { defStage: 1 },
+      desc: 'Atmet tief durch, heilt KP und stärkt die Abwehr.',
+    },
+  ],
+  mauzi: [
+    {
+      name: 'Zahltag!',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.98,
+      pp: 12,
+      anim: 'coin_rain',
+      cashBonus: 35,
+      desc: 'Lässt Münzen regnen – bringt Extra-Euro nach dem Kampf!',
+    },
+    {
+      name: 'Kratzfurie',
+      type: 'Street',
+      power: 40,
+      accuracy: 0.9,
+      pp: 12,
+      anim: 'brawl_slap',
+      critBonus: 0.2,
+      desc: 'Flotte Schlagserie mit scharfen Krallen.',
+    },
+    {
+      name: 'Charme-Blick',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      desc: 'Unschuldiger Katzenblick senkt den gegnerischen Angriff stark.',
+    },
+    {
+      name: 'Finte',
+      type: 'Geist',
+      power: 32,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'frisbee_throw',
+      desc: 'Hinterhältiger Winkelzug, der niemals verfehlt.',
+    },
+  ],
+  enton: [
+    {
+      name: 'Konfusion',
+      type: 'Psycho',
+      power: 34,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.38,
+      desc: 'Psycho-Schub aus purer Migräne – verwirrt häufig.',
+    },
+    {
+      name: 'Aquawelle',
+      type: 'Wasser',
+      power: 40,
+      accuracy: 0.92,
+      pp: 10,
+      anim: 'water',
+      statusEffect: 'confuse',
+      statusChance: 0.25,
+      desc: 'Schwingende Wasserwelle mit Verwirrungs-Chance.',
+    },
+    {
+      name: 'Kopfzerbrechen',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 2, defStage: 1 },
+      desc: 'Enton hält sich den Kopf – steigert Psycho-Kraft massiv.',
+    },
+    {
+      name: 'Watschel-Klatscher',
+      type: 'Street',
+      power: 30,
+      accuracy: 0.98,
+      pp: 15,
+      anim: 'brawl_slap',
+      mercy1Hp: true,
+      desc: 'Tolpatschiger Treffer, der mind. 1 KP übrig lässt.',
+    },
+  ],
+  fukano: [
+    {
+      name: 'Flammensprint',
+      type: 'Feuer',
+      power: 42,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'fire',
+      priority: 1,
+      desc: 'Blitzschneller Feuerspurt, der niemals verfehlt.',
+    },
+    {
+      name: 'Flammenrad',
+      type: 'Feuer',
+      power: 38,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.32,
+      desc: 'Rollt lodernd ins Ziel und hinterlässt oft Brand.',
+    },
+    {
+      name: 'Beller',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.5,
+      desc: 'Wachsamer Ruf, der Gegner einschüchtert.',
+    },
+    {
+      name: 'Biss',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'headlock',
+      targetDebuff: { defStage: -1, chance: 0.35 },
+      desc: 'Fester Griff mit Chance auf Abwehr-Senkung.',
+    },
+  ],
+  abra: [
+    {
+      name: 'Teleport',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'heal_buff',
+      selfBuff: { defStage: 2, shield: true },
+      desc: 'Verschwindet blitzartig und kontert mit einem Schutzschild.',
+    },
+    {
+      name: 'Psybeam',
+      type: 'Psycho',
+      power: 40,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.32,
+      desc: 'Bunter Gedankenstrahl mit Verwirrungs-Chance.',
+    },
+    {
+      name: 'Psychokinese',
+      type: 'Psycho',
+      power: 50,
+      accuracy: 0.9,
+      pp: 8,
+      anim: 'shadow_psy',
+      targetDebuff: { defStage: -1, chance: 0.35 },
+      desc: 'Gebündelte Telekinese mit heftiger Wucht.',
+    },
+    {
+      name: 'Gedankenruhe',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.8,
+      desc: 'Beruhigt den Gegner telepathisch in den Tiefschlaf.',
+    },
+  ],
+  machollo: [
+    {
+      name: 'Karateschlag',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'brawl_slap',
+      critBonus: 0.25,
+      targetDebuff: { defStage: -1, chance: 0.35 },
+      desc: 'Präziser Handkantenschlag, der Abwehr bricht.',
+    },
+    {
+      name: 'Fußkick',
+      type: 'Kampf',
+      power: 36,
+      accuracy: 0.95,
+      pp: 14,
+      anim: 'roundhouse_kick',
+      statusEffect: 'par',
+      statusChance: 0.22,
+      desc: 'Flacher Feger gegen die Standfestigkeit.',
+    },
+    {
+      name: 'Überwurf',
+      type: 'Kampf',
+      power: 30,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      desc: 'Kontrollierter Wurf – lässt wilde Gegner bei mind. 1 KP.',
+    },
+    {
+      name: 'Pumpen',
+      type: 'Kampf',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 2, defStage: 1 },
+      desc: 'Spannt alle Muskeln an für +50 % Angriff und mehr Schutz.',
+    },
+  ],
+  gengar: [
+    {
+      name: 'Hypnose',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 0.82,
+      pp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.95,
+      desc: 'Starrende Augen schicken das Ziel tief ins Traumland.',
+    },
+    {
+      name: 'Spukball',
+      type: 'Geist',
+      power: 50,
+      accuracy: 0.92,
+      pp: 8,
+      anim: 'shadow_psy',
+      targetDebuff: { defStage: -1, chance: 0.3 },
+      desc: 'Finstere Energiekugel mit enormem Durchschlag.',
+    },
+    {
+      name: 'Schattenstoß',
+      type: 'Geist',
+      power: 34,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'shadow_psy',
+      priority: 1,
+      statusEffect: 'confuse',
+      statusChance: 0.25,
+      desc: 'Schlägt lautlos aus dem Schatten zu – trifft immer.',
+    },
+    {
+      name: 'Gruselblick',
+      type: 'Geist',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -1, defStage: -1 },
+      statusEffect: 'fear',
+      statusChance: 0.55,
+      desc: 'Gengars Grinsen jagt dem Gegner kalten Respekt ein.',
+    },
+  ],
+  evoli: [
+    {
+      name: 'Tackle',
+      type: 'Street',
+      power: 28,
+      accuracy: 1.0,
+      pp: 16,
+      anim: 'brawl_slap',
+      mercy1Hp: true,
+      desc: 'Flinker Anrempler – ideal zum vorsichtigen Fangen.',
+    },
+    {
+      name: 'Sternschauer',
+      type: 'Psycho',
+      power: 38,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'coin_rain',
+      desc: 'Funkelnde Sternenwelle, die niemals verfehlt.',
+    },
+    {
+      name: 'Moral-Boost',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 2, accBoost: true },
+      healRatio: 0.2,
+      desc: 'Steigert Angriff, Treffsicherheit und erfrischt leicht.',
+    },
+    {
+      name: 'Ruckzuckhieb',
+      type: 'Street',
+      power: 32,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'freekick',
+      priority: 1,
+      desc: 'Blitzschneller Satz nach vorn.',
+    },
+  ],
+  relaxo: [
+    {
+      name: 'Gähner',
+      type: 'Street',
+      power: 0,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.9,
+      desc: 'Ansteckendes Gähnen schickt Gegner direkt ins Bett.',
+    },
+    {
+      name: 'Erholung',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 6,
+      anim: 'heal_buff',
+      healRatio: 0.65,
+      selfBuff: { defStage: 1 },
+      desc: 'Power-Nap! Heilt massig KP und stärkt die Abwehr.',
+    },
+    {
+      name: 'Bodyslam',
+      type: 'Street',
+      power: 46,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'headlock',
+      statusEffect: 'par',
+      statusChance: 0.35,
+      desc: 'Volle Wucht aus der Seitenlage mit Lähmungs-Chance.',
+    },
+    {
+      name: 'Bodyguard-Block',
+      type: 'Kampf',
+      power: 32,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'heal_buff',
+      selfBuff: { shield: true, defStage: 1 },
+      desc: 'Schiebt sich schützend vor das Team und teilt wuchtig aus.',
+    },
+  ],
+  dratini: [
+    {
+      name: 'Drachenwut',
+      type: 'Feuer',
+      power: 48,
+      accuracy: 0.95,
+      pp: 10,
+      anim: 'fire',
+      desc: 'Durchbohrende Energiewelle aus uralter Drachenkraft.',
+    },
+    {
+      name: 'Nassschweif',
+      type: 'Wasser',
+      power: 42,
+      accuracy: 0.92,
+      pp: 10,
+      anim: 'water',
+      targetDebuff: { defStage: -1, chance: 0.35 },
+      desc: 'Peitschender Schweifhieb mit Wasserwucht.',
+    },
+    {
+      name: 'Wickel',
+      type: 'Street',
+      power: 28,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      desc: 'Umschlingt das Ziel sanft – lässt mind. 1 KP übrig.',
+    },
+    {
+      name: 'Donnerwelle',
+      type: 'Elektro',
+      power: 0,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.92,
+      desc: 'Statischer Puls lähmt den Gegner zuverlässig.',
+    },
+  ],
+};
+
+// ---------- Complete 4-Move Sets for ALL 20 Gang Members ----------
+
+export const GANG_MOVES = {
+  kneipenschlaeger: [
+    {
+      name: 'Kneipen-Schwinger',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 0.88,
+      pp: 12,
+      anim: 'brawl_slap',
+      statusEffect: 'confuse',
+      statusChance: 0.25,
+      desc: 'Satter Haken direkt von der Theke.',
+    },
+    {
+      name: 'Bierkrug-Schubser',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'frisbee_throw',
+      targetDebuff: { defStage: -1, chance: 0.4 },
+      desc: 'Schiebt einen leeren Maßkrug über den Tresen.',
+    },
+    {
+      name: 'Schwitzkasten-Griff',
+      type: 'Kampf',
+      power: 28,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      desc: 'Hält den Gegner sicher bei mind. 1 KP fest.',
+    },
+    {
+      name: 'Stammtisch-Ansage',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'intimidate',
+      selfBuff: { atkStage: 1 },
+      targetDebuff: { atkStage: -1 },
+      desc: 'Lauter Spruch am Tresen: stärkt sich, schwächt das Ziel.',
+    },
+  ],
+  tuersteher: [
+    {
+      name: '„Du kommst hier nicht rein!“',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.6,
+      desc: 'Absolutes Hausverbot – senkt Gegner-Angriff stark.',
+    },
+    {
+      name: 'Klappstuhl-Wucht',
+      type: 'Kampf',
+      power: 46,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'dumbbell_hurl',
+      statusEffect: 'par',
+      statusChance: 0.25,
+      desc: 'Schwerer Treffer mit breitem Stand.',
+    },
+    {
+      name: 'Türsteher-Block',
+      type: 'Kampf',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { defStage: 2, shield: true },
+      desc: 'Verschränkt die Arme und fängt den nächsten Schlag ab.',
+    },
+    {
+      name: 'Rauswurf',
+      type: 'Kampf',
+      power: 36,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'headlock',
+      targetDebuff: { defStage: -1 },
+      desc: 'Befördert das Ziel unsanft vor die Tür.',
+    },
+  ],
+  fluchtfahrer: [
+    {
+      name: 'Reifenquietsch-Drift',
+      type: 'Street',
+      power: 38,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'freekick',
+      targetDebuff: { defStage: -1, chance: 0.45 },
+      desc: 'Qualmender Kurvenstoß direkt aufs Ziel.',
+    },
+    {
+      name: 'Schraubenschlüssel-Wurf',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'frisbee_throw',
+      critBonus: 0.2,
+      desc: 'Präziser Wurf aus dem Werkzeugkoffer.',
+    },
+    {
+      name: 'Auspuff-Rauchwand',
+      type: 'Feuer',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'fire',
+      selfBuff: { defStage: 1, shield: true },
+      statusEffect: 'confuse',
+      statusChance: 0.45,
+      desc: 'Vernebelt die Sicht und schützt sich selbst.',
+    },
+    {
+      name: 'Vollgas-Konter',
+      type: 'Elektro',
+      power: 44,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'electric',
+      desc: 'Startet mit Starthilfekabel und voller Spannung.',
+    },
+  ],
+  danny_chris: [
+    {
+      name: 'Bass-Drop',
+      type: 'Elektro',
+      power: 40,
+      accuracy: 0.94,
+      pp: 12,
+      anim: 'electric',
+      statusEffect: 'confuse',
+      statusChance: 0.35,
+      desc: 'Dreht die Anlage voll auf – vibriert ordentlich durch.',
+    },
+    {
+      name: 'Paintball-Salve',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.98,
+      pp: 14,
+      anim: 'frisbee_throw',
+      targetDebuff: { defStage: -1 },
+      desc: 'Bunte Farbtreffer senken die gegnerische Abwehr.',
+    },
+    {
+      name: 'Kopfhörer-Groove',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'sleep_song',
+      healRatio: 0.3,
+      selfBuff: { atkStage: 1 },
+      desc: 'Starker Beat hebt Laune, KP und Schlagkraft.',
+    },
+    {
+      name: 'Umzugskarton-Wurf',
+      type: 'Kampf',
+      power: 36,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'dumbbell_hurl',
+      desc: 'Schwere Kiste mit Vinyls und Kabeln.',
+    },
+  ],
+  soso: [
+    {
+      name: 'Charme-Monolog',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'confuse',
+      statusChance: 0.75,
+      targetDebuff: { atkStage: -1 },
+      desc: 'Redet den Gegner so geschickt an die Wand, dass er alles vergisst.',
+    },
+    {
+      name: 'VIP-Liste',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 1, defStage: 1, shield: true },
+      healRatio: 0.25,
+      desc: 'Bestes Timing und volle Kontrolle – Schutz & frische Energie.',
+    },
+    {
+      name: 'Handtaschen-Schwinger',
+      type: 'Street',
+      power: 38,
+      accuracy: 0.95,
+      pp: 14,
+      anim: 'brawl_slap',
+      critBonus: 0.22,
+      desc: 'Elegante Drehung mit überraschend schwerem Inhalt.',
+    },
+    {
+      name: 'Smalltalk-Konter',
+      type: 'Psycho',
+      power: 32,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'shadow_psy',
+      statusEffect: 'sleep',
+      statusChance: 0.35,
+      desc: 'Trifft immer und schläfert unachtsame Gegner ein.',
+    },
+  ],
+  patrick: [
+    {
+      name: 'Wingman-Flanke',
+      type: 'Street',
+      power: 42,
+      accuracy: 0.94,
+      pp: 12,
+      anim: 'freekick',
+      critBonus: 0.22,
+      desc: 'Traumpass direkt in den Lauf – sitzt punktgenau.',
+    },
+    {
+      name: 'Kühles Helles',
+      type: 'Wasser',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      healRatio: 0.38,
+      selfBuff: { atkStage: 1 },
+      desc: 'Erfrischende Pause – heilt KP und pusht die Stimmung.',
+    },
+    {
+      name: 'Biergarten-Grüßung',
+      type: 'Kampf',
+      power: 36,
+      accuracy: 0.96,
+      pp: 14,
+      anim: 'brawl_slap',
+      desc: 'Herzlicher Schulterklopfer mit ordentlichem Nachdruck.',
+    },
+    {
+      name: 'Stimmungsmacher',
+      type: 'Street',
+      power: 30,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'coin_rain',
+      cashBonus: 20,
+      desc: 'Kleine Runde auf Hauskosten – Bonusgeld inklusive.',
+    },
+  ],
+  harley_quinn: [
+    {
+      name: 'Holzhammer-Klatscher',
+      type: 'Kampf',
+      power: 48,
+      accuracy: 0.88,
+      pp: 10,
+      anim: 'dumbbell_hurl',
+      critBonus: 0.3,
+      desc: 'Riesiger Holzhammer mit überdrehter Volltreffer-Quote.',
+    },
+    {
+      name: 'Konfetti-Bombe',
+      type: 'Feuer',
+      power: 36,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'coin_rain',
+      statusEffect: 'confuse',
+      statusChance: 0.55,
+      desc: 'Glitzernde Chaos-Explosion, die Gegner verwirrt.',
+    },
+    {
+      name: 'Chaos-Grinsen',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'intimidate',
+      selfBuff: { atkStage: 2 },
+      targetDebuff: { defStage: -1 },
+      desc: 'Steigert ihren eigenen Angriff und verunsichert das Ziel.',
+    },
+    {
+      name: 'Akrobatik-Kick',
+      type: 'Kampf',
+      power: 38,
+      accuracy: 0.95,
+      pp: 14,
+      anim: 'roundhouse_kick',
+      desc: 'Flinker Überschlag-Tritt mit viel Schwung.',
+    },
+  ],
+  john_cena: [
+    {
+      name: 'You Can\'t See Me!',
+      type: 'Geist',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'shadow_psy',
+      selfBuff: { atkStage: 1, shield: true, accBoost: true },
+      desc: 'Winkt vor dem Gesicht – danach trifft er doppelt sicher.',
+    },
+    {
+      name: 'Attitude Adjustment',
+      type: 'Kampf',
+      power: 52,
+      accuracy: 0.9,
+      pp: 8,
+      anim: 'headlock',
+      targetDebuff: { defStage: -1 },
+      desc: 'Wuchtiger Finishing-Wurf von den Schultern.',
+    },
+    {
+      name: 'Five Knuckle Shuffle',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'brawl_slap',
+      statusEffect: 'par',
+      statusChance: 0.28,
+      desc: 'Anlauf, Show-Pause und ein satter Schlag.',
+    },
+    {
+      name: 'Respekt-Griff',
+      type: 'Kampf',
+      power: 30,
+      accuracy: 0.98,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      desc: 'Faire Kontrolle – lässt wilde Gegner bei mind. 1 KP.',
+    },
+  ],
+  john_wick: [
+    {
+      name: 'Bleistift-Trick',
+      type: 'Street',
+      power: 42,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'pole_spear',
+      critBonus: 0.3,
+      desc: 'Legendäre Präzision mit einem einfachen Büroutensil.',
+    },
+    {
+      name: 'Präzisions-Schuss',
+      type: 'Street',
+      power: 50,
+      accuracy: 0.96,
+      pp: 8,
+      anim: 'freekick',
+      critBonus: 0.28,
+      desc: 'Kaltblütiger Treffer aus der Drehung.',
+    },
+    {
+      name: 'Taktischer Fokus',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 2, accBoost: true },
+      desc: 'Liest jede Bewegung voraus und erhöht Schaden deutlich.',
+    },
+    {
+      name: 'Judo-Wurf',
+      type: 'Kampf',
+      power: 34,
+      accuracy: 0.98,
+      pp: 14,
+      anim: 'headlock',
+      targetDebuff: { defStage: -1 },
+      mercy1Hp: true,
+      desc: 'Kontrollierter Wurf – schützt Fangchancen.',
+    },
+  ],
+  cyber_arnie: [
+    {
+      name: '„I\'ll be back!“',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.4,
+      selfBuff: { defStage: 2, shield: true },
+      desc: 'Fährt die Notstrom-Panzerung hoch und repariert Schäden.',
+    },
+    {
+      name: 'Minigun-Salve',
+      type: 'Feuer',
+      power: 52,
+      accuracy: 0.88,
+      pp: 8,
+      anim: 'fire',
+      targetDebuff: { defStage: -1, chance: 0.4 },
+      desc: 'Hagelsturm aus purem Metall und Feuerkraft.',
+    },
+    {
+      name: 'Chrom-Faust',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'dumbbell_hurl',
+      statusEffect: 'par',
+      statusChance: 0.3,
+      desc: 'Hydraulischer Volltreffer aus solidem Titan.',
+    },
+    {
+      name: 'Scanner-Blick',
+      type: 'Elektro',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'electric',
+      targetDebuff: { defStage: -2 },
+      selfBuff: { accBoost: true },
+      desc: 'Analysiert Schwachstellen mit roter Zieloptik.',
+    },
+  ],
+  beatrix: [
+    {
+      name: 'Katana-Schnitt',
+      type: 'Kampf',
+      power: 46,
+      accuracy: 0.96,
+      pp: 10,
+      anim: 'pole_spear',
+      critBonus: 0.32,
+      desc: 'Rasiermesserscharfer Hieb mit hoher Volltreffer-Quote.',
+    },
+    {
+      name: 'Fünf-Punkt-Herzschlag',
+      type: 'Psycho',
+      power: 38,
+      accuracy: 0.94,
+      pp: 10,
+      anim: 'shadow_psy',
+      statusEffect: 'par',
+      statusChance: 0.55,
+      desc: 'Präzise Druckpunkt-Technik mit starker Lähmungs-Chance.',
+    },
+    {
+      name: 'Sprung-Kick',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'roundhouse_kick',
+      desc: 'Geschmeidiger Tritt im gelben Trainingsanzug.',
+    },
+    {
+      name: 'Klingen-Konzentration',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 2, accBoost: true },
+      desc: 'Absolute Ruhe vor dem entscheidenden Schnitt.',
+    },
+  ],
+  lara_croft: [
+    {
+      name: 'Zwillingspistolen',
+      type: 'Street',
+      power: 42,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'freekick',
+      critBonus: 0.2,
+      desc: 'Blitzschnelle Doppelsalve aus dem Salto.',
+    },
+    {
+      name: 'Kletterhaken-Wurf',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.98,
+      pp: 14,
+      anim: 'frisbee_throw',
+      targetDebuff: { defStage: -1 },
+      desc: 'Reißt die gegnerische Deckung geschickt auf.',
+    },
+    {
+      name: 'Schatz-Instinkt',
+      type: 'Street',
+      power: 30,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'coin_rain',
+      cashBonus: 30,
+      desc: 'Findet unterwegs immer noch Extra-Beute.',
+    },
+    {
+      name: 'Relikt-Schutz',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      healRatio: 0.3,
+      selfBuff: { defStage: 1, shield: true },
+      desc: 'Uraltes Amulett regeneriert KP und schützt.',
+    },
+  ],
+  chuck_norris: [
+    {
+      name: 'Roundhouse-Kick',
+      type: 'Kampf',
+      power: 52,
+      accuracy: 0.95,
+      pp: 8,
+      anim: 'roundhouse_kick',
+      critBonus: 0.3,
+      desc: 'Dreht die Erdkugel ein Stück weiter.',
+    },
+    {
+      name: 'Eiskalter Blick',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.85,
+      desc: 'Schüchtert selbst die stärksten Gegner sofort ein.',
+    },
+    {
+      name: 'Bart-Hieb',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'brawl_slap',
+      statusEffect: 'par',
+      statusChance: 0.3,
+      desc: 'Unaufhaltsamer Treffer, der niemals verfehlt.',
+    },
+    {
+      name: 'Gnaden-Blick',
+      type: 'Kampf',
+      power: 36,
+      accuracy: 1.0,
+      pp: 14,
+      anim: 'headlock',
+      mercy1Hp: true,
+      desc: 'Lässt wilde Pokémon aus purem Respekt bei mind. 1 KP.',
+    },
+  ],
+  ba_baracus: [
+    {
+      name: 'Goldketten-Schwinger',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'brawl_slap',
+      critBonus: 0.22,
+      desc: 'Mit drei Kilo Gold um den Hals schlägt es sich härter.',
+    },
+    {
+      name: 'Schrauber-Tuning',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 1, defStage: 2, shield: true },
+      desc: 'Baut aus Schrott in Sekunden eine solide Panzerung.',
+    },
+    {
+      name: 'Motoren-Wurf',
+      type: 'Kampf',
+      power: 48,
+      accuracy: 0.86,
+      pp: 8,
+      anim: 'dumbbell_hurl',
+      targetDebuff: { defStage: -1 },
+      desc: 'Wuchtet einen ganzen V8-Block in Richtung Gegner.',
+    },
+    {
+      name: '„Ich hab Mitleid!“',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'par',
+      statusChance: 0.45,
+      desc: 'Finstrer Blick unter dem Irokesen sorgt für Ruhe.',
+    },
+  ],
+  rambo: [
+    {
+      name: 'Dauerfeuer-Wut',
+      type: 'Feuer',
+      power: 50,
+      accuracy: 0.88,
+      pp: 8,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.3,
+      desc: 'Lässt den Lauf glühen – kompromisslose Feuerkraft.',
+    },
+    {
+      name: 'Explosiv-Pfeil',
+      type: 'Feuer',
+      power: 44,
+      accuracy: 0.94,
+      pp: 10,
+      anim: 'pole_spear',
+      targetDebuff: { defStage: -1, chance: 0.5 },
+      desc: 'Geschoß mit Zündspitze durchbricht jede Deckung.',
+    },
+    {
+      name: 'Dschungel-Tarnung',
+      type: 'Pflanze',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'grass',
+      selfBuff: { defStage: 1, shield: true, atkStage: 1 },
+      desc: 'Verschmilzt kurz mit dem Schatten für starken Gegenstoß.',
+    },
+    {
+      name: 'Stirnband-Konter',
+      type: 'Kampf',
+      power: 38,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'headlock',
+      desc: 'Kompromissloser Nahkampf auf engstem Raum.',
+    },
+  ],
+  bud_spencer: [
+    {
+      name: 'Doppel-Watsche',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.94,
+      pp: 12,
+      anim: 'brawl_slap',
+      statusEffect: 'confuse',
+      statusChance: 0.38,
+      desc: 'Links und rechts zugleich – da klingeln die Ohren.',
+    },
+    {
+      name: 'Bohnen-Pfanne',
+      type: 'Feuer',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.45,
+      selfBuff: { atkStage: 1 },
+      desc: 'Herzhafte Pfanne mit Speck – heilt kräftig KP.',
+    },
+    {
+      name: 'Dampfhammer',
+      type: 'Kampf',
+      power: 50,
+      accuracy: 0.9,
+      pp: 8,
+      anim: 'dumbbell_hurl',
+      statusEffect: 'par',
+      statusChance: 0.4,
+      desc: 'Der legendäre Schlag von oben auf den Scheitel.',
+    },
+    {
+      name: '„Mach keinen Ärger!“',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.65,
+      desc: 'Tiefe Stimme und breite Schultern beenden jede Diskussion.',
+    },
+  ],
+  wednesday: [
+    {
+      name: 'Todesblick',
+      type: 'Geist',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2, defStage: -1 },
+      statusEffect: 'fear',
+      statusChance: 0.6,
+      desc: 'Ohne zu blinzeln senkt sie Kampfesmut und Abwehr.',
+    },
+    {
+      name: 'Cello-Klagelied',
+      type: 'Geist',
+      power: 36,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.48,
+      desc: 'Dunkle Melodie – eindringlich und einschläfernd.',
+    },
+    {
+      name: 'Elektro-Schock',
+      type: 'Elektro',
+      power: 44,
+      accuracy: 0.94,
+      pp: 10,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.42,
+      desc: 'Trockener Humor trifft auf überraschend viel Volt.',
+    },
+    {
+      name: 'Spinnen-Fluch',
+      type: 'Psycho',
+      power: 38,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.35,
+      desc: 'Schickt ein unheimliches Gefühl direkt in den Kopf.',
+    },
+  ],
+  heisenberg_jr: [
+    {
+      name: 'Blauer Kristall-Dampf',
+      type: 'Wasser',
+      power: 44,
+      accuracy: 0.94,
+      pp: 10,
+      anim: 'water',
+      targetDebuff: { defStage: -1, chance: 0.5 },
+      statusEffect: 'confuse',
+      statusChance: 0.35,
+      desc: 'Hochreine Chemiewolke mit durchdringendem Effekt.',
+    },
+    {
+      name: '„Say My Name!“',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      selfBuff: { atkStage: 2 },
+      targetDebuff: { atkStage: -1 },
+      statusEffect: 'fear',
+      statusChance: 0.5,
+      desc: 'Hut auf, Stimme tief – der Respekt steigt sofort.',
+    },
+    {
+      name: 'Labor-Flamme',
+      type: 'Feuer',
+      power: 46,
+      accuracy: 0.92,
+      pp: 10,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.4,
+      desc: 'Kontrollierte Reaktion mit heißer Stichflamme.',
+    },
+    {
+      name: '99,1 %-Formel',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 2, accBoost: true },
+      desc: 'Perfekt berechnete Dosierung für maximale Wirkung.',
+    },
+  ],
+  wade: [
+    {
+      name: 'Heilfaktor-Snack',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.5,
+      selfBuff: { atkStage: 1 },
+      desc: 'Kurzer Taco-Stopp – die Wunden schließen sich sofort.',
+    },
+    {
+      name: 'Doppel-Katana',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'pole_spear',
+      critBonus: 0.28,
+      desc: 'Zwei Klingen und mindestens ein frecher Spruch.',
+    },
+    {
+      name: 'Vierte-Wand-Bruch',
+      type: 'Psycho',
+      power: 38,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.45,
+      desc: 'Redet direkt mit dem Bildschirm – Gegner versteht die Welt nicht mehr.',
+    },
+    {
+      name: 'Münz-Trolling',
+      type: 'Street',
+      power: 32,
+      accuracy: 0.98,
+      pp: 14,
+      anim: 'coin_rain',
+      cashBonus: 25,
+      desc: 'Kleingeld ins Gesicht – immerhin gibt es Trinkgeld.',
+    },
+  ],
+  furiosa: [
+    {
+      name: 'Ödland-Sniper',
+      type: 'Street',
+      power: 48,
+      accuracy: 0.96,
+      pp: 10,
+      anim: 'freekick',
+      critBonus: 0.28,
+      desc: 'Scharfschuss durch Staub und Gegenwind.',
+    },
+    {
+      name: 'Stahlarm-Griff',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.95,
+      pp: 12,
+      anim: 'headlock',
+      targetDebuff: { defStage: -1 },
+      desc: 'Mechanische Linke knackt jede Verteidigung.',
+    },
+    {
+      name: 'Turbo-Staubwolke',
+      type: 'Feuer',
+      power: 34,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'fire',
+      selfBuff: { shield: true },
+      statusEffect: 'confuse',
+      statusChance: 0.3,
+      desc: 'Nimmt dem Gegner die Sicht und deckt sich selbst ab.',
+    },
+    {
+      name: 'Anführerin-Fokus',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 2, accBoost: true },
+      desc: 'Eiserne Entschlossenheit für den entscheidenden Treffer.',
+    },
+  ],
+};
+
+// ---------- Damage Calculation ----------
+
+function clampStage(val) {
+  return Math.max(-4, Math.min(4, Math.floor(Number(val) || 0)));
+}
+
+function getStageMultiplier(stage) {
+  const s = clampStage(stage);
+  if (s >= 0) return 1 + s * 0.25;
+  return 1 / (1 + Math.abs(s) * 0.25);
+}
+
+export function computeBattleDamage({ attacker, defender, move, randFn = Math.random } = {}) {
+  if (!attacker || !defender || !move) {
+    return { hit: false, missed: true, damage: 0, effectiveness: 1.0, effLabel: null, crit: false, mercyCapped: false };
+  }
+  const power = Math.max(0, Number(move.power) || 0);
+  const acc = attacker.accBoost ? 1.0 : (Number.isFinite(move.accuracy) ? move.accuracy : 1.0);
+  const hitRoll = randFn();
+
+  if (hitRoll > acc) {
+    return { hit: false, missed: true, damage: 0, effectiveness: 1.0, effLabel: null, crit: false, mercyCapped: false };
+  }
+
+  if (power <= 0) {
+    return { hit: true, missed: false, damage: 0, effectiveness: 1.0, effLabel: null, crit: false, mercyCapped: false };
+  }
+
+  const atkStat = Math.max(1, Number(attacker.atk) || 20) * getStageMultiplier(attacker.atkStage);
+  const defStat = Math.max(1, Number(defender.def) || 18) * getStageMultiplier(defender.defStage);
+  const effectiveness = getTypeEffectiveness(move.type, defender.type);
+  const critChance = 0.08 + (Number(move.critBonus) || 0);
+  const crit = randFn() < critChance;
+  const critMult = crit ? 1.5 : 1.0;
+  const variance = 0.90 + randFn() * 0.20;
+
+  let raw = ((atkStat / defStat) * power * 0.72 + power * 0.18) * effectiveness * critMult * variance;
+  if (defender.shield) {
+    raw *= 0.65;
+  }
+  let damage = Math.max(2, Math.round(raw));
+
+  let mercyCapped = false;
+  if ((move.mercy1Hp || attacker.nextMercy1Hp) && defender.hp > 0) {
+    const maxAllowed = Math.max(0, defender.hp - 1);
+    if (damage > maxAllowed) {
+      damage = maxAllowed;
+      mercyCapped = true;
+    }
+  }
+
+  const effLabel = effectiveness >= 1.25
+    ? 'sehr effektiv'
+    : effectiveness <= 0.8
+      ? 'nicht sehr effektiv'
+      : null;
+
+  return {
+    hit: true,
+    missed: false,
+    damage,
+    effectiveness,
+    effLabel,
+    crit,
+    mercyCapped,
+  };
+}
+
+// ---------- Party & Encounter Builders ----------
+
+function cloneMoves(moves) {
+  return (Array.isArray(moves) ? moves : []).map((m) => ({
+    ...m,
+    maxPp: m.pp || 10,
+    pp: m.pp || 10,
+    type: normalizeBattleType(m.type),
+  }));
+}
+
+function resolveGangDef(gangCatalog, memberId) {
+  if (!gangCatalog) return null;
+  if (Array.isArray(gangCatalog)) {
+    return gangCatalog.find((g) => g && g.id === memberId) || null;
+  }
+  if (typeof gangCatalog === 'object') {
+    return gangCatalog[memberId] || null;
+  }
+  return null;
+}
+
+function isAnniPlayer(player) {
+  if (!player) return false;
+  const id = String(player.id || player.charId || player.characterId || '').toLowerCase();
+  if (id === 'mausi' || id === 'anni') return true;
+  if (id === 'prollo' || id === 'tobi') return false;
+  const name = String(player.name || player.shortName || '').toLowerCase();
+  return name.includes('anni') || name.includes('mausi');
+}
+
+function readPersistentHp(player, uid, maxHp) {
+  const store = player?.pokemonBattleHp;
+  if (!store || typeof store !== 'object' || store[uid] === undefined) {
+    return maxHp;
+  }
+  const val = Number(store[uid]);
+  if (!Number.isFinite(val)) return maxHp;
+  return Math.max(0, Math.min(maxHp, Math.round(val)));
+}
+
+export function buildPlayerBattleParty(player, gangCatalog = {}) {
+  ensurePokemonState(player);
+  const party = [];
+
+  // 1. Player Fighter (Tobi / Anni)
+  const anni = isAnniPlayer(player);
+  const playerKey = anni ? 'mausi' : 'prollo';
+  const playerName = player?.shortName || player?.name || (anni ? 'Anni' : 'Tobi');
+  const pKraft = Math.max(40, Number(player?.kraft) || (anni ? 62 : 76));
+  const pHirn = Math.max(30, Number(player?.hirn) || 64);
+  const pLevel = Math.max(1, Math.min(20, Math.floor(Number(player?.level) || 1 + Math.floor((pKraft + pHirn - 90) / 25))));
+  const pMaxHp = Math.max(95, Math.round(Number(player?.maxHp) || (anni ? 115 : 128)));
+  const pUid = `player_${playerKey}`;
+  party.push({
+    uid: pUid,
+    kind: 'player',
+    id: playerKey,
+    name: playerName,
+    roleLabel: anni ? 'Anni · Kämpferin' : 'Tobi · Kämpfer',
+    type: anni ? 'Psycho' : 'Kampf',
+    level: pLevel,
+    maxHp: pMaxHp,
+    hp: readPersistentHp(player, pUid, pMaxHp),
+    atk: Math.round(18 + pKraft * 0.22),
+    def: Math.round(14 + pKraft * 0.14 + pHirn * 0.08),
+    speed: anni ? 34 : 30,
+    atkStage: 0,
+    defStage: 0,
+    status: null,
+    statusTurns: 0,
+    nextMercy1Hp: false,
+    accBoost: false,
+    shield: false,
+    xp: 0,
+    nextXp: 100,
+    portraitKey: playerKey,
+    spriteStyle: anni
+      ? { shirt: '#f43f5e', pants: '#1e293b', skin: '#f5cba7', hair: '#451a03' }
+      : { shirt: '#f59e0b', pants: '#1e293b', skin: '#eab676', hair: '#451a03' },
+    moves: cloneMoves(PLAYER_MOVES[playerKey]),
+  });
+
+  // 2. Up to 2 active Pokémon
+  const activePoke = (Array.isArray(player?.activePokemon) ? player.activePokemon : [])
+    .filter((pid) => Boolean(POKEMON_CATALOG[pid]))
+    .slice(0, 2);
+
+  for (const pokeId of activePoke) {
+    const def = POKEMON_CATALOG[pokeId];
+    const eff = getEffectivePokemonStats(player, pokeId);
+    const uid = `poke_${pokeId}`;
+    const pokeMaxHp = eff.hp;
+    party.push({
+      uid,
+      kind: 'pokemon',
+      id: pokeId,
+      name: def.name,
+      roleLabel: `Pokémon · ${def.type}`,
+      type: normalizeBattleType(def.type),
+      level: eff.level,
+      maxHp: pokeMaxHp,
+      hp: readPersistentHp(player, uid, pokeMaxHp),
+      atk: eff.atk,
+      def: Math.round(14 + eff.level * 1.4 + (def.hp - 85) * 0.12),
+      speed: Math.round(22 + eff.range * 3 + (eff.level - 1) * 0.8),
+      atkStage: 0,
+      defStage: 0,
+      status: null,
+      statusTurns: 0,
+      nextMercy1Hp: false,
+      accBoost: false,
+      shield: pokeId === 'schiggy',
+      xp: eff.xp,
+      nextXp: eff.nextXp,
+      portraitKey: pokeId,
+      spriteStyle: { typeColor: def.typeColor, accentColor: def.accentColor },
+      moves: cloneMoves(POKEMON_MOVES[pokeId] || POKEMON_MOVES.pikachu),
+    });
+  }
+
+  // 3. Up to 4 recruited Gang Members
+  const rawMembers = Array.isArray(player?.gangMembers) ? player.gangMembers : [];
+  const roster = (player?.gangRoster && typeof player.gangRoster === 'object') ? player.gangRoster : {};
+
+  // Prefer activeSquad members first, then fill up to 4
+  const normalizedMembers = rawMembers
+    .map((entry) => {
+      if (typeof entry === 'string') {
+        const cat = resolveGangDef(gangCatalog, entry);
+        const r = roster[entry];
+        return {
+          id: entry,
+          ...(cat || {}),
+          ...(r && typeof r === 'object' ? r : {}),
+        };
+      }
+      if (entry && typeof entry === 'object' && entry.id) {
+        const cat = resolveGangDef(gangCatalog, entry.id);
+        const r = roster[entry.id];
+        return {
+          ...(cat || {}),
+          ...(r && typeof r === 'object' ? r : {}),
+          ...entry,
+        };
+      }
+      return null;
+    })
+    .filter((m) => Boolean(m && m.id));
+
+  const orderedGang = [
+    ...normalizedMembers.filter((m) => m.activeSquad),
+    ...normalizedMembers.filter((m) => !m.activeSquad),
+  ].slice(0, 4);
+
+  for (const gm of orderedGang) {
+    const id = gm.id;
+    const moves = GANG_MOVES[id] || GANG_MOVES.kneipenschlaeger;
+    const gKraft = Math.max(35, Number(gm.kraft) || 65);
+    const gHirn = Math.max(30, Number(gm.hirn) || 55);
+    const gMaxHp = Math.max(85, Math.round(Number(gm.maxHp) || 115));
+    const uid = `gang_${id}`;
+    const gangType = gKraft >= 80 ? 'Kampf' : gHirn >= 80 ? 'Psycho' : 'Street';
+    party.push({
+      uid,
+      kind: 'gang',
+      id,
+      name: gm.shortName || gm.name || id,
+      roleLabel: 'Crew-Mitglied',
+      type: gangType,
+      level: Math.max(1, Math.min(15, Math.floor((gKraft + gHirn) / 28))),
+      maxHp: gMaxHp,
+      hp: readPersistentHp(player, uid, gMaxHp),
+      atk: Math.round(14 + gKraft * 0.24),
+      def: Math.round(12 + gKraft * 0.12 + gHirn * 0.1),
+      speed: Math.round(20 + gHirn * 0.16),
+      atkStage: 0,
+      defStage: 0,
+      status: null,
+      statusTurns: 0,
+      nextMercy1Hp: false,
+      accBoost: false,
+      shield: false,
+      xp: 0,
+      nextXp: 100,
+      portraitKey: gm.portraitKey || id,
+      spriteStyle: gm.spriteStyle || null,
+      moves: cloneMoves(moves),
+    });
+  }
+
+  // Ensure at least 1 living fighter
+  const hasAlive = party.some((f) => f.hp > 0);
+  if (!hasAlive && party.length > 0) {
+    party[0].hp = Math.max(1, Math.round(party[0].maxHp * 0.25));
+  }
+
+  return party;
+}
+
+function buildEnemyPokemonFighter(pokeId, level, suffix = '') {
+  const def = POKEMON_CATALOG[pokeId] || POKEMON_CATALOG.pikachu;
+  const safeLv = Math.max(1, Math.min(15, Math.floor(Number(level) || 2)));
+  const maxHp = def.hp + (safeLv - 1) * 5;
+  const atk = def.atk + (safeLv - 1) * 2;
+  return {
+    uid: `enemy_${def.id}${suffix}`,
+    kind: 'pokemon',
+    id: def.id,
+    name: def.name,
+    roleLabel: `Wildes Pokémon · ${def.type}`,
+    type: normalizeBattleType(def.type),
+    level: safeLv,
+    maxHp,
+    hp: maxHp,
+    atk,
+    def: Math.round(13 + safeLv * 1.3 + (def.hp - 85) * 0.1),
+    speed: Math.round(20 + def.range * 2.8 + (safeLv - 1) * 0.8),
+    atkStage: 0,
+    defStage: 0,
+    status: null,
+    statusTurns: 0,
+    nextMercy1Hp: false,
+    accBoost: false,
+    shield: false,
+    xp: 0,
+    nextXp: 100,
+    portraitKey: def.id,
+    spriteStyle: { typeColor: def.typeColor, accentColor: def.accentColor },
+    moves: cloneMoves(POKEMON_MOVES[def.id] || POKEMON_MOVES.pikachu),
+  };
+}
+
+export function buildEnemyEncounter({
+  mode = 'wild',
+  pokeId = 'pikachu',
+  biome = 'park',
+  playerLevel = 3,
+} = {}) {
+  const safeLv = Math.max(1, Math.min(15, Math.floor(Number(playerLevel) || 3)));
+
+  if (mode === 'trainer') {
+    const pool = [...POKEMON_ORDER];
+    const idx1 = Math.floor(Math.random() * pool.length);
+    const id1 = pool.splice(idx1, 1)[0];
+    const idx2 = Math.floor(Math.random() * pool.length);
+    const id2 = pool[idx2];
+    const e1 = buildEnemyPokemonFighter(id1, Math.max(1, safeLv - 1), '_1');
+    const e2 = buildEnemyPokemonFighter(id2, safeLv, '_2');
+    e1.roleLabel = `Team Rocket · ${POKEMON_CATALOG[id1].type}`;
+    e2.roleLabel = `Team Rocket · ${POKEMON_CATALOG[id2].type}`;
+    return {
+      encounterName: 'Team-Rocket-Duo',
+      trainerName: 'Team Rocket',
+      enemies: [e1, e2],
+    };
+  }
+
+  const resolvedId = POKEMON_CATALOG[pokeId]
+    ? pokeId
+    : (POKEMON_ORDER.find((id) => POKEMON_CATALOG[id].biomes.includes(biome)) || 'pikachu');
+  const wildLv = Math.max(1, Math.min(15, safeLv + (Math.random() < 0.35 ? 1 : -1)));
+  const wildFighter = buildEnemyPokemonFighter(resolvedId, Math.max(1, wildLv));
+  return {
+    encounterName: `Wildes ${wildFighter.name}`,
+    trainerName: null,
+    enemies: [wildFighter],
+  };
+}

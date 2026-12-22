@@ -5,6 +5,7 @@ import { getActiveSquad, ensureGangRoster, GANG_CATALOG } from './gangCatalog.js
 import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs.js';
 import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
 import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks } from '../core/pokemonSystem.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const COLS = 11;
 const ROWS = 6;
@@ -306,7 +307,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     : 'Dein Zug! Klicke ein grünes Feld (Bewegen) oder einen roten Gegner in deiner Reihe (Feuern).';
   let rafId = 0;
   let timers = [];
-  let endTimerId = 0;
+  let resultOverlay = null;
   let finishDispatched = false;
   let finishPayload = null;
   const destroyed = { value: false };
@@ -863,20 +864,15 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (elNegotiate) elNegotiate.style.display = 'none';
     if (elSurrenderBtn) elSurrenderBtn.style.display = 'none';
     if (elActions) elActions.style.display = 'none';
-    if (elEndBar) {
-      elEndBar.style.display = 'flex';
-      elEndBar.style.borderColor = choice === 'abra_teleport' ? '#c084fc' : '#f59e0b';
-      elEndBar.innerHTML = `
-        <span style="font-size:14.5px; font-weight:800; color:#fde047;">🏳️ ${logText}</span>
-        <button type="button" id="gc-exit-btn" data-plf-finish-exit="1" class="btn btn-amber kb-focus" style="padding:10px 24px; font-size:15.5px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-      `;
-      const exitBtn = elEndBar.querySelector('#gc-exit-btn');
-      exitBtn?.addEventListener('click', () => completeFightOnce());
-      exitBtn?.focus();
-    }
     updateHud();
-    if (endTimerId) clearTimeout(endTimerId);
-    endTimerId = window.setTimeout(() => completeFightOnce(), 2200);
+    resultOverlay = showCenteredResultOverlay(elModalBody || container, {
+      won: false,
+      stampText: choice === 'abra_teleport' ? 'TELEPORT!' : 'RÜCKZUG',
+      summaryHtml: `🏳️ ${logText}`,
+      exitBtnId: 'gc-exit-btn',
+      accentColor: choice === 'abra_teleport' ? '#c084fc' : '#f59e0b',
+      onExit: () => completeFightOnce(),
+    });
   }
 
   function runAiTurn(u) {
@@ -998,19 +994,13 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (elNegotiate) elNegotiate.style.display = 'none';
     if (elSurrenderBtn) elSurrenderBtn.style.display = 'none';
     if (elActions) elActions.style.display = 'none';
-    if (elEndBar) {
-      elEndBar.style.display = 'flex';
-      elEndBar.style.borderColor = won ? '#10b981' : '#ef4444';
-      elEndBar.innerHTML = `
-        <span style="font-size:14.5px; font-weight:800; color:${won ? '#4ade80' : '#fca5a5'};">${won ? '🏆 GEFECHT GEWONNEN!' : '🤕 ABREIBUNG KASSIERT!'} ${logText}</span>
-        <button type="button" id="gc-exit-btn" data-plf-finish-exit="1" class="btn ${won ? 'btn-emerald' : 'btn-amber'} kb-focus" style="padding:10px 24px; font-size:15.5px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-      `;
-      const exitBtn = elEndBar.querySelector('#gc-exit-btn');
-      exitBtn?.addEventListener('click', () => completeFightOnce());
-      exitBtn?.focus();
-    }
-    if (endTimerId) clearTimeout(endTimerId);
-    endTimerId = window.setTimeout(() => completeFightOnce(), 2400);
+    resultOverlay = showCenteredResultOverlay(elModalBody || container, {
+      won,
+      stampText: won ? 'SIEG!' : 'NIEDERLAGE',
+      summaryHtml: logText,
+      exitBtnId: 'gc-exit-btn',
+      onExit: () => completeFightOnce(),
+    });
     return true;
   }
 
@@ -1067,7 +1057,6 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
         <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">⌨️ ↑/↓ / W/S: Wählen · [1–5]: Direkt · [ENTER / SPACE]: Bestätigen · [ESC]: Zurück</div>
       </div>
       <div class="plf-combat-log" id="gc-log">${logText}</div>
-      <div id="gc-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid #fbbf24;"></div>
       <div class="plf-combat-actions" id="gc-actions">
         <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
         <button class="btn" id="gc-poke-btn" style="padding:7px 14px; font-size:13.5px;" disabled>⚡ Pokémon-Spezial [Q]</button>
@@ -1079,6 +1068,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     </div>
   `;
 
+  const elModalBody = container.querySelector('.plf-combat-modal-body');
   const canvas = container.querySelector('#gc-canvas');
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -1094,7 +1084,6 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const elAuto = container.querySelector('#gc-auto-btn');
   const elPoke = container.querySelector('#gc-poke-btn');
   const elActions = container.querySelector('#gc-actions');
-  const elEndBar = container.querySelector('#gc-end-bar');
   const elNegotiate = container.querySelector('#gc-negotiate-overlay');
   const elSurrenderBtn = container.querySelector('#gc-surrender-btn');
 
@@ -1855,22 +1844,6 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       ctx.restore();
     }
 
-    // End overlay
-    if (finished) {
-      const won = !surrendered && units.some((u) => u.alive && u.team === 'ally');
-      ctx.fillStyle = 'rgba(15,23,42,0.92)';
-      ctx.strokeStyle = won ? '#10b981' : surrendered ? '#f59e0b' : '#ef4444';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.roundRect(CW / 2 - 260, CH / 2 - 64, 520, 128, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = won ? '#4ade80' : surrendered ? '#fde047' : '#fca5a5';
-      ctx.font = '30px Bangers, Impact, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(won ? '🏆 GEFECHT GEWONNEN!' : surrendered ? '🏳️ VERHANDLUNG BEENDET' : '🤕 ABREIBUNG KASSIERT!', CW / 2, CH / 2 - 14);
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 14px "Space Grotesk", sans-serif';
-      ctx.fillText(logText.slice(0, 74), CW / 2, CH / 2 + 24);
-    }
-
     rafId = requestAnimationFrame(render);
   }
   rafId = requestAnimationFrame(render);
@@ -1878,11 +1851,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   function cleanup() {
     if (destroyed.value) return;
     destroyed.value = true;
+    resultOverlay?.destroy();
+    resultOverlay = null;
     cancelAnimationFrame(rafId);
-    if (endTimerId) {
-      clearTimeout(endTimerId);
-      endTimerId = 0;
-    }
     timers.forEach((id) => clearTimeout(id));
     timers = [];
     canvas.removeEventListener('pointermove', onMove);

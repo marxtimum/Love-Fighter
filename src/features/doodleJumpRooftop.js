@@ -1,6 +1,7 @@
 // Project Love Fighter v1.2 – Balcony Rooftop Doodle Jump (Bleriotstraße)
 
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const CW = 460;
 const CH = 540;
@@ -35,8 +36,8 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
   function startGame() {
     let finished = false;
     let exitDispatched = false;
-    let endTimerId = 0;
     let finishPayload = null;
+    let resultOverlay = null;
     let cleanedUp = false;
     let rafId = 0;
     let lastT = performance.now();
@@ -88,7 +89,6 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
         <div id="dj-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
           <canvas id="dj-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:60vh;"></canvas>
         </div>
-        <div id="dj-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #f472b6;"></div>
         <div style="font-size:12px; color:var(--text-secondary);">A / D oder ◀ / ▶ (bzw. Maus) · LEERTASTE / Klick: Rose werfen!</div>
       </div>
     `;
@@ -97,7 +97,6 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     const canvas = container.querySelector('#dj-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#dj-hud');
-    const elEndBar = container.querySelector('#dj-end-bar');
 
     readyOverlay = mountReadyOverlay(stageEl, {
       title: 'Balkon-Kletter-Sprint',
@@ -129,19 +128,13 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
       readyOverlay?.destroy();
       finishPayload = { won, altitude: maxHeight, roses, summary: msg };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
-      if (elEndBar) {
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = won ? '#4ade80' : '#f472b6';
-        elEndBar.innerHTML = `
-          <span style="font-size:14px; font-weight:800; color:${won ? '#4ade80' : '#fbcfe8'};">${msg}</span>
-          <button type="button" id="dj-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#dj-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimerId) clearTimeout(endTimerId);
-      endTimerId = window.setTimeout(() => completeOnce(), 2200);
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won,
+        stampText: won ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: msg,
+        exitBtnId: 'dj-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     function shootRose() {
@@ -477,11 +470,9 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
-      if (endTimerId) {
-        clearTimeout(endTimerId);
-        endTimerId = 0;
-      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('pointermove', onPointerMove);

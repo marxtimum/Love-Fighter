@@ -6,6 +6,7 @@
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const WORLD_W = 1280;
 const WORLD_H = 600;
@@ -185,7 +186,6 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let finished = false;
     let aiTimeout = null;
     let aiSafetyTimeout = null;
-    let endTimeout = null;
     let flightTimer = 0;
     let rafId = 0;
     let lastTime = performance.now();
@@ -212,6 +212,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let pokeUseIdx = 0;
     let pokeFlash = null;
     let readyOverlay = null;
+    let resultOverlay = null;
 
     // Camera state
     let camX = (WORLD_W - VIEW_W) / 2;
@@ -713,7 +714,6 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           <div id="wm-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
             <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H};"></canvas>
           </div>
-          <div id="wm-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
               <button class="dpad-btn" id="wm-left" style="padding:5px 10px; font-size:14px;">◀</button>
@@ -1201,7 +1201,6 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
     }
 
-    const elEndBar = container.querySelector('#wm-end-bar');
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
     let exitDispatched = false;
     let finishPayload = null;
@@ -1245,20 +1244,14 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         cashPrize: starterWon ? 290 + (cashBonus[winner] || 0) : (cashBonus[starterId] || 0),
       };
       updateHud();
-      if (elEndBar) {
-        const winLabel = winFighter.label;
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = starterWon ? '#4ade80' : winFighter.color || '#f472b6';
-        elEndBar.innerHTML = `
-          <span style="font-size:14.5px; font-weight:800; color:${starterWon ? '#4ade80' : '#fbcfe8'};">🏆 ${winLabel} gewinnt Love Worms 2.0! (${fighters[0].hp} vs. ${fighters[1].hp} HP · ${chosenNpcFactions[0].tag} ${fighters[2].hp} / ${chosenNpcFactions[1].tag} ${fighters[3].hp})</span>
-          <button type="button" id="wm-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#wm-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimeout) clearTimeout(endTimeout);
-      endTimeout = setTimeout(() => completeOnce(), 2200);
+      const winLabel = winFighter.label;
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won: starterWon,
+        stampText: starterWon ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: `🏆 ${winLabel} gewinnt Love Worms 2.0! (${fighters[0].hp} vs. ${fighters[1].hp} HP · ${chosenNpcFactions[0].tag} ${fighters[2].hp} / ${chosenNpcFactions[1].tag} ${fighters[3].hp})`,
+        exitBtnId: 'wm-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     function firePokeAssist(power = 68) {
@@ -2060,12 +2053,10 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
       clearAiTimers();
-      if (endTimeout) {
-        clearTimeout(endTimeout);
-        endTimeout = null;
-      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     }

@@ -319,13 +319,6 @@ export const POKE_ITEMS = {
     bonus: 1.55,
     desc: 'Deutlich höhere Fangchance für seltene Pokémon!',
   },
-  berry: {
-    id: 'berry',
-    name: 'Himmihbeere',
-    emoji: '🍓',
-    price: 60,
-    desc: 'Verlangsamt den Fangring & erhöht Fangchance!',
-  },
 };
 
 const BIOME_META = {
@@ -345,8 +338,23 @@ export function getBiomeMeta(biome) {
   return BIOME_META[biome] || BIOME_META.street;
 }
 
+export const MAX_POKEMON_LEVEL = 15;
+
+function calcNextPokemonXp(level) {
+  const safeLv = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(level) || 1)));
+  return 50 + (safeLv - 1) * 35;
+}
+
 export function ensurePokemonState(player) {
-  if (!player || typeof player !== 'object') return { activePokemon: [], pokemonBox: [], pokeballs: { pokeball: 2, superball: 0, berry: 1 } };
+  if (!player || typeof player !== 'object') {
+    return {
+      activePokemon: [],
+      pokemonBox: [],
+      pokeballs: { pokeball: 3, superball: 0 },
+      pokemonStats: {},
+      pokemonBattleHp: {},
+    };
+  }
   if (!Array.isArray(player.pokemonBox)) player.pokemonBox = [];
   if (!Array.isArray(player.activePokemon)) player.activePokemon = [];
 
@@ -374,14 +382,96 @@ export function ensurePokemonState(player) {
   }
 
   if (!player.pokeballs || typeof player.pokeballs !== 'object') {
-    player.pokeballs = { pokeball: 2, superball: 0, berry: 1 };
+    player.pokeballs = { pokeball: 3, superball: 0 };
   } else {
     player.pokeballs.pokeball = Math.max(0, Math.floor(Number(player.pokeballs.pokeball) || 0));
     player.pokeballs.superball = Math.max(0, Math.floor(Number(player.pokeballs.superball) || 0));
-    player.pokeballs.berry = Math.max(0, Math.floor(Number(player.pokeballs.berry) || 0));
+    delete player.pokeballs.berry;
+  }
+
+  if (!player.pokemonStats || typeof player.pokemonStats !== 'object' || Array.isArray(player.pokemonStats)) {
+    player.pokemonStats = {};
+  } else {
+    for (const [pid, st] of Object.entries(player.pokemonStats)) {
+      if (!POKEMON_CATALOG[pid]) continue;
+      if (!st || typeof st !== 'object') {
+        player.pokemonStats[pid] = { level: 1, xp: 0 };
+      } else {
+        const level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(st.level) || 1)));
+        const xp = Math.max(0, Math.floor(Number(st.xp) || 0));
+        player.pokemonStats[pid] = { level, xp: level >= MAX_POKEMON_LEVEL ? 0 : xp };
+      }
+    }
+  }
+
+  if (!player.pokemonBattleHp || typeof player.pokemonBattleHp !== 'object' || Array.isArray(player.pokemonBattleHp)) {
+    player.pokemonBattleHp = {};
   }
 
   return player;
+}
+
+export function getEffectivePokemonStats(player, pokeId) {
+  const base = POKEMON_CATALOG[pokeId];
+  if (!base) {
+    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, range: 2.8 };
+  }
+  const raw = (player && typeof player === 'object' && player.pokemonStats && typeof player.pokemonStats === 'object')
+    ? player.pokemonStats[pokeId]
+    : null;
+  const level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(raw?.level) || 1)));
+  const xp = level >= MAX_POKEMON_LEVEL ? 0 : Math.max(0, Math.floor(Number(raw?.xp) || 0));
+  const nextXp = calcNextPokemonXp(level);
+  const hp = base.hp + (level - 1) * 5;
+  const atk = base.atk + (level - 1) * 2;
+  const range = base.range;
+  return { level, xp, nextXp, hp, atk, range };
+}
+
+export function awardPokemonBattleXp(player, participantPokeIds = [], xpGain = 35) {
+  if (!player || typeof player !== 'object') return [];
+  ensurePokemonState(player);
+  const gain = Math.max(0, Math.floor(Number(xpGain) || 0));
+  const uniqueIds = Array.from(new Set(Array.isArray(participantPokeIds) ? participantPokeIds : []));
+  const boxSet = new Set(player.pokemonBox);
+  const results = [];
+
+  for (const pokeId of uniqueIds) {
+    const base = POKEMON_CATALOG[pokeId];
+    if (!base || !boxSet.has(pokeId)) continue;
+    const prev = player.pokemonStats[pokeId] && typeof player.pokemonStats[pokeId] === 'object'
+      ? player.pokemonStats[pokeId]
+      : { level: 1, xp: 0 };
+    const oldLevel = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(prev.level) || 1)));
+    let level = oldLevel;
+    let xp = level >= MAX_POKEMON_LEVEL ? 0 : Math.max(0, Math.floor(Number(prev.xp) || 0)) + gain;
+
+    while (level < MAX_POKEMON_LEVEL && xp >= calcNextPokemonXp(level)) {
+      xp -= calcNextPokemonXp(level);
+      level += 1;
+    }
+    if (level >= MAX_POKEMON_LEVEL) {
+      xp = 0;
+    }
+
+    player.pokemonStats[pokeId] = { level, xp };
+    results.push({
+      pokeId,
+      name: base.name,
+      oldLevel,
+      newLevel: level,
+      leveledUp: level > oldLevel,
+      xp,
+      nextXp: calcNextPokemonXp(level),
+    });
+  }
+
+  return results;
+}
+
+export function healAllPokemonAndCrewBattleHp(player) {
+  if (!player || typeof player !== 'object') return;
+  player.pokemonBattleHp = {};
 }
 
 export function addCaughtPokemon(player, pokeId) {
@@ -2390,7 +2480,6 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     { text: `Pokédex ${player.pokemonBox.length} / ${POKEMON_ORDER.length}`, tone: 'amber' },
     { text: `🔴 ${player.pokeballs.pokeball}`, tone: 'neutral' },
     { text: `🔵 ${player.pokeballs.superball}`, tone: 'ocean' },
-    { text: `🍓 ${player.pokeballs.berry}`, tone: 'emerald' },
   ];
 
   const closeModal = () => {
@@ -2494,15 +2583,17 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         `;
       }
       const p = POKEMON_CATALOG[id];
+      const eff = getEffectivePokemonStats(player, id);
       return `
         <div data-team-remove="${id}" style="flex:1; min-width:190px; display:flex; align-items:center; gap:10px; padding:8px 12px; border:3px solid ${INK}; border-radius:12px; background:#ffffff; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">
           <canvas data-poke-canvas="${id}" width="64" height="64" style="width:56px; height:56px; flex-shrink:0;"></canvas>
           <div style="flex:1; min-width:0;">
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span style="font-weight:900; font-size:14px;">${p.name}</span>
+              <span style="font-size:10px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; border:1.5px solid ${INK};">Lv. ${eff.level}</span>
               <span style="font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:999px; background:${p.typeColor}; border:1.5px solid ${INK}; color:${INK};">${p.type}</span>
             </div>
-            <div style="font-size:11px; color:#334155; font-weight:700; margin-top:2px;">${p.moveName} · ${p.hp} HP · ${p.atk} ATK</div>
+            <div style="font-size:11px; color:#334155; font-weight:700; margin-top:2px;">${p.moveName} · ${eff.hp} HP · ${eff.atk} ATK</div>
             <div style="font-size:10.5px; color:#0f766e; font-weight:700; margin-top:1px;">${p.buddyPerkDesc}</div>
           </div>
           <span style="font-size:11px; font-weight:900; color:#dc2626; padding:3px 7px; border:2px solid ${INK}; border-radius:8px; background:#fee2e2;">Box</span>
@@ -2515,6 +2606,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       const owned = ownedSet.has(id);
       const isActive = active.includes(id);
       const isFocused = id === focusedId;
+      const eff = owned ? getEffectivePokemonStats(player, id) : null;
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
         <button type="button" data-poke-toggle="${id}" class="${isFocused ? 'kb-focus' : ''}" ${owned ? '' : 'disabled'}
@@ -2530,7 +2622,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
             <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:56px;"></canvas>
           </div>
           <div style="font-weight:900; font-size:12px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${p.name}` : '???'}</div>
-          <div style="font-size:10px; font-weight:800; color:${owned ? '#334155' : '#64748b'}; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${owned ? p.type : biomeLabels}">${owned ? p.type : biomeLabels}</div>
+          ${owned ? `<div style="font-size:9.5px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; line-height:1.2;">Lv. ${eff.level}</div>` : `<div style="font-size:10px; font-weight:800; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${biomeLabels}">${biomeLabels}</div>`}
           ${owned ? `<div style="font-size:9.5px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.moveName}</div>` : `<div style="font-size:9.5px; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.rarity}</div>`}
         </button>
       `;
@@ -2550,7 +2642,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         }
       </style>
       <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-        <div style="font-weight:900; font-size:13.5px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle · 🍓 ${player.pokeballs.berry} Himmihbeeren</div>
+        <div style="font-weight:900; font-size:13.5px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle</div>
         <div style="font-weight:900; font-size:13px; background:#fde047; border:2px solid ${INK}; border-radius:999px; padding:2px 10px;">Pokédex: ${player.pokemonBox.length} / ${POKEMON_ORDER.length} gefangen</div>
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -2697,14 +2789,28 @@ export function createRealtimePokemonCompanions(player, baseX = 380, baseY = 348
   const companions = [];
   for (let i = 0; i < active.length && companions.length < 2; i++) {
     const pokeId = active[i];
-    const def = POKEMON_CATALOG[pokeId];
-    if (!def) continue;
+    const baseDef = POKEMON_CATALOG[pokeId];
+    if (!baseDef) continue;
+    const eff = getEffectivePokemonStats(player, pokeId);
+    const def = {
+      ...baseDef,
+      hp: eff.hp,
+      atk: eff.atk,
+      range: eff.range,
+      level: eff.level,
+    };
     const idx = companions.length;
     const offsetX = Number.isFinite(offArr[idx]) ? offArr[idx] : (idx === 0 ? -78 : 78);
     const maxCd = Math.max(1.15, 2.2 - (def.spd || 20) * 0.02);
     companions.push({
       pokeId,
       def,
+      level: eff.level,
+      xp: eff.xp,
+      nextXp: eff.nextXp,
+      hp: eff.hp,
+      atk: eff.atk,
+      range: eff.range,
       offsetX,
       x: baseX + offsetX,
       y: baseY,

@@ -2,6 +2,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const CW = 760;
 const CH = 460;
@@ -38,8 +39,8 @@ export function launchCurveFever(container, options, deps, onFinish) {
   function startMatch() {
     let finished = false;
     let exitDispatched = false;
-    let endTimerId = 0;
     let finishPayload = null;
+    let resultOverlay = null;
     let cleanedUp = false;
     let rafId = 0;
     let lastT = performance.now();
@@ -93,14 +94,12 @@ export function launchCurveFever(container, options, deps, onFinish) {
         <div id="cf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
           <canvas id="cf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #38bdf8;"></canvas>
         </div>
-        <div id="cf-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #38bdf8;"></div>
       </div>
     `;
     const stageEl = container.querySelector('#cf-stage');
     const canvas = container.querySelector('#cf-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#cf-hud');
-    const elEndBar = container.querySelector('#cf-end-bar');
 
     readyOverlay = mountReadyOverlay(stageEl, {
       title: 'Neon-Tanzflächen-Duell',
@@ -227,19 +226,13 @@ export function launchCurveFever(container, options, deps, onFinish) {
       const summary = won ? `Curve Fever gewonnen (${scores.p1} Punkte)!` : `Curve Fever knapp verloren (${scores.p1} Punkte)!`;
       finishPayload = { won, summary };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
-      if (elEndBar) {
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = won ? '#4ade80' : '#f472b6';
-        elEndBar.innerHTML = `
-          <span style="font-size:14.5px; font-weight:800; color:${won ? '#4ade80' : '#fbcfe8'};">${summary}</span>
-          <button type="button" id="cf-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#cf-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimerId) clearTimeout(endTimerId);
-      endTimerId = window.setTimeout(() => completeOnce(), 2200);
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won,
+        stampText: won ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: summary,
+        exitBtnId: 'cf-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     function loop(now) {
@@ -437,11 +430,9 @@ export function launchCurveFever(container, options, deps, onFinish) {
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
-      if (endTimerId) {
-        clearTimeout(endTimerId);
-        endTimerId = 0;
-      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     }

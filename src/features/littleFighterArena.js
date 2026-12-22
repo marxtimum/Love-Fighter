@@ -5,6 +5,7 @@
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 const CW = 800;
 const CH = 460;
@@ -56,7 +57,6 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
   function startArena() {
     let finished = false;
     let exitDispatched = false;
-    let endTimerId = 0;
     let finishPayload = null;
     let cleanedUp = false;
     let rafId = 0;
@@ -91,6 +91,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     let pokeUseIdx = 0;
     let pokeFlash = null;
     let readyOverlay = null;
+    let resultOverlay = null;
 
     const makeFighter = (id, name, x, z, facing, color, shirt, portraitKey, isAi) => ({
       id,
@@ -164,7 +165,6 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         <div id="lf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
           <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
         </div>
-        <div id="lf-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center;">
           <button class="btn" id="lf-btn-atk" style="padding:6px 11px; font-size:12.5px;">🥊 Kombo</button>
           <button class="btn" id="lf-btn-jmp" style="padding:6px 11px; font-size:12.5px;">🦘 Sprung</button>
@@ -330,8 +330,6 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       }
     }
 
-    const elEndBar = container.querySelector('#lf-end-bar');
-
     function completeOnce(override = null) {
       if (exitDispatched || destroyed) return;
       exitDispatched = true;
@@ -359,19 +357,13 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         summary,
       };
       p1Won ? sound?.loveFanfare?.() : sound?.bump?.();
-      if (elEndBar) {
-        elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = p1Won ? '#4ade80' : '#ec4899';
-        elEndBar.innerHTML = `
-          <span style="font-size:14.5px; font-weight:800; color:${p1Won ? '#4ade80' : '#fbcfe8'};">${bannerText} · ${summary}</span>
-          <button type="button" id="lf-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
-        `;
-        const exitBtn = elEndBar.querySelector('#lf-exit-btn');
-        exitBtn?.addEventListener('click', () => completeOnce());
-        exitBtn?.focus();
-      }
-      if (endTimerId) clearTimeout(endTimerId);
-      endTimerId = window.setTimeout(() => completeOnce(), 2200);
+      resultOverlay = showCenteredResultOverlay(stageEl, {
+        won: p1Won,
+        stampText: p1Won ? 'SIEG!' : 'NIEDERLAGE',
+        summaryHtml: `${bannerText}<br><span style="color:#cbd5e1; font-size:13.5px;">${summary}</span>`,
+        exitBtnId: 'lf-exit-btn',
+        onExit: () => completeOnce(),
+      });
     }
 
     const elKbSub = container.querySelector('#lf-kb-sub');
@@ -1736,11 +1728,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       if (cleanedUp) return;
       cleanedUp = true;
       readyOverlay?.destroy();
+      resultOverlay?.destroy();
+      resultOverlay = null;
       cancelAnimationFrame(rafId);
-      if (endTimerId) {
-        clearTimeout(endTimerId);
-        endTimerId = 0;
-      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     }
