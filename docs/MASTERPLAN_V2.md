@@ -279,9 +279,9 @@ Jeder Meilenstein endet mit **Playwright-Prüfsuite (0 Fehler)**, **GitHub-Commi
   - **Brieftaschenklau 2.0** (Split-Screen + Röntgen-Tasche + Fallen + Ablenkung)
   - **Sendlinger Dachgeschoss-Razzia 2.0** (2 Phasen, Rollküche, SEK-Sichtkegel, Obermeier-Ablenkung)
   - Ortsspezifische Vignetten für generische `microChallenges` + Zusammenlegung `hw-canvas` → [carHijackMini.js](file:///home/antigravity/project-love-fighter/src/features/carHijackMini.js)
-- [ ] **V2-M5 — Pop-Art-Kulissen für Heist-, Technik-, Polizei- & Freundes-Minispiele**
+- [x] **V2-M5 — Pop-Art-Kulissen für Heist-, Technik-, Polizei- & Freundes-Minispiele**
   - Illustrierte Kulissen für Tresor, Dietrich, Druckerei/UV, Richtmikrofon, Schweißen, Postzug, MediaMarkt, Polizei-Flucht & die 5 Freundes-Quests
-- [ ] **V2-M6 — Kult-Hommagen-Feinschliff**
+- [x] **V2-M6 — Kult-Hommagen-Feinschliff**
   - **Wiesn-Moorhuhn 2.0** (Parallax-Wiesn, echte Hühnergrößen, Nachladeleiste, Bonus-Ziele)
   - **Love Worms 2.0** mit **2 zufälligen mitkämpfenden NPC-Banden/Gangs** (+ Pokémon-Assist)
   - Arcade-Bezels & Sprite-Upgrade für Little Fighter (echte Möbel!), Pinball, Dstroy, Bomberman, Pong, Curve Fever, Doodle Jump, Pipe Dream & Tetris

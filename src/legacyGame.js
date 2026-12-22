@@ -88,6 +88,17 @@ import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
 import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
 import { launchNeonRaveTripV2 } from './features/neonRaveTripV2.js';
 import { launchBankRobberyV2 } from './features/bankRobberyV2.js';
+import { launchMoorhuhnV2 } from './features/moorhuhnV2.js';
+import {
+  drawLaserHeistBackdrop,
+  drawWiretapBackdrop,
+  drawCounterfeitPressBackdrop,
+  drawPostzugBackdrop,
+  drawWeldingBackdrop,
+  drawPoliceChaseBackdrop,
+  drawTetrisBackdrop,
+  drawFriendQuestBackdrop,
+} from './features/popArtBackdrops.js';
 import { mountReadyOverlay } from './ui/readyOverlay.js';
 import {
   OUTFIT_CATALOG,
@@ -21543,23 +21554,50 @@ function Lr(t, n, r, i) {
     h.push(() => {
       ((b = !0), x !== null && clearTimeout(x));
     });
-    function S(e, t) {
+    const _mcHost = t;
+    let _mcExitKey = null;
+    h.push(() => {
+      _mcExitKey && (window.removeEventListener('keydown', _mcExitKey), (_mcExitKey = null));
+    });
+    function S(e, _ratio) {
       f ||
         b ||
         ((f = !0),
+        p && (cancelAnimationFrame(p), (p = 0)),
         (_.textContent = e ? `✅ GESCHAFFT!` : `❌ VERGEIGT!`),
         (_.style.color = e ? `#34d399` : `#f87171`),
         e ? F.loveFanfare() : F.siren(),
         (() => {
-          const _resPayload = { won: e, performanceRatio: Math.max(0, Math.min(1, t)) };
+          const _safeRatio = Number.isFinite(_ratio) ? _ratio : 0;
+          const _resPayload = { won: e, performanceRatio: Math.max(0, Math.min(1, _safeRatio)) };
           let _dispatched = false;
-          const _done = () => { if (_dispatched || b) return; _dispatched = true; i(_resPayload); };
+          const _endedAt = Date.now();
+          const _done = () => {
+            if (_dispatched || b) return;
+            _dispatched = true;
+            x !== null && (clearTimeout(x), (x = null));
+            _mcExitKey && (window.removeEventListener('keydown', _mcExitKey), (_mcExitKey = null));
+            i(_resPayload);
+          };
+          _mcExitKey = (ev) => {
+            if (!f || ev.repeat) return;
+            const isEnter = ev.key === 'Enter';
+            const isSpace = ev.code === 'Space' || ev.key === ' ';
+            if (isEnter || (isSpace && Date.now() - _endedAt > 180)) {
+              ev.preventDefault();
+              _done();
+            }
+          };
+          window.addEventListener('keydown', _mcExitKey);
           const _endBar = document.createElement('div');
-          _endBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; padding:9px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid ' + (e ? '#10b981' : '#ef4444') + ';';
-          _endBar.innerHTML = '<span style="font-weight:800; color:' + (e ? '#4ade80' : '#fca5a5') + ';">' + (e ? '✅ Geschafft!' : '❌ Leider nicht geschafft!') + '</span><button type="button" id="mc-exit-btn" data-plf-finish-exit="1" class="btn ' + (e ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>';
-          t.querySelector('.modal-body')?.appendChild(_endBar);
+          _endBar.id = 'mc-exit-bar';
+          _endBar.style.cssText = 'position:absolute; left:18px; right:18px; bottom:14px; z-index:45; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; border-radius:10px; background:rgba(15,23,42,0.96); border:3px solid ' + (e ? '#10b981' : '#ef4444') + '; box-shadow:0 4px 0 #090d16;';
+          _endBar.innerHTML = '<span style="font-weight:900; letter-spacing:0.02em; color:' + (e ? '#4ade80' : '#fca5a5') + ';">' + (e ? '✅ Geschafft! Weiter zur Belohnung…' : '❌ Leider nicht geschafft!') + '</span><button type="button" id="mc-exit-btn" data-plf-finish-exit="1" class="btn ' + (e ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900; border:2.5px solid #090d16; box-shadow:0 3px 0 #090d16;">🚪 EXIT / Weiter [ENTER]</button>';
+          const _mcWrap = _mcHost.querySelector('#mc-canvas')?.parentElement || _mcHost.querySelector('.modal-body') || _mcHost;
+          if (getComputedStyle(_mcWrap).position === 'static') _mcWrap.style.position = 'relative';
+          _mcWrap.appendChild(_endBar);
           _endBar.querySelector('#mc-exit-btn')?.addEventListener('click', _done);
-          x = window.setTimeout(_done, 1600);
+          x = window.setTimeout(_done, 2400);
         })());
     }
     if (l === `piano_rhythm`) {
@@ -22412,7 +22450,7 @@ function Lr(t, n, r, i) {
         let d = (s / 100) * 306;
         ((g.fillStyle = s > 30 ? `#10b981` : `#ef4444`),
           g.fillRect(477, 363 - d, 24, d),
-          (p = requestAnimationFrame(x)));
+          (!f && (p = requestAnimationFrame(x))));
       };
       p = requestAnimationFrame(x);
     }
@@ -22427,517 +22465,11 @@ function Lr(t, n, r, i) {
   );
 }
 function Rr(e, t, n) {
-  let r = !1,
-    i = `intro`,
-    a = 30,
-    o = 8,
-    s = 0,
-    c = 0,
-    _mhAiScore = 0,
-    _mhAiTimer = 1.6,
-    l = 550,
-    u = 400,
-    d = 250,
-    f = 0,
-    p = 0,
-    m = [],
-    h = [],
-    g = [],
-    _ = [],
-    v = [],
-    y = new Set(),
-    b = 2.2,
-    x = 0,
-    S = performance.now(),
-    C = t === `prollo` ? `Prollo des Vertrauens` : `Mausi`,
-    w = t === `prollo` ? `Mausi` : `Prollo des Vertrauens`;
-  e.innerHTML = `
-    <div class="modal-header">
-      <h2>🌹 Wiesn-Moorhuhn: Panorama-Rosenjagd</h2>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button id="mh-mode-btn" class="btn">🤖 1P vs. KI-Schütze [M]</button>
-        <button id="mh-reload-btn" class="btn btn-amber">🔄 Nachladen [LEERTASTE / Rechtsklick]</button>
-      </div>
-    </div>
-    <div class="modal-body">
-      <div class="minigame-hud-bar" id="mh-hud">
-        <span id="mh-shooter">🎯 ${C}</span>
-        <span id="mh-timer">⏱️ 30.0s</span>
-        <span id="mh-pan">🗺️ Panorama: ◀ A / D ▶ oder Maus am Bildschirmrand</span>
-        <span id="mh-score">🏆 0 Pkt.</span>
-      </div>
-      <div id="mh-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-        <canvas id="mh-canvas" class="minigame-canvas" width="800" height="500" style="cursor:crosshair;"></canvas>
-      </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <span style="font-size:12px; color:var(--text-secondary);">
-          Hinten klein = <strong>+25</strong> · Mitte = <strong>+10</strong> · Nah-Pop-up = <strong>+5</strong> · ✨ Gold-Rose = <strong>+50</strong> · 👜 Schimpf-Tante = <strong>-25</strong>
-        </span>
-        <button id="mh-action-btn" class="btn btn-emerald">🎯 Jagd starten! [ENTER]</button>
-      </div>
-    </div>
-  `;
-  let T = e.querySelector(`#mh-canvas`),
-    E = T.getContext(`2d`),
-    D = e.querySelector(`#mh-mode-btn`),
-    O = e.querySelector(`#mh-reload-btn`),
-    k = e.querySelector(`#mh-action-btn`),
-    A = e.querySelector(`#mh-shooter`),
-    j = e.querySelector(`#mh-timer`),
-    M = e.querySelector(`#mh-score`);
-  function N() {
-    h = [
-      { worldX: 240, y: 345, radius: 22, emoji: `🍺`, brokenEmoji: `💦`, pts: 15, hit: !1 },
-      { worldX: 520, y: 332, radius: 22, emoji: `🥨`, brokenEmoji: ` crumbs`, pts: 15, hit: !1 },
-      { worldX: 830, y: 300, radius: 24, emoji: `🎈`, brokenEmoji: `💥`, pts: 15, hit: !1 },
-      { worldX: 1140, y: 342, radius: 22, emoji: `💝`, brokenEmoji: `💘`, pts: 20, hit: !1 },
-      { worldX: 1460, y: 305, radius: 24, emoji: `🎈`, brokenEmoji: `💥`, pts: 15, hit: !1 },
-      { worldX: 1690, y: 345, radius: 22, emoji: `🍺`, brokenEmoji: `💦`, pts: 15, hit: !1 },
-    ];
-  }
-  function P() {
-    let e = m.filter((e) => e.alive && e.layer !== `close`).length;
-    for (; e + m.filter((e) => e.alive && e.layer !== `close`).length < 22 && m.filter((e) => e.alive).length < 13;) {
-      let e = Math.random() < 0.5,
-        t = Math.random() < 0.42,
-        n = t ? `far` : `mid`,
-        r = Math.random(),
-        i = r < 0.13 ? `gold_rose` : r < 0.28 ? `poser` : r < 0.4 ? `oma` : `rose_bird`,
-        a = t ? 78 + Math.random() * 95 : 185 + Math.random() * 125,
-        o = t ? 145 + Math.random() * 80 : 105 + Math.random() * 65,
-        s = (i === `gold_rose` ? o * 1.35 : o) * (e ? 1 : -1),
-        c = t ? 17 : 29;
-      m.push({
-        worldX: e ? -40 : 1940,
-        y: a,
-        vx: s,
-        vy: 0,
-        radius: c,
-        layer: n,
-        kind: i,
-        alive: !0,
-        popTimer: 0,
-        flapPhase: Math.random() * Math.PI * 2,
-      });
-    }
-  }
-  function I() {
-    let e = Math.random() < 0.25 ? `oma` : `rose_bird`,
-      t = Math.max(120, Math.min(1780, l + 120 + Math.random() * 560));
-    m.push({
-      worldX: t,
-      y: 415,
-      vx: 0,
-      vy: 0,
-      radius: 46,
-      layer: `close`,
-      kind: e,
-      alive: !0,
-      popTimer: 0,
-      flapPhase: 0,
-      popupLife: 2.1,
-    });
-  }
-  function L() {
-    if (o < 8) {
-      let e = 8 - o;
-      for (let t = 0; t < e; t++)
-        g.push({
-          x: 756 - t * 18,
-          y: 458,
-          vx: -60 - Math.random() * 90,
-          vy: -170 - Math.random() * 80,
-          rot: Math.random() * 3,
-          life: 0.75,
-        });
-      ((o = 8), F.reload());
-    }
-  }
-  function R(e) {
-    i === `play1` ? (s = Math.max(0, s + e)) : i === `play2` && (c = Math.max(0, c + e));
-  }
-  function z(e, t, n) {
-    for (let r = 0; r < 10; r++) {
-      let i = (Math.PI * 2 * r) / 10 + Math.random() * 0.4,
-        a = 55 + Math.random() * 110;
-      _.push({ worldX: e, y: t, vx: Math.cos(i) * a, vy: Math.sin(i) * a - 35, color: n, life: 0.65 });
-    }
-  }
-  function B(e, t) {
-    if (i !== `play1` && i !== `play2`) return;
-    if (o <= 0) {
-      (v.push({ worldX: l + e, y: t, text: `KLICK! LEER! [LEERTASTE]`, color: `#f87171`, life: 0.8 }),
-        F.tone(145, 0.06, `square`, 0.09));
-      return;
-    }
-    (o--,
-      (p = 0.09),
-      F.shot(),
-      g.push({
-        x: 768 - o * 22,
-        y: 456,
-        vx: 45 + Math.random() * 55,
-        vy: -140 - Math.random() * 50,
-        rot: 0.4,
-        life: 0.65,
-      }));
-    let n = l + e,
-      r = t,
-      a = { close: 3, mid: 2, far: 1 },
-      s = [...m].filter((e) => e.alive).sort((e, t) => a[t.layer] - a[e.layer]);
-    for (let e of s)
-      if (Math.hypot(e.worldX - n, e.y - r) <= e.radius + 7) {
-        if (((e.alive = !1), (e.popTimer = 0.3), e.kind === `oma`))
-          ((f = 1.3),
-            F.bump(),
-            R(-25),
-            z(e.worldX, e.y, `#f472b6`),
-            v.push({ worldX: e.worldX, y: e.y - 12, text: `👜 SCHIMPF-TANTE! -25`, color: `#f472b6`, life: 1.2 }));
-        else {
-          let t = e.kind === `gold_rose` ? 50 : e.layer === `far` ? 25 : e.layer === `mid` ? 10 : 5;
-          (R(t),
-            e.kind === `gold_rose` && F.shinySparkle(),
-            z(e.worldX, e.y, e.kind === `gold_rose` ? `#fbbf24` : `#fb7185`),
-            v.push({
-              worldX: e.worldX,
-              y: e.y - 10,
-              text: `+${t}`,
-              color: t >= 25 ? `#fbbf24` : `#34d399`,
-              life: 0.95,
-            }));
-        }
-        return;
-      }
-    for (let e of h)
-      if (!e.hit && Math.hypot(e.worldX - n, e.y - r) <= e.radius + 6) {
-        ((e.hit = !0),
-          R(e.pts),
-          F.cashRegister(),
-          z(e.worldX, e.y, `#38bdf8`),
-          v.push({ worldX: e.worldX, y: e.y - 12, text: `BONUS +${e.pts}!`, color: `#38bdf8`, life: 1 }));
-        return;
-      }
-  }
-  function V(e) {
-    ((i = e), (a = 30), (o = 8), (f = 0), (l = 550), (m = []), e === `play1` && ((_mhAiScore = 0), (_mhAiTimer = 1.5)), N(), P(), (D.disabled = !0), (k.style.display = `none`));
-  }
-  function H() {
-    if (i === `intro`) V(`play1`);
-    else if (i === `handoff`) V(`play2`);
-    else if (i === `done`) {
-      let e = r ? Math.max(s, c) : s;
-      n({
-        scoreP1: s,
-        scoreP2: r ? c : null,
-        twoPlayer: r,
-        aiScore: r ? null : _mhAiScore,
-        wonRose: e >= 210,
-        loveBonus: e >= 85 ? Math.round(e * 0.85) + (e >= 210 ? 160 : 35) : 0,
-      });
-    }
-  }
-  ((D.onclick = () => {
-    i === `intro` &&
-      ((r = !r),
-      (D.textContent = r ? `👥 2P-Duell [M]: AN!` : `🤖 1P vs. KI-Schütze [M]`),
-      (D.className = r ? `btn btn-amber` : `btn`));
-  }),
-    (O.onclick = () => L()),
-    (k.onclick = () => H()));
-  function U(e) {
-    let t = T.getBoundingClientRect();
-    return { x: ((e.clientX - t.left) / t.width) * T.width, y: ((e.clientY - t.top) / t.height) * T.height };
-  }
-  let W = (e) => {
-      let t = U(e);
-      ((u = t.x), (d = t.y));
-    },
-    G = (e) => {
-      if (i !== `play1` && i !== `play2`) {
-        e.button === 0 && H();
-        return;
-      }
-      if (e.button === 2) {
-        (e.preventDefault(), L());
-        return;
-      }
-      let t = U(e);
-      ((u = t.x), (d = t.y), B(t.x, t.y));
-    },
-    K = (e) => e.preventDefault(),
-    ee = (e) => {
-      (y.add(e.key.toLowerCase()),
-        e.key === `Enter`
-          ? (e.preventDefault(), i !== `play1` && i !== `play2` ? H() : B(u, d))
-          : e.key === `m` || e.key === `M`
-            ? i === `intro` && D.click()
-            : (e.code === `Space` || e.key === `r` || e.key === `R`) &&
-              (e.preventDefault(), i === `intro` || i === `handoff` || i === `done` ? H() : L()));
-    },
-    q = (e) => {
-      y.delete(e.key.toLowerCase());
-    };
-  (T.addEventListener(`mousemove`, W),
-    T.addEventListener(`mousedown`, G),
-    T.addEventListener(`contextmenu`, K),
-    window.addEventListener(`keydown`, ee),
-    window.addEventListener(`keyup`, q),
-    N(),
-    P());
-  let _mhReady = mountReadyOverlay(e.querySelector(`#mh-stage`), {
-    title: `Wiesn-Moorhuhn: Panorama-Rosenjagd`,
-    badge: `30 SEK. · ROSENJAGD`,
-    playerColor: `#fbbf24`,
-    playerLabel: `🎯 DEIN FADENKREUZ · MAUS / [SPACE]`,
-    controls: [`Maus: Zielen & Schießen`, `[A/D] Panorama schwenken`, `[SPACE / Rechtsklick] Nachladen`],
-    rewardText: `Ab 210 Pkt.: Pracht-Rose!`,
-    accentColor: `#f59e0b`,
-    onStart: () => {
-      i === `intro` && V(`play1`);
-    },
-  });
-  function te(e) {
-    if ((p > 0 && (p = Math.max(0, p - e)), i === `play1` || i === `play2`)) {
-      ((a -= e), f > 0 && (f = Math.max(0, f - e)));
-      let t = 0;
-      ((y.has(`arrowleft`) || y.has(`a`)) && (t -= 520),
-        (y.has(`arrowright`) || y.has(`d`)) && (t += 520),
-        u < 95 ? (t -= ((95 - u) / 95) * 460) : u > 705 && (t += ((u - 705) / 95) * 460),
-        (y.has(`arrowup`) || y.has(`w`)) && (d = Math.max(30, d - 320 * e)),
-        (y.has(`arrowdown`) || y.has(`s`)) && (d = Math.min(470, d + 320 * e)),
-        (l = Math.max(0, Math.min(1100, l + t * e))),
-        P(),
-        (b -= e),
-        b <= 0 && (I(), (b = 2.6 + Math.random() * 1.8)));
-      for (let t of m)
-        t.alive
-          ? ((t.flapPhase += e * 9),
-            t.layer === `close`
-              ? ((t.popupLife = (t.popupLife ?? 2) - e), t.popupLife <= 0 && (t.alive = !1))
-              : ((t.worldX += t.vx * e),
-                (t.y += Math.sin(t.flapPhase) * 26 * e),
-                (t.worldX < -80 || t.worldX > 1980) && (t.alive = !1)))
-          : ((t.popTimer -= e), (t.y += 140 * e));
-      ((m = m.filter((e) => e.alive || e.popTimer > 0)),
-        a <= 0 &&
-          ((a = 0),
-          F.loveFanfare(),
-          i === `play1` && r
-            ? ((i = `handoff`), (k.style.display = `inline-flex`), (k.textContent = `🎯 ${w} starten! [ENTER]`))
-            : ((i = `done`),
-              (k.style.display = `inline-flex`),
-              (k.textContent = `🌹 Beute & Liebhaberpunkte einsammeln! [ENTER]`))));
-    }
-    for (let t of g) ((t.x += t.vx * e), (t.y += t.vy * e), (t.vy += 520 * e), (t.rot += 8 * e), (t.life -= e));
-    g = g.filter((e) => e.life > 0);
-    for (let t of _) ((t.worldX += t.vx * e), (t.y += t.vy * e), (t.vy += 180 * e), (t.life -= e));
-    _ = _.filter((e) => e.life > 0);
-    for (let t of v) ((t.y -= 34 * e), (t.life -= e));
-    v = v.filter((e) => e.life > 0);
-    let t = i === `play2` ? c : s;
-    !r && i === `play1` && ((_mhAiTimer -= e), _mhAiTimer <= 0 && ((_mhAiTimer = 1.5 + Math.random() * 1.15), (_mhAiScore += [5, 10, 10, 15, 25][Math.floor(Math.random() * 5)])));
-    ((A.textContent = i === `play2` ? `🎯 ${w}` : `🎯 ${C}`),
-      (j.textContent = `⏱️ ${a.toFixed(1)}s`),
-      (M.textContent = r ? `🏆 ${t} Pkt.` : `🏆 ${s} Pkt. | 🤖 KI: ${_mhAiScore}`));
-  }
-  function ne(e) {
-    let t = e.worldX - l;
-    if (t < -80 || t > 880) return;
-    (E.save(), E.translate(t, e.y), e.alive || ((E.globalAlpha = Math.max(0, e.popTimer * 3.3)), E.rotate(0.5)));
-    let n = Math.sin(e.flapPhase) * (e.layer === `far` ? 6 : 11),
-      r = e.layer === `far` ? 0.68 : e.layer === `mid` ? 1 : 1.45;
-    (E.scale(e.vx < 0 ? -r : r, r),
-      e.layer === `close`
-        ? ((E.fillStyle = `#78350f`), E.fillRect(-5, 16, 10, 55))
-        : ((E.fillStyle = e.kind === `gold_rose` ? `#fde047` : `#b45309`),
-          E.beginPath(),
-          E.ellipse(-6, -6 + n, 16, 8, -0.35, 0, Math.PI * 2),
-          E.fill()),
-      E.beginPath(),
-      E.arc(0, 0, 22, 0, Math.PI * 2),
-      (E.fillStyle =
-        e.kind === `gold_rose` ? `#facc15` : e.kind === `oma` ? `#f9a8d4` : e.kind === `poser` ? `#fca5a5` : `#d97706`),
-      E.fill(),
-      (E.lineWidth = 2.5),
-      (E.strokeStyle = `#0f172a`),
-      E.stroke(),
-      E.scale(e.vx < 0 ? -1 : 1, 1),
-      (E.font = `23px sans-serif`),
-      (E.textAlign = `center`),
-      (E.textBaseline = `middle`));
-    let i = e.kind === `gold_rose` ? `✨🌹` : e.kind === `oma` ? `👵` : e.kind === `poser` ? `🤳` : `🐔🌹`;
-    (E.fillText(i, 0, 1), E.restore());
-  }
-  function re() {
-    let e = E.createLinearGradient(0, 0, 0, 500);
-    (e.addColorStop(0, `#172554`),
-      e.addColorStop(0.58, `#1e3a8a`),
-      e.addColorStop(1, `#14532d`),
-      (E.fillStyle = e),
-      E.fillRect(0, 0, 800, 500),
-      (E.fillStyle = `#1e293b`),
-      E.beginPath(),
-      E.moveTo(0, 250));
-    for (let e = 0; e <= 14; e++) {
-      let t = e * 160 - ((l * 0.25) % 160),
-        n = e % 2 == 0 ? 145 : 215;
-      E.lineTo(t, n);
-    }
-    (E.lineTo(800, 270), E.lineTo(0, 270), E.closePath(), E.fill());
-    let t = 522.5 - l * 0.55 + 220;
-    ((E.strokeStyle = `rgba(251, 191, 36, 0.45)`),
-      (E.lineWidth = 4),
-      E.beginPath(),
-      E.arc(t, 195, 78, 0, Math.PI * 2),
-      E.stroke());
-    for (let e = 0; e < 8; e++) {
-      let n = (e * Math.PI) / 4 + performance.now() * 4e-4;
-      (E.beginPath(), E.moveTo(t, 195), E.lineTo(t + Math.cos(n) * 78, 195 + Math.sin(n) * 78), E.stroke());
-    }
-    m.filter((e) => e.layer === `far`).forEach(ne);
-    for (let e = 80; e < 1900; e += 360) {
-      let t = e - l;
-      if (!(t < -260 || t > 1060)) {
-        ((E.fillStyle = `#f8fafc`), E.fillRect(t, 265, 220, 95), (E.fillStyle = `#0284c7`));
-        for (let e = 0; e < 5; e++) E.fillRect(t + e * 44, 265, 22, 95);
-        (E.beginPath(),
-          E.moveTo(t - 18, 265),
-          E.lineTo(t + 110, 205),
-          E.lineTo(t + 238, 265),
-          E.closePath(),
-          (E.fillStyle = `#dc2626`),
-          E.fill());
-      }
-    }
-    ((E.fillStyle = `#451a03`),
-      E.fillRect(0, 355, 800, 24),
-      (E.fillStyle = `#92400e`),
-      E.fillRect(0, 352, 800, 5),
-      (E.textAlign = `center`),
-      (E.textBaseline = `middle`));
-    for (let e of h) {
-      let t = e.worldX - l;
-      t < -40 || t > 840 || ((E.font = `28px sans-serif`), E.fillText(e.hit ? `💥` : e.emoji, t, e.y));
-    }
-    (m.filter((e) => e.layer === `mid`).forEach(ne),
-      m.filter((e) => e.layer === `close`).forEach(ne),
-      (E.fillStyle = `#291509`),
-      E.fillRect(0, 442, 800, 58),
-      (E.fillStyle = `#b45309`),
-      E.fillRect(0, 440, 800, 5));
-    for (let e of _) ((E.fillStyle = e.color), E.beginPath(), E.arc(e.worldX - l, e.y, 4, 0, Math.PI * 2), E.fill());
-    for (let e of v)
-      ((E.fillStyle = e.color),
-        (E.font = `bold 20px "Space Grotesk", sans-serif`),
-        E.fillText(e.text, e.worldX - l, e.y));
-    ((E.fillStyle = `rgba(9, 13, 22, 0.8)`),
-      E.fillRect(18, 464, 170, 18),
-      (E.strokeStyle = `#475569`),
-      (E.lineWidth = 1.5),
-      E.strokeRect(18, 464, 170, 18));
-    let n = 20 + (l / 1100) * 96.10526315789474;
-    ((E.fillStyle = `#f59e0b`), E.fillRect(n, 466, 69.89473684210526, 14));
-    for (let e = 0; e < 8; e++) {
-      let t = 768 - e * 22;
-      e < o
-        ? ((E.fillStyle = `#dc2626`),
-          E.fillRect(t - 6, 456, 12, 24),
-          (E.fillStyle = `#facc15`),
-          E.fillRect(t - 7, 478, 14, 8),
-          (E.strokeStyle = `#090d16`),
-          (E.lineWidth = 1.5),
-          E.strokeRect(t - 6, 456, 12, 30))
-        : ((E.strokeStyle = `rgba(148, 163, 184, 0.35)`), E.strokeRect(t - 6, 456, 12, 30));
-    }
-    for (let e of g)
-      (E.save(),
-        E.translate(e.x, e.y),
-        E.rotate(e.rot),
-        (E.fillStyle = `#ef4444`),
-        E.fillRect(-5, -10, 10, 16),
-        (E.fillStyle = `#facc15`),
-        E.fillRect(-5, 6, 10, 5),
-        E.restore());
-    if (
-      (p > 0 && ((E.fillStyle = `rgba(254, 240, 138, 0.22)`), E.fillRect(0, 0, 800, 500)),
-      f > 0 &&
-        ((E.fillStyle = `#fda4af`),
-        (E.font = `bold 20px "Space Grotesk", sans-serif`),
-        E.fillText(`👜 AUTSCH! Die Schimpf-Tante meckert über die Schießbude! (-25 Pkt.)`, 400, 422)),
-      i === `handoff` || i === `done` || (i === `intro` && !_mhReady?.isWaiting()))
-    ) {
-      if (
-        ((E.fillStyle = `rgba(8, 13, 21, 0.84)`),
-        E.fillRect(85, 95, 630, 290),
-        (E.strokeStyle = `#f59e0b`),
-        (E.lineWidth = 3),
-        E.strokeRect(85, 95, 630, 290),
-        (E.fillStyle = `#fbbf24`),
-        (E.font = `34px Bangers, sans-serif`),
-        i === `intro`)
-      )
-        (E.fillText(`WIESN-MOORHUHN: PANORAMA-JAGD!`, 400, 148),
-          (E.fillStyle = `#f8fafc`),
-          (E.font = `15.5px "Space Grotesk", sans-serif`),
-          E.fillText(`Scrolle durchs Festzelt-Panorama mit A / D, ◀ / ▶ oder Maus am Rand!`, 400, 195),
-          E.fillText(`Kleine Ziele weit hinten bringen +25 Pkt., Mitte +10 Pkt., Nah +5 Pkt.`, 400, 226),
-          E.fillText(`8 Schrotpatronen unten rechts – Nachladen per LEERTASTE oder Rechtsklick!`, 400, 257),
-          (E.fillStyle = `#34d399`),
-          E.fillText(`Ab 210 Punkten schießt du die große Pracht-Rose! [ENTER zum Starten]`, 400, 305));
-      else if (i === `handoff`)
-        (E.fillText(`${C.toUpperCase()} HAT ${s} PUNKTE VORGELEGT!`, 400, 185),
-          (E.fillStyle = `#f8fafc`),
-          (E.font = `18px "Space Grotesk", sans-serif`),
-          E.fillText(`Jetzt ist ${w} dran – drücke ENTER zum Starten!`, 400, 245));
-      else {
-        if (
-          (E.fillText(`PANORAMA-JAGD BEENDET!`, 400, 160),
-          (E.fillStyle = `#f8fafc`),
-          (E.font = `18px "Space Grotesk", sans-serif`),
-          r)
-        ) {
-          E.fillText(`${C}: ${s} Pkt.   |   ${w}: ${c} Pkt.`, 400, 218);
-          let e = s === c ? `Unentschieden – doppelte Liebe!` : s > c ? `${C} gewinnt!` : `${w} gewinnt!`;
-          ((E.fillStyle = `#34d399`), E.fillText(e, 400, 258));
-        } else {
-          E.fillText(`${C}: ${s} Pkt.   |   🤖 KI-Schütze: ${_mhAiScore} Pkt.`, 400, 218);
-          let _mw = s > _mhAiScore ? `🏆 ${C} schlägt den KI-Schützen!` : s === _mhAiScore ? `🤝 Unentschieden gegen den KI-Schützen!` : `🤖 KI-Schütze liegt knapp vorn!`;
-          ((E.fillStyle = s >= _mhAiScore ? `#34d399` : `#fb7185`), E.fillText(_mw, 400, 252));
-          ((E.fillStyle = `#f8fafc`), (E.font = `15px "Space Grotesk", sans-serif`), E.fillText(s >= 210 ? `🌹 PRACHT-ROSE GEWONNEN!` : s >= 85 ? `Saubere Ausbeute!` : `Mind. 85 Pkt. für die Ausbeute!`, 400, 286));
-        }
-        ((E.fillStyle = `#fbbf24`),
-          (E.font = `14px "JetBrains Mono", monospace`),
-          E.fillText(`[Drücke ENTER zum Einsammeln]`, 400, 325));
-      }
-    } else
-      ((E.strokeStyle = o > 0 ? `#ef4444` : `#94a3b8`),
-        (E.lineWidth = 2.5),
-        E.beginPath(),
-        E.arc(u, d, 17, 0, Math.PI * 2),
-        E.moveTo(u - 25, d),
-        E.lineTo(u + 25, d),
-        E.moveTo(u, d - 25),
-        E.lineTo(u, d + 25),
-        E.stroke());
-  }
-  let ie = !1;
-  function ae(e) {
-    if (ie) return;
-    let t = Math.min(0.05, (e - S) / 1e3);
-    ((S = e), !_mhReady?.isWaiting() && te(t), re(), ie || (x = requestAnimationFrame(ae)));
-  }
-  return (
-    (x = requestAnimationFrame(ae)),
-    () => {
-      ((ie = !0),
-        _mhReady?.destroy?.(),
-        cancelAnimationFrame(x),
-        T.removeEventListener(`mousemove`, W),
-        T.removeEventListener(`mousedown`, G),
-        T.removeEventListener(`contextmenu`, K),
-        window.removeEventListener(`keydown`, ee),
-        window.removeEventListener(`keyup`, q));
-    }
+  return launchMoorhuhnV2(
+    e,
+    t,
+    { F, getPlayer: () => ($ && typeof fu === `function` ? fu($) : null) },
+    n
   );
 }
 var zr = 760,
@@ -23481,7 +23013,7 @@ function Qr(t, n, r) {
           : N >= 100 && Ge(!1, `Der SEK-Sturmtrupp hat Sendling vor dir erreicht!`));
     }
     function Je() {
-      ((_.fillStyle = `#387342`), _.fillRect(0, 0, zr, Br));
+      drawPoliceChaseBackdrop(_, zr, Br, G / 160);
       let e = [];
       for (let t = -14; t <= 444; t += 14) e.push(t);
       let t = Math.floor(-G / 192) - 1,
@@ -39961,7 +39493,7 @@ function Vc(e, t, n) {
         },
         ae = () => {
           (A.resetTransform(),
-            Fc(j, wc, Tc, `bg_vault`, 0.56, `#0f172a`, `#020617`),
+            drawLaserHeistBackdrop(j, wc, Tc, b),
             X(j, 34, 30, 752, 418, 14),
             (j.fillStyle = `rgba(15, 23, 42, 0.78)`),
             j.fill(),
@@ -40371,9 +39903,7 @@ function Uc(e, t, n) {
         },
         H = () => {
           (w.resetTransform(),
-            (T.fillStyle = `#09101b`),
-            T.fillRect(0, 0, wc, Tc),
-            Ic(T, 0, 0, wc, Tc, `rgba(16, 185, 129, 0.06)`, 1.4, 15),
+            drawWiretapBackdrop(T, wc, Tc, m),
             X(T, 18, 20, 248, 310, 14),
             (T.fillStyle = `#111c2d`),
             T.fill(),
@@ -40730,13 +40260,8 @@ function Wc(e, t, n) {
         },
         H = () => {
           T.resetTransform();
-          let e = E.createLinearGradient(0, 0, wc, Tc);
-          (e.addColorStop(0, `#17132b`),
-            e.addColorStop(1, `#090d16`),
-            (E.fillStyle = e),
-            E.fillRect(0, 0, wc, Tc),
-            Ic(E, 0, 0, wc, Tc, `rgba(192, 132, 252, 0.07)`, 1.5, 15),
-            X(E, 26, 305, 768, 46, 12),
+          drawCounterfeitPressBackdrop(E, wc, Tc, v);
+          (X(E, 26, 305, 768, 46, 12),
             (E.fillStyle = `#1e293b`),
             E.fill(),
             (E.strokeStyle = `#020617`),
@@ -41125,7 +40650,7 @@ function Gc(e, t, n) {
             (M.textContent = `🛡️ Karosserie: ${`♥`.repeat(Math.max(0, l))}${`♡`.repeat(Math.max(0, 5 - l))}`));
         },
         K = () => {
-          (O.resetTransform(), (k.fillStyle = `#366f42`), k.fillRect(0, 0, wc, Tc));
+          (O.resetTransform(), drawPostzugBackdrop(k, wc, Tc, y));
           let e = h % 150;
           for (let t = -e; t < 900; t += 150)
             (At(k, t, 444, 0.72, Math.floor((t + h) / 150)), jt(k, t + 42, 2, 72, 28, `#3b5978`, `#cbd5e1`));
@@ -43029,8 +42554,7 @@ function tl(e, t, n) {
         },
         H = () => {
           (T.resetTransform(),
-            (E.fillStyle = `#0b192c`),
-            E.fillRect(0, 0, wc, Tc),
+            drawWeldingBackdrop(E, wc, Tc, b),
             (E.strokeStyle = `rgba(56, 189, 248, 0.12)`),
             (E.lineWidth = 1));
           for (let e = 0; e < wc; e += 32) (E.beginPath(), E.moveTo(e, 0), E.lineTo(e, Tc), E.stroke());
@@ -44505,8 +44029,7 @@ function fl(e, t, n) {
           return;
         }
         (sl(v, y, S, 360),
-          (y.fillStyle = `#0f172a`),
-          y.fillRect(0, 0, S, 360),
+          drawFriendQuestBackdrop(y, S, 360, `rooftop`, e / 1e3),
           g.complete &&
             g.naturalWidth > 0 &&
             (y.save(), (y.globalAlpha = 0.42), y.drawImage(g, 0, 0, S, 360), y.restore()));
@@ -44915,7 +44438,7 @@ function ml(e, t, n) {
         )
           D();
         else {
-          (sl(f, p, v, 350), (p.fillStyle = `#1c1917`), p.fillRect(0, 0, v, 350));
+          (sl(f, p, v, 350), drawFriendQuestBackdrop(p, v, 350, `bakery`, e / 1e3));
           for (let e = 0; e < 3; e++) {
             let n = t[e],
               r = 36 + e * 272,
@@ -45132,8 +44655,7 @@ function hl(e, t, n) {
           D();
         else {
           (sl(m, h, b, 348),
-            (h.fillStyle = `#140c24`),
-            h.fillRect(0, 0, b, 348),
+            drawFriendQuestBackdrop(h, b, 348, `stage`, e / 1e3),
             (h.fillStyle = `#581c87`),
             h.fillRect(0, 0, b, 62),
             (h.fillStyle = `#451a03`),
@@ -45338,8 +44860,7 @@ function gl(e, t, n) {
           if (((g.textContent = `⏰ Wecker: ${s} / 8`), (_.textContent = `⏱️ ${Math.ceil(c)}s`), c <= 0)) T();
           else {
             (sl(m, h, t, 352),
-              (h.fillStyle = `#0f172a`),
-              h.fillRect(0, 0, t, 352),
+              drawFriendQuestBackdrop(h, t, 352, `park`, e / 1e3),
               (h.fillStyle = `rgba(236, 72, 153, 0.08)`));
             for (let e = 0; e < t; e += 60)
               for (let t = 0; t < 352; t += 60) ((e + t) / 60) % 2 == 0 && h.fillRect(e, t, 60, 60);
@@ -45867,15 +45388,43 @@ function Cl(e, t, n, r) {
         (A.textContent = `Reihen: ${m} / ${a}`),
         (j.textContent = `⭐ Punkte: ${h}`));
     }
-    let N = null;
-    function P(e, t) {
+    const _ttHost = e;
+    let N = null,
+      _ttExitKey = null;
+    function P(_won, _msg) {
       if (b) return;
-      ((b = !0), (S = e), (x = t), e ? F.loveFanfare() : F.stealthAlert());
-      let n = Math.max(0, g / o),
-        i = e ? Math.min(1, 0.78 + n * 0.22) : Math.min(0.68, (m / Math.max(1, a)) * 0.65);
-      N = window.setTimeout(() => {
-        c || r({ won: e, linesCleared: m, score: h, performanceRatio: Number(i.toFixed(2)) });
-      }, 900);
+      ((b = !0), (S = _won), (x = _msg), _won ? F.loveFanfare() : F.stealthAlert());
+      const _timeFrac = Math.max(0, g / o),
+        _perf = _won ? Math.min(1, 0.78 + _timeFrac * 0.22) : Math.min(0.68, (m / Math.max(1, a)) * 0.65),
+        _payload = { won: _won, linesCleared: m, score: h, performanceRatio: Number(_perf.toFixed(2)) },
+        _endedAt = Date.now();
+      let _ttDispatched = false;
+      const _ttDone = () => {
+        if (_ttDispatched || c) return;
+        _ttDispatched = true;
+        N !== null && (clearTimeout(N), (N = null));
+        _ttExitKey && (window.removeEventListener('keydown', _ttExitKey), (_ttExitKey = null));
+        r(_payload);
+      };
+      _ttExitKey = (ev) => {
+        if (!b || ev.repeat) return;
+        const isEnter = ev.key === 'Enter';
+        const isSpace = ev.code === 'Space' || ev.key === ' ';
+        if (isEnter || (isSpace && Date.now() - _endedAt > 200)) {
+          ev.preventDefault();
+          _ttDone();
+        }
+      };
+      window.addEventListener('keydown', _ttExitKey);
+      const _ttBar = document.createElement('div');
+      _ttBar.id = 'tt-exit-bar';
+      _ttBar.style.cssText = 'position:absolute; left:18px; right:18px; bottom:14px; z-index:45; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; border-radius:10px; background:rgba(15,23,42,0.96); border:3px solid ' + (_won ? '#10b981' : '#ef4444') + '; box-shadow:0 4px 0 #090d16;';
+      _ttBar.innerHTML = '<span style="font-weight:900; color:' + (_won ? '#4ade80' : '#fca5a5') + ';">' + (_won ? '✅ ' + _msg : '❌ ' + _msg) + '</span><button type="button" id="tt-exit-btn" data-plf-finish-exit="1" class="btn ' + (_won ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900; border:2.5px solid #090d16; box-shadow:0 3px 0 #090d16;">🚪 EXIT / Weiter [ENTER]</button>';
+      const _ttWrap = _ttHost.querySelector('#tt-canvas')?.parentElement || _ttHost.querySelector('.modal-body') || _ttHost;
+      if (getComputedStyle(_ttWrap).position === 'static') _ttWrap.style.position = 'relative';
+      _ttWrap.appendChild(_ttBar);
+      _ttBar.querySelector('#tt-exit-btn')?.addEventListener('click', _ttDone);
+      N = window.setTimeout(_ttDone, 2600);
     }
     function I() {
       for (let [e, t] of p.cells) {
@@ -45986,29 +45535,7 @@ function Cl(e, t, n, r) {
         let e = Math.max(0.28, 0.58 - m * 0.03);
         ((_ += r), _ >= e && !b && ((_ = 0), T(p.x, p.y + 1, p.cells) ? (p.y += 1) : I()));
       }
-      if (((D.fillStyle = `#0b111d`), D.fillRect(0, 0, 760, 460), n === `lab_synthesis`))
-        for (let t = 0; t < 12; t++) {
-          let n = 60 + ((t * 63) % 640),
-            r = 450 - ((e * 0.045 + t * 47) % 420);
-          ((D.fillStyle = `rgba(34, 211, 238, 0.12)`),
-            D.beginPath(),
-            D.arc(n, r, 4 + (t % 4) * 2, 0, Math.PI * 2),
-            D.fill());
-        }
-      else if (n === `smuggler_cargo`) {
-        ((D.strokeStyle = `rgba(20, 184, 166, 0.22)`), (D.lineWidth = 2));
-        for (let t = 0; t < 3; t++) {
-          D.beginPath();
-          for (let n = 0; n <= 760; n += 24) {
-            let r = 415 + t * 14 + Math.sin(n / 38 + e / 320 + t) * 5;
-            n === 0 ? D.moveTo(n, r) : D.lineTo(n, r);
-          }
-          D.stroke();
-        }
-      } else {
-        D.fillStyle = `rgba(245, 158, 11, 0.08)`;
-        for (let e = 0; e < 10; e++) (D.fillRect(28, 45 + e * 40, 16, 20), D.fillRect(716, 45 + e * 40, 16, 20));
-      }
+      drawTetrisBackdrop(D, 760, 460, n, performance.now() / 1e3);
       ((D.fillStyle = `#e2e8f0`),
         (D.font = `13px "Space Grotesk", sans-serif`),
         (D.textAlign = `center`),
@@ -46110,7 +45637,7 @@ function Cl(e, t, n, r) {
     return (
       (C = requestAnimationFrame(W)),
       () => {
-        (cancelAnimationFrame(C), N !== null && clearTimeout(N), window.removeEventListener(`keydown`, V));
+        (cancelAnimationFrame(C), N !== null && clearTimeout(N), window.removeEventListener(`keydown`, V), _ttExitKey && (window.removeEventListener('keydown', _ttExitKey), (_ttExitKey = null)));
       }
     );
   }
@@ -48086,7 +47613,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.4): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.5): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -66072,7 +65599,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.4)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.5)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -66419,6 +65946,32 @@ window.__PLF_API__ = {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
     let pl = fu($);
     Bd = Lr(card, pl, { kind: 'tactical_shootout', buildingId: 'bank', title: '🔫 Bewaffneter Bank-Überfall!', subtitle: 'Nutze Waffe & Gang!', statLabel: 'Kraft & Waffe', statValue: pl.stats.kraft, bonusEase: 12 }, (res) => { window.__PLF_LAST_BANK_ROBBERY__ = res; af(); });
+    return true;
+  },
+  launchBraukuecheBalanceTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    let pl = fu($);
+    Bd = Lr(card, pl, { kind: 'balance_meter', buildingId: 'braukueche', title: '🧪 Braukessel-Überdruck stabilisieren!', subtitle: 'Halte die Synthese im grünen Druckfenster!', statLabel: 'Hirn', statValue: pl.stats.hirn, bonusEase: 0 }, (res) => { window.__PLF_BRAU_RESULT__ = res; af(); });
+    return true;
+  },
+  launchBraukuecheTetrisTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    let pl = fu($);
+    Bd = Cl(card, pl, 'lab_synthesis', (res) => { window.__PLF_BRAU_TETRIS_RESULT__ = res; af(); });
+    return true;
+  },
+  launchLaserHeistTest: () => {
+    let pl = $ ? fu($) : { id: 'prollo', name: 'Prollo' };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Vc(card, { playerName: pl.name, playerId: pl.id, difficulty: 1 }, (res) => { window.__PLF_LAST_LASER_HEIST__ = res; af(); });
+    return true;
+  },
+  launchPostzugTest: () => {
+    let pl = $ ? fu($) : { id: 'prollo', name: 'Prollo' };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Gc(card, { playerName: pl.name, playerId: pl.id, difficulty: 1 }, (res) => { window.__PLF_LAST_POSTZUG__ = res; af(); });
     return true;
   },
   getWildPokemonInfo: () => $ ? ({ count: ($.wildPokemonSpawns || []).length, spawns: ($.wildPokemonSpawns || []).map(s => ({ id: s.id, pokeId: s.pokeId, wx: s.wx, wy: s.wy, heading: s.heading, walkPhase: s.walkPhase, tile: H[Math.floor(s.wy)]?.[Math.floor(s.wx)] })) }) : null,

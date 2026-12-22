@@ -96,6 +96,25 @@ const CRATE_DEFS = [
   { kind: 'cash', emoji: '💶', shortLabel: 'Geldkoffer (+450 €)', bannerTitle: '🎁 GELDKOFFER!', bannerSub: '+450 € Siegprämie!', boxColor: '#15803d', accentColor: '#bbf7d0' },
 ];
 
+const MAX_ROUNDS = 24;
+
+const NPC_FACTIONS = [
+  { id: 'bloods', name: 'Bloods-Trupp', color: '#dc2626', accent: '#fca5a5', tag: 'BLD', hat: 'bandana', suit: '#7f1d1d', skin: '#c68642' },
+  { id: 'sek', name: 'SEK-Polizei', color: '#2563eb', accent: '#93c5fd', tag: 'SEK', hat: 'helmet', suit: '#1e3a8a', skin: '#e0ac69' },
+  { id: 'omas', name: 'Wütende Omas', color: '#ec4899', accent: '#fbcfe8', tag: 'OMA', hat: 'hairnet', suit: '#831843', skin: '#f5d0c5' },
+  { id: 'trump', name: 'Trump-Entourage', color: '#f59e0b', accent: '#fef08a', tag: 'TRM', hat: 'quiff', suit: '#1e293b', skin: '#f1c27d' },
+  { id: 'wiesn', name: 'Wiesn-Pumper', color: '#10b981', accent: '#a7f3d0', tag: 'WSN', hat: 'tracht', suit: '#065f46', skin: '#eab676' },
+];
+
+function pickNpcFactions(count = 2) {
+  const pool = [...NPC_FACTIONS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
 let lastArenaId = null;
 function pickArena() {
   const pool = ARENAS.filter((a) => a.id !== lastArenaId);
@@ -133,9 +152,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     container,
     {
       title: '💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!',
-      subtitle: `1280×600 Zerstörbare Welten · Fäuste = reiner Nahkampf · Fallschirm-Waffen-Kisten!`,
+      subtitle: `1280×600 Zerstörbare Welten · 4-Fraktionen-Artillerie-Chaos · Fallschirm-Waffen-Kisten!`,
       icon: '🎯',
-      goal: 'Besiege dein Gegenüber in einer <strong>riesigen zerstörbaren Arena</strong>! <strong>Wichtig:</strong> <em>Fäuste &amp; Nahkampfwaffen können NICHT schießen</em> – spring oder lauf nah ran für einen harten Schwinger ODER schnapp dir eine <strong>🔫 Waffen-Kiste vom Himmel</strong>!',
+      goal: 'Besiege dein Gegenüber und <strong>2 zufällige NPC-Gangs</strong> in einer <strong>riesigen zerstörbaren Arena</strong>! <strong>Wichtig:</strong> <em>Fäuste &amp; Nahkampfwaffen können NICHT schießen</em> – spring oder lauf nah ran für einen harten Schwinger ODER schnapp dir eine <strong>🔫 Waffen-Kiste vom Himmel</strong>!',
       controls: [
         `<strong>P1:</strong> <strong>${formatKeyLabel(bInit.p1.left)}/${formatKeyLabel(bInit.p1.right)}</strong> Laufen · <strong>${formatKeyLabel(bInit.p1.aimUp)}/${formatKeyLabel(bInit.p1.aimDown)}</strong> Winkel · <strong>${formatKeyLabel(bInit.p1.jump)}</strong> Sprung · <strong>${formatKeyLabel(bInit.p1.backflip)}</strong> Salto · <strong>${formatKeyLabel(bInit.p1.fire)}</strong> Feuer / Schlag`,
         `<strong>P2 (2P):</strong> <strong>${formatKeyLabel(bInit.p2.left)}/${formatKeyLabel(bInit.p2.right)}</strong> Laufen · <strong>${formatKeyLabel(bInit.p2.aimUp)}/${formatKeyLabel(bInit.p2.aimDown)}</strong> Winkel · <strong>${formatKeyLabel(bInit.p2.jump)}</strong> Sprung · <strong>${formatKeyLabel(bInit.p2.backflip)}</strong> Salto · <strong>${formatKeyLabel(bInit.p2.fire)}</strong> Feuer / Schlag`,
@@ -154,6 +173,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let twoPlayer = Boolean(twoPlayerInit);
     let activeIdx = starterId === 'prollo' ? 0 : 1;
     let turnNum = 0;
+    let roundNum = 1;
     let stepsLeft = STEP_BUDGET;
     let selectedWpn = 'faust';
     let wind = Math.round((Math.random() - 0.5) * 90);
@@ -164,7 +184,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let overviewZoom = false;
     let finished = false;
     let aiTimeout = null;
+    let aiSafetyTimeout = null;
     let endTimeout = null;
+    let flightTimer = 0;
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -174,7 +196,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let blasts = [];
     let particles = [];
     let banner = null;
-    let cashBonus = { prollo: 0, mausi: 0 };
+    let cashBonus = { prollo: 0, mausi: 0, npc_gang_1: 0, npc_gang_2: 0 };
     const held = new Set();
     const starterObj = starterId === 'mausi' ? mausiPlayer : prolloPlayer;
     const otherObj = starterId === 'mausi' ? prolloPlayer : mausiPlayer;
@@ -248,26 +270,78 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         if (top >= WATER_Y) continue;
         for (let yy = top; yy < WATER_Y; yy++) mask[yy * WORLD_W + xx] = 1;
         const h = WATER_Y - top;
+        const waveA = Math.round(Math.sin(xx * 0.055) * 4);
+        const waveB = Math.round(Math.cos(xx * 0.09 + 1.1) * 3);
+        const strataShift = Math.round(Math.sin(xx * 0.032) * 8);
         if (theme === 'grass') {
-          tCtx.fillStyle = '#6b4423'; tCtx.fillRect(xx, top, 1.5, h);
-          if (h > 26) { tCtx.fillStyle = '#855832'; tCtx.fillRect(xx, top + 12, 1.5, Math.min(36, h - 12)); }
-          tCtx.fillStyle = '#3da342'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(10, Math.max(0, h - 3)));
-          tCtx.fillStyle = '#86efac'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(4, Math.max(0, h - 3)));
-        } else if (theme === 'concrete') {
-          tCtx.fillStyle = '#475569'; tCtx.fillRect(xx, top, 1.5, h);
-          if (h > 22) { tCtx.fillStyle = '#64748b'; tCtx.fillRect(xx, top + 9, 1.5, Math.min(28, h - 9)); }
-          tCtx.fillStyle = Math.floor(xx / 14) % 2 === 0 ? '#facc15' : '#1e293b';
+          // Deep Bavarian limestone rock base
+          tCtx.fillStyle = '#5c6672'; tCtx.fillRect(xx, top, 1.5, h);
+          if (h > 44) {
+            // Angled limestone strata bands
+            for (let sy = top + 38 + strataShift; sy < WATER_Y; sy += 22) {
+              tCtx.fillStyle = ((sy + xx) % 44 < 20) ? '#7c8794' : '#4a5461';
+              tCtx.fillRect(xx, sy, 1.5, Math.min(9, WATER_Y - sy));
+              if (xx % 9 === 0 && sy + 11 < WATER_Y) {
+                tCtx.fillStyle = '#cbd5e1';
+                tCtx.fillRect(xx, sy + 1, 2.5, 2);
+              }
+            }
+            tCtx.fillStyle = '#9aa5b1';
+            tCtx.fillRect(xx, top + 38 + waveB, 1.5, Math.min(6, Math.max(0, h - 38)));
+          }
+          // Subsoil / ochre clay band
+          if (h > 18) {
+            tCtx.fillStyle = '#7c4d2b';
+            tCtx.fillRect(xx, top + 16, 1.5, Math.min(24 + waveB, h - 16));
+          }
+          // Rich dark topsoil layer
+          tCtx.fillStyle = '#4a2b14';
+          tCtx.fillRect(xx, top + 10, 1.5, Math.min(10 + Math.abs(waveA % 4), Math.max(0, h - 10)));
+          // Lush grass turf top strip + bright rim highlight
+          tCtx.fillStyle = '#15803d';
+          tCtx.fillRect(xx, top + 3, 1.5, Math.min(10 + Math.max(0, waveA % 3), Math.max(0, h - 3)));
+          tCtx.fillStyle = '#22c55e';
           tCtx.fillRect(xx, top + 3, 1.5, Math.min(6, Math.max(0, h - 3)));
+          tCtx.fillStyle = '#86efac';
+          tCtx.fillRect(xx, top + 3, 1.5, Math.min(2.5, Math.max(0, h - 3)));
+          if (xx % 13 === 0 && h > 10) {
+            tCtx.fillStyle = '#4ade80';
+            tCtx.fillRect(xx, top + 8, 2, 4);
+          }
+        } else if (theme === 'concrete') {
+          tCtx.fillStyle = '#334155'; tCtx.fillRect(xx, top, 1.5, h);
+          if (h > 22) {
+            for (let sy = top + 18; sy < WATER_Y; sy += 28) {
+              tCtx.fillStyle = (sy % 56 < 28) ? '#475569' : '#263345';
+              tCtx.fillRect(xx, sy, 1.5, Math.min(12, WATER_Y - sy));
+            }
+            tCtx.fillStyle = '#64748b'; tCtx.fillRect(xx, top + 9, 1.5, Math.min(14, h - 9));
+          }
+          tCtx.fillStyle = Math.floor((xx + Math.sin(xx * 0.01) * 4) / 14) % 2 === 0 ? '#facc15' : '#1e293b';
+          tCtx.fillRect(xx, top + 3, 1.5, Math.min(7, Math.max(0, h - 3)));
         } else if (theme === 'granite') {
           tCtx.fillStyle = '#334155'; tCtx.fillRect(xx, top, 1.5, h);
-          if ((xx + top) % 21 < 10 && h > 18) { tCtx.fillStyle = '#475569'; tCtx.fillRect(xx, top + 14, 1.5, Math.min(42, h - 14)); }
-          tCtx.fillStyle = '#cbd5e1'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(7, Math.max(0, h - 3)));
+          for (let sy = top + 16 + strataShift; sy < WATER_Y; sy += 24) {
+            tCtx.fillStyle = (sy + xx) % 30 < 14 ? '#475569' : '#64748b';
+            tCtx.fillRect(xx, sy, 1.5, Math.min(11, WATER_Y - sy));
+          }
+          tCtx.fillStyle = '#cbd5e1'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(8, Math.max(0, h - 3)));
+          tCtx.fillStyle = '#f8fafc'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(3, Math.max(0, h - 3)));
         } else {
-          tCtx.fillStyle = '#7c2d12'; tCtx.fillRect(xx, top, 1.5, h);
-          if (h > 20) { tCtx.fillStyle = '#9a3412'; tCtx.fillRect(xx, top + 10, 1.5, Math.min(34, h - 10)); }
+          // Sandstone / warm terracotta limestone strata
+          tCtx.fillStyle = '#6d2e1b'; tCtx.fillRect(xx, top, 1.5, h);
+          if (h > 20) {
+            for (let sy = top + 18 + strataShift; sy < WATER_Y; sy += 20) {
+              tCtx.fillStyle = (sy % 40 < 20) ? '#9a3412' : '#7c2d12';
+              tCtx.fillRect(xx, sy, 1.5, Math.min(10, WATER_Y - sy));
+            }
+            tCtx.fillStyle = '#b45309'; tCtx.fillRect(xx, top + 10, 1.5, Math.min(10, h - 10));
+          }
           tCtx.fillStyle = '#4d7c0f'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(8, Math.max(0, h - 3)));
+          tCtx.fillStyle = '#a3e635'; tCtx.fillRect(xx, top + 3, 1.5, Math.min(3, Math.max(0, h - 3)));
         }
-        tCtx.fillStyle = '#141c27'; tCtx.fillRect(xx, top, 1.5, Math.min(3, h));
+        // Crisp #090d16 comic ink top outline
+        tCtx.fillStyle = '#090d16'; tCtx.fillRect(xx, top, 1.5, Math.min(3.5, h));
       }
     }
 
@@ -276,18 +350,20 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       tCtx.save();
       if (kind === 'stone_bridge' || kind === 'sandstone_wall') {
         const isSand = kind === 'sandstone_wall';
-        tCtx.fillStyle = isSand ? '#9f3a28' : '#94a3b8';
+        tCtx.fillStyle = isSand ? '#9f3a28' : '#7f8c9b';
         tCtx.fillRect(x, y, w, h);
-        tCtx.fillStyle = isSand ? '#b94e34' : '#cbd5e1';
-        tCtx.fillRect(x, y, w, Math.min(7, h));
-        tCtx.strokeStyle = 'rgba(20,28,39,0.35)';
-        tCtx.lineWidth = 1.4;
+        tCtx.fillStyle = isSand ? '#c85a3a' : '#cbd5e1';
+        tCtx.fillRect(x, y, w, Math.min(8, h));
+        tCtx.fillStyle = isSand ? '#fde68a' : '#f1f5f9';
+        tCtx.fillRect(x, y + 1, w, Math.min(2.5, h));
+        tCtx.strokeStyle = 'rgba(9,13,22,0.42)';
+        tCtx.lineWidth = 1.6;
         for (let yy = y + 9; yy < y + h; yy += 11) { tCtx.beginPath(); tCtx.moveTo(x, yy); tCtx.lineTo(x + w, yy); tCtx.stroke(); }
         for (let xx = x + 16; xx < x + w; xx += 24) { tCtx.beginPath(); tCtx.moveTo(xx, y); tCtx.lineTo(xx, y + h); tCtx.stroke(); }
       } else if (kind === 'iron_bridge') {
         tCtx.fillStyle = '#1e5b4f'; tCtx.fillRect(x, y, w, h);
         tCtx.fillStyle = '#2dd4bf'; tCtx.fillRect(x, y, w, 4);
-        tCtx.strokeStyle = '#0f172a'; tCtx.lineWidth = 1.7;
+        tCtx.strokeStyle = '#090d16'; tCtx.lineWidth = 1.8;
         for (let xx = x + 6; xx < x + w - 6; xx += 20) {
           tCtx.beginPath(); tCtx.moveTo(xx, y + 2); tCtx.lineTo(xx + 15, y + h - 2);
           tCtx.moveTo(xx + 15, y + 2); tCtx.lineTo(xx, y + h - 2); tCtx.stroke();
@@ -297,7 +373,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         const hi = kind === 'girder_yellow' ? '#fef08a' : '#fca5a5';
         tCtx.fillStyle = main; tCtx.fillRect(x, y, w, h);
         tCtx.fillStyle = hi; tCtx.fillRect(x, y + 1, w, 4);
-        tCtx.strokeStyle = '#141c27'; tCtx.lineWidth = 2;
+        tCtx.strokeStyle = '#090d16'; tCtx.lineWidth = 2;
         for (let xx = x + 8; xx < x + w - 10; xx += 18) {
           tCtx.beginPath(); tCtx.moveTo(xx, y + 3); tCtx.lineTo(xx + 13, y + h - 3); tCtx.lineTo(xx + 18, y + 3); tCtx.stroke();
         }
@@ -320,9 +396,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         tCtx.fillStyle = colors[0]; tCtx.fillRect(x, y, w, h);
         tCtx.fillStyle = colors[1];
         for (let xx = x + 7; xx < x + w - 7; xx += 12) tCtx.fillRect(xx, y + 5, 5, h - 10);
-        tCtx.fillStyle = 'rgba(255,255,255,0.24)'; tCtx.fillRect(x + 2, y + 2, w - 4, 4);
+        tCtx.fillStyle = 'rgba(255,255,255,0.28)'; tCtx.fillRect(x + 2, y + 2, w - 4, 4);
       }
-      tCtx.strokeStyle = '#141c27'; tCtx.lineWidth = 2.8;
+      tCtx.strokeStyle = '#090d16'; tCtx.lineWidth = 3;
       tCtx.strokeRect(x + 1, y + 1, w - 2, h - 2);
       tCtx.restore();
     }
@@ -430,6 +506,40 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       return { x: fx, y: findGroundY(fx, 40) - 14 };
     }
 
+    function hasSolidFooting(x, footY, halfW = 14) {
+      for (let ox = -halfW; ox <= halfW; ox += 4) {
+        if (!isSolid(x + ox, footY) && !isSolid(x + ox, footY + 1)) return false;
+      }
+      return true;
+    }
+
+    function pickNpcSpawn(xMin, xMax, existing) {
+      const candidates = [];
+      for (let xx = Math.round(xMin); xx <= Math.round(xMax); xx += 16) {
+        const ys = getSurfaceYs(xx);
+        for (const sy of ys) {
+          // Elevated solid platform well above water
+          if (sy < 110 || sy > WATER_Y - 72) continue;
+          if (!hasSolidFooting(xx, sy, 14)) continue;
+          candidates.push({ x: xx, y: sy - 14 });
+        }
+      }
+      for (const minDist of [92, 56]) {
+        const filtered = candidates.filter((c) => existing.every((e) => Math.hypot(c.x - e.x, c.y - e.y) >= minDist));
+        if (filtered.length > 0) {
+          // Slight preference for elevated upper-mid platforms
+          filtered.sort((a, b) => (a.y + Math.random() * 140) - (b.y + Math.random() * 140));
+          return filtered[0];
+        }
+      }
+      // Guaranteed elevated platform safety net inside mid-arena bounds
+      const platW = 96;
+      const platX = Math.max(360, Math.min(WORLD_W - 360 - platW, Math.round((xMin + xMax) / 2 - platW / 2)));
+      const platY = existing.some((e) => Math.abs(e.x - (platX + platW / 2)) < 90 && e.y < 320) ? 236 : 290;
+      drawPlatform(platX, platY, platW, 18, 'stone_bridge');
+      return { x: platX + platW / 2, y: platY - 14 };
+    }
+
     function buildUsable(pl) {
       const set = new Set(['faust']);
       for (const wid of pl.weapons || []) {
@@ -458,19 +568,68 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     const pSp = pickSpawn(arena.leftSpawnXs);
     const mSp = pickSpawn(arena.rightSpawnXs);
 
+    // Preserve unarmed-only melee rule faithfully when launchWormsUnarmedTest launches with only fists
+    const isUnarmedOnlyMatch =
+      (!Array.isArray(prolloPlayer.weapons) || prolloPlayer.weapons.every((w) => isMeleeWeapon(w))) &&
+      (!Array.isArray(mausiPlayer.weapons) || mausiPlayer.weapons.every((w) => isMeleeWeapon(w)));
+
+    const chosenNpcFactions = pickNpcFactions(2);
+    const validRangedPool = RANGED_DROP_POOL.filter((id) => weaponsCatalog[id]);
+    const npc1Sp = pickNpcSpawn(380, 610, [pSp, mSp]);
+    const npc2Sp = pickNpcSpawn(670, 900, [pSp, mSp, npc1Sp]);
+
+    function makeNpcFighter(id, faction, sp, facing) {
+      const usableWeapons = new Set(['faust']);
+      const crateAmmo = {};
+      if (!isUnarmedOnlyMatch && validRangedPool.length > 0) {
+        const rolled = validRangedPool[Math.floor(Math.random() * validRangedPool.length)];
+        usableWeapons.add(rolled);
+        crateAmmo[rolled] = 6;
+      }
+      const maxHp = 85;
+      return {
+        id,
+        label: faction.name,
+        factionTag: faction.tag,
+        factionHat: faction.hat,
+        factionSuit: faction.suit,
+        factionSkin: faction.skin,
+        factionAccent: faction.accent,
+        isNpc: true,
+        x: sp.x,
+        y: sp.y,
+        vx: 0,
+        vy: 0,
+        onGround: true,
+        hp: maxHp,
+        maxHp,
+        aimDeg: facing === 1 ? 46 : 134,
+        facing,
+        color: faction.color,
+        usableWeapons,
+        crateAmmo,
+        walkPhase: 0,
+        hasShield: false,
+        doubleDmgQueued: false,
+        doubleDmgActive: false,
+      };
+    }
+
     const fighters = [
       {
-        id: 'prollo', label: prolloPlayer.shortName || 'Prollo', x: pSp.x, y: pSp.y, vx: 0, vy: 0, onGround: true,
+        id: 'prollo', label: prolloPlayer.shortName || 'Prollo', factionTag: 'P1', isNpc: false, x: pSp.x, y: pSp.y, vx: 0, vy: 0, onGround: true,
         hp: pHp, maxHp: pHp, aimDeg: 42, facing: 1, color: '#f59e0b',
         usableWeapons: buildUsable(prolloPlayer), crateAmmo: {},
         walkPhase: 0, hasShield: false, doubleDmgQueued: false, doubleDmgActive: false,
       },
       {
-        id: 'mausi', label: mausiPlayer.shortName || 'Mausi', x: mSp.x, y: mSp.y, vx: 0, vy: 0, onGround: true,
+        id: 'mausi', label: mausiPlayer.shortName || 'Mausi', factionTag: 'P2', isNpc: false, x: mSp.x, y: mSp.y, vx: 0, vy: 0, onGround: true,
         hp: mHp, maxHp: mHp, aimDeg: 138, facing: -1, color: '#ec4899',
         usableWeapons: buildUsable(mausiPlayer), crateAmmo: {},
         walkPhase: 0, hasShield: false, doubleDmgQueued: false, doubleDmgActive: false,
       },
+      makeNpcFighter('npc_gang_1', chosenNpcFactions[0], npc1Sp, 1),
+      makeNpcFighter('npc_gang_2', chosenNpcFactions[1], npc2Sp, -1),
     ];
 
     const clouds = [
@@ -526,7 +685,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           <div>
             <h2 style="font-size:17px; color:#fbbf24; margin:0;">💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!</h2>
             <span id="wm-sub-hint" style="font-size:12px; color:var(--text-secondary);">
-              1280×600 Arena · Fäuste = reiner Nahkampf · 🔫 Waffen-Kisten fallen vom Himmel!
+              1280×600 Arena · 4-Fraktionen-Artillerie · ${chosenNpcFactions[0].name} &amp; ${chosenNpcFactions[1].name}
             </span>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -537,16 +696,17 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           </div>
         </div>
         <div class="modal-body" style="gap:7px; padding:9px 12px;">
-          <div class="minigame-hud-bar" style="flex-direction:column; align-items:stretch; gap:6px; font-size:14px; font-weight:700;">
+          <div class="minigame-hud-bar" style="flex-direction:column; align-items:stretch; gap:6px; font-size:13.5px; font-weight:700;">
+            <div id="wm-faction-strip" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;"></div>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <span id="wm-turn">🎯 Am Zug</span>
               <div style="display:inline-flex; align-items:center; gap:7px;">
                 <span id="wm-steps-label">👟 Schritte: 100%</span>
-                <div style="width:86px; height:10px; background:#0f172a; border:1.5px solid #141c27; border-radius:999px; overflow:hidden;">
+                <div style="width:86px; height:10px; background:#0f172a; border:1.5px solid #090d16; border-radius:999px; overflow:hidden;">
                   <div id="wm-steps-bar" style="width:100%; height:100%; background:#10b981;"></div>
                 </div>
               </div>
-              <span id="wm-wind">💨 Wind: 0</span>
+              <span id="wm-wind" style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#0f172a; border:2.5px solid #38bdf8; box-shadow:2px 2px 0 #090d16; color:#fef08a; font-size:12.5px; font-weight:900; letter-spacing:0.3px;">💨 Wind: 0</span>
             </div>
             <div id="wm-weapon-bar" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
           </div>
@@ -583,19 +743,20 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     canvas.height = Math.round(VIEW_H * dpr);
     readyOverlay = mountReadyOverlay(stageEl, {
       title: 'Kaimauer-Krach',
-      badge: twoPlayer ? '2P DUELL' : '1P vs. KI',
+      badge: twoPlayer ? '2P + 2 NPC GANGS' : '4-FRAKTIONEN-CHAOS',
       playerColor: '#facc15',
       playerLabel: 'DEIN TEAM: GOLDENE HELME',
       accentColor: '#facc15',
       controls: [
         `${formatKeyLabel(bInit.p1.left)}/${formatKeyLabel(bInit.p1.right)} Laufen · ${formatKeyLabel(bInit.p1.aimUp)}/${formatKeyLabel(bInit.p1.aimDown)} Winkel`,
         `${formatKeyLabel(bInit.p1.jump)} Sprung · ${formatKeyLabel(bInit.p1.backflip)} Salto · ${formatKeyLabel(bInit.p1.fire)} Feuer / Schlag`,
-        'Waffen-Kisten fallen vom Himmel!',
+        `Gangs: ${chosenNpcFactions[0].name} & ${chosenNpcFactions[1].name}`,
       ],
       onStart: () => {
         lastTime = performance.now();
       },
     });
+    const elFactionStrip = container.querySelector('#wm-faction-strip');
     const elTurn = container.querySelector('#wm-turn');
     const elStepsLbl = container.querySelector('#wm-steps-label');
     const elStepsBar = container.querySelector('#wm-steps-bar');
@@ -621,19 +782,45 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (!f.usableWeapons.has(selectedWpn) || (f.crateAmmo[selectedWpn] !== undefined && f.crateAmmo[selectedWpn] <= 0)) {
         selectedWpn = pickBestWeapon(f);
       }
+      if (elFactionStrip) {
+        elFactionStrip.innerHTML = fighters
+          .map((ft, idx) => {
+            const dead = ft.hp <= 0;
+            const act = idx === activeIdx && !dead;
+            const pctHp = Math.max(0, Math.min(100, Math.round((ft.hp / Math.max(1, ft.maxHp)) * 100)));
+            const barColor = pctHp > 45 ? '#22c55e' : pctHp > 20 ? '#f59e0b' : '#ef4444';
+            return `<div style="display:flex; flex-direction:column; gap:2px; padding:4px 7px; border-radius:7px; background:${dead ? 'rgba(15,23,42,0.5)' : 'rgba(15,23,42,0.92)'}; border:2px solid ${act ? '#fde047' : ft.color}; box-shadow:${act ? '0 0 0 1px #090d16, 2px 2px 0 #090d16' : '1px 1px 0 #090d16'}; opacity:${dead ? '0.45' : '1'};">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:11px; line-height:1.1;">
+                <span style="display:inline-flex; align-items:center; gap:4px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  <span style="background:${ft.color}; color:#fff; border:1.5px solid #090d16; border-radius:4px; padding:0 4px; font-size:9.5px; font-weight:900; flex-shrink:0;">${ft.factionTag || '??'}</span>
+                  <strong style="color:${act ? '#fef08a' : '#f8fafc'}; overflow:hidden; text-overflow:ellipsis;">${ft.label}</strong>
+                </span>
+                <span style="font-family:monospace; font-size:11px; font-weight:800; color:${dead ? '#94a3b8' : '#e2e8f0'}; flex-shrink:0;">${dead ? 'KO' : ft.hp}</span>
+              </div>
+              <div style="height:6px; background:#090d16; border-radius:999px; overflow:hidden; border:1px solid #334155;">
+                <div style="width:${pctHp}%; height:100%; background:${dead ? '#475569' : barColor};"></div>
+              </div>
+            </div>`;
+          })
+          .join('');
+      }
+
       const wDef = weaponsCatalog[selectedWpn] || weaponsCatalog.faust;
       const meleeTag = isMeleeWeapon(selectedWpn) ? ' (NAHKAMPF!)' : '';
       const ammoTxt = f.crateAmmo[selectedWpn] !== undefined ? ` [${f.crateAmmo[selectedWpn]}×]` : '';
       const flags = [];
       if (f.doubleDmgActive) flags.push('💥2×');
       if (f.hasShield) flags.push('🛡️');
-      elTurn.textContent = `🎯 ${f.label}${flags.length ? ' ' + flags.join(' ') : ''} (${Math.round(f.aimDeg)}°) · ${wDef.emoji} ${wDef.shortName}${ammoTxt}${meleeTag}`;
+      elTurn.textContent = `🎯 Rd.${roundNum}/${MAX_ROUNDS} · ${f.label}${flags.length ? ' ' + flags.join(' ') : ''} (${Math.round(f.aimDeg)}°) · ${wDef.emoji} ${wDef.shortName}${ammoTxt}${meleeTag}`;
 
       const pct = Math.max(0, Math.min(100, Math.round((stepsLeft / STEP_BUDGET) * 100)));
       elStepsLbl.textContent = `👟 Schritte: ${pct}%`;
       elStepsBar.style.width = `${pct}%`;
       elStepsBar.style.background = pct > 45 ? '#10b981' : pct > 15 ? '#f59e0b' : '#ef4444';
-      elWind.textContent = `💨 Wind: ${wind > 4 ? '➡️' : wind < -4 ? '⬅️' : '⏺️'} ${Math.abs(wind)}`;
+      const wDir = wind > 4 ? '▶▶' : wind < -4 ? '◀◀' : '●';
+      const wCol = Math.abs(wind) >= 28 ? '#f97316' : Math.abs(wind) >= 12 ? '#facc15' : '#38bdf8';
+      elWind.style.borderColor = wCol;
+      elWind.textContent = `WIND ${wDir} ${Math.abs(wind)}`;
 
       const b = activeBindings();
       elJumpBtn.textContent = `🦘 Sprung [${formatKeyLabel(b.jump)}]`;
@@ -686,11 +873,87 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       });
     }
 
+    function getLivingFighters() {
+      return fighters.filter((f) => f.hp > 0);
+    }
+
+    function pickNearestRival(att) {
+      const rivals = fighters.filter((f) => f.hp > 0 && f.id !== att.id);
+      if (rivals.length === 0) return null;
+      rivals.sort((a, b) => Math.hypot(a.x - att.x, a.y - att.y) - Math.hypot(b.x - att.x, b.y - att.y));
+      return rivals[0];
+    }
+
+    function shouldFinishMatch() {
+      const living = getLivingFighters();
+      if (living.length <= 1) return true;
+      // If both human/rival main factions are eliminated, remaining NPC gang wins
+      if (fighters[0].hp <= 0 && fighters[1].hp <= 0) return true;
+      // In 1P mode, end promptly if active starter is eliminated
+      const starterF = fighters.find((f) => f.id === starterId);
+      if (!twoPlayer && starterF && starterF.hp <= 0) return true;
+      if (roundNum > MAX_ROUNDS) return true;
+      return false;
+    }
+
+    function clearAiTimers() {
+      if (aiTimeout) { clearTimeout(aiTimeout); aiTimeout = null; }
+      if (aiSafetyTimeout) { clearTimeout(aiSafetyTimeout); aiSafetyTimeout = null; }
+    }
+
+    function solveBallisticShot(att, target, wpnId) {
+      const wDef = weaponsCatalog[wpnId] || weaponsCatalog.pistole;
+      const fs = wDef.fireStyle;
+      const isSniper = fs === 'sniper';
+      const grav = isSniper ? 175 : 410;
+      const windAx = isSniper ? wind * 0.35 : wind * 1.55;
+      const speedMult = fs === 'rpg' ? 1.05 : fs === 'railgun' ? 1.75 : isSniper ? 1.48 : 1.0;
+      const dir = target.x >= att.x ? 1 : -1;
+
+      const angles = dir === 1 ? [24, 34, 44, 54, 64, 72] : [156, 146, 136, 126, 116, 108];
+      const powers = [36, 48, 60, 72, 84, 96];
+
+      let best = { aimDeg: dir === 1 ? 46 : 134, power: 64, err: Infinity };
+      const simDt = 0.055;
+      for (const ang of angles) {
+        const rad = (ang * Math.PI) / 180;
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        for (const pwr of powers) {
+          const sp = (290 + pwr * 5.6) * speedMult;
+          let sx = att.x + cosA * 24;
+          let sy = att.y - sinA * 24;
+          let vx = cosA * sp;
+          let vy = -sinA * sp;
+          let minErr = Infinity;
+          for (let step = 0; step < 52; step++) {
+            vx += windAx * simDt;
+            vy += grav * simDt;
+            sx += vx * simDt;
+            sy += vy * simDt;
+            const d = Math.hypot(sx - target.x, sy - target.y);
+            if (d < minErr) minErr = d;
+            if (d < 22) break;
+            if (sx < -40 || sx > WORLD_W + 40 || sy >= WATER_Y) break;
+            if (step >= 2 && sy >= 0 && isSolid(sx, sy)) break;
+          }
+          if (minErr < best.err) best = { aimDeg: ang, power: pwr, err: minErr };
+        }
+      }
+      // Apply slight fair jitter so AI shots feel lively & beatable
+      const jitterDeg = (Math.random() - 0.5) * 7.5;
+      const jitterPwr = (Math.random() - 0.5) * 9;
+      return {
+        aimDeg: Math.max(8, Math.min(172, best.aimDeg + jitterDeg)),
+        power: Math.max(26, Math.min(98, best.power + jitterPwr)),
+      };
+    }
+
     function collectCrate(crate, collector) {
       if (crate.collected) return;
       crate.collected = true;
       const target = collector || fighters[activeIdx];
-      const other = fighters[target === fighters[0] ? 1 : 0];
+      const other = pickNearestRival(target) || fighters[target === fighters[0] ? 1 : 0];
       const def = crate.def;
 
       for (let i = 0; i < 16; i++) {
@@ -722,7 +985,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         banner = { title: def.bannerTitle, sub: `${target.label}: ${def.bannerSub}`, color: def.accentColor, timer: 2.6 };
       } else if (def.kind === 'cash') {
         sound?.cashRegister?.();
-        cashBonus[target.id] += 450;
+        cashBonus[target.id] = (cashBonus[target.id] || 0) + 450;
         banner = { title: def.bannerTitle, sub: `${target.label}: ${def.bannerSub}`, color: def.accentColor, timer: 2.6 };
       } else if (def.kind === 'airstrike') {
         sound?.siren?.();
@@ -738,6 +1001,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
             isAirstrike: true,
           });
         });
+        flightTimer = 0;
         banner = { title: def.bannerTitle, sub: `${target.label}: ${def.bannerSub}`, color: def.accentColor, timer: 2.6 };
       }
       updateHud();
@@ -765,7 +1029,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
       for (const f of fighters) {
         const dist = Math.hypot(f.x - ex, f.y - ey);
-        if (dmg > 0 && dist < radius + 26) {
+        if (dmg > 0 && f.hp > 0 && dist < radius + 26) {
           let hit = Math.max(6, Math.round(dmg * (1 - dist / (radius + 32))));
           if (f.hasShield) {
             hit = Math.max(3, Math.round(hit * 0.5));
@@ -783,6 +1047,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         }
         applyGravitySnap(f);
       }
+      updateHud();
     }
 
     function doJump(kind = 'forward') {
@@ -804,14 +1069,15 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
 
     function performMeleeStrike(att, wpnId, dmgMult) {
       const def = weaponsCatalog[wpnId] || weaponsCatalog.faust;
-      const other = fighters[activeIdx === 0 ? 1 : 0];
+      const other = pickNearestRival(att);
       const range = wpnId === 'faust' ? 62 : 74;
-      const dist = Math.hypot(other.x - att.x, other.y - att.y);
+      const dist = other ? Math.hypot(other.x - att.x, other.y - att.y) : Infinity;
 
       phase = 'flight';
+      flightTimer = 0;
       blasts.push({ x: att.x + att.facing * 26, y: att.y - 4, r: 8, maxR: wpnId === 'faust' ? 30 : 38, life: 0.25, melee: true });
 
-      if (dist <= range && other.hp > 0) {
+      if (other && dist <= range && other.hp > 0) {
         let baseDmg = wpnId === 'faust' ? 28 : Math.min(48, Math.max(26, Math.round((def.combatPower || 24) * 1.15)));
         let hit = baseDmg * dmgMult;
         if (other.hasShield) {
@@ -819,7 +1085,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           other.hasShield = false;
           statusMsg = `🛡️ ${other.label} blockt den ${def.shortName}-Treffer auf -${hit} HP!`;
         } else {
-          statusMsg = `👊 BOOM! ${att.label} trifft ${other.label} mit ${def.shortName} (-${hit} HP)!`;
+          statusMsg = `👊 ${att.label} trifft ${other.label} mit ${def.shortName} (-${hit} HP)!`;
         }
         other.hp = Math.max(0, other.hp - hit);
         other.vx = (other.x >= att.x ? 1 : -1) * 265;
@@ -831,12 +1097,14 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           particles.push({ x: other.x, y: other.y - 4, vx: Math.cos(ang) * 140, vy: Math.sin(ang) * 140 - 40, color: '#fde047', life: 0.45 });
         }
       } else {
-        statusMsg = `💨 WHIFF! Zu weit weg für ${def.shortName} – geh/spring nah ran oder schnapp dir eine 🔫 Waffen-Kiste!`;
+        statusMsg = `💨 Zu weit weg für ${def.shortName} – geh/spring nah ran oder schnapp dir eine 🔫 Waffen-Kiste!`;
         banner = { title: '💨 DANEBEN! (NUR NAHKAMPF)', sub: `Fäuste schießen nicht – max. ${range}px Reichweite!`, color: '#94a3b8', timer: 1.9 };
         sound?.tone?.(180, 0.12, 'sawtooth', 0.05);
       }
-      // Pause briefly before advancing turn so the player sees the punch/whiff!
+      updateHud();
+      clearAiTimers();
       aiTimeout = setTimeout(() => {
+        aiTimeout = null;
         if (!finished && !destroyed) nextTurn();
       }, 650);
     }
@@ -846,6 +1114,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       const att = fighters[activeIdx];
       const dmgMult = att.doubleDmgActive ? 2 : 1;
       att.doubleDmgActive = false;
+      clearAiTimers();
 
       // IMPORTANT: Fists & pure melee weapons NEVER shoot projectiles!
       if (isMeleeWeapon(selectedWpn)) {
@@ -899,6 +1168,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         projectiles.push({ x: att.x + Math.cos(rad) * 22, y: att.y - Math.sin(rad) * 22, vx: Math.cos(rad) * speed, vy: -Math.sin(rad) * speed, weaponId: selectedWpn, radius: 32, dmg: Math.max(24, Math.min(44, wDef.combatPower || 30)) * dmgMult });
       }
       phase = 'flight';
+      flightTimer = 0;
       updateHud();
     }
 
@@ -956,24 +1226,31 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (finished || phase === 'done') return;
       finished = true;
       phase = 'done';
+      clearAiTimers();
       readyOverlay?.destroy();
       sound?.loveFanfare?.();
-      const winner = fighters[0].hp >= fighters[1].hp ? 'prollo' : 'mausi';
+      const sorted = [...fighters].sort((a, b) => b.hp - a.hp || (a.id === starterId ? -1 : 1));
+      const winFighter = sorted[0];
+      const winner = winFighter.id;
       const starterWon = winner === starterId;
       finishPayload = {
         winner,
+        winnerLabel: winFighter.label,
         prolloHp: fighters[0].hp,
         mausiHp: fighters[1].hp,
+        aliveFactions: getLivingFighters().length,
+        roundNum,
         twoPlayer,
         loveBonus: starterWon ? 380 : 0,
-        cashPrize: starterWon ? 290 + cashBonus[winner] : cashBonus[starterId],
+        cashPrize: starterWon ? 290 + (cashBonus[winner] || 0) : (cashBonus[starterId] || 0),
       };
+      updateHud();
       if (elEndBar) {
-        const winLabel = winner === 'prollo' ? fighters[0].label : fighters[1].label;
+        const winLabel = winFighter.label;
         elEndBar.style.display = 'flex';
-        elEndBar.style.borderColor = starterWon ? '#4ade80' : '#f472b6';
+        elEndBar.style.borderColor = starterWon ? '#4ade80' : winFighter.color || '#f472b6';
         elEndBar.innerHTML = `
-          <span style="font-size:14.5px; font-weight:800; color:${starterWon ? '#4ade80' : '#fbcfe8'};">🏆 ${winLabel} gewinnt Love Worms! (${fighters[0].hp} vs. ${fighters[1].hp} HP)</span>
+          <span style="font-size:14.5px; font-weight:800; color:${starterWon ? '#4ade80' : '#fbcfe8'};">🏆 ${winLabel} gewinnt Love Worms 2.0! (${fighters[0].hp} vs. ${fighters[1].hp} HP · ${chosenNpcFactions[0].tag} ${fighters[2].hp} / ${chosenNpcFactions[1].tag} ${fighters[3].hp})</span>
           <button type="button" id="wm-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald kb-focus" style="padding:8px 22px; font-size:15px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>
         `;
         const exitBtn = elEndBar.querySelector('#wm-exit-btn');
@@ -1034,20 +1311,35 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       };
       statusMsg = `${def.emoji} ${def.name} feuert ${def.moveName || 'Elementar-Schlag'}!`;
       phase = 'flight';
+      flightTimer = 0;
       updateHud();
     }
 
     function nextTurn() {
-      if (fighters[0].hp <= 0 || fighters[1].hp <= 0) {
+      clearAiTimers();
+      if (shouldFinishMatch()) {
         finishMatch();
         return;
       }
-      activeIdx = activeIdx === 0 ? 1 : 0;
+      const prevIdx = activeIdx;
+      for (let step = 1; step <= fighters.length; step++) {
+        const cand = (activeIdx + step) % fighters.length;
+        if (fighters[cand].hp > 0) {
+          activeIdx = cand;
+          break;
+        }
+      }
+      if (activeIdx <= prevIdx) roundNum++;
       turnNum++;
+      if (shouldFinishMatch()) {
+        finishMatch();
+        return;
+      }
+
       stepsLeft = STEP_BUDGET;
       if (pokeCooldownTurns > 0) pokeCooldownTurns--;
       wind = Math.round((Math.random() - 0.5) * 90);
-      // Drop a crate every turn if unarmed, else every 2nd turn!
+      // Drop a crate every turn if active faction is unarmed (or not unarmed test), else every 2nd turn
       const unarmedNow = !hasRangedWeapon(fighters[activeIdx], weaponsCatalog);
       if (unarmedNow || turnNum % 2 === 0) spawnCrate(unarmedNow);
 
@@ -1056,35 +1348,53 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       selectedWpn = pickBestWeapon(f);
       updateHud();
 
-      if (!twoPlayer && f.id !== starterId) {
+      const isAiControlled = f.isNpc || (!twoPlayer && f.id !== starterId);
+      if (isAiControlled) {
         phase = 'ai_think';
-        statusMsg = `🤖 ${f.label} überlegt…`;
+        const icon = f.isNpc ? `[${f.factionTag}]` : '🤖';
+        statusMsg = `${icon} ${f.label} berechnet Artillerie-Winkel…`;
+        // Hard safety timeout so an AI turn can never hang
+        aiSafetyTimeout = setTimeout(() => {
+          aiSafetyTimeout = null;
+          if (!destroyed && !finished && phase === 'ai_think') {
+            projectiles = [];
+            nextTurn();
+          }
+        }, 4200);
         aiTimeout = setTimeout(() => {
-          if (destroyed || phase !== 'ai_think') return;
-          const opp = fighters[activeIdx === 0 ? 1 : 0];
-          const wpnCrate = crates.find((c) => !c.collected && c.def.kind === 'weapon');
+          aiTimeout = null;
+          if (destroyed || finished || phase !== 'ai_think') return;
+          const opp = pickNearestRival(f);
+          if (!opp) { finishMatch(); return; }
+          const wpnCrate = !isUnarmedOnlyMatch ? crates.find((c) => !c.collected && c.def.kind === 'weapon') : null;
           if (!hasRangedWeapon(f, weaponsCatalog) && wpnCrate) {
             const dx = wpnCrate.x - f.x;
             f.facing = dx >= 0 ? 1 : -1;
             walk(Math.sign(dx) * Math.min(90, Math.abs(dx)), false);
-            if (Math.hypot(wpnCrate.x - f.x, wpnCrate.y - f.y) < 120) doJump('forward');
-            statusMsg = `🤖 ${f.label} rennt zur 🔫 Waffen-Kiste!`;
+            if (Math.hypot(wpnCrate.x - f.x, wpnCrate.y - f.y) < 120) {
+              f.onGround = false;
+              f.vx = f.facing * 165;
+              f.vy = -300;
+            }
+            statusMsg = `${icon} ${f.label} rückt zur 🔫 Waffen-Kiste vor!`;
             aiTimeout = setTimeout(() => {
-              if (!destroyed && phase === 'ai_think') nextTurn();
+              aiTimeout = null;
+              if (!destroyed && !finished && phase === 'ai_think') nextTurn();
             }, 900);
             return;
           }
           const dx = opp.x - f.x;
           f.facing = dx >= 0 ? 1 : -1;
           if (isMeleeWeapon(selectedWpn)) {
-            walk(Math.sign(dx) * Math.min(90, Math.abs(dx) - 24), false);
+            walk(Math.sign(dx) * Math.min(90, Math.max(0, Math.abs(dx) - 24)), false);
             fireWeapon(60);
           } else {
-            f.aimDeg = (dx >= 0 ? 48 : 132) + (Math.random() * 14 - 7);
-            const pwr = Math.min(96, Math.max(30, Math.abs(dx) * 0.082 - (f.y - opp.y) * 0.04 - wind * 0.12));
-            fireWeapon(pwr);
+            const shot = solveBallisticShot(f, opp, selectedWpn);
+            f.aimDeg = shot.aimDeg;
+            statusMsg = `${icon} ${f.label} zielt auf ${opp.label} (${Math.round(shot.aimDeg)}°, ${Math.round(shot.power)}%)!`;
+            fireWeapon(shot.power);
           }
-        }, 720);
+        }, f.isNpc ? 680 : 720);
       } else {
         phase = 'aim';
         statusMsg = isMeleeWeapon(selectedWpn)
@@ -1266,8 +1576,13 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
           }
           if (f.y >= WATER_Y - 4) {
             f.hp = 0;
-            statusMsg = `🌊 PLATSCH! ${f.label} ist${arena.waterLabel} gestürzt!`;
-            finishMatch();
+            statusMsg = `🌊 ${f.label} ist${arena.waterLabel} gestürzt!`;
+            updateHud();
+            if (shouldFinishMatch()) {
+              finishMatch();
+            } else if (fighters[activeIdx] === f && !aiTimeout) {
+              nextTurn();
+            }
           }
         }
       }
@@ -1286,6 +1601,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
 
       if (phase === 'flight' && projectiles.length > 0) {
+        flightTimer += dt;
         const aliveP = [];
         for (const pr of projectiles) {
           const isSniper = weaponsCatalog[pr.weaponId]?.fireStyle === 'sniper' && !pr.isAirstrike;
@@ -1312,8 +1628,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
             aliveP.push(pr);
           }
         }
-        projectiles = aliveP;
+        projectiles = flightTimer > 5.5 ? [] : aliveP;
         if (projectiles.length === 0 && !aiTimeout) {
+          flightTimer = 0;
           nextTurn();
         }
       }
@@ -1339,7 +1656,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       ctx.save();
       ctx.translate(f.x, f.y);
       const isProllo = f.id === 'prollo';
-      const skin = isProllo ? '#eab676' : '#f5cba7';
+      const isMausi = f.id === 'mausi';
+      const skin = f.isNpc ? (f.factionSkin || '#e0ac69') : (isProllo ? '#eab676' : '#f5cba7');
+      const suitColor = f.isNpc ? (f.factionSuit || f.color) : (isProllo ? '#111827' : '#db2777');
 
       if (f.hasShield) {
         ctx.beginPath(); ctx.arc(0, -2, 22 + Math.cos(now / 140) * 2, 0, Math.PI * 2);
@@ -1354,19 +1673,102 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       // Body
       ctx.save();
       ctx.scale(f.facing, 1);
-      roundRectPath(ctx, -7, -9, 14, 15, 4);
-      ctx.fillStyle = isProllo ? '#111827' : '#db2777'; ctx.fill();
-      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2; ctx.stroke();
+      roundRectPath(ctx, -7.5, -9, 15, 15, 4);
+      ctx.fillStyle = suitColor; ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+
+      // Faction torso accent
+      if (f.isNpc) {
+        if (f.factionHat === 'quiff') {
+          // Sharp red tie
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath(); ctx.moveTo(1, -8); ctx.lineTo(4, -2); ctx.lineTo(2, 4); ctx.lineTo(0, -2); ctx.closePath(); ctx.fill();
+        } else if (f.factionHat === 'tracht') {
+          // Bavarian lederhosen suspenders
+          ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(-4, 5); ctx.moveTo(4, -8); ctx.lineTo(4, 5); ctx.stroke();
+        } else if (f.factionHat === 'helmet') {
+          // Tactical vest plate
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(-5, -6, 11, 9);
+          ctx.fillStyle = '#60a5fa';
+          ctx.fillRect(-3, -4, 7, 2.5);
+        } else if (f.factionHat === 'bandana') {
+          // Red bandana jacket stripe
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-7, -3, 14, 3);
+        } else if (f.factionHat === 'hairnet') {
+          // Floral apron highlight
+          ctx.fillStyle = '#fbcfe8';
+          ctx.fillRect(-4, -2, 10, 7);
+        }
+      }
 
       // Head
-      ctx.beginPath(); ctx.arc(0, -15, 8, 0, Math.PI * 2);
-      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isProllo ? '#291d16' : '#ea580c';
-      ctx.beginPath(); ctx.arc(0, -18, 7.5, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -15, 8.2, 0, Math.PI * 2);
+      ctx.fillStyle = skin; ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2; ctx.stroke();
+
+      // Distinct Pop-Art headwear per faction
+      if (!f.isNpc) {
+        ctx.fillStyle = isProllo ? '#facc15' : '#f472b6';
+        ctx.beginPath(); ctx.arc(0, -18, 8.6, Math.PI * 0.96, Math.PI * 2.04); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-8, -19.5, 16, 2.4);
+        if (isMausi) {
+          ctx.fillStyle = '#ec4899';
+          ctx.beginPath(); ctx.arc(-6, -24, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else {
+          // Crisp golden helmet visor shine
+          ctx.fillStyle = '#fef9c3';
+          ctx.fillRect(0, -23.5, 5, 2.2);
+        }
+      } else if (f.factionHat === 'bandana') {
+        // Bloods-Trupp: red tied bandana with fluttering tails
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-8.5, -22, 17, 5);
+        ctx.strokeRect(-8.5, -22, 17, 5);
+        const flutter = Math.sin(now / 150) * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-8, -19.5); ctx.lineTo(-14, -17 + flutter); ctx.lineTo(-13, -13 + flutter); ctx.lineTo(-7, -17);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (f.factionHat === 'helmet') {
+        // SEK-Polizei: tactical visor helmet
+        ctx.fillStyle = '#1e3a8a';
+        ctx.beginPath(); ctx.arc(0, -17, 9.2, Math.PI * 0.92, Math.PI * 2.08); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(2, -18.5, 7, 4.2);
+        ctx.strokeRect(2, -18.5, 7, 4.2);
+      } else if (f.factionHat === 'hairnet') {
+        // Wütende Omas: pink perm rollers + glasses glint
+        ctx.fillStyle = '#f9a8d4';
+        for (const [rx, ry] of [[-6, -22], [0, -24], [6, -22], [-8, -17]]) {
+          ctx.beginPath(); ctx.arc(rx, ry, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.arc(4.5, -15, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (f.factionHat === 'quiff') {
+        // Trump-Entourage: swept golden hair wave
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(-9, -18);
+        ctx.quadraticCurveTo(-5, -28, 7, -26);
+        ctx.quadraticCurveTo(13, -22, 8, -18);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-3, -24, 9, 2);
+      } else if (f.factionHat === 'tracht') {
+        // Wiesn-Pumper: Bavarian green alpine hat with white feather
+        ctx.fillStyle = '#059669';
+        ctx.beginPath(); ctx.roundRect(-10, -21, 20, 4, 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-6, -21); ctx.lineTo(-4, -27); ctx.lineTo(5, -26); ctx.lineTo(6, -21); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.ellipse(-3, -29, 2.2, 5.5, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
 
       // Legs
       const swing = f.onGround ? Math.sin(f.walkPhase) * 3.5 : 4;
-      ctx.strokeStyle = isProllo ? '#1e293b' : '#312e81'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.strokeStyle = isProllo ? '#1e293b' : (f.isNpc ? '#0f172a' : '#312e81'); ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-3, 5); ctx.lineTo(-4 + swing, 13); ctx.moveTo(3, 5); ctx.lineTo(4 - swing, 13); ctx.stroke();
       ctx.restore();
 
@@ -1375,21 +1777,22 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(wDef.emoji, f.facing * 15, -2);
 
-      // Name/HP pill
-      const txt = `${f.label} ${f.hp}`;
-      ctx.font = 'bold 12px "JetBrains Mono", monospace';
-      const pw = Math.max(76, ctx.measureText(txt).width + 14);
-      roundRectPath(ctx, -pw / 2, -48, pw, 20, 5);
-      ctx.fillStyle = 'rgba(15,23,42,0.92)'; ctx.fill();
-      ctx.strokeStyle = isActive ? '#fbbf24' : '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+      // Faction tag + Name/HP pill
+      const tag = f.factionTag || (isProllo ? 'P1' : 'P2');
+      const txt = `${tag}·${f.label} ${f.hp}`;
+      ctx.font = 'bold 11.5px "JetBrains Mono", monospace';
+      const pw = Math.max(82, ctx.measureText(txt).width + 14);
+      roundRectPath(ctx, -pw / 2, -52, pw, 20, 5);
+      ctx.fillStyle = 'rgba(9,13,22,0.92)'; ctx.fill();
+      ctx.strokeStyle = isActive ? '#fbbf24' : f.color; ctx.lineWidth = 2.2; ctx.stroke();
       ctx.fillStyle = f.hp > 40 ? '#10b981' : '#ef4444';
-      ctx.fillRect(-pw / 2 + 3, -32, Math.max(0, (f.hp / f.maxHp) * (pw - 6)), 3);
-      ctx.fillStyle = '#f8fafc'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, 0, -34);
+      ctx.fillRect(-pw / 2 + 3, -36, Math.max(0, (f.hp / Math.max(1, f.maxHp)) * (pw - 6)), 3);
+      ctx.fillStyle = '#f8fafc'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, 0, -38);
 
       if (isActive) {
         const bob = Math.sin(now / 150) * 3;
         ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(0, -52 + bob); ctx.lineTo(-7, -62 + bob); ctx.lineTo(7, -62 + bob); ctx.closePath();
+        ctx.beginPath(); ctx.moveTo(0, -56 + bob); ctx.lineTo(-7, -66 + bob); ctx.lineTo(7, -66 + bob); ctx.closePath();
         ctx.fill(); ctx.stroke();
       }
       ctx.restore();
@@ -1458,7 +1861,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         ctx.translate(cr.x, cr.y);
         if (!cr.landed) {
           ctx.rotate(Math.sin(now / 300 + cr.swaySeed) * 0.14);
-          ctx.strokeStyle = '#141c27'; ctx.lineWidth = 1.6;
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6;
           for (const ox of [-20, -8, 8, 20]) { ctx.beginPath(); ctx.moveTo(ox, -26); ctx.lineTo(ox * 0.3, -10); ctx.stroke(); }
           ctx.beginPath(); ctx.arc(0, -26, 22, Math.PI, Math.PI * 2); ctx.closePath();
           ctx.fillStyle = cr.def.kind === 'weapon' ? '#facc15' : '#f8fafc'; ctx.fill(); ctx.stroke();
@@ -1552,6 +1955,56 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       }
       ctx.restore();
 
+      // Bold Pop-Art animated Wind Banner top-left on canvas
+      {
+        const wx = 12, wy = 10, ww = 166, wh = 42;
+        const absW = Math.abs(wind);
+        const dir = wind > 4 ? 1 : wind < -4 ? -1 : 0;
+        const accent = absW >= 28 ? '#f97316' : absW >= 12 ? '#facc15' : '#38bdf8';
+        ctx.save();
+        ctx.fillStyle = '#090d16';
+        roundRectPath(ctx, wx + 3, wy + 3, ww, wh, 8);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.92)';
+        roundRectPath(ctx, wx, wy, ww, wh, 8);
+        ctx.fill();
+        ctx.strokeStyle = accent; ctx.lineWidth = 2.8; ctx.stroke();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '900 10px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('WINDSTÄRKE', wx + 10, wy + 14);
+
+        ctx.fillStyle = accent;
+        ctx.font = '900 15px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(absW), wx + ww - 10, wy + 15);
+
+        // Animated strength track + directional arrow
+        const tx = wx + 10, ty = wy + 26, tw = ww - 20;
+        ctx.fillStyle = '#1e293b';
+        roundRectPath(ctx, tx, ty - 4, tw, 8, 4);
+        ctx.fill();
+        const midX = tx + tw / 2;
+        const barLen = Math.min(tw / 2 - 4, (absW / 45) * (tw / 2 - 4));
+        if (dir !== 0) {
+          ctx.fillStyle = accent;
+          ctx.fillRect(dir > 0 ? midX : midX - barLen, ty - 3, barLen, 6);
+          const pulse = Math.sin(now / 140) * 2.5 * dir;
+          const ax = (dir > 0 ? midX + barLen : midX - barLen) + pulse;
+          ctx.fillStyle = '#fef08a'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ax + dir * 7, ty);
+          ctx.lineTo(ax - dir * 2, ty - 6);
+          ctx.lineTo(ax - dir * 2, ty + 6);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath(); ctx.arc(midX, ty, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Status strip at bottom
       ctx.fillStyle = 'rgba(9,13,22,0.82)';
       ctx.fillRect(0, VIEW_H - 28, VIEW_W, 28);
@@ -1608,10 +2061,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       cleanedUp = true;
       readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
-      if (aiTimeout) {
-        clearTimeout(aiTimeout);
-        aiTimeout = null;
-      }
+      clearAiTimers();
       if (endTimeout) {
         clearTimeout(endTimeout);
         endTimeout = null;
@@ -1624,7 +2074,20 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     window.__PLF_WORMS_STATE__ = () => ({
       worldW: WORLD_W,
       worldH: WORLD_H,
-      fighters: fighters.map((f) => ({ id: f.id, x: Math.round(f.x), y: Math.round(f.y), vy: Math.round(f.vy), onGround: f.onGround, hp: f.hp })),
+      fighters: fighters.map((f) => ({
+        id: f.id,
+        x: Math.round(f.x),
+        y: Math.round(f.y),
+        vy: Math.round(f.vy),
+        onGround: f.onGround,
+        hp: f.hp,
+        factionTag: f.factionTag,
+        isNpc: Boolean(f.isNpc),
+      })),
+      npcGangCount: fighters.filter((f) => f.isNpc).length,
+      npcGangNames: chosenNpcFactions.map((fac) => fac.name),
+      factionCount: fighters.length,
+      aliveFactions: getLivingFighters().length,
       crates: crates.length,
       weaponCrates: crates.filter((c) => c.def.kind === 'weapon').length,
       projectiles: projectiles.length,
@@ -1637,7 +2100,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       pokeUsesLeft: pokeUses,
       pokeCooldownTurns,
       forceFinish: () => {
-        fighters[1].hp = 0;
+        for (const f of fighters) {
+          if (f.id !== starterId) f.hp = 0;
+        }
         finishMatch();
       },
     });

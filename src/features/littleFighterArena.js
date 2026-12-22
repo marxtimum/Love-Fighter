@@ -14,13 +14,20 @@ const GRAVITY = 1150;
 
 export function launchLittleFighterArena(container, options, deps, onFinish) {
   const { showBriefing, portraits, sound } = deps;
-  const isOktoberfest = options?.variant === 'oktoberfest';
+  const variant = String(options?.variant || '').toLowerCase();
+  const isOktoberfest = variant === 'oktoberfest';
+  const isStreet = variant === 'hafen' || variant === 'hinterhof' || variant === 'street';
+  const arenaTheme = isOktoberfest ? 'oktoberfest' : isStreet ? 'street' : 'mcfit';
   const arenaTitle = isOktoberfest
     ? '🍺 WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!'
-    : '🥊 SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!';
+    : isStreet
+      ? '⚓ HAFEN-HINTERHOF: ZEIG DEN STRASSEN-STÄNKERERN WO DER HAMMER HÄNGT!'
+      : '🥊 SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!';
   const aiEnemyName = isOktoberfest
     ? 'Festzelt-Stänkerer „Maßkrug-Wastl“'
-    : 'Roidrage-Pumper „Bizeps-Benni“';
+    : isStreet
+      ? 'Kaimauer-Rowdy „Anker-Kalle“'
+      : 'Roidrage-Pumper „Bizeps-Benni“';
   let twoPlayer = Boolean(options?.twoPlayer);
   let destroyed = false;
   let innerCleanup = null;
@@ -31,8 +38,8 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     {
       title: arenaTitle,
       subtitle: twoPlayer ? '2P Couch-Duell: Tobi vs. Mausi!' : `1P vs. ${aiEnemyName} · Echte 2.5D-Action!`,
-      icon: isOktoberfest ? '🍺' : '🥊',
-      goal: 'Besiege dein Gegenüber im klassischen <strong>Little-Fighter-2.5D-Stil</strong>! Nutze Tiefe (oben/unten), 3-Hit-Kombos, Sprungtritte, aufhebbare <strong>Arena-Items</strong> (Klappstuhl, Milch +HP, Energy +MP) &amp; <strong>🔥 Feuerball-Spezialattacken</strong>!',
+      icon: isOktoberfest ? '🍺' : isStreet ? '⚓' : '🥊',
+      goal: 'Besiege dein Gegenüber im klassischen <strong>Little-Fighter-2.5D-Stil</strong>! Nutze Tiefe (oben/unten), 3-Hit-Kombos, Sprungtritte, aufhebbare <strong>Arena-Items</strong> (Holzstuhl, Bierfass, Kurzhantel, Bierkrug +HP, Energy +MP) &amp; <strong>🔥 Feuerball-Spezialattacken</strong>!',
       controls: [
         `<strong>P1:</strong> <strong>${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)}</strong> bewegen · <strong>${formatKeyLabel(kbInit.p1.attack)}</strong> Kombo · <strong>${formatKeyLabel(kbInit.p1.jump)}</strong> Sprung · <strong>${formatKeyLabel(kbInit.p1.block)}</strong> Block · <strong>${formatKeyLabel(kbInit.p1.special)}</strong> Spezial (35 MP)`,
         `<strong>P2 (2P):</strong> <strong>${formatKeyLabel(kbInit.p2.up)}${formatKeyLabel(kbInit.p2.left)}${formatKeyLabel(kbInit.p2.down)}${formatKeyLabel(kbInit.p2.right)}</strong> bewegen · <strong>${formatKeyLabel(kbInit.p2.attack)}</strong> Kombo · <strong>${formatKeyLabel(kbInit.p2.jump)}</strong> Sprung · <strong>${formatKeyLabel(kbInit.p2.block)}</strong> Block · <strong>${formatKeyLabel(kbInit.p2.special)} / Q+A</strong> Spezial`,
@@ -62,10 +69,20 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     let keys = new Set();
     let projectiles = [];
     let particles = [];
-    let items = [
-      { kind: 'chair', x: 350, z: 318, life: 24 },
-      { kind: 'bat', x: 465, z: 368, life: 24 },
-    ];
+    let items = isOktoberfest
+      ? [
+          { kind: 'chair', x: 335, z: 318, life: 24 },
+          { kind: 'keg', x: 472, z: 368, life: 24 },
+        ]
+      : isStreet
+        ? [
+            { kind: 'chair', x: 340, z: 318, life: 24 },
+            { kind: 'bat', x: 468, z: 368, life: 24 },
+          ]
+        : [
+            { kind: 'chair', x: 345, z: 318, life: 24 },
+            { kind: 'dumbbell', x: 468, z: 368, life: 24 },
+          ];
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
     const rawPokeList = options?.activePokemon ?? (typeof window !== 'undefined' ? window.__PLF_ACTIVE_POKEMON__ : null) ?? [];
     const activePokeIds = (Array.isArray(rawPokeList) ? rawPokeList : []).filter((id) => Boolean(POKEMON_CATALOG[id]));
@@ -130,9 +147,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     container.innerHTML = `
       <div class="modal-header" style="padding:9px 14px;">
         <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:26px;">${isOktoberfest ? '🍺' : '🥊'}</span>
+          <span style="font-size:26px;">${isOktoberfest ? '🍺' : isStreet ? '⚓' : '🥊'}</span>
           <div>
-            <h2 style="font-size:18px; color:#fbbf24; margin:0;">${isOktoberfest ? 'WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!' : 'SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!'}</h2>
+            <h2 style="font-size:18px; color:#fbbf24; margin:0;">${isOktoberfest ? 'WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!' : isStreet ? 'HAFEN-HINTERHOF: ZEIG DEN STRASSEN-STÄNKERERN WO DER HAMMER HÄNGT!' : 'SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!'}</h2>
             <span id="lf-kb-sub" style="font-size:12px; color:var(--text-secondary);"></span>
           </div>
         </div>
@@ -170,7 +187,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     const elMode = container.querySelector('#lf-mode-btn');
 
     readyOverlay = mountReadyOverlay(stageEl, {
-      title: isOktoberfest ? 'Wiesn-Keilerei' : 'McFit Arena 2.5D',
+      title: isOktoberfest ? 'Wiesn-Keilerei' : isStreet ? 'Hafen-Hinterhof 2.5D' : 'McFit Arena 2.5D',
       badge: twoPlayer ? '2P DUELL' : '1P vs. KI',
       playerColor: '#f59e0b',
       playerLabel: 'DU BIST LINKS (Dein Kämpfer)',
@@ -208,7 +225,11 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
 
     function spawnItem() {
       if (items.length >= 2) return;
-      const kinds = ['chair', 'milk', 'energy', 'bat'];
+      const kinds = isOktoberfest
+        ? ['chair', 'keg', 'mug', 'milk', 'bat']
+        : isStreet
+          ? ['chair', 'bat', 'dumbbell', 'mug', 'energy']
+          : ['chair', 'dumbbell', 'bat', 'milk', 'energy'];
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       items.push({
         kind,
@@ -222,9 +243,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
         if (Math.hypot(f.x - it.x, f.z - it.z) < 48 && f.y < 18) {
-          if (it.kind === 'milk') {
-            f.hp = Math.min(f.maxHp, f.hp + 34);
-            spawnParticles(f.x, f.z - 28, '#4ade80', 12);
+          if (it.kind === 'milk' || it.kind === 'mug') {
+            f.hp = Math.min(f.maxHp, f.hp + (it.kind === 'mug' ? 38 : 34));
+            spawnParticles(f.x, f.z - 28, it.kind === 'mug' ? '#facc15' : '#4ade80', 12);
             sound?.loveFanfare?.();
           } else if (it.kind === 'energy') {
             f.mp = Math.min(f.maxMp, f.mp + 48);
@@ -232,7 +253,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
             sound?.shinySparkle?.();
           } else {
             f.weapon = it.kind;
-            f.weaponUses = 5;
+            f.weaponUses = it.kind === 'keg' ? 4 : 5;
             spawnParticles(f.x, f.z - 28, '#fde047', 10);
             sound?.click?.();
           }
@@ -572,8 +593,19 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       const dy = Math.abs(def.y - att.y);
       if (dx > -12 && dx < reach && dz < 36 && dy < 48) {
         att.hitDealt = true;
-        const base = att.weapon === 'chair' ? 24 : att.weapon === 'bat' ? 20 : att.comboStep === 3 ? 19 : 11;
-        resolveHit(att, def, base, att.facing * (att.comboStep === 3 ? 280 : 120), att.comboStep === 3 || !!att.weapon);
+        const base =
+          att.weapon === 'keg'
+            ? 27
+            : att.weapon === 'chair'
+              ? 24
+              : att.weapon === 'dumbbell'
+                ? 23
+                : att.weapon === 'bat'
+                  ? 20
+                  : att.comboStep === 3
+                    ? 19
+                    : 11;
+        resolveHit(att, def, base, att.facing * (att.comboStep === 3 || att.weapon === 'keg' ? 280 : 120), att.comboStep === 3 || !!att.weapon);
         if (att.weapon) {
           att.weaponUses--;
           if (att.weaponUses <= 0) att.weapon = null;
@@ -589,63 +621,316 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       ctx.strokeStyle = '#090d16';
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
+
       if (kind === 'chair') {
-        // Real metallic folding steel wrestling chair (NO plain rectangle!)
-        // Back tubular legs
-        ctx.lineWidth = 4.5;
+        // Holzstuhl (Wooden Chair): 4 angled legs, contoured oak seat with woodgrain highlight, curved slatted wooden backrest
+        // Back legs extending up into backrest posts
+        ctx.lineWidth = 5;
         ctx.strokeStyle = '#090d16';
-        ctx.beginPath(); ctx.moveTo(-12, -22); ctx.lineTo(-15, 16); ctx.moveTo(12, -22); ctx.lineTo(15, 16); ctx.stroke();
-        ctx.lineWidth = 2.4; ctx.strokeStyle = '#cbd5e1'; ctx.stroke();
-        // Front crossing legs
-        ctx.lineWidth = 4.5; ctx.strokeStyle = '#090d16';
-        ctx.beginPath(); ctx.moveTo(-11, -1); ctx.lineTo(12, 16); ctx.moveTo(11, -1); ctx.lineTo(-12, 16); ctx.stroke();
-        ctx.lineWidth = 2.4; ctx.strokeStyle = '#94a3b8'; ctx.stroke();
-        // Curved backrest
-        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.roundRect(-14, -24, 28, 11, 4); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(-10, -21, 20, 3);
-        // Cushioned seat
-        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(15, -2); ctx.lineTo(13, 5); ctx.lineTo(-13, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(-10, -1, 20, 2.5);
-        // Metallic rivets
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath(); ctx.arc(-10, -18, 1.3, 0, Math.PI * 2); ctx.arc(10, -18, 1.3, 0, Math.PI * 2); ctx.fill();
-      } else if (kind === 'bat') {
-        // Tapered wooden baseball bat with taped grip
-        ctx.fillStyle = '#d97706'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(-20, -2); ctx.lineTo(16, -6); ctx.quadraticCurveTo(23, 0, 16, 6); ctx.lineTo(-20, 2);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fde68a';
-        ctx.beginPath(); ctx.moveTo(-6, -1); ctx.lineTo(14, -3.5); ctx.lineTo(14, -1.5); ctx.lineTo(-6, 0.5); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-20, -2.5, 11, 5);
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath(); ctx.arc(-21, 0, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else if (kind === 'milk') {
-        // Gabled retro milk carton
-        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.roundRect(-10, -8, 20, 22, 2); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(-10, -8); ctx.lineTo(0, -18); ctx.lineTo(10, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(-9, 1, 18, 8);
-        ctx.fillStyle = '#ef4444';
-        ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('❤', 0, -1);
-      } else {
-        // Neon energy drink can
-        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.roundRect(-9, -13, 18, 26, 4); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(-7, -8, 14, 16);
+        ctx.moveTo(-11, -26); ctx.lineTo(-14, 17);
+        ctx.moveTo(11, -26); ctx.lineTo(14, 17);
+        ctx.stroke();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#92400e';
+        ctx.stroke();
+        // Front angled legs + stretcher rung
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#090d16';
+        ctx.beginPath();
+        ctx.moveTo(-12, 2); ctx.lineTo(-16, 18);
+        ctx.moveTo(12, 2); ctx.lineTo(16, 18);
+        ctx.moveTo(-12, 11); ctx.lineTo(12, 11);
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#b45309';
+        ctx.stroke();
+        // Backrest vertical wooden slats
+        for (const sx of [-6, 0, 6]) {
+          ctx.fillStyle = '#d97706';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(sx - 2, -21, 4, 19, 1);
+          ctx.fill(); ctx.stroke();
+        }
+        // Curved slatted wooden backrest top rail
+        ctx.fillStyle = '#c2691e';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-15, -24);
+        ctx.quadraticCurveTo(0, -30, 15, -24);
+        ctx.lineTo(14, -17);
+        ctx.quadraticCurveTo(0, -22, -14, -17);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Specular highlight on backrest rail
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -23.5);
+        ctx.quadraticCurveTo(0, -27.5, 10, -23.5);
+        ctx.stroke();
+        // Contoured oak seat with side thickness
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.roundRect(-16, 0, 32, 7, 3);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.moveTo(-15, 0); ctx.lineTo(15, 0); ctx.lineTo(17, 4); ctx.lineTo(-17, 4);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Woodgrain highlights
+        ctx.strokeStyle = '#fcd34d';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-11, 1.8); ctx.quadraticCurveTo(-2, 0.8, 7, 2);
+        ctx.moveTo(-6, 3.2); ctx.lineTo(11, 3.1);
+        ctx.stroke();
+      } else if (kind === 'keg') {
+        // Wiesn-Bierfass (Oak Beer Keg): rounded barrel staves, twin brass hoops with rivets, wooden tap spigot, shine
+        ctx.fillStyle = '#92400e';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-13, -15);
+        ctx.quadraticCurveTo(-19, 0, -13, 15);
+        ctx.lineTo(13, 15);
+        ctx.quadraticCurveTo(19, 0, 13, -15);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Curved oak stave seams & wood shading
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.ellipse(-4, 0, 6.5, 14.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.moveTo(5, -14.5); ctx.quadraticCurveTo(16, 0, 5, 14.5); ctx.lineTo(13, 14.5); ctx.quadraticCurveTo(18.5, 0, 13, -14.5); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.5;
+        for (const ox of [-9, -3, 3, 9]) {
+          ctx.beginPath();
+          ctx.moveTo(ox * 0.82, -14.5);
+          ctx.quadraticCurveTo(ox * 1.18, 0, ox * 0.82, 14.5);
+          ctx.stroke();
+        }
+        // Top rim oval
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -14, 13, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Twin brass hoops with rivets
+        for (const hy of [-8, 7]) {
+          const hw = hy < 0 ? 15.8 : 15.8;
+          ctx.fillStyle = '#eab308';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-hw, hy - 2.6, hw * 2, 5.2, 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(-hw + 3, hy - 1.6, 12, 1.8);
+          ctx.fillStyle = '#090d16';
+          for (const rx of [-11, -3, 5, 11]) {
+            ctx.beginPath(); ctx.arc(rx, hy, 1.1, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        // Wooden tap spigot sticking out right side
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(12, -2.5, 9, 5, 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.roundRect(17, -7, 3.5, 6, 1.2);
+        ctx.fill(); ctx.stroke();
+        // Specular vertical shine
+        ctx.strokeStyle = 'rgba(254,243,199,0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, -10);
+        ctx.quadraticCurveTo(-10, 0, -7, 10);
+        ctx.stroke();
+      } else if (kind === 'dumbbell') {
+        // McFit-Kurzhantel / Gewichtsscheibe: knurled chrome bar, beveled cast-iron discs with subtle 20 highlight
+        // Chrome grip bar
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(-8, -13, 16, 4);
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(-16, -3.5, 32, 7, 2);
+        ctx.fill(); ctx.stroke();
+        // Knurled grip hatching
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.1;
+        for (let kx = -8; kx <= 8; kx += 3) {
+          ctx.beginPath();
+          ctx.moveTo(kx, -2.5); ctx.lineTo(kx + 2, 2.5);
+          ctx.stroke();
+        }
+        // Twin beveled cast-iron weight plates per side
+        const drawPlate = (px, pw, ph) => {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.roundRect(px, -ph / 2, pw, ph, 3.5);
+          ctx.fill(); ctx.stroke();
+          // Beveled rim sheen
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(px + 1.5, -ph / 2 + 2, 2.2, ph - 4);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(px + 1.5, -ph / 2 + 3, 1.5, ph * 0.35);
+        };
+        drawPlate(-21, 6.5, 22);
+        drawPlate(-14.5, 6.5, 28);
+        drawPlate(8, 6.5, 28);
+        drawPlate(14.5, 6.5, 22);
+        // Subtle gold "20" highlight on center sleeve/inner face
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 7.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('20', 0, -9);
+        // End hex bolts
+        ctx.fillStyle = '#e2e8f0';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(-24, -3.5, 3, 7, 1); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(21, -3.5, 3, 7, 1); ctx.fill(); ctx.stroke();
+      } else if (kind === 'mug') {
+        // Bierkrug / Heiltrank: sculpted glass mug with handle, golden liquid, frothy foam head
+        // Sturdy glass handle
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.roundRect(8, -6, 10, 16, 4);
+        ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // Faceted glass body
+        ctx.fillStyle = '#f0f9ff';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.roundRect(-11, -11, 22, 26, 4);
+        ctx.fill(); ctx.stroke();
+        // Golden amber liquid inside
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.roundRect(-8.5, -5, 17, 17.5, 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-7, -4, 6, 15);
+        // Dimple glass facets & bubbles
+        ctx.fillStyle = '#fef3c7';
+        for (const [bx, by, br] of [[-4, 5, 1.4], [2, 8, 1.2], [4, 2, 1.3], [-1, 0, 1.1]]) {
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+        // Thick frothy foam head spilling over rim
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(-6, -11, 6, 0, Math.PI * 2);
+        ctx.arc(0, -13, 7, 0, Math.PI * 2);
+        ctx.arc(6, -11, 5.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(-10, -11, 20, 7, 3);
+        ctx.fill();
+        // Foam drip
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-7, -7, 4, 8, 2);
+        ctx.fill(); ctx.stroke();
+      } else if (kind === 'bat') {
+        // Tapered wooden baseball bat with ash grain, taped grip, and red pommel cap
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-21, -2.5);
+        ctx.lineTo(15, -7);
+        ctx.quadraticCurveTo(25, 0, 15, 7);
+        ctx.lineTo(-21, 2.5);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Wood highlight & grain
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.moveTo(-7, -1.6); ctx.lineTo(14, -4.4); ctx.lineTo(14, -1.8); ctx.lineTo(-7, 0.5);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-2, 2); ctx.quadraticCurveTo(7, 3.8, 16, 2.5);
+        ctx.stroke();
+        // Taped diamond grip
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-21, -3, 12, 6, 1.5); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.1;
+        for (let gx = -19; gx <= -11; gx += 3) {
+          ctx.beginPath(); ctx.moveTo(gx, -2.5); ctx.lineTo(gx + 2.5, 2.5); ctx.stroke();
+        }
+        // Red end knob
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(-22, 0, 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (kind === 'milk') {
+        // Upgraded 3D gabled retro milk carton
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-10, -8, 20, 23, 2.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(3, -7, 6.5, 21);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.moveTo(-10, -8); ctx.lineTo(0, -18); ctx.lineTo(10, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath(); ctx.arc(-4.5, -14, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-9, 1, 18, 9);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('❤', -1, -0.5);
+      } else {
+        // Upgraded beveled neon energy drink can
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(-9.5, -13.5, 19, 27, 4.5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-7.5, -8, 15, 16);
+        ctx.fillStyle = '#86efac';
+        ctx.fillRect(-6.5, -8, 4, 16);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.roundRect(-8.5, -13.5, 17, 4.5, 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('⚡', 0, 1);
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(2, -6); ctx.lineTo(-4, 1); ctx.lineTo(0, 1); ctx.lineTo(-2, 7); ctx.lineTo(4, 0); ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     }
@@ -738,6 +1023,10 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         drawDetailedItem('chair', punchExt + 8, armY - 10, 0.95, f.state === 'attack' ? 0.55 : -0.18);
       } else if (f.weapon === 'bat') {
         drawDetailedItem('bat', punchExt + 10, armY - 4, 0.95, f.state === 'attack' ? 0.35 : -0.45);
+      } else if (f.weapon === 'keg') {
+        drawDetailedItem('keg', punchExt + 10, armY - 10, 0.9, f.state === 'attack' ? 0.5 : -0.12);
+      } else if (f.weapon === 'dumbbell') {
+        drawDetailedItem('dumbbell', punchExt + 8, armY - 2, 0.92, f.state === 'attack' ? 0.42 : -0.2);
       }
 
       ctx.restore();
@@ -878,160 +1167,486 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
 
       // ===== RENDER =====
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // Gym arena sky & spotlights
-      const bg = ctx.createLinearGradient(0, 0, 0, FLOOR_TOP);
-      bg.addColorStop(0, '#070b18');
-      bg.addColorStop(0.55, '#131d36');
-      bg.addColorStop(1, '#1e293b');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, CW, FLOOR_TOP);
+      if (arenaTheme === 'oktoberfest') {
+        // ===== OKTOBERFEST FESTZELT BACKDROP =====
+        const bg = ctx.createLinearGradient(0, 0, 0, FLOOR_TOP);
+        bg.addColorStop(0, '#2c1808');
+        bg.addColorStop(0.55, '#4a2910');
+        bg.addColorStop(1, '#3b1f0b');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, CW, FLOOR_TOP);
 
-      // Overhead lighting truss & spot fixtures
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 14, CW, 12);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      for (let tx = 0; tx < CW; tx += 36) {
-        ctx.beginPath(); ctx.moveTo(tx, 14); ctx.lineTo(tx + 18, 26); ctx.lineTo(tx + 36, 14); ctx.stroke();
-      }
-      const spotXs = [150, 310, 490, 650];
-      for (const sx of spotXs) {
-        // Light beam cone
-        const beam = ctx.createLinearGradient(sx, 26, sx, FLOOR_TOP + 35);
-        beam.addColorStop(0, 'rgba(254,240,138,0.22)');
-        beam.addColorStop(1, 'rgba(254,240,138,0.0)');
-        ctx.fillStyle = beam;
-        ctx.beginPath();
-        ctx.moveTo(sx - 12, 26);
-        ctx.lineTo(sx - 120, FLOOR_TOP + 35);
-        ctx.lineTo(sx + 120, FLOOR_TOP + 35);
-        ctx.lineTo(sx + 12, 26);
-        ctx.closePath();
-        ctx.fill();
-        // Fixture lamp housing
-        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(sx - 12, 20, 24, 12, 3); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(sx - 8, 29, 16, 4);
-      }
+        // Warm timber ceiling beams & rafters
+        ctx.fillStyle = '#5c3317';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(0, 0, CW, 24);
+        ctx.strokeRect(-2, -2, CW + 4, 26);
+        for (const bx of [85, 240, 400, 560, 715]) {
+          ctx.fillStyle = '#4a250e';
+          ctx.fillRect(bx - 12, 22, 24, FLOOR_TOP - 22);
+          ctx.strokeRect(bx - 12, 22, 24, FLOOR_TOP - 22);
+          // Timber highlight strip
+          ctx.fillStyle = '#783f1a';
+          ctx.fillRect(bx - 7, 24, 5, FLOOR_TOP - 26);
+          // Diagonal timber braces
+          ctx.beginPath();
+          ctx.moveTo(bx - 12, 54); ctx.lineTo(bx - 42, 24); ctx.lineTo(bx - 28, 24); ctx.lineTo(bx - 12, 40);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(bx + 12, 54); ctx.lineTo(bx + 42, 24); ctx.lineTo(bx + 28, 24); ctx.lineTo(bx + 12, 40);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
 
-      // Glowing McFIT ARENA marquee sign in center backdrop
-      ctx.save();
-      const mqX = CW / 2 - 128, mqY = 66, mqW = 256, mqH = 44;
-      ctx.fillStyle = '#090d16';
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(mqX, mqY, mqW, mqH, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(251,191,36,0.12)';
-      ctx.fillRect(mqX + 4, mqY + 4, mqW - 8, mqH - 8);
-      // Corner marquee bulbs
-      for (let bx = mqX + 10; bx <= mqX + mqW - 10; bx += 22) {
-        const pulse = Math.sin(now / 160 + bx * 0.1) > 0;
-        ctx.fillStyle = pulse ? '#fef08a' : '#f59e0b';
-        ctx.beginPath(); ctx.arc(bx, mqY + 5, 2.2, 0, Math.PI * 2); ctx.arc(bx, mqY + mqH - 5, 2.2, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#fde047';
-      ctx.font = '900 22px Bangers, Impact, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(isOktoberfest ? '★ WIESN-FESTZELT · 2.5D ★' : '★ McFIT ARENA · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
-      ctx.restore();
+        // Blue-white Bavarian lozenge/diamond ceiling ribbons & bunting
+        const ribbonY = 24;
+        for (let rx = 0; rx < CW; rx += 32) {
+          ctx.fillStyle = Math.floor(rx / 32) % 2 === 0 ? '#0284c7' : '#f8fafc';
+          ctx.beginPath();
+          ctx.moveTo(rx, ribbonY);
+          ctx.lineTo(rx + 16, ribbonY + 26 + Math.sin(now / 520 + rx * 0.03) * 2.5);
+          ctx.lineTo(rx + 32, ribbonY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6; ctx.stroke();
+        }
 
-      // Bleacher tiers + animated crowd silhouettes with phone lights
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, FLOOR_TOP - 82, CW, 82);
-      ctx.fillStyle = '#090e1c';
-      for (let row = 0; row < 2; row++) {
-        const baseY = FLOOR_TOP - (row === 0 ? 18 : 42);
-        for (let x = 14 + row * 12; x < CW; x += 26) {
-          const bounce = Math.sin(now / 240 + x * 0.45 + row * 1.9) * 2.8;
-          ctx.fillStyle = row === 0 ? '#090d16' : '#131d33';
-          ctx.beginPath(); ctx.arc(x, baseY - 12 + bounce, 9.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.roundRect(x - 10, baseY - 4 + bounce, 20, 22, 5); ctx.fill();
-          // Occasional camera flash / cheering light stick
-          if ((x + row * 7) % 104 === 14 && Math.sin(now / 400 + x) > 0.35) {
-            ctx.fillStyle = x % 2 === 0 ? '#38bdf8' : '#ec4899';
-            ctx.beginPath(); ctx.arc(x + 9, baseY - 22 + bounce, 2.6, 0, Math.PI * 2); ctx.fill();
+        // Stage spotlight cones cutting down across tent backdrop
+        for (const sx of [165, 400, 635]) {
+          const beam = ctx.createLinearGradient(sx, 26, sx, FLOOR_TOP + 40);
+          beam.addColorStop(0, 'rgba(254,240,138,0.24)');
+          beam.addColorStop(1, 'rgba(254,240,138,0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(sx - 18, 24); ctx.lineTo(sx - 135, FLOOR_TOP + 40); ctx.lineTo(sx + 135, FLOOR_TOP + 40); ctx.lineTo(sx + 18, 24);
+          ctx.closePath(); ctx.fill();
+        }
+
+        // Draped warm festival string bulbs
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2;
+        for (const seg of [[0, 260], [260, 540], [540, CW]]) {
+          const [x0, x1] = seg;
+          ctx.beginPath();
+          ctx.moveTo(x0, 38);
+          ctx.quadraticCurveTo((x0 + x1) / 2, 78, x1, 38);
+          ctx.stroke();
+          for (let i = 1; i <= 5; i++) {
+            const t = i / 6;
+            const lx = x0 + (x1 - x0) * t;
+            const ly = (1 - t) * (1 - t) * 38 + 2 * (1 - t) * t * 78 + t * t * 38;
+            const glow = 0.72 + Math.sin(now / 320 + lx * 0.08) * 0.25;
+            ctx.fillStyle = `rgba(253,224,71,${glow * 0.35})`;
+            ctx.beginPath(); ctx.arc(lx, ly + 4, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(lx, ly + 4, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           }
         }
-      }
 
-      // Ring floor (2.5D wrestling canvas mat with aprons & center logo)
-      const fl = ctx.createLinearGradient(0, FLOOR_TOP, 0, CH);
-      fl.addColorStop(0, '#334155');
-      fl.addColorStop(0.65, '#1e293b');
-      fl.addColorStop(1, '#0f172a');
-      ctx.fillStyle = fl;
-      ctx.fillRect(0, FLOOR_TOP, CW, CH - FLOOR_TOP);
-      // Perspective canvas panel seams
-      ctx.strokeStyle = 'rgba(248,250,252,0.1)';
-      ctx.lineWidth = 2;
-      for (let z = FLOOR_TOP + 34; z < CH; z += 44) {
-        ctx.beginPath(); ctx.moveTo(0, z); ctx.lineTo(CW, z); ctx.stroke();
-      }
-      // Ring apron rim border
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, FLOOR_TOP, CW, 6);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(0, FLOOR_TOP + 6, CW, 3);
-      // Center ring emblem
-      ctx.save();
-      ctx.strokeStyle = 'rgba(251,191,36,0.28)';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2, 118, 42, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(251,191,36,0.08)';
-      ctx.fill();
-      ctx.fillStyle = 'rgba(251,191,36,0.24)';
-      ctx.font = '900 28px Bangers, Impact, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('LF2 · FIGHT', CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2 + 1);
-      ctx.restore();
-      // Foreground mat edge
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(0, FLOOR_BOT + 12, CW, 6);
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(0, FLOOR_BOT + 18, CW, CH - FLOOR_BOT - 18);
+        // Wooden Festzelt banner sign
+        ctx.save();
+        const mqX = CW / 2 - 142, mqY = 74, mqW = 284, mqH = 42;
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath(); ctx.roundRect(mqX + 3, mqY + 3, mqW, mqH, 8); ctx.fill();
+        ctx.fillStyle = '#0284c7';
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(mqX, mqY, mqW, mqH, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 21px Bangers, Impact, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('★ WIESN-FESTZELT · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
+        ctx.restore();
 
-      // Steel corner turnbuckle posts (back corners)
-      const drawPost = (px, colorTop, colorBot) => {
-        ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.roundRect(px - 8, FLOOR_TOP - 84, 16, 88, 3); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(px - 4, FLOOR_TOP - 82, 4, 84);
-        // Padded turnbuckle cushions
-        const padColors = [colorTop, '#f8fafc', colorBot];
-        for (let i = 0; i < 3; i++) {
-          ctx.fillStyle = padColors[i];
-          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(px + (px < CW / 2 ? 6 : -22), FLOOR_TOP - 66 + i * 20, 16, 13, 3); ctx.fill(); ctx.stroke();
+        // Background wooden beer benches & Biergarten tables with cheering guests
+        ctx.fillStyle = '#2d180a';
+        ctx.fillRect(0, FLOOR_TOP - 88, CW, 88);
+        for (let tx = 20; tx < CW; tx += 156) {
+          // Guest silhouettes behind table
+          for (let gx = tx + 16; gx < tx + 124; gx += 30) {
+            const bob = Math.sin(now / 260 + gx * 0.25) * 2.5;
+            ctx.fillStyle = gx % 60 < 30 ? '#1e3a8a' : '#7f1d1d';
+            ctx.beginPath(); ctx.roundRect(gx - 9, FLOOR_TOP - 60 + bob, 18, 28, 4); ctx.fill();
+            ctx.fillStyle = '#f5cba7';
+            ctx.beginPath(); ctx.arc(gx, FLOOR_TOP - 68 + bob, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6; ctx.stroke();
+          }
+          // Wooden beer table
+          ctx.fillStyle = '#d97706'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.roundRect(tx, FLOOR_TOP - 38, 128, 10, 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(tx + 12, FLOOR_TOP - 28, 10, 26);
+          ctx.fillRect(tx + 106, FLOOR_TOP - 28, 10, 26);
+          // Front beer bench
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath(); ctx.roundRect(tx - 6, FLOOR_TOP - 18, 140, 8, 2); ctx.fill(); ctx.stroke();
+          // Tiny table mugs
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(tx + 34, FLOOR_TOP - 46, 6, 8);
+          ctx.fillRect(tx + 82, FLOOR_TOP - 46, 6, 8);
         }
-      };
-      drawPost(24, '#ef4444', '#3b82f6');
-      drawPost(CW - 24, '#ef4444', '#3b82f6');
 
-      // Taut ring ropes with Pop-Art highlight
-      for (let i = 0; i < 3; i++) {
-        const ry = FLOOR_TOP - 60 + i * 20;
+        // Planked Festzelt timber floor
+        const fl = ctx.createLinearGradient(0, FLOOR_TOP, 0, CH);
+        fl.addColorStop(0, '#a16207');
+        fl.addColorStop(0.55, '#78350f');
+        fl.addColorStop(1, '#451a03');
+        ctx.fillStyle = fl;
+        ctx.fillRect(0, FLOOR_TOP, CW, CH - FLOOR_TOP);
+        ctx.strokeStyle = 'rgba(9,13,22,0.28)';
+        ctx.lineWidth = 2;
+        for (let z = FLOOR_TOP + 26; z < CH; z += 30) {
+          ctx.beginPath(); ctx.moveTo(0, z); ctx.lineTo(CW, z); ctx.stroke();
+          for (let px = (z % 60) * 1.4; px < CW; px += 110) {
+            ctx.beginPath(); ctx.moveTo(px, z); ctx.lineTo(px - 10, z + 30); ctx.stroke();
+          }
+        }
+        // Brass apron edge trim
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_TOP, CW, 6);
+        ctx.fillStyle = '#eab308'; ctx.fillRect(0, FLOOR_TOP + 6, CW, 4);
+        // Bavarian diamond floor emblem
+        ctx.save();
+        ctx.strokeStyle = 'rgba(254,240,138,0.34)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2, 118, 42, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(2,132,199,0.22)'; ctx.fill();
+        ctx.fillStyle = 'rgba(254,240,138,0.32)';
+        ctx.font = '900 26px Bangers, Impact, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('WIESN · FIGHT', CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2 + 1);
+        ctx.restore();
+        // Foreground trim
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(0, FLOOR_BOT + 12, CW, 6);
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_BOT + 18, CW, CH - FLOOR_BOT - 18);
+      } else if (arenaTheme === 'street') {
+        // ===== HAFEN / HINTERHOF / STREET BACKDROP =====
+        const bg = ctx.createLinearGradient(0, 0, 0, FLOOR_TOP);
+        bg.addColorStop(0, '#0b1021');
+        bg.addColorStop(0.55, '#1e3a5f');
+        bg.addColorStop(1, '#c2410c');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, CW, FLOOR_TOP);
+
+        // Harbor crane silhouette in background
+        ctx.save();
         ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
-        ctx.strokeStyle = i === 1 ? '#f8fafc' : i === 0 ? '#ef4444' : '#3b82f6';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(30, ry - 1.5); ctx.lineTo(CW - 30, ry - 1.5); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        // Crane tower
+        ctx.fillRect(495, 52, 22, 168);
+        ctx.fillRect(535, 52, 14, 168);
+        // Boom arm
+        ctx.beginPath();
+        ctx.moveTo(270, 56); ctx.lineTo(665, 34); ctx.lineTo(665, 48); ctx.lineTo(270, 70);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2;
+        for (let cx = 290; cx < 650; cx += 28) {
+          ctx.beginPath(); ctx.moveTo(cx, 66); ctx.lineTo(cx + 14, 42); ctx.lineTo(cx + 28, 62); ctx.stroke();
+        }
+        // Hanging hoist cable
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(335, 65); ctx.lineTo(335, 138); ctx.stroke();
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(318, 136, 34, 22);
+        ctx.strokeRect(318, 136, 34, 22);
+        ctx.restore();
+
+        // Brick masonry walls left & right wings
+        const drawBrickWall = (wx, ww, wy, wh) => {
+          ctx.fillStyle = '#7c2d12';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2.6;
+          ctx.fillRect(wx, wy, ww, wh);
+          ctx.strokeRect(wx, wy, ww, wh);
+          ctx.strokeStyle = 'rgba(15,23,42,0.55)';
+          ctx.lineWidth = 1.4;
+          for (let by = wy + 12; by < wy + wh; by += 14) {
+            ctx.beginPath(); ctx.moveTo(wx, by); ctx.lineTo(wx + ww, by); ctx.stroke();
+            const off = Math.floor((by - wy) / 14) % 2 === 0 ? 0 : 14;
+            for (let bx = wx + off; bx < wx + ww; bx += 28) {
+              ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, Math.min(wy + wh, by + 14)); ctx.stroke();
+            }
+          }
+          // Coping cap
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(wx - 2, wy - 6, ww + 4, 8);
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+          ctx.strokeRect(wx - 2, wy - 6, ww + 4, 8);
+        };
+        drawBrickWall(0, 210, 74, FLOOR_TOP - 74);
+        drawBrickWall(CW - 220, 220, 82, FLOOR_TOP - 82);
+        // Roll-up shutter door on left brick wall
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2;
+        ctx.fillRect(46, 134, 108, FLOOR_TOP - 134);
+        ctx.strokeRect(46, 134, 108, FLOOR_TOP - 134);
+        for (let sy = 148; sy < FLOOR_TOP; sy += 12) {
+          ctx.beginPath(); ctx.moveTo(46, sy); ctx.lineTo(154, sy); ctx.stroke();
+        }
+
+        // Low concrete quay wall across center
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+        ctx.fillRect(210, FLOOR_TOP - 54, CW - 430, 54);
+        ctx.strokeRect(210, FLOOR_TOP - 54, CW - 430, 54);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(210, FLOOR_TOP - 54, CW - 430, 8);
+
+        // Warm streetlight poles & glowing pools
+        for (const lx of [225, 575]) {
+          const glow = ctx.createRadialGradient(lx, 104, 6, lx, 145, 135);
+          glow.addColorStop(0, 'rgba(254,240,138,0.45)');
+          glow.addColorStop(0.45, 'rgba(251,146,60,0.18)');
+          glow.addColorStop(1, 'rgba(251,146,60,0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(lx, 145, 135, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+          ctx.fillRect(lx - 4, 88, 8, FLOOR_TOP - 88);
+          ctx.strokeRect(lx - 4, 88, 8, FLOOR_TOP - 88);
+          ctx.beginPath(); ctx.roundRect(lx - 18, 78, 36, 12, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(lx - 12, 88, 24, 5);
+        }
+
+        // Harbor sign marquee
+        ctx.save();
+        const mqX = CW / 2 - 134, mqY = 66, mqW = 268, mqH = 40;
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath(); ctx.roundRect(mqX + 3, mqY + 3, mqW, mqH, 7); ctx.fill();
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(mqX, mqY, mqW, mqH, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fed7aa';
+        ctx.font = '900 20px Bangers, Impact, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('★ HAFEN · HINTERHOF 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
+        ctx.restore();
+
+        // Asphalt / cobble street deck
+        const fl = ctx.createLinearGradient(0, FLOOR_TOP, 0, CH);
+        fl.addColorStop(0, '#334155');
+        fl.addColorStop(0.6, '#1f2937');
+        fl.addColorStop(1, '#0f172a');
+        ctx.fillStyle = fl;
+        ctx.fillRect(0, FLOOR_TOP, CW, CH - FLOOR_TOP);
+        // Subtle cobblestone top strip
+        ctx.strokeStyle = 'rgba(148,163,184,0.18)'; ctx.lineWidth = 1.6;
+        for (let cx = 0; cx < CW; cx += 42) {
+          ctx.beginPath(); ctx.roundRect(cx + 2, FLOOR_TOP + 12, 36, 16, 3); ctx.stroke();
+        }
+        // Streetlight pools on asphalt
+        for (const lx of [225, 575]) {
+          const pool = ctx.createRadialGradient(lx, FLOOR_TOP + 80, 12, lx, FLOOR_TOP + 80, 140);
+          pool.addColorStop(0, 'rgba(253,224,71,0.18)');
+          pool.addColorStop(1, 'rgba(253,224,71,0)');
+          ctx.fillStyle = pool;
+          ctx.beginPath(); ctx.ellipse(lx, FLOOR_TOP + 85, 140, 46, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        // Yellow painted road dashes & manhole cover
+        ctx.fillStyle = 'rgba(250,204,21,0.52)';
+        for (let dx = 28; dx < CW; dx += 96) {
+          ctx.fillRect(dx, (FLOOR_TOP + FLOOR_BOT) / 2, 48, 6);
+        }
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(155, FLOOR_BOT - 24, 24, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Painted yellow curb edge
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_TOP, CW, 6);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(0, FLOOR_TOP + 6, CW, 4);
+        ctx.fillStyle = '#ea580c'; ctx.fillRect(0, FLOOR_BOT + 12, CW, 6);
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_BOT + 18, CW, CH - FLOOR_BOT - 18);
+      } else {
+        // ===== McFIT GYM ARENA BACKDROP =====
+        const bg = ctx.createLinearGradient(0, 0, 0, FLOOR_TOP);
+        bg.addColorStop(0, '#060a14');
+        bg.addColorStop(0.55, '#111a30');
+        bg.addColorStop(1, '#1e293b');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, CW, FLOOR_TOP);
+
+        // Angled mirror wall panels with diagonal crisp glass reflections
+        for (let mx = 16; mx < CW - 16; mx += 128) {
+          ctx.fillStyle = '#17253d';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2.6;
+          ctx.fillRect(mx, 88, 114, FLOOR_TOP - 90);
+          ctx.strokeRect(mx, 88, 114, FLOOR_TOP - 90);
+          // Glass reflection sheen diagonals
+          ctx.save();
+          ctx.beginPath(); ctx.rect(mx + 2, 90, 110, FLOOR_TOP - 94); ctx.clip();
+          ctx.fillStyle = 'rgba(186,230,253,0.12)';
+          ctx.beginPath();
+          ctx.moveTo(mx - 10, 175); ctx.lineTo(mx + 42, 85); ctx.lineTo(mx + 72, 85); ctx.lineTo(mx + 20, 175);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(56,189,248,0.08)';
+          ctx.beginPath();
+          ctx.moveTo(mx + 50, 240); ctx.lineTo(mx + 108, 120); ctx.lineTo(mx + 124, 120); ctx.lineTo(mx + 66, 240);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+          // Recessed metallic mirror frame highlight
+          ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4;
+          ctx.strokeRect(mx + 3, 91, 108, FLOOR_TOP - 96);
+        }
+
+        // Squat rack silhouettes with barbells & plate trees (left & right)
+        const drawSquatRack = (rx) => {
+          ctx.save();
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2;
+          ctx.fillRect(rx, 134, 10, FLOOR_TOP - 134); ctx.strokeRect(rx, 134, 10, FLOOR_TOP - 134);
+          ctx.fillRect(rx + 64, 134, 10, FLOOR_TOP - 134); ctx.strokeRect(rx + 64, 134, 10, FLOOR_TOP - 134);
+          ctx.fillRect(rx, 134, 74, 8); ctx.strokeRect(rx, 134, 74, 8);
+          // Racked barbell & plates
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(rx - 18, 174, 110, 5);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(rx - 16, 158, 9, 36); ctx.strokeRect(rx - 16, 158, 9, 36);
+          ctx.fillRect(rx + 81, 158, 9, 36); ctx.strokeRect(rx + 81, 158, 9, 36);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(rx - 14, 162, 3, 28);
+          ctx.fillRect(rx + 83, 162, 3, 28);
+          ctx.restore();
+        };
+        drawSquatRack(72);
+        drawSquatRack(CW - 146);
+
+        // Overhead lighting truss & spot fixtures
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 14, CW, 12);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        for (let tx = 0; tx < CW; tx += 36) {
+          ctx.beginPath(); ctx.moveTo(tx, 14); ctx.lineTo(tx + 18, 26); ctx.lineTo(tx + 36, 14); ctx.stroke();
+        }
+        // Hanging gym weight banners
+        for (const [bx, lbl, col] of [[186, '20 KG', '#facc15'], [566, 'IRON CLUB', '#38bdf8']]) {
+          ctx.fillStyle = '#090d16'; ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.roundRect(bx, 28, 68, 48, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.font = '900 13px Bangers, Impact, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, bx + 34, 52);
+        }
+
+        const spotXs = [150, 310, 490, 650];
+        for (const sx of spotXs) {
+          const beam = ctx.createLinearGradient(sx, 26, sx, FLOOR_TOP + 35);
+          beam.addColorStop(0, 'rgba(254,240,138,0.2)');
+          beam.addColorStop(1, 'rgba(254,240,138,0.0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(sx - 12, 26); ctx.lineTo(sx - 118, FLOOR_TOP + 35); ctx.lineTo(sx + 118, FLOOR_TOP + 35); ctx.lineTo(sx + 12, 26);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(sx - 12, 20, 24, 12, 3); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(sx - 8, 29, 16, 4);
+        }
+
+        // Glowing McFIT ARENA marquee sign in center backdrop
+        ctx.save();
+        const mqX = CW / 2 - 128, mqY = 58, mqW = 256, mqH = 44;
+        ctx.fillStyle = '#090d16';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(mqX, mqY, mqW, mqH, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(251,191,36,0.12)';
+        ctx.fillRect(mqX + 4, mqY + 4, mqW - 8, mqH - 8);
+        for (let bx = mqX + 10; bx <= mqX + mqW - 10; bx += 22) {
+          const pulse = Math.sin(now / 160 + bx * 0.1) > 0;
+          ctx.fillStyle = pulse ? '#fef08a' : '#f59e0b';
+          ctx.beginPath(); ctx.arc(bx, mqY + 5, 2.2, 0, Math.PI * 2); ctx.arc(bx, mqY + mqH - 5, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#fde047';
+        ctx.font = '900 22px Bangers, Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★ McFIT ARENA · 2.5D ★', CW / 2, mqY + mqH / 2 + 1);
+        ctx.restore();
+
+        // Neon accent trim along top of rubber gym floor
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, FLOOR_TOP - 10, CW, 10);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, FLOOR_TOP - 5, CW, 2.5);
+
+        // Textured rubber gym floor tiles with staggered bevel grid & neon trim
+        const fl = ctx.createLinearGradient(0, FLOOR_TOP, 0, CH);
+        fl.addColorStop(0, '#2a3444');
+        fl.addColorStop(0.65, '#1b2434');
+        fl.addColorStop(1, '#0d1421');
+        ctx.fillStyle = fl;
+        ctx.fillRect(0, FLOOR_TOP, CW, CH - FLOOR_TOP);
+        ctx.strokeStyle = 'rgba(248,250,252,0.09)';
+        ctx.lineWidth = 1.6;
+        for (let z = FLOOR_TOP + 34; z < CH; z += 40) {
+          ctx.beginPath(); ctx.moveTo(0, z); ctx.lineTo(CW, z); ctx.stroke();
+          const off = Math.floor((z - FLOOR_TOP) / 40) % 2 === 0 ? 0 : 40;
+          for (let tx = off; tx < CW; tx += 80) {
+            ctx.beginPath(); ctx.moveTo(tx, z); ctx.lineTo(tx, Math.min(CH, z + 40)); ctx.stroke();
+          }
+        }
+        // Subtle rubber fleck highlights
+        ctx.fillStyle = 'rgba(248,250,252,0.07)';
+        for (let fx = 22; fx < CW; fx += 54) {
+          ctx.fillRect(fx, FLOOR_TOP + 18 + (fx % 32), 2.5, 2);
+          ctx.fillRect(fx + 26, FLOOR_TOP + 92 + (fx % 44), 2.5, 2);
+        }
+        // Neon amber/cyan apron rim border
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_TOP, CW, 5);
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, FLOOR_TOP + 5, CW, 3.5);
+        // Center ring emblem
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251,191,36,0.34)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2, 118, 42, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(251,191,36,0.08)'; ctx.fill();
+        ctx.fillStyle = 'rgba(251,191,36,0.28)';
+        ctx.font = '900 28px Bangers, Impact, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('LF2 · FIGHT', CW / 2, (FLOOR_TOP + FLOOR_BOT) / 2 + 1);
+        ctx.restore();
+        // Foreground neon mat edge
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(0, FLOOR_BOT + 12, CW, 6);
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(0, FLOOR_BOT + 10, CW, 2);
+        ctx.fillStyle = '#090d16'; ctx.fillRect(0, FLOOR_BOT + 18, CW, CH - FLOOR_BOT - 18);
+
+        // Steel corner turnbuckle posts (back corners)
+        const drawPost = (px, colorTop, colorBot) => {
+          ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.roundRect(px - 8, FLOOR_TOP - 84, 16, 88, 3); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(px - 4, FLOOR_TOP - 82, 4, 84);
+          const padColors = [colorTop, '#f8fafc', colorBot];
+          for (let i = 0; i < 3; i++) {
+            ctx.fillStyle = padColors[i];
+            ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(px + (px < CW / 2 ? 6 : -22), FLOOR_TOP - 66 + i * 20, 16, 13, 3); ctx.fill(); ctx.stroke();
+          }
+        };
+        drawPost(24, '#ef4444', '#3b82f6');
+        drawPost(CW - 24, '#ef4444', '#3b82f6');
+
+        // Taut ring ropes with Pop-Art highlight
+        for (let i = 0; i < 3; i++) {
+          const ry = FLOOR_TOP - 60 + i * 20;
+          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
+          ctx.strokeStyle = i === 1 ? '#f8fafc' : i === 0 ? '#ef4444' : '#3b82f6';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath(); ctx.moveTo(30, ry); ctx.lineTo(CW - 30, ry); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(30, ry - 1.5); ctx.lineTo(CW - 30, ry - 1.5); ctx.stroke();
+        }
       }
 
-      // Draw detailed Retro Pop-Art arena items (tubular folding steel chair, bat, milk carton, energy can)
+      // Draw detailed Retro Pop-Art arena items (Holzstuhl, Bierfass, Kurzhantel, Bierkrug, Bat, Milch, Energy)
       for (const it of items) {
         const bob = Math.sin(now / 200 + it.x) * 3.5;
         ctx.save();
-        // Ground contact shadow + subtle pickup halo
         ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.beginPath(); ctx.ellipse(it.x, it.z + 10, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = it.kind === 'milk' ? 'rgba(74,222,128,0.55)' : it.kind === 'energy' ? 'rgba(56,189,248,0.55)' : 'rgba(253,224,71,0.55)';
+        ctx.strokeStyle =
+          it.kind === 'milk' || it.kind === 'mug'
+            ? 'rgba(74,222,128,0.58)'
+            : it.kind === 'energy'
+              ? 'rgba(56,189,248,0.58)'
+              : 'rgba(253,224,71,0.58)';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(it.x, it.z + 10, 22 + Math.sin(now / 180) * 2.5, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
