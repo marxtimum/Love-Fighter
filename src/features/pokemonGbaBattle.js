@@ -29,12 +29,13 @@ import { STREET_GANG_PORTRAITS } from '../assets/streetGangPortraits.js';
 import { GANG_CATALOG } from './gangCatalog.js';
 import { resolveJackpotLoot } from './enemyArsenal.js';
 import { getHotelGangBuff } from './hotelAndStreetGangs.js';
+import { resolveHeroOutfitPortrait } from '../core/wardrobeSystem.js';
 
 const INK = '#090d16';
 const CW = 780;
 const CH = 300;
-const ENEMY_POS = { x: 575, y: 162 };
-const PLAYER_POS = { x: 205, y: 238 };
+const ENEMY_POS = { x: 575, y: 152 };
+const PLAYER_POS = { x: 205, y: 244 };
 const STYLE_ID = 'plf-gba-battle-styles';
 const ARENA_TO_BIOME = {
   harbor: 'water',
@@ -659,70 +660,149 @@ function drawGbaBackdrop(ctx, biome, sec) {
     }
   }
 
-  // Biome decorative horizon silhouettes
+  // Biome decorative horizon silhouettes (rich Pop-Art 2.5D details)
   if (b === 'night') {
-    // Twinkling geometric stars & moon
+    // Twinkling stars, moon halo & glowing neon skyline
+    const moonGlow = ctx.createRadialGradient(685, 52, 10, 685, 52, 68);
+    moonGlow.addColorStop(0, 'rgba(254,240,138,0.55)');
+    moonGlow.addColorStop(1, 'rgba(254,240,138,0)');
+    ctx.fillStyle = moonGlow;
+    ctx.beginPath(); ctx.arc(685, 52, 68, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fef08a';
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 20; i++) {
       const sx = ((i * 97) % (CW - 40)) + 20;
-      const sy = 18 + ((i * 41) % 88);
-      const sr = 1.5 + Math.abs(Math.sin(sec * 2 + i)) * 1.8;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
+      const sy = 16 + ((i * 41) % 82);
+      const sr = 1.4 + Math.abs(Math.sin(sec * 2.2 + i)) * 1.9;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.beginPath();
-    ctx.arc(685, 50, 22, 0, Math.PI * 2);
-    ctx.fillStyle = '#fef9c3';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-  } else if (b === 'street') {
-    // Crisp city skyline blocks
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    const bldgs = [
-      [0, 95, 70], [65, 72, 60], [120, 108, 82], [200, 62, 54],
-      [252, 92, 68], [320, 110, 90], [412, 76, 62], [472, 98, 70],
-      [540, 68, 66], [604, 88, 78], [680, 64, 105],
-    ];
-    for (const [bx, by, bw] of bldgs) {
-      ctx.fillRect(bx, by, bw, 190 - by);
-      ctx.strokeRect(bx, by, bw, 190 - by);
-      ctx.fillStyle = '#fef08a';
-      for (let wy = by + 12; wy < 165; wy += 18) {
-        for (let wx = bx + 10; wx < bx + bw - 14; wx += 18) {
-          if (((wx + wy) % 3) !== 0) {
-            ctx.fillRect(wx, wy, 7, 9);
-          }
+    ctx.beginPath(); ctx.arc(685, 52, 23, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef9c3'; ctx.fill(); ctx.lineWidth = 2.8; ctx.strokeStyle = INK; ctx.stroke();
+    // Night skyline + neon accents
+    const nBldgs = [[0, 92, 68], [62, 66, 62], [118, 102, 74], [188, 72, 54], [240, 112, 86], [322, 80, 64], [386, 98, 74], [456, 68, 60], [516, 104, 82], [594, 78, 76], [668, 56, 116]];
+    for (let bi = 0; bi < nBldgs.length; bi++) {
+      const [bx, by, bw] = nBldgs[bi];
+      ctx.fillStyle = bi % 2 === 0 ? '#1e1b4b' : '#312e81';
+      ctx.fillRect(bx, by, bw, 180 - by);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.strokeRect(bx, by, bw, 180 - by);
+      ctx.fillStyle = bi % 3 === 0 ? '#f472b6' : '#38bdf8';
+      ctx.fillRect(bx + 2, by + 2, bw - 4, 4);
+      ctx.fillStyle = '#fde047';
+      for (let wy = by + 13; wy < 168; wy += 16) {
+        for (let wx = bx + 9; wx < bx + bw - 12; wx += 15) {
+          if (((wx + wy + bi) % 3) !== 0) ctx.fillRect(wx, wy, 7, 8);
         }
       }
-      ctx.fillStyle = '#334155';
+    }
+  } else if (b === 'street') {
+    // Warm golden-hour Munich Altbau skyline + Frauenkirche domes
+    ctx.beginPath(); ctx.arc(620, 66, 30, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef08a'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ea580c'; ctx.stroke();
+    const bldgs = [
+      [0, 102, 74, '#b45309'], [70, 82, 66, '#d97706'], [134, 110, 84, '#9a3412'],
+      [216, 70, 56, '#475569'], [270, 96, 72, '#b91c1c'], [340, 112, 86, '#7c2d12'],
+      [424, 80, 64, '#334155'], [486, 100, 74, '#c2410c'], [558, 76, 68, '#475569'],
+      [624, 92, 78, '#b45309'], [698, 70, 86, '#334155'],
+    ];
+    for (const [bx, by, bw, col] of bldgs) {
+      ctx.fillStyle = col;
+      ctx.fillRect(bx, by, bw, 180 - by);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.strokeRect(bx, by, bw, 180 - by);
+      // Terracotta roof band
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(bx - 2, by - 7, bw + 4, 8);
+      ctx.strokeRect(bx - 2, by - 7, bw + 4, 8);
+      ctx.fillStyle = '#fef9c3';
+      for (let wy = by + 12; wy < 166; wy += 18) {
+        for (let wx = bx + 10; wx < bx + bw - 14; wx += 18) {
+          if (((wx + wy) % 3) !== 0) ctx.fillRect(wx, wy, 7, 10);
+        }
+      }
+    }
+    // Distant Frauenkirche twin towers
+    ctx.fillStyle = '#7c2d12'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    for (const tx of [306, 326]) {
+      ctx.fillRect(tx, 34, 14, 78); ctx.strokeRect(tx, 34, 14, 78);
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath(); ctx.arc(tx + 7, 34, 8, Math.PI, 0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7c2d12';
     }
   } else {
-    // Soft sun disc + rolling hills
-    ctx.beginPath();
-    ctx.arc(410, 56, 28, 0, Math.PI * 2);
-    ctx.fillStyle = b === 'beach' ? '#fde047' : 'rgba(255,255,255,0.62)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(9,13,22,0.16)';
-    ctx.stroke();
+    // Comic fluffy clouds
+    const drawCloud = (cx, cy, s) => {
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2 / s;
+      ctx.beginPath();
+      ctx.arc(-18, 0, 14, 0, Math.PI * 2);
+      ctx.arc(0, -8, 18, 0, Math.PI * 2);
+      ctx.arc(20, 0, 13, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-18, -2, 38, 14);
+      ctx.restore();
+    };
+    drawCloud(140 + Math.sin(sec * 0.25) * 14, 48, 0.9);
+    drawCloud(565 - Math.sin(sec * 0.2) * 12, 42, 1.05);
 
+    // Sun disc
+    ctx.beginPath(); ctx.arc(395, 56, 30, 0, Math.PI * 2);
+    ctx.fillStyle = b === 'beach' ? '#fde047' : '#fef9c3'; ctx.fill();
+    ctx.lineWidth = 2.8; ctx.strokeStyle = b === 'beach' ? '#f59e0b' : 'rgba(9,13,22,0.22)'; ctx.stroke();
+
+    // Rolling Pop-Art hills
     ctx.fillStyle = hillColor;
     ctx.beginPath();
-    ctx.moveTo(0, 190);
-    ctx.quadraticCurveTo(130, 118, 290, 162);
-    ctx.quadraticCurveTo(460, 105, 620, 152);
-    ctx.quadraticCurveTo(720, 118, CW, 148);
-    ctx.lineTo(CW, 190);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
+    ctx.moveTo(0, 180);
+    ctx.quadraticCurveTo(130, 114, 290, 158);
+    ctx.quadraticCurveTo(460, 102, 620, 148);
+    ctx.quadraticCurveTo(720, 116, CW, 144);
+    ctx.lineTo(CW, 180); ctx.closePath();
+    ctx.fill(); ctx.lineWidth = 2.8; ctx.strokeStyle = INK; ctx.stroke();
+
+    if (b === 'beach') {
+      // Algarve golden sea cliff + stylized palm silhouettes
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath(); ctx.moveTo(0, 180); ctx.lineTo(0, 102); ctx.lineTo(84, 92); ctx.lineTo(132, 180); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      const drawPalm = (px, py, sc, lean) => {
+        ctx.save(); ctx.translate(px, py); ctx.scale(sc, sc);
+        ctx.strokeStyle = INK; ctx.fillStyle = '#78350f'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-4, 0); ctx.quadraticCurveTo(lean * 12, -26, lean * 22, -52); ctx.lineTo(lean * 28, -50); ctx.quadraticCurveTo(lean * 16, -24, 5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#16a34a';
+        for (const a of [-2.4, -1.7, -0.9, -0.2, 0.5]) {
+          ctx.save(); ctx.translate(lean * 24, -52); ctx.rotate(a);
+          ctx.beginPath(); ctx.ellipse(16, 0, 18, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      };
+      drawPalm(52, 178, 1.0, 0.8);
+      drawPalm(718, 178, 1.15, -0.9);
+    } else if (b === 'forest') {
+      // Layered Bavarian spruce conifer treeline
+      for (let i = 0; i < 14; i++) {
+        const tx = i * 60 + 18;
+        const th = 54 + (i % 3) * 18;
+        ctx.fillStyle = i % 2 === 0 ? '#14532d' : '#166534';
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(tx - 24, 178); ctx.lineTo(tx, 178 - th); ctx.lineTo(tx + 24, 178); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else if (b === 'water') {
+      // Harbor dock crane & lighthouse silhouette
+      ctx.fillStyle = '#dc2626'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+      ctx.fillRect(674, 112, 16, 66); ctx.strokeRect(674, 112, 16, 66);
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(674, 130, 16, 14); ctx.strokeRect(674, 130, 16, 14);
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(677, 102, 10, 10); ctx.strokeRect(677, 102, 10, 10);
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(64, 176); ctx.lineTo(74, 96); ctx.lineTo(138, 112); ctx.stroke();
+    } else {
+      // Park meadow bushes + distant Frauenkirche silhouette
+      ctx.fillStyle = '#16a34a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+      for (let bx = 26; bx < CW; bx += 78) {
+        ctx.beginPath(); ctx.arc(bx, 176, 22 + (bx % 3) * 6, Math.PI, 0); ctx.fill(); ctx.stroke();
+      }
+    }
   }
 
   // Ground gradient field
@@ -736,38 +816,37 @@ function drawGbaBackdrop(ctx, biome, sec) {
   ctx.beginPath();
   ctx.moveTo(0, 175);
   ctx.lineTo(CW, 175);
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.2;
   ctx.strokeStyle = INK;
   ctx.stroke();
 
   if (b === 'water') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+    ctx.lineWidth = 2.8;
     for (let i = 0; i < 6; i++) {
       const wy = 194 + i * 18;
       const off = Math.sin(sec * 2 + i) * 14;
       ctx.beginPath();
       ctx.moveTo(30 + off + (i % 2) * 50, wy);
-      ctx.lineTo(130 + off + (i % 2) * 50, wy);
+      ctx.lineTo(140 + off + (i % 2) * 50, wy);
       ctx.moveTo(430 - off, wy + 5);
-      ctx.lineTo(540 - off, wy + 5);
+      ctx.lineTo(550 - off, wy + 5);
       ctx.stroke();
     }
   } else {
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath();
-    ctx.moveTo(0, 215);
-    ctx.lineTo(CW, 198);
+    ctx.moveTo(0, 214);
+    ctx.lineTo(CW, 196);
     ctx.lineTo(CW, 216);
-    ctx.lineTo(0, 236);
+    ctx.lineTo(0, 238);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Enemy platform (upper-right)
-  drawBattlePlatform(ctx, ENEMY_POS.x, ENEMY_POS.y + 18, 128, 30, platTop, platSide, platRing);
-  // Player platform (lower-left)
-  drawBattlePlatform(ctx, PLAYER_POS.x, PLAYER_POS.y + 22, 148, 34, platTop, platSide, platRing);
+  // Enemy platform (upper-right) & Player platform (lower-left) — slightly wider for Pop-Art standees
+  drawBattlePlatform(ctx, ENEMY_POS.x, ENEMY_POS.y + 22, 138, 32, platTop, platSide, platRing);
+  drawBattlePlatform(ctx, PLAYER_POS.x, PLAYER_POS.y + 24, 158, 36, platTop, platSide, platRing);
 }
 
 function drawBattlePlatform(ctx, cx, cy, rx, ry, topColor, sideColor, ringColor) {
@@ -810,13 +889,122 @@ function drawBattlePlatform(ctx, cx, cy, rx, ry, topColor, sideColor, ringColor)
 // =========================================================================
 
 function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
-  const s = size / 84;
   const isPlayer = fighter.side === 'player';
+  const isJackpot = Boolean(fighter.isJackpot);
+  const phase = sec * 3.6 + (fighter.id ? fighter.id.charCodeAt(0) * 0.6 : 0);
+  const bob = Math.sin(phase) * 2.8;
+  const tilt = Math.sin(phase * 0.7) * 0.025 * (isPlayer ? 1 : -1) + (fighter.lunge || 0) * 0.14 * (isPlayer ? 1 : -1);
+
+  const imgUrl = fighter.resolvedPortrait;
+  const img = imgUrl ? imgCache.get(imgUrl) : null;
+  if (img && img.complete && img.naturalWidth > 0) {
+    const cardH = Math.round(size * 1.15);
+    const cardW = Math.round(size * 1.04);
+    const accent = isJackpot ? '#facc15' : isPlayer ? '#38bdf8' : '#ef4444';
+    const accentBg = isJackpot ? '#422006' : isPlayer ? '#0c4a6e' : '#7f1d1d';
+
+    ctx.save();
+    ctx.translate(x, y + (isPlayer ? 22 : 16));
+
+    // Ground contact shadow + pulsing aura
+    if (isJackpot) {
+      const pulse = 0.55 + 0.45 * Math.sin(sec * 6.5);
+      ctx.beginPath();
+      ctx.ellipse(0, 6, cardW * 0.58 + pulse * 6, 13 + pulse * 3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(250, 204, 21, ${0.28 + pulse * 0.2})`;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.ellipse(0, 4, cardW * 0.48, 9, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.38)';
+    ctx.fill();
+
+    // Animated standee card frame
+    ctx.translate(0, -cardH * 0.5 + bob);
+    ctx.rotate(tilt);
+
+    // Hard comic offset shadow
+    drawRoundRect(ctx, -cardW * 0.5 + 4, -cardH * 0.5 + 4, cardW, cardH, 11);
+    ctx.fillStyle = INK;
+    ctx.fill();
+
+    // Outer accent halo border
+    drawRoundRect(ctx, -cardW * 0.5 - 2, -cardH * 0.5 - 2, cardW + 4, cardH + 4, 12);
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.lineWidth = 3.0;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+
+    // Clip & draw crisp cover-fitted Pop-Art portrait (upper bias for faces!)
+    ctx.save();
+    drawRoundRect(ctx, -cardW * 0.5 + 2, -cardH * 0.5 + 2, cardW - 4, cardH - 4, 9);
+    ctx.clip();
+    ctx.fillStyle = accentBg;
+    ctx.fillRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const innerW = cardW - 4;
+    const innerH = cardH - 4;
+    const scale = Math.max(innerW / iw, innerH / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = -dw * 0.5;
+    const dy = -cardH * 0.5 + 2 - Math.max(0, (dh - innerH) * 0.14);
+    ctx.drawImage(img, dx, dy, dw, dh);
+
+    // Subtle bottom nameplate ribbon inside card
+    const barH = 20;
+    const grad = ctx.createLinearGradient(0, cardH * 0.5 - barH - 5, 0, cardH * 0.5);
+    grad.addColorStop(0, 'rgba(9,13,22,0)');
+    grad.addColorStop(0.5, 'rgba(9,13,22,0.82)');
+    grad.addColorStop(1, 'rgba(9,13,22,0.96)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-cardW * 0.5, cardH * 0.5 - barH - 5, cardW, barH + 7);
+    ctx.font = '800 10.5px "Space Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = isJackpot ? '#fde047' : '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const rawTag =
+      fighter.id === 'prollo'
+        ? 'Tobi'
+        : fighter.id === 'mausi'
+          ? 'Anni'
+          : fighter.weaponName || fighter.shortName || fighter.name || '';
+    const tag = rawTag.length > 16 ? rawTag.slice(0, 15) + '…' : rawTag;
+    ctx.fillText(tag, 0, cardH * 0.5 - 10);
+    ctx.restore();
+
+    // Inner black comic ink stroke
+    drawRoundRect(ctx, -cardW * 0.5 + 2, -cardH * 0.5 + 2, cardW - 4, cardH - 4, 9);
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+
+    // Jackpot crown star chip
+    if (isJackpot) {
+      ctx.beginPath();
+      ctx.arc(cardW * 0.44, -cardH * 0.44, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.font = '900 13px sans-serif';
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', cardW * 0.44, -cardH * 0.44 + 0.5);
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  const s = size / 84;
   const isFactionHuman = fighter.kind === 'faction_human';
   const archetype = isFactionHuman ? String(fighter.archetype || fighter.faction || 'guard').toLowerCase() : '';
-  const isJackpot = Boolean(fighter.isJackpot);
-  const phase = sec * 3.8 + (fighter.id ? fighter.id.charCodeAt(0) : 0);
-  const bob = Math.sin(phase) * 2.5 * s;
   const armSwing = Math.sin(phase) * 0.16;
 
   const style = fighter.spriteStyle || {};
@@ -1276,37 +1464,6 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   }
 
   ctx.restore();
-
-  // Crisp circular portrait badge overlay (if image loaded)
-  const imgUrl = fighter.resolvedPortrait;
-  const img = imgUrl ? imgCache.get(imgUrl) : null;
-  if (img && img.complete && img.naturalWidth > 0) {
-    const bx = isPlayer ? x - 34 * s : x + 34 * s;
-    const by = y - 34 * s;
-    const br = 18 * s;
-    ctx.save();
-    // Badge shadow
-    ctx.beginPath();
-    ctx.arc(bx + 2, by + 2, br, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(9,13,22,0.5)';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(bx, by, br, 0, Math.PI * 2);
-    ctx.save();
-    ctx.clip();
-    ctx.drawImage(img, bx - br, by - br, br * 2, br * 2);
-    ctx.restore();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = isJackpot ? '#facc15' : isPlayer ? '#fde047' : '#ef4444';
-    ctx.stroke();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = INK;
-    ctx.beginPath();
-    ctx.arc(bx, by, br + 1.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
 }
 
 // =========================================================================
@@ -2300,6 +2457,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   const team = rawParty.map((f) => {
     const norm = makeFighterDefaults(f, 'player', gangCatalogRef);
     norm.resolvedPortrait = resolvePortraitUrl(norm, portraits, gangCatalogRef);
+    if (norm.kind === 'player' && (norm.id === 'prollo' || norm.id === 'mausi')) {
+      const heroRef = norm.id === player?.id ? player : { id: norm.id, outfitId: f.outfitId || 'streetwear', autoOutfit: false };
+      norm.resolvedPortrait = resolveHeroOutfitPortrait(heroRef, norm.resolvedPortrait);
+    }
     if (norm.kind === 'pokemon') {
       const displayName = getPokemonDisplayName(player, norm.id);
       norm.name = displayName;
@@ -3775,9 +3936,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       ctx.save();
       if (enemy.hitFlash > 0.25 && Math.floor(sec * 24) % 2 === 0) ctx.globalAlpha = 0.45;
       if (enemy.kind === 'pokemon') {
-        drawPokemonSprite(ctx, enemy.id, ex, ey - 8, 86, sec);
+        drawPokemonSprite(ctx, enemy.id, ex, ey - 16, 108, sec);
       } else {
-        drawArticulatedFighter(ctx, enemy, ex, ey, 84, sec, imgCache);
+        drawArticulatedFighter(ctx, enemy, ex, ey, 90, sec, imgCache);
       }
       ctx.restore();
     }
@@ -3789,9 +3950,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       ctx.save();
       if (active.hitFlash > 0.25 && Math.floor(sec * 24) % 2 === 0) ctx.globalAlpha = 0.45;
       if (active.kind === 'pokemon') {
-        drawPokemonSprite(ctx, active.id, px, py - 10, 92, sec);
+        drawPokemonSprite(ctx, active.id, px, py - 20, 118, sec);
       } else {
-        drawArticulatedFighter(ctx, active, px, py, 92, sec, imgCache);
+        drawArticulatedFighter(ctx, active, px, py, 98, sec, imgCache);
       }
       ctx.restore();
     }

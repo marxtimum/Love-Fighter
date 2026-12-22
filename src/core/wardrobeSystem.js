@@ -7,6 +7,7 @@ export const OUTFIT_CATALOG = {
       id: 'streetwear',
       label: 'Streetwear (Standard)',
       emoji: '👕',
+      imageUrl: './assets/outfits/prollo_streetwear.jpg',
       desc: 'Braunes Tanktop, Jeans & Sneaker — mit korrektem Handrücken-Tattoo!',
       dateBonus: 1.0,
     },
@@ -14,6 +15,7 @@ export const OUTFIT_CATALOG = {
       id: 'casual_leather',
       label: 'Lederjacke (Roadtrip)',
       emoji: '🧥',
+      imageUrl: './assets/outfits/prollo_casual_leather.jpg',
       desc: 'Schwarze Lederjacke über Shirt für rasante Touren.',
       dateBonus: 1.0,
     },
@@ -21,6 +23,7 @@ export const OUTFIT_CATALOG = {
       id: 'sport_mcfit',
       label: 'Sport / McFit',
       emoji: '🏋️',
+      imageUrl: './assets/outfits/prollo_sport_mcfit.jpg',
       desc: 'Pumper-Tanktop, Jogginghose & Posing-Gürtel.',
       dateBonus: 1.0,
     },
@@ -28,6 +31,7 @@ export const OUTFIT_CATALOG = {
       id: 'beach_shirtless',
       label: 'Strand / Oberkörperfrei',
       emoji: '🏖️',
+      imageUrl: './assets/outfits/prollo_beach_shirtless.jpg',
       desc: 'Oberkörperfrei in Boardshorts — alle Tattoos inkl. Handrücken voll sichtbar!',
       dateBonus: 1.1,
     },
@@ -35,6 +39,7 @@ export const OUTFIT_CATALOG = {
       id: 'date_sexy',
       label: 'Date / Sexy-Abend',
       emoji: '🔥',
+      imageUrl: './assets/outfits/prollo_date_sexy.jpg',
       desc: 'Offenes dunkles Hemd — perfekt für Sendling & Bleriotstraße (+10 % ❤️).',
       dateBonus: 1.1,
     },
@@ -44,6 +49,7 @@ export const OUTFIT_CATALOG = {
       id: 'streetwear',
       label: 'Streetwear (Sport-BH & Jeansrock)',
       emoji: '🖤',
+      imageUrl: './assets/outfits/mausi_streetwear.jpg',
       desc: 'Schwarzer V-Neck Sport-BH mit feiner Silberkette & blauer Cargo-Jeansrock mit vielen Taschen (Standard-Look).',
       dateBonus: 1.0,
       palette: {
@@ -66,6 +72,7 @@ export const OUTFIT_CATALOG = {
       id: 'casual_denim',
       label: 'Jeansjacke & Hoodie',
       emoji: '🧢',
+      imageUrl: './assets/outfits/mausi_casual_denim.jpg',
       desc: 'Klassische blaue Jeansjacke über weißem Hoodie & Rosa Snapback-Cap.',
       dateBonus: 1.0,
       palette: {
@@ -86,6 +93,7 @@ export const OUTFIT_CATALOG = {
       id: 'casual_roadtrip',
       label: 'Casual / Roadtrip',
       emoji: '👚',
+      imageUrl: './assets/outfits/mausi_casual_roadtrip.jpg',
       desc: 'Hellgraues lockeres Shirt & braune Wellen.',
       dateBonus: 1.0,
     },
@@ -93,6 +101,7 @@ export const OUTFIT_CATALOG = {
       id: 'sport_mcfit',
       label: 'Sport / McFit',
       emoji: '🏋️',
+      imageUrl: './assets/outfits/mausi_sport_mcfit.jpg',
       desc: 'Sport-Top, Leggings & Sneaker.',
       dateBonus: 1.0,
     },
@@ -100,6 +109,7 @@ export const OUTFIT_CATALOG = {
       id: 'beach_sexy',
       label: 'Strand / Sexy-Bikini',
       emoji: '👙',
+      imageUrl: './assets/outfits/mausi_beach_sexy.jpg',
       desc: 'Sommer-Bikini-Top & Strand-Shorts für Praia do Barranco (+10 % ❤️).',
       dateBonus: 1.1,
     },
@@ -107,6 +117,7 @@ export const OUTFIT_CATALOG = {
       id: 'date_sexy',
       label: 'Date / Sexy-Abend',
       emoji: '💃',
+      imageUrl: './assets/outfits/mausi_date_sexy.jpg',
       desc: 'Sexy Abendkleid / Rock mit Geheimtasche & AirTag (+10 % ❤️).',
       dateBonus: 1.1,
     },
@@ -162,6 +173,30 @@ export function resolveEffectiveOutfitId(player, contextBuildingId = null, tileY
     return 'date_sexy';
   }
   return manual;
+}
+
+export function resolveHeroOutfitPortrait(player, fallbackUrl = '', gameState = null) {
+  if (!player) return fallbackUrl || '';
+  const kind = normalizeHeroKind(player);
+  const catalog = OUTFIT_CATALOG[kind];
+  if (!catalog) return fallbackUrl || '';
+  let contextBuildingId = gameState?.activeBuildingId || gameState?.currentBuildingId || null;
+  if (!contextBuildingId && gameState?.buildings && Number.isFinite(player.x) && Number.isFinite(player.y)) {
+    const px = Number.isFinite(player.wx) ? player.wx : player.x + 0.5;
+    const py = Number.isFinite(player.wy) ? player.wy : player.y + 0.5;
+    for (const b of gameState.buildings) {
+      if (!b) continue;
+      const bx = (Number(b.tileX ?? b.x) || 0) + 0.5;
+      const by = (Number(b.tileY ?? b.y) || 0) + 0.5;
+      if (Math.hypot(px - bx, py - by) <= 1.65) {
+        contextBuildingId = b.id;
+        break;
+      }
+    }
+  }
+  const effId = resolveEffectiveOutfitId(player, contextBuildingId, gameState ? player.y : null);
+  const entry = catalog[effId] || catalog[player.outfitId] || catalog.streetwear;
+  return entry?.imageUrl || fallbackUrl || '';
 }
 
 export function getOutfitDateBonus(player, contextBuildingId = null, tileY = null) {
@@ -1692,15 +1727,16 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
   const render = () => {
     if (closed) return;
     const current = catalog[player.outfitId] || entries[0];
+    const headerImgSrc = resolveHeroOutfitPortrait(player, portraitSrc);
     container.innerHTML = `
       <div class="modal-header" style="padding:12px 16px; border-bottom:3px solid #090d16; background:linear-gradient(90deg,#1e293b,#312e81);">
         <div style="display:flex; align-items:center; gap:12px;">
-          ${portraitSrc
-            ? `<img src="${portraitSrc}" alt="${heroTitle}" style="width:46px; height:46px; border-radius:10px; border:2.5px solid #fbbf24; object-fit:cover;" />`
+          ${headerImgSrc
+            ? `<img src="${headerImgSrc}" alt="${heroTitle}" style="width:54px; height:54px; border-radius:11px; border:3px solid #fbbf24; box-shadow:2px 2px 0 #090d16; object-fit:cover; object-position:center 16%;" />`
             : `<span style="font-size:32px;">👗</span>`}
           <div>
             <h2 style="margin:0; font-size:21px; color:#fbbf24; letter-spacing:0.6px;">👗 KLEIDERSCHRANK · ${heroTitle.toUpperCase()}</h2>
-            <span style="font-size:12.5px; color:#e2e8f0;">Wähle deinen Look — im Strand- &amp; Date-Kontext gibt’s +10 % ❤️ Bonus!</span>
+            <span style="font-size:12.5px; color:#e2e8f0;">Wähle deinen Pop-Art-Look — im Strand- &amp; Date-Kontext gibt’s +10 % ❤️ Bonus!</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1713,7 +1749,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
         </div>
       </div>
       <div class="modal-body" style="padding:14px 16px; gap:12px; display:flex; flex-direction:column;">
-        <div id="ws-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(156px, 1fr)); gap:10px; width:100%;">
+        <div id="ws-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(156px, 1fr)); gap:11px; width:100%;">
           ${entries
             .map((item) => {
               const active = item.id === player.outfitId;
@@ -1728,10 +1764,12 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
                   box-shadow:${active ? '0 0 0 2px #090d16, 0 0 14px rgba(251,191,36,0.55)' : '0 4px 10px rgba(0,0,0,0.35)'};
                   color:#f8fafc; transition:transform 0.12s ease, border-color 0.12s ease;
                 ">
-                  <div style="position:relative; border-radius:8px; overflow:hidden; border:2px solid #090d16;">
-                    <canvas class="ws-preview-canvas" data-preview-id="${item.id}" width="150" height="118" style="display:block; width:100%; height:118px;"></canvas>
-                    ${active ? `<span style="position:absolute; top:5px; left:5px; background:#10b981; color:#052e16; font-weight:900; font-size:10.5px; padding:2px 6px; border-radius:6px; border:1.5px solid #090d16;">✓ AKTIV</span>` : ''}
-                    ${item.dateBonus > 1 ? `<span style="position:absolute; top:5px; right:5px; background:#ec4899; color:#fff; font-weight:900; font-size:10.5px; padding:2px 6px; border-radius:6px; border:1.5px solid #090d16;">+10% ❤️</span>` : ''}
+                  <div style="position:relative; border-radius:9px; overflow:hidden; border:2.5px solid #090d16; background:#1e293b; aspect-ratio:1 / 1; box-shadow:2px 2px 0 #090d16;">
+                    ${item.imageUrl
+                      ? `<img class="ws-preview-img" data-preview-id="${item.id}" src="${item.imageUrl}" alt="${item.label}" style="display:block; width:100%; height:100%; object-fit:cover; object-position:center 16%;" />`
+                      : `<canvas class="ws-preview-canvas" data-preview-id="${item.id}" width="150" height="150" style="display:block; width:100%; height:100%;"></canvas>`}
+                    ${active ? `<span style="position:absolute; top:6px; left:6px; background:#10b981; color:#052e16; font-weight:900; font-size:10.5px; padding:2px 7px; border-radius:6px; border:2px solid #090d16; box-shadow:1px 1px 0 #090d16;">✓ AKTIV</span>` : ''}
+                    ${item.dateBonus > 1 ? `<span style="position:absolute; top:6px; right:6px; background:#ec4899; color:#fff; font-weight:900; font-size:10.5px; padding:2px 7px; border-radius:6px; border:2px solid #090d16; box-shadow:1px 1px 0 #090d16;">+10% ❤️</span>` : ''}
                   </div>
                   <div style="font-size:13px; font-weight:800; color:${active ? '#fde047' : '#f8fafc'};">${item.emoji} ${item.label}</div>
                   <div style="font-size:11.5px; color:#cbd5e1; line-height:1.3;">${item.desc}</div>

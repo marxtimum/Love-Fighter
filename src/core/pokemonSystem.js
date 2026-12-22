@@ -930,6 +930,31 @@ function drawEye(ctx, x, y, rx, ry, pupilColor = INK, shine = true) {
   }
 }
 
+const POKEMON_IMAGE_CACHE = new Map();
+const POKEMON_SPRITE_IDS = [
+  'pikachu', 'schiggy', 'gengar', 'glumanda', 'bisasam', 'evoli', 'pummeluff',
+  'mauzi', 'enton', 'fukano', 'machollo', 'abra', 'relaxo', 'dratini',
+];
+
+export function getPokemonSpriteImage(pokeId) {
+  if (!pokeId || typeof Image === 'undefined') return null;
+  if (POKEMON_IMAGE_CACHE.has(pokeId)) return POKEMON_IMAGE_CACHE.get(pokeId);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = `./assets/pokemon/${pokeId}.png`;
+  POKEMON_IMAGE_CACHE.set(pokeId, img);
+  return img;
+}
+
+export function preloadPokemonSprites() {
+  if (typeof Image === 'undefined') return;
+  for (const id of POKEMON_SPRITE_IDS) getPokemonSpriteImage(id);
+}
+
+if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+  preloadPokemonSprites();
+}
+
 export function drawPokemonSprite(ctx, pokeId, x, y, size = 34, timeSec = 0) {
   if (!ctx) return;
   const s = size / 34;
@@ -946,6 +971,16 @@ export function drawPokemonSprite(ctx, pokeId, x, y, size = 34, timeSec = 0) {
   ctx.ellipse(0, 12.5 * s, (11.5 - bob * 0.3) * s, 4.2 * s, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(9, 13, 22, 0.28)';
   ctx.fill();
+
+  const img = getPokemonSpriteImage(pokeId);
+  if (img && img.complete && img.naturalWidth > 0) {
+    const drawDim = size * 1.18;
+    const dw = drawDim * (2 - squash);
+    const dh = drawDim * squash;
+    ctx.drawImage(img, -dw * 0.5, -dh * 0.54 + bob, dw, dh);
+    ctx.restore();
+    return;
+  }
 
   ctx.translate(0, bob);
   ctx.scale(s * (2 - squash), s * squash);

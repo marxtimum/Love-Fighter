@@ -21,7 +21,7 @@ def start_game(page):
     page.goto(URL, wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(1200)
     title = page.title()
-    assert ("2.9.0" in title or "3.0.0" in title), f"Expected 2.9.0 or 3.0.0 in title, got: {title}"
+    assert ("2.9.0" in title or "3.0.0" in title or "3.1.0" in title), f"Expected 2.9.0, 3.0.0, or 3.1.0 in title, got: {title}"
     page.locator("#home-open-setup").click()
     page.wait_for_timeout(350)
     page.locator("#start-new-btn").click()

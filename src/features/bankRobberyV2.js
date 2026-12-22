@@ -2077,7 +2077,7 @@ export function launchBankRobberyV2(container, player, config = {}, deps = {}, o
         if (!exitDispatched && !cleanedUp) {
           completeOnce();
         }
-      }, 2400);
+      }, 10000);
     } else {
       completeOnce();
     }

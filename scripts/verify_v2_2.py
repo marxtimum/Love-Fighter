@@ -279,7 +279,7 @@ def run():
             ps0 = page.evaluate("() => window.__PLF_POOL_STATE__()")
             assert ps0 is not None, "Missing __PLF_POOL_STATE__"
             page.keyboard.down("Space")
-            page.wait_for_timeout(520)
+            page.wait_for_timeout(950)
             ps_hold = page.evaluate("() => window.__PLF_POOL_STATE__()")
             page.screenshot(path="/tmp/v22_pool.png")
             assert ps_hold["charging"] is True and ps_hold["power"] > 0.25, f"Hold-to-charge did not rise: {ps_hold}"

@@ -1,11 +1,25 @@
-// Project Love Fighter v3.0.0 — Phase 1: Three.js Neo-Retro Pop-Art 3D Overworld Engine
-// Syncs live with the 38x24 game simulation (Ld / cd / $), renders real Tripo3D .glb pilot models
-// (Tobi, Anni, Ford Mustang, VW Eos) with 3D spinning wheels, drift marks/smoke & headlights,
-// and offers 4 instant switchable camera modes: tilt3d | chase3d | top3d | classic2d.
+// Project Love Fighter v3.1.0 — Full Neo-Retro Pop-Art 3D Overworld Engine
+// - Clean terrain-only 3D ground texture (zero flat 2D stickers)
+// - Bespoke 3D Munich/Algarve architecture, landmarks, bridges, trees, palms & beach props
+// - Tripo3D V3 auto-rigged & animated cartoon cel-shaded heroes (Tobi & Anni: idle/walk/run)
+//   with posterized Pop-Art textures & #090d16 inverted-hull SkinnedMesh comic ink outlines
+// - Hand-crafted razor-sharp cel-shaded Pop-Art 3D vehicles (popArtCars3D.js)
+// - High-res transparent Pop-Art wild Pokémon billboards (zero yellow placeholder spheres)
+// - True camera-relative input transform for chase3d, tilt3d, top3d & classic2d
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { FROZEN_MAP_GRID, MAP_DIMENSIONS } from './mapDataV2.js';
+import { buildClean3DGroundCanvas } from './groundTexture3D.js';
+import { createPopArtCar3D } from './popArtCars3D.js';
+import {
+  createPopArtFacadeTextures,
+  createLandmark3D,
+  createCityIconicExtras3D,
+  createResidentialHouse3D,
+  createCompactBadgeSprite,
+} from './cityArchitecture3D.js';
 
 const TILE_SIZE = 10;
 const WORLD_W = MAP_DIMENSIONS.width * TILE_SIZE;
@@ -21,49 +35,78 @@ export const CAMERA_MODE_META = {
   classic2d: { label: '🎨 2D-Klassik [B]', short: '2D-Pop-Art' },
 };
 
-const PILOT_MODEL_CONFIGS = {
+const HERO_MODEL_CONFIGS = {
   tobi: {
-    url: './assets/models/tobi.glb',
-    label: 'Tobi (3D)',
-    subtitle: 'Tanktop, Tattoo am rechten Handrücken, Cargo & Sneaker',
+    baseUrl: './assets/models/tobi_idle.glb',
+    staticFallback: './assets/models/tobi.glb',
+    clips: {
+      idle: './assets/models/tobi_idle.glb',
+      walk: './assets/models/tobi_walk.glb',
+      run: './assets/models/tobi_run.glb',
+    },
+    label: 'Tobi (3D Animiert)',
+    subtitle: 'Cartoon Pop-Art Cel-Shader · Idle / Walk / Run · Tattoo am rechten Handrücken',
     accent: '#f59e0b',
-    targetHeight: 4.8,
-    rotateY: Math.PI,
+    targetHeight: 2.38,
+    // Tripo3D V3 humanoid rigs face +Z; +PI/2 aligns +Z -> +X (game heading 0).
+    forwardOffsetY: Math.PI / 2,
+    outlineThickness: 0.026,
   },
   anni: {
-    url: './assets/models/anni.glb',
-    label: 'Anni (3D)',
-    subtitle: 'Neuer Standard-Look: Sport-BH & Cargo-Jeansrock (1,75 m / 58 kg)',
+    baseUrl: './assets/models/anni_idle.glb',
+    staticFallback: './assets/models/anni.glb',
+    clips: {
+      idle: './assets/models/anni_idle.glb',
+      walk: './assets/models/anni_walk.glb',
+      run: './assets/models/anni_run.glb',
+    },
+    label: 'Anni (3D Animiert)',
+    subtitle: 'Sport-BH & Cargo-Jeansrock (1,75 m / 58 kg) · Cartoon Pop-Art Cel-Shader',
     accent: '#ec4899',
-    targetHeight: 4.65,
-    rotateY: Math.PI,
-  },
-  ford_mustang: {
-    url: './assets/models/ford_mustang.glb',
-    label: 'Ford Mustang GT (3D)',
-    subtitle: 'Tobis Muscle-Car mit 3D-Felgen, Scheinwerfern & Drift-Effekten',
-    accent: '#38bdf8',
-    targetLength: 8.6,
-    rotateY: 0,
-  },
-  vw_eos: {
-    url: './assets/models/vw_eos.glb',
-    label: 'VW Eos Cabrio (3D)',
-    subtitle: 'Annis Coupé-Cabrio in Stahlgrau-Metallic',
-    accent: '#a78bfa',
-    targetLength: 8.2,
-    rotateY: 0,
+    targetHeight: 2.26,
+    forwardOffsetY: Math.PI / 2,
+    outlineThickness: 0.024,
   },
 };
 
+const SHOWCASE_ITEMS = {
+  tobi: { kind: 'hero', key: 'tobi', label: 'Tobi (3D)', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
+  anni: { kind: 'hero', key: 'anni', label: 'Anni (3D)', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
+  ford_mustang: {
+    kind: 'car',
+    key: 'ford_mustang',
+    label: 'Ford Mustang GT',
+    subtitle: 'Cel-Shaded Pop-Art Muscle-Car · Amber-Racing-Stripes, Quad-Exhaust & 5-Speichen-Felgen',
+    accent: '#38bdf8',
+    spec: { bodyColor: '#111827', accentColor: '#f59e0b' },
+  },
+  vw_eos: {
+    kind: 'car',
+    key: 'vw_eos',
+    label: 'VW Eos Cabrio',
+    subtitle: 'Cel-Shaded Pop-Art Coupé-Cabrio · Offenes Verdeck, Tan-Sportsitze & Rosa Schaltknauf',
+    accent: '#a78bfa',
+    spec: { bodyColor: '#6f88a3', accentColor: '#ec4899' },
+  },
+};
+
+const POKEMON_BIOME_RING = {
+  water: 0x0ea5e9,
+  beach: 0xf59e0b,
+  forest: 0x22c55e,
+  night: 0xa855f7,
+  street: 0xef4444,
+  park: 0x4ade80,
+};
+
 function createToonGradientTexture() {
+  // Crisp 3-band comic cel shading ramp (shadow, mid, bright highlight)
   const data = new Uint8Array([
-    82, 82, 92, 255,
-    145, 145, 158, 255,
-    212, 212, 220, 255,
+    108, 108, 122, 255,
+    182, 182, 194, 255,
     255, 255, 255, 255,
   ]);
-  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -71,283 +114,307 @@ function createToonGradientTexture() {
   return tex;
 }
 
-function addInkEdges(mesh, thresholdAngle = 28) {
+/**
+ * Posterizes and boosts saturation/contrast of a Tripo3D baseColor texture into a crisp Pop-Art cel look.
+ */
+function posterizeTextureToPopArt(srcTex) {
   try {
-    const edges = new THREE.EdgesGeometry(mesh.geometry, thresholdAngle);
-    const lineMat = new THREE.LineBasicMaterial({ color: INK_HEX, transparent: true, opacity: 0.72 });
-    const lines = new THREE.LineSegments(edges, lineMat);
-    mesh.add(lines);
+    const img = srcTex?.image;
+    if (!img || typeof document === 'undefined') return srcTex;
+    const w = Math.min(512, img.width || img.naturalWidth || 512);
+    const h = Math.min(512, img.height || img.naturalHeight || 512);
+    if (w < 8 || h < 8) return srcTex;
+
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const id = ctx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const levels = 7;
+
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i] / 255;
+      let g = d[i + 1] / 255;
+      let b = d[i + 2] / 255;
+
+      // Boost saturation (+32%) and lift slightly for lively cartoon palette
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat = 1.32;
+      r = Math.max(0, Math.min(1, lum + (r - lum) * sat));
+      g = Math.max(0, Math.min(1, lum + (g - lum) * sat));
+      b = Math.max(0, Math.min(1, lum + (b - lum) * sat));
+
+      // Gentle pop-art contrast curve + soft posterization
+      r = Math.pow(r, 0.92);
+      g = Math.pow(g, 0.92);
+      b = Math.pow(b, 0.92);
+
+      r = Math.round(r * levels) / levels;
+      g = Math.round(g * levels) / levels;
+      b = Math.round(b * levels) / levels;
+
+      d[i] = Math.round(r * 255);
+      d[i + 1] = Math.round(g * 255);
+      d[i + 2] = Math.round(b * 255);
+    }
+    ctx.putImageData(id, 0, 0);
+
+    const out = new THREE.CanvasTexture(c);
+    out.colorSpace = THREE.SRGBColorSpace;
+    out.flipY = srcTex.flipY;
+    out.wrapS = srcTex.wrapS;
+    out.wrapT = srcTex.wrapT;
+    out.needsUpdate = true;
+    return out;
   } catch {
-    // Ignore edge generation failures on non-standard buffer geometries
+    return srcTex;
   }
 }
 
-function makeToonMat(colorHex, gradientMap, opts = {}) {
-  return new THREE.MeshToonMaterial({
-    color: colorHex,
-    gradientMap,
-    ...opts,
+/**
+ * Creates a crisp inverted-hull comic ink outline material compatible with SkinnedMesh bones.
+ */
+function createInvertedHullOutlineMaterial(thickness = 0.025) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: INK_HEX,
+    side: THREE.BackSide,
   });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uOutlineThickness = { value: thickness };
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float uOutlineThickness;'
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uOutlineThickness;'
+    );
+  };
+  mat.customProgramCacheKey = () => `plf_ink_hull_${thickness.toFixed(4)}`;
+  return mat;
 }
 
-function createTextSprite(text, borderColor = '#fbbf24', bgColor = 'rgba(9,13,22,0.88)', textColor = '#f8fafc') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 56;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+/**
+ * Converts a loaded hero GLTF scene into vibrant cel-shaded Pop-Art MeshToonMaterial + comic ink hull.
+ */
+function stylizeHeroRigAsPopArt(root, gradientMap, outlineThickness = 0.024) {
+  const outlineMat = createInvertedHullOutlineMaterial(outlineThickness);
+  const hullPairs = [];
 
-  // Pill background with hard comic drop shadow
-  ctx.fillStyle = '#090d16';
-  roundRect(ctx, 10, 10, 240, 40, 12);
-  ctx.fill();
+  root.traverse((obj) => {
+    if (!obj.isMesh || obj.userData?.isInkHull) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
 
-  ctx.fillStyle = bgColor;
-  roundRect(ctx, 6, 6, 240, 40, 12);
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = borderColor;
-  ctx.stroke();
+    const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    const rawTex = srcMat?.map || null;
+    const popTex = rawTex ? posterizeTextureToPopArt(rawTex) : null;
+    if (popTex) popTex.colorSpace = THREE.SRGBColorSpace;
 
-  ctx.font = '800 21px "Space Grotesk", "Arial", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = textColor;
-  const clipped = text.length > 20 ? text.slice(0, 19) + '…' : text;
-  ctx.fillText(clipped, 126, 27);
+    obj.material = new THREE.MeshToonMaterial({
+      color: popTex ? 0xffffff : (srcMat?.color?.clone?.() || new THREE.Color(0xf8fafc)),
+      map: popTex || undefined,
+      gradientMap,
+    });
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(15.5, 3.4, 1);
-  sprite.renderOrder = 25;
-  return sprite;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function buildProceduralCarMesh(bodyColorHex, accentColorHex, gradientMap, withLights = true) {
-  const group = new THREE.Group();
-  const bodyMat = makeToonMat(bodyColorHex, gradientMap);
-  const cabinMat = makeToonMat(0x1e293b, gradientMap);
-  const glassMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap, transparent: true, opacity: 0.78 });
-  const accentMat = makeToonMat(accentColorHex, gradientMap);
-
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(7.4, 1.5, 3.6), bodyMat);
-  chassis.position.y = 1.25;
-  chassis.castShadow = true;
-  chassis.receiveShadow = true;
-  addInkEdges(chassis);
-  group.add(chassis);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.45, 0.22, 0.75), accentMat);
-  stripe.position.y = 2.02;
-  group.add(stripe);
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.2, 3.1), cabinMat);
-  cabin.position.set(-0.4, 2.45, 0);
-  cabin.castShadow = true;
-  addInkEdges(cabin);
-  group.add(cabin);
-
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.85, 2.95), glassMat);
-  windshield.position.set(-0.4, 2.38, 0);
-  group.add(windshield);
-
-  const wheels = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.56, 12);
-  wheelGeo.rotateX(Math.PI / 2);
-  const tireMat = makeToonMat(0x0f172a, gradientMap);
-  const rimGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.6, 8);
-  rimGeo.rotateX(Math.PI / 2);
-  const rimMat = makeToonMat(0xe2e8f0, gradientMap);
-
-  const wheelCoords = [
-    { x: 2.3, z: 1.85, front: true },
-    { x: 2.3, z: -1.85, front: true },
-    { x: -2.2, z: 1.85, front: false },
-    { x: -2.2, z: -1.85, front: false },
-  ];
-  for (const wc of wheelCoords) {
-    const pivot = new THREE.Group();
-    pivot.position.set(wc.x, 0.76, wc.z);
-    const spin = new THREE.Group();
-    const tire = new THREE.Mesh(wheelGeo, tireMat);
-    const rim = new THREE.Mesh(rimGeo, rimMat);
-    spin.add(tire, rim);
-    pivot.add(spin);
-    group.add(pivot);
-    wheels.push({ pivot, spin, front: wc.front });
-  }
-
-  let headlightGroup = null;
-  if (withLights) {
-    headlightGroup = attachHeadlightsAndTaillights(group, 3.72, 1.25);
-  }
-  return { group, wheels, headlightGroup, isGlb: false };
-}
-
-function attachHeadlightsAndTaillights(parent, halfLength, yPos = 1.2) {
-  const hlGroup = new THREE.Group();
-  const lensMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  const coneGeo = new THREE.ConeGeometry(2.6, 12.0, 14, 1, true);
-  coneGeo.rotateZ(Math.PI / 2);
-  const coneMat = new THREE.MeshBasicMaterial({
-    color: 0xfef08a,
-    transparent: true,
-    opacity: 0.14,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    // Queue inverted-hull ink clone sharing skeleton & geometry
+    hullPairs.push(obj);
   });
 
-  for (const zOff of [-1.1, 1.1]) {
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.65), lensMat);
-    lens.position.set(halfLength, yPos, zOff);
-    hlGroup.add(lens);
-
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(halfLength + 6.0, yPos * 0.65, zOff);
-    hlGroup.add(cone);
-
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.62), tailMat);
-    tail.position.set(-halfLength, yPos, zOff);
-    hlGroup.add(tail);
+  for (const mesh of hullPairs) {
+    try {
+      let hull;
+      if (mesh.isSkinnedMesh && mesh.skeleton) {
+        hull = new THREE.SkinnedMesh(mesh.geometry, outlineMat);
+        hull.bind(mesh.skeleton, mesh.bindMatrix);
+      } else {
+        hull = new THREE.Mesh(mesh.geometry, outlineMat);
+      }
+      hull.position.copy(mesh.position);
+      hull.quaternion.copy(mesh.quaternion);
+      hull.scale.copy(mesh.scale);
+      hull.frustumCulled = false;
+      hull.userData.isInkHull = true;
+      hull.renderOrder = -1;
+      mesh.parent?.add(hull);
+    } catch {
+      // Ignore outline failure on degenerate geometries
+    }
   }
-  parent.add(hlGroup);
-  return hlGroup;
 }
 
 function buildProceduralCharacterMesh(colorHex, capHex, tallSlim = false, gradientMap) {
   const g = new THREE.Group();
-  const skinMat = makeToonMat(0xf4c7a5, gradientMap);
-  const topMat = makeToonMat(colorHex, gradientMap);
-  const bottomMat = makeToonMat(tallSlim ? 0x3b6ea5 : 0x334155, gradientMap);
-  const hairMat = makeToonMat(tallSlim ? 0x6b4423 : 0x3f2d20, gradientMap);
-  const capMat = makeToonMat(capHex, gradientMap);
+  const skinMat = new THREE.MeshToonMaterial({ color: 0xf4c7a5, gradientMap });
+  const topMat = new THREE.MeshToonMaterial({ color: colorHex, gradientMap });
+  const bottomMat = new THREE.MeshToonMaterial({ color: tallSlim ? 0x3b6ea5 : 0x334155, gradientMap });
+  const hairMat = new THREE.MeshToonMaterial({ color: tallSlim ? 0x6b4423 : 0x3f2d20, gradientMap });
+  const capMat = new THREE.MeshToonMaterial({ color: capHex, gradientMap });
 
-  const legH = tallSlim ? 1.95 : 1.7;
-  const legW = tallSlim ? 0.36 : 0.48;
-  const torsoH = tallSlim ? 1.35 : 1.55;
-  const torsoW = tallSlim ? 0.92 : 1.25;
+  const addBox = (w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    try {
+      const edges = new THREE.EdgesGeometry(m.geometry, 30);
+      m.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: INK_HEX, opacity: 0.72, transparent: true })));
+    } catch {
+      // Ignore
+    }
+    g.add(m);
+    return m;
+  };
 
-  for (const z of [-0.28, 0.28]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(legW, legH, legW), tallSlim ? skinMat : bottomMat);
-    leg.position.set(0, legH * 0.5, z);
-    addInkEdges(leg);
-    g.add(leg);
-  }
+  // True human scale (~2.1 units tall with TILE_SIZE=10)
+  const legH = tallSlim ? 0.92 : 0.84;
+  const legW = tallSlim ? 0.19 : 0.24;
+  const torsoH = tallSlim ? 0.68 : 0.76;
+  const torsoW = tallSlim ? 0.48 : 0.62;
+
+  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, -0.15);
+  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, 0.15);
 
   if (tallSlim) {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.68, 0.72, 10), bottomMat);
-    skirt.position.y = legH + 0.08;
-    addInkEdges(skirt);
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.34, 10), bottomMat);
+    skirt.position.y = legH + 0.04;
     g.add(skirt);
   }
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, torsoH, torsoW), topMat);
-  torso.position.y = legH + torsoH * 0.5 + (tallSlim ? 0.2 : 0);
-  addInkEdges(torso);
-  g.add(torso);
+  addBox(0.32, torsoH, torsoW, topMat, 0, legH + torsoH * 0.5 + (tallSlim ? 0.08 : 0), 0);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), skinMat);
-  head.position.y = legH + torsoH + 0.66 + (tallSlim ? 0.15 : 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), skinMat);
+  head.position.y = legH + torsoH + 0.34 + (tallSlim ? 0.06 : 0);
   g.add(head);
 
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.59, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
   hair.position.copy(head.position);
   g.add(hair);
 
   if (tallSlim) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.24, 12), capMat);
-    cap.position.set(0, head.position.y + 0.36, 0);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.12, 10), capMat);
+    cap.position.set(0, head.position.y + 0.18, 0);
     g.add(cap);
   }
   return g;
 }
 
-function normalizeAndOrientGlb(gltfScene, spec) {
-  const wrapper = new THREE.Group();
-  const root = gltfScene.clone(true);
-  root.traverse((obj) => {
-    if (obj.isMesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-      // Preserve Tripo3D PBR base color texture cleanly with slightly crisp saturation
-      if (obj.material && obj.material.map) {
-        obj.material.map.colorSpace = THREE.SRGBColorSpace;
-        obj.material.roughness = 0.65;
-        obj.material.metalness = 0.15;
-        obj.material.needsUpdate = true;
-      }
-    }
-  });
+/**
+ * Loads a rigged hero with idle/walk/run AnimationClips and normalizes its height/floor/forward orientation.
+ */
+function loadHeroRigBundle(loader, heroKey) {
+  const cfg = HERO_MODEL_CONFIGS[heroKey];
+  if (!cfg) return Promise.reject(new Error(`Unknown hero ${heroKey}`));
 
-  // Measure initial bounds
+  const loadOne = (url) =>
+    new Promise((resolve, reject) => {
+      loader.load(url, resolve, undefined, reject);
+    });
+
+  return Promise.all([
+    loadOne(cfg.clips.idle),
+    loadOne(cfg.clips.walk).catch(() => null),
+    loadOne(cfg.clips.run).catch(() => null),
+  ])
+    .then(([idleGltf, walkGltf, runGltf]) => {
+      const clips = {};
+      if (idleGltf?.animations?.[0]) {
+        const c = idleGltf.animations[0].clone();
+        c.name = 'idle';
+        clips.idle = c;
+      }
+      if (walkGltf?.animations?.[0]) {
+        const c = walkGltf.animations[0].clone();
+        c.name = 'walk';
+        clips.walk = c;
+      }
+      if (runGltf?.animations?.[0]) {
+        const c = runGltf.animations[0].clone();
+        c.name = 'run';
+        clips.run = c;
+      }
+      return { baseScene: idleGltf.scene, clips, cfg, rigged: true };
+    })
+    .catch(() =>
+      loadOne(cfg.staticFallback).then((g) => ({
+        baseScene: g.scene,
+        clips: {},
+        cfg,
+        rigged: false,
+      }))
+    );
+}
+
+/**
+ * Instantiates a fresh animated hero instance from a loaded rig bundle using SkeletonUtils.clone.
+ */
+function instantiateHeroInstance(bundle, gradientMap, heightOverride = null) {
+  const { baseScene, clips, cfg, rigged } = bundle;
+  const wrapper = new THREE.Group();
+  const root = rigged ? SkeletonUtils.clone(baseScene) : baseScene.clone(true);
+
+  root.rotation.set(0, cfg.forwardOffsetY, 0);
+  root.updateMatrixWorld(true);
+
   const box0 = new THREE.Box3().setFromObject(root);
   const size0 = new THREE.Vector3();
   const center0 = new THREE.Vector3();
   box0.getSize(size0);
   box0.getCenter(center0);
 
-  // Align car longest horizontal axis along +X (game heading=0 faces +X)
-  if (spec.targetLength) {
-    if (size0.z > size0.x * 1.15) {
-      root.rotation.y = Math.PI / 2;
-    }
-  }
-  if (spec.rotateY) {
-    root.rotation.y += spec.rotateY;
-  }
-
-  root.updateMatrixWorld(true);
-  const box1 = new THREE.Box3().setFromObject(root);
-  const size1 = new THREE.Vector3();
-  const center1 = new THREE.Vector3();
-  box1.getSize(size1);
-  box1.getCenter(center1);
-
-  const scale = spec.targetHeight
-    ? spec.targetHeight / Math.max(0.01, size1.y)
-    : spec.targetLength / Math.max(0.01, Math.max(size1.x, size1.z));
+  const targetH = heightOverride || cfg.targetHeight;
+  const scale = targetH / Math.max(0.05, size0.y);
   root.scale.setScalar(scale);
+  root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
 
-  // Center X/Z and rest feet/tires cleanly at y = 0
-  root.position.set(-center1.x * scale, -box1.min.y * scale, -center1.z * scale);
+  // Compute outline thickness in local unscaled space so ink stroke matches world proportions
+  const localThickness = Math.max(0.008, (cfg.outlineThickness || 0.025) / scale);
+  stylizeHeroRigAsPopArt(root, gradientMap, localThickness);
   wrapper.add(root);
 
-  return { wrapper, box: new THREE.Box3().setFromObject(wrapper) };
-}
-
-function hashStr(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+  let mixer = null;
+  const actions = {};
+  if (rigged && Object.keys(clips).length > 0) {
+    mixer = new THREE.AnimationMixer(root);
+    for (const [name, clip] of Object.entries(clips)) {
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.clampWhenFinished = false;
+      actions[name] = action;
+    }
+    if (actions.idle) {
+      actions.idle.play();
+    }
   }
-  return Math.abs(h);
+
+  let activeAnim = 'idle';
+  const setAnimState = (nextName, speedScale = 1) => {
+    if (!mixer || !actions[nextName]) return;
+    if (nextName === activeAnim) {
+      actions[nextName].timeScale = speedScale;
+      return;
+    }
+    const prev = actions[activeAnim];
+    const next = actions[nextName];
+    next.reset();
+    next.setEffectiveTimeScale(speedScale);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (prev) prev.crossFadeTo(next, 0.2, false);
+    activeAnim = nextName;
+  };
+
+  return { wrapper, root, mixer, actions, setAnimState, getAnimState: () => activeAnim, rigged };
 }
 
-const REGION_ROOF_COLORS = {
-  munich: [0xd946ef, 0xf97316, 0xef4444, 0x3b82f6, 0x10b981, 0xfacc15],
-  heidelberg: [0xb91c1c, 0xc2410c, 0x9333ea],
-  deggendorf_wald: [0x15803d, 0x92400e, 0x166534],
-  algarve: [0x0ea5e9, 0xf59e0b, 0xec4899, 0x14b8a6],
-};
+function createRoundedContactShadow(radius = 0.9, opacity = 0.34) {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 20).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: INK_HEX, transparent: true, opacity, depthWrite: false })
+  );
+  m.position.y = 0.08;
+  return m;
+}
 
 export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let mode = 'tilt3d';
@@ -366,16 +433,26 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let camera = null;
   let groundTexture = null;
   let gradientMap = null;
+  let facadeTextures = null;
   let rafId = null;
   let lastTime = performance.now();
   let fpsSmooth = 60;
 
-  const glbPrototypes = { tobi: null, anni: null, ford_mustang: null, vw_eos: null };
-  const glbLoaded = { tobi: false, anni: false, ford_mustang: false, vw_eos: false };
-  const playerActors = [null, null]; // { group, currentKind, wheels, headlights, spinAngle }
+  const gltfLoader = new GLTFLoader();
+  const texLoader = new THREE.TextureLoader();
+  const heroBundles = { tobi: null, anni: null };
+  const glbLoaded = { tobi: false, anni: false, ford_mustang: true, vw_eos: true };
+  const pokemonTexCache = new Map();
+
+  const playerActors = [null, null];
   const waterMeshes = [];
-  const buildingEntries = []; // { id, mesh, sprite, tileX, tileY }
+  const buildingEntries = [];
+  const spinWheels = [];
+  const spinDishes = [];
+  const bobbers = [];
   let houseMeshCount = 0;
+  let blockHouseCount = 0;
+  let treeCount = 0;
   let gpsRibbonMesh = null;
   let lastGpsKey = '';
 
@@ -389,17 +466,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const driftPuffs = [];
   const skidMarks = [];
   let skidCooldown = 0;
+  let chaseCamYaw = null;
+  let lastRawBackward = false;
 
   const camTarget = new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5);
-  const camDesiredPos = new THREE.Vector3(WORLD_W * 0.5, 55, WORLD_H * 0.5 + 48);
+  const camDesiredPos = new THREE.Vector3(WORLD_W * 0.5, 42, WORLD_H * 0.5 + 38);
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const wrap = canvas2D?.parentElement;
-  if (!wrap || !canvas2D) {
-    return null;
-  }
+  if (!wrap || !canvas2D) return null;
 
   wrap.style.position = 'relative';
   canvas3D = document.createElement('canvas');
@@ -407,6 +484,27 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   canvas3D.style.cssText =
     'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;border-radius:inherit;cursor:pointer;';
   wrap.appendChild(canvas3D);
+
+  function collectAnimatedProps(root) {
+    root.traverse((obj) => {
+      if (obj.userData?.spinWheel) spinWheels.push(obj);
+      if (obj.userData?.spinDish) spinDishes.push(obj);
+      if (obj.userData?.bobPhase !== undefined && obj.userData?.bobBaseY !== undefined) {
+        bobbers.push(obj);
+      }
+    });
+  }
+
+  function getPokemonTexture(pokeId) {
+    if (!pokeId) return null;
+    if (pokemonTexCache.has(pokeId)) return pokemonTexCache.get(pokeId);
+    const tex = texLoader.load(`./assets/pokemon/${pokeId}.png`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    pokemonTexCache.set(pokeId, tex);
+    return tex;
+  }
 
   function initThree() {
     try {
@@ -426,34 +524,33 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
     renderer.shadowMap.enabled = false;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0c4a6e);
-    scene.fog = new THREE.Fog(0x0c4a6e, 145, 360);
+    scene.background = new THREE.Color(0x0ea5e9);
+    scene.fog = new THREE.Fog(0x7dd3fc, 130, 340);
 
-    camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.5, 800);
+    camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 720);
     gradientMap = createToonGradientTexture();
+    facadeTextures = createPopArtFacadeTextures();
 
-    // Neo-Retro Daylight + Sunset Rim lighting
-    const hemi = new THREE.HemisphereLight(0xfef9c3, 0x1e3a8a, 1.35);
+    // Bright sunny Neo-Retro Pop-Art daylight + subtle pink comic rim
+    const hemi = new THREE.HemisphereLight(0xfefce8, 0x1e40af, 1.45);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.65);
-    sun.position.set(140, 190, 110);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.55);
+    sun.position.set(120, 175, 95);
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0xf472b6, 0.45);
-    rim.position.set(-120, 70, -90);
+    const rim = new THREE.DirectionalLight(0xf472b6, 0.36);
+    rim.position.set(-110, 65, -85);
     scene.add(rim);
 
     buildWorldGeometry();
     scene.add(trafficGroup, pedGroup, pokeGroup, driftGroup);
 
-    // Load Tripo3D pilot GLB models asynchronously
-    loadPilotGlbs();
-
+    loadHeroRigs();
     resize();
     bindEvents();
     applyModeVisibility();
@@ -462,373 +559,199 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function buildWorldGeometry() {
-    const zd = zdGetter();
-    const srcCanvas = zd?.staticWorldCanvas;
+    const buildings = deps.getBuildings?.() || [];
+    const houses = deps.getResidentialHouses?.() || [];
 
-    if (srcCanvas) {
-      groundTexture = new THREE.CanvasTexture(srcCanvas);
+    // 1. Clean terrain-only 3D ground canvas (ZERO 2D buildings, trees, umbrellas, labels!)
+    try {
+      const cleanCanvas = buildClean3DGroundCanvas(FROZEN_MAP_GRID, { tilePx: 70, buildings });
+      groundTexture = new THREE.CanvasTexture(cleanCanvas);
       groundTexture.colorSpace = THREE.SRGBColorSpace;
       groundTexture.anisotropy = 4;
       groundTexture.needsUpdate = true;
+    } catch {
+      groundTexture = null;
     }
 
     const groundGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, 1, 1);
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = groundTexture
       ? new THREE.MeshBasicMaterial({ map: groundTexture })
-      : new THREE.MeshToonMaterial({ color: 0x3f8f4d, gradientMap });
+      : new THREE.MeshToonMaterial({ color: 0x5b9f4b, gradientMap });
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(WORLD_W * 0.5, -0.05, WORLD_H * 0.5);
+    ground.position.set(WORLD_W * 0.5, -0.02, WORLD_H * 0.5);
     scene.add(ground);
 
-    // Ocean skirt extending beyond edges so camera never sees void
+    // Seamless ocean skirt extending past map borders
     const oceanSkirt = new THREE.Mesh(
       new THREE.PlaneGeometry(WORLD_W * 3, WORLD_H * 3).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0x0284c7 })
     );
-    oceanSkirt.position.set(WORLD_W * 0.5, -0.25, WORLD_H * 0.5);
+    oceanSkirt.position.set(WORLD_W * 0.5, -0.18, WORLD_H * 0.5);
     scene.add(oceanSkirt);
 
-    // Animated 3D water sheen planes over '~' tiles & stylized 3D trees on grassy borders
-    const waterGeo = new THREE.PlaneGeometry(TILE_SIZE + 0.15, TILE_SIZE + 0.15);
-    waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.22,
-    });
-
-    const coniferGeo = new THREE.ConeGeometry(1.9, 5.2, 6);
-    const trunkGeo = new THREE.CylinderGeometry(0.32, 0.44, 2.2, 6);
-    const trunkMat = makeToonMat(0x78350f, gradientMap);
-    const leafMat = makeToonMat(0x16a34a, gradientMap);
-    const palmLeafMat = makeToonMat(0x22c55e, gradientMap);
-    const treePositions = [];
-    const palmPositions = [];
-
+    // Subtle animated water shimmer tiles across '~'
+    const waterGeo = new THREE.PlaneGeometry(TILE_SIZE * 0.94, TILE_SIZE * 0.94).rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.16 });
     for (let y = 0; y < FROZEN_MAP_GRID.length; y++) {
       const row = FROZEN_MAP_GRID[y];
       for (let x = 0; x < row.length; x++) {
-        const ch = row[x];
-        if (ch === '~') {
-          if ((x + y) % 2 === 0) {
-            const wm = new THREE.Mesh(waterGeo, waterMat);
-            wm.position.set((x + 0.5) * TILE_SIZE, 0.08, (y + 0.5) * TILE_SIZE);
-            wm.userData.phase = (x * 0.7 + y * 0.5) % (Math.PI * 2);
-            scene.add(wm);
-            waterMeshes.push(wm);
-          }
-        } else if (ch === '.') {
-          // Sparse Pop-Art trees on green land away from road center
-          if (hashStr(`tree_${x}_${y}`) % 7 === 0) {
-            treePositions.push({ x, y, conifer: x >= 27 || y <= 3 });
-          }
-        } else if (ch === ',') {
-          if (y >= 19 && hashStr(`palm_${x}_${y}`) % 5 === 0) {
-            palmPositions.push({ x, y });
-          }
+        if (row[x] === '~' && (x + y) % 2 === 0) {
+          const wm = new THREE.Mesh(waterGeo, waterMat);
+          wm.position.set((x + 0.5) * TILE_SIZE, 0.04, (y + 0.5) * TILE_SIZE);
+          wm.userData.phase = (x * 0.7 + y * 0.5) % (Math.PI * 2);
+          scene.add(wm);
+          waterMeshes.push(wm);
         }
       }
     }
 
-    // Named 3D Landmarks
-    const buildings = deps.getBuildings?.() || [];
+    // 2. Named 3D Landmarks with bespoke architecture & compact uncut pill badges
     const occupiedTiles = new Set();
     for (const b of buildings) {
       occupiedTiles.add(`${b.tileX},${b.tileY}`);
-      const bGroup = createLandmarkBuilding3D(b, gradientMap);
+      const bGroup = createLandmark3D(b, facadeTextures, gradientMap);
       bGroup.position.set((b.tileX + 0.5) * TILE_SIZE, 0, (b.tileY + 0.5) * TILE_SIZE);
       bGroup.userData.buildingId = b.id;
       bGroup.userData.tileX = b.tileX;
       bGroup.userData.tileY = b.tileY;
       scene.add(bGroup);
+      collectAnimatedProps(bGroup);
 
-      const badge = createTextSprite(
-        `${b.icon || '📍'} ${b.shortName || b.name}`,
-        b.accentColor || '#fbbf24'
+      const labelText = b.shortName || b.name || b.id;
+      const badge = createCompactBadgeSprite(
+        labelText,
+        b.accentColor || '#fbbf24',
+        'rgba(9,13,22,0.9)',
+        '#f8fafc'
       );
-      badge.position.set(0, bGroup.userData.labelHeight || 11.5, 0);
+      badge.position.set(0, (bGroup.userData.labelHeight || 9.2) + 0.8, 0);
       bGroup.add(badge);
 
-      buildingEntries.push({ id: b.id, group: bGroup, sprite: badge, tileX: b.tileX, tileY: b.tileY });
+      buildingEntries.push({
+        id: b.id,
+        group: bGroup,
+        sprite: badge,
+        tileX: b.tileX,
+        tileY: b.tileY,
+        baseWidth: badge.userData?.baseWidth || badge.scale.x,
+        baseHeight: badge.userData?.baseHeight || badge.scale.y,
+      });
     }
 
-    // 40+ Enterable 3D Residential Houses + Coastal Bungalows
-    const houses = deps.getResidentialHouses?.() || [];
+    // 3. Enterable 3D Residential Houses
     for (const h of houses) {
       if (occupiedTiles.has(`${h.tileX},${h.tileY}`)) continue;
       occupiedTiles.add(`${h.tileX},${h.tileY}`);
-      const hm = createResidentialHouse3D(h, gradientMap);
+      const hm = createResidentialHouse3D(h, facadeTextures, gradientMap);
       hm.position.set((h.tileX + 0.5) * TILE_SIZE, 0, (h.tileY + 0.5) * TILE_SIZE);
       scene.add(hm);
       houseMeshCount++;
     }
 
-    // Place trees & palms avoiding occupied tiles
-    for (const tp of treePositions) {
-      if (occupiedTiles.has(`${tp.x},${tp.y}`)) continue;
-      const tg = new THREE.Group();
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 1.1;
-      const crown = tp.conifer
-        ? new THREE.Mesh(coniferGeo, makeToonMat(0x14532d, gradientMap))
-        : new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), leafMat);
-      crown.position.y = tp.conifer ? 4.1 : 3.4;
-      addInkEdges(crown, 42);
-      tg.add(trunk, crown);
-      const jitterX = ((hashStr(`jx_${tp.x}_${tp.y}`) % 50) - 25) * 0.08;
-      const jitterZ = ((hashStr(`jz_${tp.x}_${tp.y}`) % 50) - 25) * 0.08;
-      tg.position.set((tp.x + 0.5) * TILE_SIZE + jitterX, 0, (tp.y + 0.5) * TILE_SIZE + jitterZ);
-      scene.add(tg);
-    }
-
-    for (const pp of palmPositions) {
-      if (occupiedTiles.has(`${pp.x},${pp.y}`)) continue;
-      const pg = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 5.2, 6), trunkMat);
-      trunk.position.y = 2.6;
-      trunk.rotation.z = 0.14;
-      pg.add(trunk);
-      for (let i = 0; i < 5; i++) {
-        const frond = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.8), palmLeafMat);
-        const ang = (i / 5) * Math.PI * 2;
-        frond.position.set(Math.cos(ang) * 1.45 - 0.3, 5.1, Math.sin(ang) * 1.45);
-        frond.rotation.y = -ang;
-        frond.rotation.z = -0.35;
-        pg.add(frond);
-      }
-      pg.position.set((pp.x + 0.5) * TILE_SIZE, 0, (pp.y + 0.5) * TILE_SIZE);
-      scene.add(pg);
+    // 4. Bespoke Iconic 3D Extras (Frauenkirche, Olympiaturm, Siegestor, 16 Bridges,
+    //    84 Munich Altbau block ensembles, 188 trees/conifers/palms, Algarve pier/umbrellas/lifeguard/buoys)
+    const extras = createCityIconicExtras3D(FROZEN_MAP_GRID, facadeTextures, gradientMap, occupiedTiles);
+    if (extras?.group) {
+      scene.add(extras.group);
+      collectAnimatedProps(extras.group);
+      blockHouseCount = extras.blockHouseCount || 0;
+      treeCount = extras.treeCount || 0;
     }
   }
 
-  function createLandmarkBuilding3D(b, gMap) {
-    const g = new THREE.Group();
-    const regionPalette = REGION_ROOF_COLORS[b.archRegion] || REGION_ROOF_COLORS.munich;
-    const roofColor = regionPalette[hashStr(b.id) % regionPalette.length];
-    const wallColor = b.archRegion === 'algarve' ? 0xfef3c7 : b.archRegion === 'deggendorf_wald' ? 0xd6c7b2 : 0xf1f5f9;
-
-    const baseMat = makeToonMat(wallColor, gMap);
-    const roofMat = makeToonMat(roofColor, gMap);
-    const accentMat = makeToonMat(b.accentColor ? new THREE.Color(b.accentColor).getHex() : roofColor, gMap);
-
-    let labelHeight = 11.5;
-
-    if (b.id === 'therme_erding') {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 2.8, 18), baseMat);
-      base.position.y = 1.4;
-      addInkEdges(base);
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(4.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
-        new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: gMap, transparent: true, opacity: 0.85 })
-      );
-      dome.position.y = 2.8;
-      g.add(base, dome);
-      labelHeight = 9.5;
-    } else if (b.id === 'tum' || b.id === 'rathaus') {
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(7.8, 5.2, 6.4), baseMat);
-      hall.position.y = 2.6;
-      addInkEdges(hall);
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 11.5, 2.6), makeToonMat(0xe2e8f0, gMap));
-      tower.position.set(0, 5.75, -0.5);
-      addInkEdges(tower);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.6, 4), roofMat);
-      spire.rotation.y = Math.PI / 4;
-      spire.position.set(0, 13.3, -0.5);
-      addInkEdges(spire);
-      g.add(hall, tower, spire);
-      labelHeight = 17.5;
-    } else if (b.id === 'werners_hof') {
-      const barn = new THREE.Mesh(new THREE.BoxGeometry(7.4, 4.2, 5.8), baseMat);
-      barn.position.y = 2.1;
-      addInkEdges(barn);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 3.0, 4), makeToonMat(0x9a3412, gMap));
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = 5.7;
-      addInkEdges(roof);
-      const dish = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.2, 12), makeToonMat(0xe2e8f0, gMap));
-      dish.position.set(2.4, 7.6, 0.8);
-      dish.rotation.z = -0.65;
-      dish.userData.spinDish = true;
-      g.add(barn, roof, dish);
-      labelHeight = 11.5;
-    } else if (b.id === 'bahnwaerter_thiel') {
-      const c1 = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.6, 3.2), makeToonMat(0xec4899, gMap));
-      c1.position.set(0, 1.3, 1.1);
-      addInkEdges(c1);
-      const c2 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.6, 3.0), makeToonMat(0x06b6d4, gMap));
-      c2.position.set(-0.3, 3.9, -0.8);
-      c2.rotation.y = 0.22;
-      addInkEdges(c2);
-      const c3 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 2.6), makeToonMat(0xfacc15, gMap));
-      c3.position.set(1.2, 6.3, 0.4);
-      addInkEdges(c3);
-      g.add(c1, c2, c3);
-      labelHeight = 10.5;
-    } else {
-      const h = 4.6 + (hashStr(b.id) % 5) * 1.1;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(7.2, h, 6.2), baseMat);
-      body.position.y = h * 0.5;
-      addInkEdges(body);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.85, 6.8), roofMat);
-      roof.position.y = h + 0.42;
-      addInkEdges(roof);
-      const neonBand = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.45, 6.35), accentMat);
-      neonBand.position.y = h - 0.6;
-      g.add(body, roof, neonBand);
-      labelHeight = h + 3.4;
-    }
-
-    // Subtle ground highlight ring
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(4.4, 5.1, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: accentMat.color, transparent: true, opacity: 0.42 })
-    );
-    ring.position.y = 0.14;
-    ring.userData.isRing = true;
-    g.add(ring);
-
-    g.userData.labelHeight = labelHeight;
-    return g;
-  }
-
-  function createResidentialHouse3D(h, gMap) {
-    const g = new THREE.Group();
-    const palette = REGION_ROOF_COLORS[h.region] || REGION_ROOF_COLORS.munich;
-    const roofCol = palette[hashStr(h.houseId) % palette.length];
-    const wallCol = h.region === 'algarve' ? 0xfffbeb : h.region === 'deggendorf_wald' ? 0xe7d9c4 : 0xe2e8f0;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.8, 4.2), makeToonMat(wallCol, gMap));
-    body.position.y = 1.4;
-    addInkEdges(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.1, 4), makeToonMat(roofCol, gMap));
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 3.85;
-    addInkEdges(roof);
-    g.add(body, roof);
-    return g;
-  }
-
-  function loadPilotGlbs() {
-    const loader = new GLTFLoader();
-    for (const [key, spec] of Object.entries(PILOT_MODEL_CONFIGS)) {
-      loader.load(
-        spec.url,
-        (gltf) => {
+  function loadHeroRigs() {
+    for (const heroKey of ['tobi', 'anni']) {
+      loadHeroRigBundle(gltfLoader, heroKey)
+        .then((bundle) => {
           if (destroyed) return;
-          const norm = normalizeAndOrientGlb(gltf.scene, spec);
-          glbPrototypes[key] = norm;
-          glbLoaded[key] = true;
-          // Force rebuild of player actors so they swap immediately into the real Tripo3D model
-          playerActors[0] && scene.remove(playerActors[0].group);
-          playerActors[1] && scene.remove(playerActors[1].group);
-          playerActors[0] = null;
-          playerActors[1] = null;
+          heroBundles[heroKey] = bundle;
+          glbLoaded[heroKey] = true;
+          // Rebuild players immediately so they upgrade to animated Pop-Art rig
+          for (let i = 0; i < 2; i++) {
+            if (playerActors[i]) {
+              scene.remove(playerActors[i].group);
+              playerActors[i] = null;
+            }
+          }
           syncStateSnapshot();
-        },
-        undefined,
-        () => {
-          glbLoaded[key] = false;
-        }
-      );
+        })
+        .catch(() => {
+          glbLoaded[heroKey] = false;
+        });
     }
   }
 
   function createPlayerActor(playerIdx, playerObj) {
     const vId = playerObj?.vehicleId || 'foot';
-    const isTobi = playerObj?.id === 'prollo' || playerIdx === 0;
+    const isTobi = playerObj?.id === 'prollo' || (playerObj?.id !== 'mausi' && playerIdx === 0);
     const charKey = isTobi ? 'tobi' : 'anni';
 
     const root = new THREE.Group();
     let wheels = [];
     let headlights = null;
+    let heroInst = null;
     let isGlb = false;
 
     if (vId === 'foot') {
-      if (glbPrototypes[charKey]) {
-        const clone = glbPrototypes[charKey].wrapper.clone(true);
-        // Align character front facing +X
-        clone.rotation.y = Math.PI / 2;
-        root.add(clone);
+      if (heroBundles[charKey]) {
+        heroInst = instantiateHeroInstance(heroBundles[charKey], gradientMap);
+        root.add(heroInst.wrapper);
         isGlb = true;
       } else {
         root.add(
           buildProceduralCharacterMesh(isTobi ? 0x7c5b43 : 0x111827, isTobi ? 0xf59e0b : 0xec4899, !isTobi, gradientMap)
         );
       }
-      // Subtle Pop-Art selection ring under character feet
+      // Crisp slim ground ring + soft shadow under human feet (proportional!)
+      root.add(createRoundedContactShadow(0.75, 0.36));
       const pRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.6, 2.05, 24).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.78, 0.98, 28).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: isTobi ? 0xf59e0b : 0xec4899, side: THREE.DoubleSide })
       );
-      pRing.position.y = 0.16;
+      pRing.position.y = 0.09;
       root.add(pRing);
-    } else if ((vId === 'ford_mustang' || vId === 'vw_eos') && glbPrototypes[vId]) {
-      const carClone = glbPrototypes[vId].wrapper.clone(true);
-      carClone.position.y = 0.18;
-      root.add(carClone);
-      isGlb = true;
-
-      // Attach 4 animated spinning Pop-Art wheel rings + headlights/taillights over the GLB silhouette
-      const box = glbPrototypes[vId].box;
-      const sz = new THREE.Vector3();
-      box.getSize(sz);
-      const halfL = Math.max(3.6, sz.x * 0.48);
-      const halfW = Math.max(1.55, sz.z * 0.47);
-      const wheelGeo = new THREE.CylinderGeometry(0.72, 0.72, 0.42, 12).rotateX(Math.PI / 2);
-      const tireMat = makeToonMat(0x090d16, gradientMap);
-      const rimMat = makeToonMat(0xe2e8f0, gradientMap);
-      const rimGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.46, 6).rotateX(Math.PI / 2);
-
-      for (const wc of [
-        { x: halfL * 0.62, z: halfW, front: true },
-        { x: halfL * 0.62, z: -halfW, front: true },
-        { x: -halfL * 0.62, z: halfW, front: false },
-        { x: -halfL * 0.62, z: -halfW, front: false },
-      ]) {
-        const pivot = new THREE.Group();
-        pivot.position.set(wc.x, 0.72, wc.z);
-        const spin = new THREE.Group();
-        spin.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(rimGeo, rimMat));
-        pivot.add(spin);
-        root.add(pivot);
-        wheels.push({ pivot, spin, front: wc.front });
-      }
-      headlights = attachHeadlightsAndTaillights(root, halfL, 1.35);
     } else {
       const vehicles = deps.getVehicles?.() || {};
-      const vSpec = vehicles[vId];
-      const bodyHex = vSpec?.bodyColor ? new THREE.Color(vSpec.bodyColor).getHex() : isTobi ? 0x111827 : 0x64748b;
-      const accentHex = vSpec?.accentColor ? new THREE.Color(vSpec.accentColor).getHex() : isTobi ? 0xf59e0b : 0xec4899;
-      const proc = buildProceduralCarMesh(bodyHex, accentHex, gradientMap, true);
-      root.add(proc.group);
-      wheels = proc.wheels;
-      headlights = proc.headlightGroup;
+      const vSpec = vehicles[vId] || {};
+      const carObj = createPopArtCar3D(vId, vSpec, gradientMap, { withHeadlights: true });
+      root.add(carObj.group);
+      wheels = carObj.wheels || [];
+      headlights = carObj.headlightGroup || null;
+      isGlb = true;
     }
 
     scene.add(root);
-    return { group: root, currentKind: `${vId}_${isGlb ? 'glb' : 'proc'}`, wheels, headlights, spinAngle: 0 };
+    return {
+      group: root,
+      currentKind: `${vId}_${heroInst ? 'rig' : isGlb ? 'popcar' : 'proc'}`,
+      wheels,
+      headlights,
+      heroInst,
+      spinAngle: 0,
+    };
   }
 
   function spawnDriftSmoke(x, z, heading) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.72 });
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.65, 6, 5), mat);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), mat);
     puff.position.set(
-      x - Math.cos(heading) * 3.1 + (Math.random() - 0.5) * 1.4,
-      0.55,
-      z - Math.sin(heading) * 3.1 + (Math.random() - 0.5) * 1.4
+      x - Math.cos(heading) * 1.7 + (Math.random() - 0.5) * 0.75,
+      0.32,
+      z - Math.sin(heading) * 1.7 + (Math.random() - 0.5) * 0.75
     );
     driftGroup.add(puff);
-    driftPuffs.push({ mesh: puff, life: 0.65, maxLife: 0.65 });
+    driftPuffs.push({ mesh: puff, life: 0.55, maxLife: 0.55 });
 
     const skid = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 0.42).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x090d16, transparent: true, opacity: 0.45 })
+      new THREE.PlaneGeometry(0.62, 0.22).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: INK_HEX, transparent: true, opacity: 0.42 })
     );
-    skid.position.set(x - Math.cos(heading) * 2.5, 0.12, z - Math.sin(heading) * 2.5);
+    skid.position.set(x - Math.cos(heading) * 1.4, 0.08, z - Math.sin(heading) * 1.4);
     skid.rotation.y = -heading;
     driftGroup.add(skid);
     skidMarks.push(skid);
-    if (skidMarks.length > 70) {
+    if (skidMarks.length > 80) {
       const old = skidMarks.shift();
       driftGroup.remove(old);
       old.geometry.dispose();
@@ -852,13 +775,60 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const pl = state?.players?.[state.activePlayerIndex];
     if (!b || !pl) return;
 
-    const p0 = new THREE.Vector3((pl.wx ?? pl.x + 0.5) * TILE_SIZE, 0.45, (pl.wy ?? pl.y + 0.5) * TILE_SIZE);
-    const p1 = new THREE.Vector3((b.tileX + 0.5) * TILE_SIZE, 0.45, (b.tileY + 0.5) * TILE_SIZE);
+    const p0 = new THREE.Vector3((pl.wx ?? pl.x + 0.5) * TILE_SIZE, 0.35, (pl.wy ?? pl.y + 0.5) * TILE_SIZE);
+    const p1 = new THREE.Vector3((b.tileX + 0.5) * TILE_SIZE, 0.35, (b.tileY + 0.5) * TILE_SIZE);
     const curve = new THREE.LineCurve3(p0, p1);
-    const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.38, 5, false);
-    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.8 });
+    const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.26, 5, false);
+    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 });
     gpsRibbonMesh = new THREE.Mesh(tubeGeo, tubeMat);
     scene.add(gpsRibbonMesh);
+  }
+
+  /**
+   * Transforms raw WASD/Arrow screen input (rawRight, rawDown) into world (x, y) motion
+   * aligned with the active 3D camera view.
+   * - In classic2d / tilt3d / top3d / fullOverview: fixed world screen-space (rawRight, rawDown).
+   * - In chase3d: W/Up moves strictly forward into the camera view; A/D steer/strafe left/right.
+   */
+  function transformInputVector(rawRight, rawDown) {
+    if (!rawRight && !rawDown) {
+      lastRawBackward = false;
+      return { dx: 0, dy: 0 };
+    }
+    const zd = zdGetter();
+    if (!camera || mode !== 'chase3d' || zd?.fullOverviewActive || zd?.gpsOverlayOpen || !webglAvailable) {
+      lastRawBackward = false;
+      return { dx: rawRight, dy: rawDown };
+    }
+
+    lastRawBackward = rawDown > 0 && rawRight === 0;
+
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) return { dx: rawRight, dy: rawDown };
+    fwd.normalize();
+
+    // Right vector in XZ plane: fwd × up(0,1,0) = (-fwd.z, 0, fwd.x)
+    const rightX = -fwd.z;
+    const rightZ = fwd.x;
+
+    let forwardAmt;
+    let sideAmt;
+    if (rawDown < 0) {
+      forwardAmt = 1;
+      sideAmt = rawRight * 0.65;
+    } else if (rawDown === 0 && rawRight !== 0) {
+      forwardAmt = 0.72;
+      sideAmt = rawRight * 0.7;
+    } else {
+      forwardAmt = -1;
+      sideAmt = rawRight * 0.55;
+    }
+
+    const dx = fwd.x * forwardAmt + rightX * sideAmt;
+    const dy = fwd.z * forwardAmt + rightZ * sideAmt;
+    return { dx, dy };
   }
 
   function stepAndRender(nowMs) {
@@ -880,50 +850,63 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const cd = deps.getWorldSim?.();
     if (!state || !zd) return;
 
-    // 1. Animate shimmering 3D water & satellite dishes
     const tSec = nowMs * 0.001;
+
+    // 1. Animate water shimmer, Ferris wheel, radar dishes, smoke puffs & floating beach buoys
     for (let i = 0; i < waterMeshes.length; i++) {
       const wm = waterMeshes[i];
-      wm.position.y = 0.07 + Math.sin(tSec * 2.1 + wm.userData.phase) * 0.06;
+      wm.position.y = 0.04 + Math.sin(tSec * 2.0 + wm.userData.phase) * 0.04;
     }
+    for (let i = 0; i < spinWheels.length; i++) {
+      const sw = spinWheels[i];
+      const axis = sw.userData?.spinAxis || 'z';
+      sw.rotation[axis] += dt * (sw.userData?.spinSpeed || 0.55);
+    }
+    for (let i = 0; i < spinDishes.length; i++) {
+      spinDishes[i].rotation.y += dt * (spinDishes[i].userData?.spinSpeed || 0.85);
+    }
+    for (let i = 0; i < bobbers.length; i++) {
+      const b = bobbers[i];
+      b.position.y =
+        b.userData.bobBaseY +
+        Math.sin(tSec * (b.userData.bobSpeed || 2.0) + (b.userData.bobPhase || 0)) * (b.userData.bobAmp || 0.14);
+    }
+
+    // Keep compact pill badges crisp and never blocking close chase view
     for (const be of buildingEntries) {
       const isGps = zd.gpsEnabled && zd.gpsTargetId === be.id;
       const isHover = zd.hoveredTile && zd.hoveredTile.x === be.tileX && zd.hoveredTile.y === be.tileY;
-      const distToCam = camera ? camera.position.distanceTo(be.group.position) : 70;
-      // Keep badges compact and legible in chase3d without blocking the view
-      const nearFade = mode === 'chase3d' ? Math.max(0.32, Math.min(1, (distToCam - 22) / 36)) : 1;
-      const baseScale = isGps || isHover ? 13.5 : 11.2;
-      be.sprite.scale.set(baseScale * (distToCam > 100 ? 1.25 : 0.92), (baseScale * 0.22) * (distToCam > 100 ? 1.25 : 0.92), 1);
-      be.sprite.material.opacity = mode === 'chase3d' && distToCam < 38 ? 0.55 : nearFade;
-      be.group.traverse((c) => {
-        if (c.userData?.spinDish) c.rotation.y += dt * 0.8;
-      });
+      const distToCam = camera ? camera.position.distanceTo(be.group.position) : 60;
+      const mult = isGps || isHover ? 1.18 : distToCam > 105 ? 1.2 : distToCam < 28 ? 0.72 : 0.96;
+      be.sprite.scale.set(be.baseWidth * mult, be.baseHeight * mult, 1);
+      be.sprite.material.opacity = mode === 'chase3d' ? Math.max(0.28, Math.min(0.95, (distToCam - 14) / 28)) : 0.98;
     }
 
-    // 2. Sync Players (Tobi & Anni) with real GLB meshes, spinning wheels, drift smoke & headlights
+    // 2. Sync Players (Tobi & Anni) — animated rigged Pop-Art heroes OR cel-shaded Pop-Art vehicles
     for (let i = 0; i < 2; i++) {
       const pl = state.players?.[i];
       const vis = zd.tokenVisuals?.[i];
       if (!pl || !vis) continue;
       const desiredKind = pl.vehicleId || 'foot';
-      const hasGlb =
+      const charKey = pl.id === 'prollo' || (pl.id !== 'mausi' && i === 0) ? 'tobi' : 'anni';
+      const expectedKey =
         desiredKind === 'foot'
-          ? !!glbPrototypes[pl.id === 'prollo' ? 'tobi' : 'anni']
-          : !!glbPrototypes[desiredKind];
-      const expectedKey = `${desiredKind}_${hasGlb ? 'glb' : 'proc'}`;
+          ? `foot_${heroBundles[charKey] ? 'rig' : 'proc'}`
+          : `${desiredKind}_popcar`;
+
       if (!playerActors[i] || playerActors[i].currentKind !== expectedKey) {
         if (playerActors[i]) scene.remove(playerActors[i].group);
         playerActors[i] = createPlayerActor(i, pl);
       }
+
       const actor = playerActors[i];
       let wx = (vis.x ?? pl.wx ?? pl.x + 0.5) * TILE_SIZE;
       let wz = (vis.y ?? pl.wy ?? pl.y + 0.5) * TILE_SIZE;
-      // Offset companion slightly when both share the same tile on foot so both real 3D models shine side by side!
       if (i !== (state.activePlayerIndex ?? 0) && desiredKind === 'foot') {
         const activeVis = zd.tokenVisuals?.[state.activePlayerIndex ?? 0];
-        if (activeVis && Math.hypot((activeVis.x ?? 0) - (vis.x ?? 0), (activeVis.y ?? 0) - (vis.y ?? 0)) < 0.35) {
-          wx += 3.2;
-          wz += 1.4;
+        if (activeVis && Math.hypot((activeVis.x ?? 0) - (vis.x ?? 0), (activeVis.y ?? 0) - (vis.y ?? 0)) < 0.25) {
+          wx += 1.65;
+          wz += 0.95;
         }
       }
       const heading = vis.heading ?? pl.heading ?? 0;
@@ -935,16 +918,25 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const steer = vis.steer ?? 0;
 
       if (desiredKind === 'foot') {
-        const bob = speed > 0.05 ? Math.abs(Math.sin(tSec * 10 + i)) * 0.32 : Math.sin(tSec * 2 + i) * 0.05;
-        actor.group.position.y = bob;
+        if (actor.heroInst?.mixer) {
+          if (speed > 2.8) {
+            actor.heroInst.setAnimState('run', Math.max(0.85, Math.min(1.6, speed / 3.4)));
+          } else if (speed > 0.14) {
+            actor.heroInst.setAnimState('walk', Math.max(0.8, Math.min(1.5, speed / 1.9)));
+          } else {
+            actor.heroInst.setAnimState('idle', 1.0);
+          }
+          actor.heroInst.mixer.update(dt);
+        } else {
+          actor.group.position.y = speed > 0.1 ? Math.abs(Math.sin(tSec * 10 + i)) * 0.18 : 0;
+        }
       } else {
-        actor.spinAngle += speed * dt * 2.2;
+        actor.spinAngle += speed * dt * 2.8;
         for (const w of actor.wheels) {
           w.spin.rotation.z = -actor.spinAngle;
-          if (w.front) w.pivot.rotation.y = steer * 0.48;
+          if (w.front) w.pivot.rotation.y = steer * 0.45;
         }
-        // Subtle body roll during turns
-        actor.group.rotation.x = steer * Math.min(1, speed * 0.15) * 0.08;
+        actor.group.rotation.x = steer * Math.min(1, speed * 0.15) * 0.06;
 
         if (i === state.activePlayerIndex && (cd?.isDrifting || (Math.abs(steer) > 0.25 && speed > 1.2))) {
           skidCooldown -= dt;
@@ -956,13 +948,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 3. Animate drift smoke puffs
+    // 3. Animate drift puffs
     for (let i = driftPuffs.length - 1; i >= 0; i--) {
       const p = driftPuffs[i];
       p.life -= dt;
-      p.mesh.position.y += dt * 2.2;
-      const s = 1 + (1 - p.life / p.maxLife) * 1.6;
-      p.mesh.scale.setScalar(s);
+      p.mesh.position.y += dt * 1.4;
+      p.mesh.scale.setScalar(1 + (1 - p.life / p.maxLife) * 1.5);
       p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.65);
       if (p.life <= 0) {
         driftGroup.remove(p.mesh);
@@ -972,15 +963,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 4. Sync Traffic Cars (capped for crisp performance)
+    // 4. Sync Traffic Cars (cel-shaded Pop-Art sedans/hatchbacks/polizei)
     const cars = cd?.traffic || [];
     const maxCars = Math.min(cars.length, 24);
     while (trafficPool.length < maxCars) {
-      const colors = [0xef4444, 0xfacc15, 0x3b82f6, 0x10b981, 0xf97316, 0xe2e8f0];
-      const proc = buildProceduralCarMesh(colors[trafficPool.length % colors.length], 0x090d16, gradientMap, false);
-      proc.group.scale.setScalar(0.86);
-      trafficGroup.add(proc.group);
-      trafficPool.push(proc);
+      const palette = ['#ef4444', '#facc15', '#3b82f6', '#10b981', '#f97316', '#f8fafc', '#a855f7'];
+      const vIds = ['vw_golf_3', 'fiat_panda', 'opel_corsa_b', 'bmw_e36', 'mazda_mx5', 'police'];
+      const idx = trafficPool.length;
+      const carObj = createPopArtCar3D(
+        vIds[idx % vIds.length],
+        { bodyColor: palette[idx % palette.length], accentColor: '#090d16' },
+        gradientMap,
+        { withHeadlights: false }
+      );
+      carObj.group.scale.setScalar(0.92);
+      trafficGroup.add(carObj.group);
+      trafficPool.push(carObj);
     }
     for (let i = 0; i < trafficPool.length; i++) {
       const tc = trafficPool[i];
@@ -992,16 +990,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       tc.group.visible = true;
       tc.group.position.set(c.x * TILE_SIZE, 0, c.y * TILE_SIZE);
       tc.group.rotation.y = -(c.heading ?? c.angle ?? 0);
-      for (const w of tc.wheels) w.spin.rotation.z -= dt * 4.5;
+      for (const w of tc.wheels) w.spin.rotation.z -= dt * 5.0;
     }
 
-    // 5. Sync Pedestrians
+    // 5. Sync Pedestrians (proportional ~1.95 units tall)
     const peds = cd?.pedestrians || [];
     const maxPeds = Math.min(peds.length, 28);
     while (pedPool.length < maxPeds) {
       const col = [0xec4899, 0x38bdf8, 0xf59e0b, 0xa855f7, 0x22c55e][pedPool.length % 5];
       const pm = buildProceduralCharacterMesh(col, 0x0f172a, pedPool.length % 2 === 1, gradientMap);
-      pm.scale.setScalar(0.72);
+      pm.scale.setScalar(0.9);
       pedGroup.add(pm);
       pedPool.push(pm);
     }
@@ -1013,26 +1011,26 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const pd = peds[i];
       pm.visible = true;
-      pm.position.set(pd.x * TILE_SIZE, Math.abs(Math.sin(tSec * 6 + i)) * 0.14, pd.y * TILE_SIZE);
+      pm.position.set(pd.x * TILE_SIZE, Math.abs(Math.sin(tSec * 6.5 + i)) * 0.08, pd.y * TILE_SIZE);
       pm.rotation.y = -(pd.heading ?? pd.angle ?? 0);
     }
 
-    // 6. Sync Wild Pokémon spawns
+    // 6. Sync Wild Pokémon spawns — high-res transparent Pop-Art sprite billboards (NO yellow spheres!)
     const pokes = state.wildPokemonSpawns || [];
     const maxPokes = Math.min(pokes.length, 16);
     while (pokePool.length < maxPokes) {
       const pg = new THREE.Group();
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(1.15, 10, 8),
-        makeToonMat(0xfacc15, gradientMap)
-      );
-      sphere.position.y = 1.4;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(1.5, 1.95, 18).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
-      );
-      ring.position.y = 0.2;
-      pg.add(sphere, ring);
+      const shadow = createRoundedContactShadow(0.95, 0.32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.24, 24).rotateX(-Math.PI / 2), ringMat);
+      ring.position.y = 0.09;
+      const spriteMat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(2.85, 2.85, 1);
+      sprite.position.y = 1.48;
+      sprite.renderOrder = 12;
+      pg.add(shadow, ring, sprite);
+      pg.userData = { sprite, spriteMat, ringMat, lastPokeId: null };
       pokeGroup.add(pg);
       pokePool.push(pg);
     }
@@ -1044,13 +1042,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const pk = pokes[i];
       pg.visible = true;
-      pg.position.set(pk.wx * TILE_SIZE, Math.sin(tSec * 4 + i) * 0.22, pk.wy * TILE_SIZE);
-      pg.rotation.y = tSec * 1.4 + i;
+      pg.position.set(pk.wx * TILE_SIZE, 0, pk.wy * TILE_SIZE);
+      pg.userData.sprite.position.y = 1.48 + Math.abs(Math.sin(tSec * 4.2 + i)) * 0.32;
+      if (pg.userData.lastPokeId !== pk.pokeId) {
+        const tex = getPokemonTexture(pk.pokeId);
+        if (tex) {
+          pg.userData.spriteMat.map = tex;
+          pg.userData.spriteMat.needsUpdate = true;
+        }
+        pg.userData.ringMat.color.setHex(POKEMON_BIOME_RING[pk.biome] || 0x4ade80);
+        pg.userData.lastPokeId = pk.pokeId;
+      }
     }
 
     updateGpsRibbon(zd, state);
 
-    // 7. Camera Mode Update
+    // 7. Camera Mode Update (tightened for true miniature-city hero proportions)
     const activeIdx = state.activePlayerIndex ?? 0;
     const ap = state.players?.[activeIdx];
     const vis = zd.tokenVisuals?.[activeIdx];
@@ -1059,28 +1066,39 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const heading = vis?.heading ?? ap?.heading ?? 0;
 
     if (zd.fullOverviewActive) {
+      chaseCamYaw = null;
       camTarget.lerp(new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5), 0.14);
-      camDesiredPos.set(WORLD_W * 0.5, 225, WORLD_H * 0.5 + 88);
+      camDesiredPos.set(WORLD_W * 0.5, 222, WORLD_H * 0.5 + 88);
     } else if (mode === 'chase3d') {
-      const dist = ap?.vehicleId === 'foot' ? 19 : 27;
-      const height = ap?.vehicleId === 'foot' ? 11 : 14;
-      const aheadX = focusX + Math.cos(heading) * 9;
-      const aheadZ = focusZ + Math.sin(heading) * 9;
-      camTarget.lerp(new THREE.Vector3(aheadX, 1.8, aheadZ), 0.16);
+      if (chaseCamYaw === null) chaseCamYaw = heading;
+      const dYaw = ((heading - chaseCamYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      if (!lastRawBackward) {
+        chaseCamYaw += dYaw * Math.min(1, dt * 6.8);
+      }
+      const onFoot = !ap?.vehicleId || ap.vehicleId === 'foot';
+      const dist = onFoot ? 9.8 : 14.2;
+      const height = onFoot ? 4.4 : 6.1;
+      const ahead = onFoot ? 4.0 : 5.2;
+      camTarget.lerp(
+        new THREE.Vector3(focusX + Math.cos(chaseCamYaw) * ahead, onFoot ? 1.55 : 1.15, focusZ + Math.sin(chaseCamYaw) * ahead),
+        0.18
+      );
       camDesiredPos.set(
-        focusX - Math.cos(heading) * dist,
+        focusX - Math.cos(chaseCamYaw) * dist,
         height,
-        focusZ - Math.sin(heading) * dist
+        focusZ - Math.sin(chaseCamYaw) * dist
       );
     } else if (mode === 'top3d') {
+      chaseCamYaw = null;
       camTarget.lerp(new THREE.Vector3(focusX, 0, focusZ), 0.15);
-      const zoomDist = 82 / Math.max(0.45, Math.min(2.2, zd.camScale || 1));
-      camDesiredPos.set(focusX, zoomDist, focusZ + 18);
+      const zoomDist = 66 / Math.max(0.45, Math.min(2.2, zd.camScale || 1));
+      camDesiredPos.set(focusX, zoomDist, focusZ + 12);
     } else {
-      // tilt3d (default Neo-Retro GTA isometric tilt)
+      chaseCamYaw = null;
+      // tilt3d — lush isometric Neo-Retro diorama matching the approved city mockup
       camTarget.lerp(new THREE.Vector3(focusX, 0, focusZ), 0.14);
       const scaleInv = 1 / Math.max(0.42, Math.min(2.4, zd.camScale || 1));
-      camDesiredPos.set(focusX + 8, 52 * scaleInv + 12, focusZ + 48 * scaleInv + 10);
+      camDesiredPos.set(focusX + 4, 34 * scaleInv + 7, focusZ + 32 * scaleInv + 6);
     }
 
     camera.position.lerp(camDesiredPos, 0.14);
@@ -1091,17 +1109,25 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function syncStateSnapshot() {
-    window.__PLF_3D_STATE__ = {
+    const activeIdx = deps.getState?.()?.activePlayerIndex ?? 0;
+    const activeActor = playerActors[activeIdx];
+    const snapshot = {
       mode,
       webglAvailable,
       glbLoaded: { ...glbLoaded },
+      heroAnim: activeActor?.heroInst?.getAnimState?.() || null,
       buildingMeshCount: buildingEntries.length,
       houseMeshCount,
+      blockHouseCount,
+      treeCount,
       fps: Math.round(fpsSmooth),
       setMode,
       cycleMode,
+      transformInputVector,
       openShowcase: () => openV3ModelShowcaseModal(),
     };
+    window.__PLF_3D_STATE__ = snapshot;
+    window._plf3D = snapshot;
   }
 
   function applyModeVisibility() {
@@ -1111,7 +1137,6 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       canvas2D.style.opacity = '1';
     } else {
       canvas3D.style.display = 'block';
-      // Keep 2D canvas active underneath for simulation ticks and GPS overlay switching
       canvas2D.style.opacity = '1';
     }
   }
@@ -1183,7 +1208,6 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const res = raycastGroundTile(ev);
     if (!res) return;
 
-    // 1. Check direct click on a 3D named building
     const rect = canvas3D.getBoundingClientRect();
     pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1208,13 +1232,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 2. Check wild Pokémon click
     if (deps.tryPokemonClick?.(res.wx, res.wy)) return;
-
-    // 3. Check residential house click
     if (deps.tryResidentialClick?.(res.tx, res.ty)) return;
-
-    // 4. Default move/enter tile
     zd.emitTileClick?.(res.tx, res.ty);
   };
   const onWheel = (ev) => {
@@ -1266,11 +1285,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer?.dispose();
   }
 
-  return { start, destroy, setMode, cycleMode, resize, getMode: () => mode };
+  return { start, destroy, setMode, cycleMode, resize, transformInputVector, getMode: () => mode };
 }
 
 /**
- * Interactive 360° Turntable Modal to inspect all 4 Tripo3D pilot .glb models up close.
+ * Interactive 360° Turntable Modal:
+ * - Animated cartoon cel-shaded Tobi & Anni (idle / walk / run live toggle!)
+ * - Crisp hand-crafted cel-shaded Pop-Art 3D Ford Mustang GT & VW Eos Cabrio
  */
 export function openV3ModelShowcaseModal() {
   const existing = document.querySelector('#plf-3d-showcase-backdrop');
@@ -1280,31 +1301,39 @@ export function openV3ModelShowcaseModal() {
   backdrop.id = 'plf-3d-showcase-backdrop';
   backdrop.className = 'modal-backdrop';
   backdrop.style.cssText =
-    'position:fixed;inset:0;z-index:10050;background:rgba(9,13,22,0.82);display:flex;align-items:center;justify-content:center;padding:16px;';
+    'position:fixed;inset:0;z-index:10050;background:rgba(9,13,22,0.84);display:flex;align-items:center;justify-content:center;padding:16px;';
 
-  const keys = Object.keys(PILOT_MODEL_CONFIGS);
+  const keys = Object.keys(SHOWCASE_ITEMS);
   let activeKey = 'anni';
+  let activeAnimName = 'idle';
 
   backdrop.innerHTML = `
-    <div style="width:min(820px,96vw);background:linear-gradient(180deg,#0f172a,#1e293b);border:4px solid #090d16;box-shadow:8px 8px 0 #090d16;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:'Space Grotesk',sans-serif;">
+    <div style="width:min(840px,96vw);background:linear-gradient(180deg,#0f172a,#1e293b);border:4px solid #090d16;box-shadow:8px 8px 0 #090d16;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:'Space Grotesk',sans-serif;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:linear-gradient(90deg,#1e1b4b,#0f172a);border-bottom:3px solid #38bdf8;">
         <div>
-          <div style="font-size:20px;font-weight:900;color:#fde047;">🧊 V3 · 3D-MODELLE SHOWCASE (TRIPO3D PILOT)</div>
-          <div id="plf-3d-sub" style="font-size:12.5px;color:#cbd5e1;">Ziehen zum Drehen · Alle 4 Modelle live als .glb geladen</div>
+          <div style="font-size:20px;font-weight:900;color:#fde047;">🧊 V3.1 · 3D-MODELLE SHOWCASE (CEL-SHADED POP-ART)</div>
+          <div id="plf-3d-sub" style="font-size:12.5px;color:#cbd5e1;">Ziehen zum Drehen · Animierte Helden &amp; Pop-Art-Autos</div>
         </div>
         <button type="button" id="plf-3d-close" class="btn btn-amber" style="font-weight:900;">✖ Schließen [ESC]</button>
       </div>
-      <div style="display:flex;gap:8px;padding:10px 16px;background:#090d16;flex-wrap:wrap;" id="plf-3d-tabs">
-        ${keys
-          .map(
-            (k) =>
-              `<button type="button" data-model-key="${k}" class="btn" style="font-weight:800;border:2px solid ${PILOT_MODEL_CONFIGS[k].accent};">${PILOT_MODEL_CONFIGS[k].label}</button>`
-          )
-          .join('')}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;background:#090d16;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="plf-3d-tabs">
+          ${keys
+            .map(
+              (k) =>
+                `<button type="button" data-model-key="${k}" class="btn" style="font-weight:800;border:2px solid ${SHOWCASE_ITEMS[k].accent};">${SHOWCASE_ITEMS[k].label}</button>`
+            )
+            .join('')}
+        </div>
+        <div id="plf-3d-anims" style="display:flex;gap:6px;">
+          <button type="button" data-anim="idle" class="btn" style="padding:4px 10px;font-size:12px;font-weight:800;">Idle</button>
+          <button type="button" data-anim="walk" class="btn" style="padding:4px 10px;font-size:12px;font-weight:800;">Walk</button>
+          <button type="button" data-anim="run" class="btn" style="padding:4px 10px;font-size:12px;font-weight:800;">Run</button>
+        </div>
       </div>
-      <div style="position:relative;height:400px;background:radial-gradient(circle at 50% 42%, #1e3a8a 0%, #090d16 78%);">
+      <div style="position:relative;height:410px;background:radial-gradient(circle at 50% 44%, #1e3a8a 0%, #090d16 78%);">
         <canvas id="plf-3d-showcase-canvas" style="width:100%;height:100%;display:block;cursor:grab;"></canvas>
-        <div id="plf-3d-status" style="position:absolute;bottom:10px;left:14px;background:rgba(9,13,22,0.86);border:2px solid #38bdf8;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:800;color:#bae6fd;">Lade 3D-Modell…</div>
+        <div id="plf-3d-status" style="position:absolute;bottom:10px;left:14px;background:rgba(9,13,22,0.88);border:2px solid #38bdf8;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:800;color:#bae6fd;">Lade 3D-Modell…</div>
       </div>
     </div>
   `;
@@ -1313,29 +1342,31 @@ export function openV3ModelShowcaseModal() {
   const canvas = backdrop.querySelector('#plf-3d-showcase-canvas');
   const statusEl = backdrop.querySelector('#plf-3d-status');
   const subEl = backdrop.querySelector('#plf-3d-sub');
+  const animBar = backdrop.querySelector('#plf-3d-anims');
   const closeBtn = backdrop.querySelector('#plf-3d-close');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.setSize(canvas.clientWidth || 780, canvas.clientHeight || 400, false);
+  renderer.setSize(canvas.clientWidth || 780, canvas.clientHeight || 410, false);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, (canvas.clientWidth || 780) / (canvas.clientHeight || 400), 0.1, 100);
-  camera.position.set(0, 2.8, 9.5);
+  const camera = new THREE.PerspectiveCamera(40, (canvas.clientWidth || 780) / (canvas.clientHeight || 410), 0.1, 100);
+  camera.position.set(0, 2.8, 8.6);
   camera.lookAt(0, 1.8, 0);
 
+  const gMap = createToonGradientTexture();
   scene.add(new THREE.HemisphereLight(0xfffbeb, 0x1e293b, 1.55));
-  const key = new THREE.DirectionalLight(0xffffff, 1.9);
+  const key = new THREE.DirectionalLight(0xffffff, 1.75);
   key.position.set(6, 10, 8);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xec4899, 0.9);
+  const rim = new THREE.DirectionalLight(0xec4899, 0.72);
   rim.position.set(-7, 5, -6);
   scene.add(rim);
 
   const stage = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.8, 4.1, 0.35, 32),
-    new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: createToonGradientTexture() })
+    new THREE.CylinderGeometry(3.8, 4.1, 0.35, 36),
+    new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: gMap })
   );
   stage.position.y = -0.18;
   scene.add(stage);
@@ -1351,75 +1382,101 @@ export function openV3ModelShowcaseModal() {
   scene.add(turntable);
 
   const loader = new GLTFLoader();
-  let modelCache = {};
+  const cache = {};
+  let currentHeroInst = null;
+  let currentCarObj = null;
   let dragging = false;
   let lastX = 0;
-  let rotY = 0.35;
+  let rotY = 0.55;
   let closed = false;
   let raf = 0;
+  let lastTs = performance.now();
+
+  function syncAnimButtons() {
+    backdrop.querySelectorAll('[data-anim]').forEach((b) => {
+      const sel = b.getAttribute('data-anim') === activeAnimName;
+      b.style.background = sel ? '#fde047' : '#1e293b';
+      b.style.color = sel ? '#090d16' : '#f8fafc';
+    });
+  }
 
   function loadAndShow(keyName) {
     activeKey = keyName;
-    const spec = PILOT_MODEL_CONFIGS[keyName];
-    subEl.textContent = spec.subtitle;
-    neonRing.material.color.set(spec.accent);
+    const item = SHOWCASE_ITEMS[keyName];
+    subEl.textContent = item.subtitle;
+    neonRing.material.color.set(item.accent);
+    animBar.style.display = item.kind === 'hero' ? 'flex' : 'none';
     backdrop.querySelectorAll('[data-model-key]').forEach((b) => {
       const sel = b.getAttribute('data-model-key') === keyName;
-      b.style.background = sel ? spec.accent : '#1e293b';
+      b.style.background = sel ? item.accent : '#1e293b';
       b.style.color = sel ? '#090d16' : '#f8fafc';
     });
     while (turntable.children.length > 0) turntable.remove(turntable.children[0]);
+    currentHeroInst = null;
+    currentCarObj = null;
 
-    if (modelCache[keyName]) {
-      turntable.add(modelCache[keyName]);
-      statusEl.textContent = `✅ ${spec.label} · Tripo3D .glb aktiv`;
+    if (item.kind === 'car') {
+      if (!cache[keyName]) {
+        const carObj = createPopArtCar3D(item.key, item.spec, gMap, { withHeadlights: true });
+        carObj.group.scale.setScalar(1.42);
+        cache[keyName] = carObj;
+      }
+      currentCarObj = cache[keyName];
+      turntable.add(currentCarObj.group);
+      statusEl.textContent = `✅ ${item.label} · Cel-Shaded Pop-Art 3D`;
+      camera.position.set(0, 2.7, 8.8);
+      camera.lookAt(0, 1.0, 0);
       return;
     }
-    statusEl.textContent = `⏳ Lade ${spec.url}…`;
-    loader.load(
-      spec.url,
-      (gltf) => {
+
+    camera.position.set(0, 2.7, 8.4);
+    camera.lookAt(0, 1.95, 0);
+    if (cache[keyName]) {
+      currentHeroInst = cache[keyName];
+      currentHeroInst.setAnimState(activeAnimName, 1.0);
+      turntable.add(currentHeroInst.wrapper);
+      statusEl.textContent = `✅ ${item.label} · Cel-Shaded + Rig aktiv`;
+      syncAnimButtons();
+      return;
+    }
+    statusEl.textContent = `⏳ Lade animiertes Rig für ${item.label}…`;
+    loadHeroRigBundle(loader, item.key)
+      .then((bundle) => {
         if (closed) return;
-        const norm = normalizeAndOrientGlb(gltf.scene, {
-          targetHeight: spec.targetHeight ? 4.2 : undefined,
-          targetLength: spec.targetLength ? 5.6 : undefined,
-          rotateY: spec.rotateY || 0,
-        });
-        modelCache[keyName] = norm.wrapper;
+        const inst = instantiateHeroInstance(bundle, gMap, 3.9);
+        // Face smiling front toward viewer initially
+        inst.wrapper.rotation.y = Math.PI / 2 - 0.55;
+        cache[keyName] = inst;
         if (activeKey === keyName) {
-          turntable.add(norm.wrapper);
-          statusEl.textContent = `✅ ${spec.label} · Tripo3D .glb geladen`;
+          currentHeroInst = inst;
+          currentHeroInst.setAnimState(activeAnimName, 1.0);
+          turntable.add(inst.wrapper);
+          statusEl.textContent = `✅ ${item.label} · Cel-Shaded + ${inst.rigged ? 'Idle/Walk/Run Rig' : 'Statisch'}`;
+          syncAnimButtons();
         }
-      },
-      undefined,
-      () => {
-        if (!closed) statusEl.textContent = `⚠️ ${spec.url} noch nicht verfügbar`;
-      }
-    );
+      })
+      .catch(() => {
+        if (!closed) statusEl.textContent = `⚠️ ${item.label} konnte nicht geladen werden`;
+      });
   }
 
-  function renderLoop() {
+  function renderLoop(now) {
     if (closed) return;
     raf = requestAnimationFrame(renderLoop);
-    if (!dragging) rotY += 0.008;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+    if (!dragging) rotY += 0.007;
     turntable.rotation.y = rotY;
+    if (currentHeroInst?.mixer) currentHeroInst.mixer.update(dt);
+    if (currentCarObj?.wheels) {
+      for (const w of currentCarObj.wheels) w.spin.rotation.z -= dt * 2.4;
+    }
     renderer.render(scene, camera);
   }
 
-  const onDown = (e) => {
-    dragging = true;
-    lastX = e.clientX;
-    canvas.style.cursor = 'grabbing';
-  };
-  const onMove = (e) => {
-    if (!dragging) return;
-    rotY += (e.clientX - lastX) * 0.012;
-    lastX = e.clientX;
-  };
-  const onUp = () => {
-    dragging = false;
-    canvas.style.cursor = 'grab';
-  };
+  const onDown = (e) => { dragging = true; lastX = e.clientX; canvas.style.cursor = 'grabbing'; };
+  const onMove = (e) => { if (!dragging) return; rotY += (e.clientX - lastX) * 0.012; lastX = e.clientX; };
+  const onUp = () => { dragging = false; canvas.style.cursor = 'grab'; };
   const onKey = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1444,14 +1501,20 @@ export function openV3ModelShowcaseModal() {
   window.addEventListener('pointerup', onUp);
   window.addEventListener('keydown', onKey, true);
   closeBtn.addEventListener('click', close);
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) close();
-  });
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
   backdrop.querySelectorAll('[data-model-key]').forEach((btn) => {
     btn.addEventListener('click', () => loadAndShow(btn.getAttribute('data-model-key')));
   });
+  backdrop.querySelectorAll('[data-anim]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeAnimName = btn.getAttribute('data-anim');
+      currentHeroInst?.setAnimState(activeAnimName, 1.0);
+      syncAnimButtons();
+    });
+  });
 
   loadAndShow(activeKey);
+  syncAnimButtons();
   raf = requestAnimationFrame(renderLoop);
   return { close, showModel: loadAndShow };
 }

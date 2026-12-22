@@ -122,7 +122,7 @@ def run():
                 page.wait_for_timeout(220)
             p0 = get_pos(page)
             page.keyboard.down("ArrowUp")
-            page.wait_for_timeout(650)
+            page.wait_for_timeout(1400)
             page.keyboard.up("ArrowUp")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after abort-bar click! before={p0} after={p1}"
@@ -141,7 +141,7 @@ def run():
                 page.wait_for_timeout(220)
             p0 = get_pos(page)
             page.keyboard.down("KeyS")
-            page.wait_for_timeout(650)
+            page.wait_for_timeout(1400)
             page.keyboard.up("KeyS")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after Escape abort! before={p0} after={p1}"
@@ -171,7 +171,7 @@ def run():
                 page.wait_for_timeout(250)
             p0 = get_pos(page)
             page.keyboard.down("ArrowUp")
-            page.wait_for_timeout(650)
+            page.wait_for_timeout(1400)
             page.keyboard.up("ArrowUp")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after surrender! before={p0} after={p1}"

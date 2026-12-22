@@ -132,6 +132,7 @@ import {
   getOutfitDateBonus,
   drawHeroOutfitSprite,
   openWardrobeModal,
+  resolveHeroOutfitPortrait,
 } from './core/wardrobeSystem.js';
 import {
   REAL_PEDESTRIAN_ROSTER,
@@ -47936,7 +47937,7 @@ function _plfOpenWardrobe(pl) {
   el.appendChild(card);
   Bd = openWardrobeModal(card, pl, k, {
     onUpdate: () => { if ($) { gu($); vf(); } },
-    onClose: () => { if ($) { gu($); } uf(); },
+    onClose: () => { if ($) { gu($); vf(); } uf(); },
   });
 }
 function _plfOpenPokemonBox(pl) {
@@ -55017,8 +55018,15 @@ var cd = new (class {
         d = !!r.right,
         f = !!(r.sprint || r.handbrake),
         p = !!d - +!!u,
-        m = !!l - +!!c,
-        h = Math.hypot(p, m);
+        m = !!l - +!!c;
+      if (typeof window !== 'undefined' && window._plf3D?.transformInputVector && (p || m)) {
+        const _camVec = window._plf3D.transformInputVector(p, m, n, s);
+        if (_camVec && Number.isFinite(_camVec.dx) && Number.isFinite(_camVec.dy)) {
+          p = _camVec.dx;
+          m = _camVec.dy;
+        }
+      }
+      let h = Math.hypot(p, m);
       h > 1 && ((p /= h), (m /= h));
       let g = h > 0.001;
       if (s === `foot`) {
@@ -63928,7 +63936,7 @@ function mf(n, r = !1, i = `overview`, a = ``) {
         <div class="zentrale-top-banner">
           <div style="display:flex; align-items:center; gap:16px;">
             <div class="portrait-frame" style="width:66px; height:66px;">
-              <img src="${k[o.portrait]}" alt="${o.name}" />
+              <img src="${resolveHeroOutfitPortrait(o, k[o.portrait], $)}" alt="${o.name}" style="object-position:center 16%;" />
             </div>
             <div>
               <h2 style="font-size:34px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
@@ -64262,7 +64270,7 @@ function vf() {
       .map(
         (e, t) => `
         <div class="score-pill ${$.activePlayerIndex === t ? `active-turn` : ``}">
-          <img src="${k[e.portrait]}" alt="${e.name}" />
+          <img src="${resolveHeroOutfitPortrait(e, k[e.portrait], $)}" alt="${e.name}" style="object-position:center 16%;" />
           <strong>${e.id === `prollo` ? `Prollo` : `Mausi`}</strong>
           <span class="mono val-love">${e.lovePoints.toLocaleString(`de-DE`)} ❤️</span>
           <span class="mono" style="color:#4ade80; font-size:11.5px; font-weight:800;">💚 ${e.cleanMoney.toLocaleString(`de-DE`)} €</span>
@@ -64319,7 +64327,7 @@ function vf() {
     (S.innerHTML = `
     <div class="cockpit-portrait-card">
       <div class="cockpit-portrait-stage">
-        <img src="${k[e.portrait]}" alt="${e.name}" />
+        <img src="${resolveHeroOutfitPortrait(e, k[e.portrait], $)}" alt="${e.name}" style="object-fit:cover; object-position:center 16%;" />
         <span class="cockpit-wanted-pill">🚔 ${y}${e.carinaAlarmActive ? ` · 📡` : ``}</span>
       </div>
       <div class="cockpit-turn-name">${e.name} - Am Zug</div>

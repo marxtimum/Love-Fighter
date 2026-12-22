@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "models": {
     "tobi": {
       "modelId": "tobi",
@@ -46,5 +46,55 @@
       "generatedAt": "2026-12-22T19:07:57.171Z"
     }
   },
-  "updatedAt": "2026-12-22T19:07:57.171Z"
+  "updatedAt": "2026-12-22T20:30:09.769Z",
+  "animations": {
+    "tobi": {
+      "rigTaskId": "ecc8b06e-ac70-408b-9de2-1e4a160655c6",
+      "rigCredits": 25,
+      "clips": {
+        "run": {
+          "file": "./assets/models/tobi_run.glb",
+          "sizeBytes": 5321972,
+          "preset": "preset:run",
+          "creditsConsumed": 10
+        },
+        "walk": {
+          "file": "./assets/models/tobi_walk.glb",
+          "sizeBytes": 5334888,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/tobi_idle.glb",
+          "sizeBytes": 5697928,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "anni": {
+      "rigTaskId": "c29a6393-aef9-4f9b-9494-db607fed1683",
+      "rigCredits": 25,
+      "clips": {
+        "run": {
+          "file": "./assets/models/anni_run.glb",
+          "sizeBytes": 5577340,
+          "preset": "preset:run",
+          "creditsConsumed": 10
+        },
+        "walk": {
+          "file": "./assets/models/anni_walk.glb",
+          "sizeBytes": 5590800,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/anni_idle.glb",
+          "sizeBytes": 5953572,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    }
+  }
 }
