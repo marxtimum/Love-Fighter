@@ -2949,3 +2949,1522 @@ export function drawFriendQuestBackdrop(ctx, w, h, kind = 'park', sec = 0) {
     ctx.restore();
   }
 }
+
+// Local helper for Munich Olympiaturm silhouette (used by Rooftop Skee)
+function drawOlympiaturmSilhouette(ctx, cx, baseY, scale = 1, bodyColor = '#251a33', accentColor = '#3f2852', beaconAlpha = 0.85) {
+  ctx.save();
+  ctx.translate(cx, baseY);
+  ctx.scale(scale, scale);
+
+  // Tapered concrete shaft
+  ctx.fillStyle = bodyColor;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-11, 0);
+  ctx.quadraticCurveTo(-6, -78, -4.5, -148);
+  ctx.lineTo(4.5, -148);
+  ctx.quadraticCurveTo(6, -78, 11, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Lower observation basket pod
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.moveTo(-9, -110);
+  ctx.lineTo(-19, -124);
+  ctx.lineTo(-22, -134);
+  ctx.lineTo(22, -134);
+  ctx.lineTo(19, -124);
+  ctx.lineTo(9, -110);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Upper revolving restaurant ring
+  ctx.fillStyle = bodyColor;
+  ctx.beginPath();
+  ctx.rect(-15, -144, 30, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Warm window slits inside pod
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+  for (let wx = -14; wx <= 10; wx += 6) {
+    ctx.fillRect(wx, -131, 3.5, 4);
+  }
+
+  // Upper collar & slender antenna mast
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.moveTo(-10, -144);
+  ctx.lineTo(-4, -154);
+  ctx.lineTo(4, -154);
+  ctx.lineTo(10, -144);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = bodyColor;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -154);
+  ctx.lineTo(0, -214);
+  ctx.stroke();
+
+  // Red aviation beacon tip
+  if (beaconAlpha > 0.05) {
+    drawRadialGlow(ctx, 0, -214, 14, `rgba(248, 113, 113, ${beaconAlpha * 0.6})`, 'rgba(248, 113, 113, 0)');
+    ctx.fillStyle = `rgba(254, 202, 202, ${beaconAlpha})`;
+    ctx.beginPath();
+    ctx.arc(0, -214, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 9. ACOUSTIC VAULT — Brushed Steel Bank Vault & Safety Deposit Boxes
+// ============================================================================
+export function drawAcousticVaultBackdrop(ctx, w, h, nowMs = 0, dangerPulse = 0) {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+  const pulse = clamp(Number.isFinite(dangerPulse) ? dangerPulse : 0, 0, 1);
+
+  ctx.save();
+  try {
+    // Deep brushed steel vault wall gradient
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      0,
+      h,
+      [
+        [0, '#18202c'],
+        [0.42, '#273244'],
+        [0.72, '#1e2736'],
+        [1, '#0e131d'],
+      ],
+      '#1e2736'
+    );
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle horizontal brushed-steel grain streaks
+    ctx.save();
+    for (let i = 0; i < 42; i++) {
+      const sy = seededRand(i * 11.3) * h;
+      const len = w * (0.28 + seededRand(i * 7.1) * 0.55);
+      const sx = seededRand(i * 19.7) * (w - len * 0.5);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(226, 232, 240, 0.045)' : 'rgba(9, 13, 22, 0.14)';
+      ctx.fillRect(sx, sy, len, 1.5);
+    }
+    ctx.restore();
+
+    // Reinforced floor deck horizon
+    const floorY = h * 0.8;
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      floorY,
+      0,
+      h,
+      [
+        [0, '#141a25'],
+        [1, '#090d16'],
+      ],
+      '#101622'
+    );
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, floorY);
+    ctx.lineTo(w, floorY);
+    ctx.stroke();
+
+    // Hazard safety strip hugging the vault threshold
+    drawHazardStrip(ctx, 0, floorY, w, Math.max(10, h * 0.024), '#d97706', '#161b26', 18);
+
+    // Peripheral safety deposit box banks (left & right shadows)
+    const bankW = clamp(w * 0.19, 88, 172);
+    const bankTop = h * 0.1;
+    const bankH = floorY - bankTop - 10;
+    const boxRows = 7;
+    const boxCols = 3;
+    for (const side of [-1, 1]) {
+      const bx = side < 0 ? 10 : w - bankW - 10;
+      ctx.fillStyle = '#151c27';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.8;
+      safeRoundRect(ctx, bx, bankTop, bankW, bankH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      const cellW = (bankW - 16) / boxCols;
+      const cellH = (bankH - 18) / boxRows;
+      for (let r = 0; r < boxRows; r++) {
+        for (let c = 0; c < boxCols; c++) {
+          const cx = bx + 8 + c * cellW;
+          const cy = bankTop + 9 + r * cellH;
+          const isGold = seededRand((side + 2) * 31 + r * 13 + c * 5) > 0.62;
+          ctx.fillStyle = isGold ? '#5c461a' : '#242e3f';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+          ctx.strokeRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+
+          if (isGold) {
+            // Subtle bullion sheen diagonal
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.2)';
+            ctx.beginPath();
+            ctx.moveTo(cx + 4, cy + 4);
+            ctx.lineTo(cx + cellW * 0.58, cy + 4);
+            ctx.lineTo(cx + 4, cy + cellH * 0.65);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Brass keyhole dot
+          ctx.fillStyle = isGold ? '#fbbf24' : '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(cx + cellW - 9, cy + cellH * 0.52, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = INK;
+          ctx.fillRect(cx + cellW - 10, cy + cellH * 0.52, 2, 4);
+        }
+      }
+
+      // Shadow overlay toward outer edges for depth
+      ctx.fillStyle = safeLinearGrad(
+        ctx,
+        side < 0 ? bx : bx + bankW,
+        0,
+        side < 0 ? bx + bankW : bx,
+        0,
+        [
+          [0, 'rgba(9, 13, 22, 0.58)'],
+          [1, 'rgba(9, 13, 22, 0.08)'],
+        ],
+        'rgba(9, 13, 22, 0.3)'
+      );
+      ctx.fillRect(bx, bankTop, bankW, bankH);
+    }
+
+    // Central brushed-steel circular bank vault door frame
+    const vcx = w * 0.5;
+    const vcy = h * 0.44;
+    const vr = Math.min(w * 0.28, h * 0.34, 210);
+
+    // Recessed concrete/steel archway
+    ctx.fillStyle = '#111722';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(vcx, vcy, vr + 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brushed steel door plate ring
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      vcx - vr,
+      vcy - vr,
+      vcx + vr,
+      vcy + vr,
+      [
+        [0, '#475569'],
+        [0.45, '#334155'],
+        [0.75, '#1e293b'],
+        [1, '#0f172a'],
+      ],
+      '#334155'
+    );
+    ctx.beginPath();
+    ctx.arc(vcx, vcy, vr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner recessed bevel ring
+    ctx.fillStyle = '#243041';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(vcx, vcy, vr * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Steel plate cross seams & brass rivets around perimeter
+    ctx.strokeStyle = 'rgba(9, 13, 22, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(vcx - vr, vcy);
+    ctx.lineTo(vcx + vr, vcy);
+    ctx.moveTo(vcx, vcy - vr);
+    ctx.lineTo(vcx, vcy + vr);
+    ctx.stroke();
+
+    const rivetCount = 16;
+    for (let i = 0; i < rivetCount; i++) {
+      const ang = (i / rivetCount) * Math.PI * 2;
+      const rx = vcx + Math.cos(ang) * (vr * 0.89);
+      const ry = vcy + Math.sin(ang) * (vr * 0.89);
+      // Heavy locking lug every 45 deg
+      if (i % 2 === 0) {
+        ctx.save();
+        ctx.translate(vcx + Math.cos(ang) * (vr * 1.02), vcy + Math.sin(ang) * (vr * 1.02));
+        ctx.rotate(ang);
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(-10, -5.5, 20, 11);
+        ctx.strokeRect(-10, -5.5, 20, 11);
+        ctx.restore();
+      }
+      // Brass rivet head
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(rx - 1.2, ry - 1.2, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Central vault handwheel silhouette (very subtly drifting)
+    ctx.save();
+    ctx.translate(vcx, vcy);
+    ctx.rotate(Math.sin(t * 0.35) * 0.06);
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, vr * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    for (let s = 0; s < 6; s++) {
+      const a = (s / 6) * Math.PI * 2;
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (vr * 0.29), Math.sin(a) * (vr * 0.29));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, vr * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Overhead cool vault lamp & brass sconce glows
+    drawRadialGlow(ctx, vcx, h * 0.06, Math.min(w, h) * 0.42, 'rgba(186, 230, 253, 0.16)', 'rgba(186, 230, 253, 0)');
+    for (const sx of [w * 0.24, w * 0.76]) {
+      drawRadialGlow(ctx, sx, h * 0.18, Math.min(w, h) * 0.2, 'rgba(251, 191, 36, 0.12)', 'rgba(251, 191, 36, 0)');
+    }
+
+    // Halftone comic shading
+    drawHalftoneOverlay(ctx, w, h, INK, 0.09, 13, 1.5);
+    drawHalftoneCorners(ctx, w, h, INK, 0.16);
+    drawReadabilityScrim(ctx, w, h, 0.16, 0.44, '9, 13, 22');
+
+    // Pulsing red alarm vignette when dangerPulse > 0
+    if (pulse > 0) {
+      const alarmWave = 0.6 + 0.4 * Math.sin(t * 9.5);
+      const a = clamp(pulse * alarmWave, 0, 1);
+      ctx.save();
+      ctx.fillStyle = safeRadialGrad(
+        ctx,
+        vcx,
+        vcy,
+        Math.min(w, h) * 0.16,
+        vcx,
+        vcy,
+        Math.hypot(w, h) * 0.62,
+        [
+          [0, `rgba(220, 38, 38, ${a * 0.06})`],
+          [0.58, `rgba(220, 38, 38, ${a * 0.24})`],
+          [1, `rgba(185, 28, 28, ${a * 0.56})`],
+        ],
+        `rgba(220, 38, 38, ${a * 0.2})`
+      );
+      ctx.fillRect(0, 0, w, h);
+      // Warning beacon flash along top edge
+      drawRadialGlow(ctx, w * 0.5, 8, Math.min(w, h) * 0.34, `rgba(248, 113, 113, ${a * 0.42})`, 'rgba(248, 113, 113, 0)');
+      ctx.restore();
+    }
+  } finally {
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 10. LOCKPICK — Mahogany & Steel Security Door Frame with Flashlight Cone
+// ============================================================================
+export function drawLockpickBackdrop(ctx, w, h, nowMs = 0, accentColor = '#fde047') {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+  const accent = typeof accentColor === 'string' && accentColor.trim() ? accentColor : '#fde047';
+
+  ctx.save();
+  try {
+    // Dark mahogany interior door slab backdrop
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      w,
+      h,
+      [
+        [0, '#2b130e'],
+        [0.45, '#471e15'],
+        [0.75, '#36160f'],
+        [1, '#1d0b08'],
+      ],
+      '#36160f'
+    );
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle vertical mahogany wood grain striations
+    ctx.save();
+    for (let i = 0; i < 46; i++) {
+      const gx = (i / 46) * w + (seededRand(i * 5.7) - 0.5) * 14;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 90, 48, 0.14)' : 'rgba(9, 13, 22, 0.24)';
+      ctx.lineWidth = 1.4 + seededRand(i * 2.9) * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.bezierCurveTo(
+        gx + (seededRand(i * 3.1) - 0.5) * 18,
+        h * 0.33,
+        gx + (seededRand(i * 6.3) - 0.5) * 18,
+        h * 0.66,
+        gx + (seededRand(i * 8.9) - 0.5) * 12,
+        h
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Heavy brushed steel security door frame (left/right jambs + header)
+    const jambW = clamp(w * 0.085, 34, 78);
+    const headH = clamp(h * 0.095, 28, 56);
+    ctx.fillStyle = safeLinearGrad(ctx, 0, 0, jambW, 0, [[0, '#1e293b'], [0.7, '#334155'], [1, '#0f172a']], '#1e293b');
+    ctx.fillRect(0, 0, jambW, h);
+    ctx.fillStyle = safeLinearGrad(ctx, w - jambW, 0, w, 0, [[0, '#0f172a'], [0.3, '#334155'], [1, '#1e293b']], '#1e293b');
+    ctx.fillRect(w - jambW, 0, jambW, h);
+    ctx.fillStyle = safeLinearGrad(ctx, 0, 0, 0, headH, [[0, '#1e293b'], [0.7, '#334155'], [1, '#0f172a']], '#1e293b');
+    ctx.fillRect(0, 0, w, headH);
+
+    // Steel frame ink outlines & security bolt heads
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, 0, jambW, h);
+    ctx.strokeRect(w - jambW, 0, jambW, h);
+    ctx.strokeRect(0, 0, w, headH);
+
+    // Heavy deadbolt hinges on left jamb
+    for (const hy of [h * 0.25, h * 0.52, h * 0.79]) {
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      safeRoundRect(ctx, jambW - 14, hy - 22, 24, 44, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(jambW - 4, hy - 18, 6, 36);
+    }
+
+    // Recessed mahogany coffered panels framed by ornate brass escutcheon trim
+    const innerX = jambW + 16;
+    const innerW = w - (jambW + 16) * 2;
+    const panelGap = 16;
+    const upperY = headH + 18;
+    const upperH = (h - upperY - 22 - panelGap) * 0.44;
+    const lowerY = upperY + upperH + panelGap;
+    const lowerH = h - lowerY - 22;
+
+    for (const [py, ph] of [
+      [upperY, upperH],
+      [lowerY, lowerH],
+    ]) {
+      if (innerW <= 40 || ph <= 30) continue;
+      // Outer brass molding
+      ctx.fillStyle = '#85581d';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      safeRoundRect(ctx, innerX, py, innerW, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner dark mahogany recess
+      ctx.fillStyle = safeLinearGrad(
+        ctx,
+        innerX,
+        py,
+        innerX + innerW,
+        py + ph,
+        [
+          [0, '#2a110c'],
+          [0.5, '#3b1912'],
+          [1, '#1f0c08'],
+        ],
+        '#2d130e'
+      );
+      safeRoundRect(ctx, innerX + 9, py + 9, innerW - 18, ph - 18, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bright brass corner rosettes & inner fillet line
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.lineWidth = 1.6;
+      safeRoundRect(ctx, innerX + 16, py + 16, innerW - 32, ph - 32, 4);
+      ctx.stroke();
+
+      for (const [rx, ry] of [
+        [innerX + 12, py + 12],
+        [innerX + innerW - 12, py + 12],
+        [innerX + 12, py + ph - 12],
+        [innerX + innerW - 12, py + ph - 12],
+      ]) {
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(rx - 1.3, ry - 1.3, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Side brass escutcheon lockplate trim near right edge
+    const plateX = w - jambW - 44;
+    const plateY = h * 0.38;
+    ctx.fillStyle = safeLinearGrad(ctx, plateX, plateY, plateX + 34, plateY + 120, [[0, '#d97706'], [0.5, '#f59e0b'], [1, '#78350f']], '#b45309');
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    safeRoundRect(ctx, plateX, plateY, 34, 118, 12);
+    ctx.fill();
+    ctx.stroke();
+    // Subtle recessed keyhole silhouette
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(plateX + 17, plateY + 42, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(plateX + 14, plateY + 44);
+    ctx.lineTo(plateX + 20, plateY + 44);
+    ctx.lineTo(plateX + 22, plateY + 66);
+    ctx.lineTo(plateX + 12, plateY + 66);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm angled flashlight beam cone sweeping subtly across the door
+    const swayX = Math.sin(t * 0.72) * w * 0.04;
+    const swayY = Math.cos(t * 0.54) * h * 0.03;
+    const originX = w * 0.09;
+    const originY = h * 0.04;
+    const targetX = w * 0.55 + swayX;
+    const targetY = h * 0.54 + swayY;
+
+    ctx.save();
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      originX,
+      originY,
+      targetX,
+      targetY,
+      [
+        [0, 'rgba(254, 243, 199, 0.28)'],
+        [0.45, 'rgba(253, 224, 71, 0.14)'],
+        [1, 'rgba(253, 224, 71, 0)'],
+      ],
+      'rgba(253, 224, 71, 0.12)'
+    );
+    ctx.beginPath();
+    ctx.moveTo(originX - 18, originY);
+    ctx.lineTo(originX + 26, originY);
+    ctx.lineTo(targetX + w * 0.24, targetY + h * 0.28);
+    ctx.lineTo(targetX - w * 0.22, targetY + h * 0.16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm pool highlight at beam focus
+    drawRadialGlow(ctx, targetX, targetY, Math.min(w, h) * 0.34, 'rgba(254, 243, 199, 0.14)', 'rgba(254, 243, 199, 0)');
+    // Tiny accent rim sheen matching caller's lock accent
+    ctx.globalAlpha = 0.1;
+    drawRadialGlow(ctx, w * 0.5, h * 0.5, Math.min(w, h) * 0.26, accent, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Halftone comic shading
+    drawHalftoneOverlay(ctx, w, h, INK, 0.1, 12, 1.5);
+    drawHalftoneCorners(ctx, w, h, INK, 0.18);
+    drawReadabilityScrim(ctx, w, h, 0.14, 0.48, '9, 13, 22');
+  } finally {
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 11. MEDIA MARKT — Glossy Red/Anthracite Electronics Megastore
+// ============================================================================
+export function drawMediaMarktBackdrop(ctx, w, h, nowMs = 0) {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+
+  ctx.save();
+  try {
+    const horizonY = h * 0.54;
+    const vanishX = w * 0.5;
+
+    // Upper megastore back wall (crisp anthracite & red header fascia)
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      0,
+      horizonY,
+      [
+        [0, '#171923'],
+        [0.45, '#252836'],
+        [1, '#1b1d28'],
+      ],
+      '#1e202d'
+    );
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // Bold megastore red top fascia banner
+    const fasciaH = clamp(h * 0.145, 48, 86);
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      w,
+      0,
+      [
+        [0, '#991b1b'],
+        [0.5, '#dc2626'],
+        [1, '#991b1b'],
+      ],
+      '#b91c1c'
+    );
+    ctx.fillRect(0, 0, w, fasciaH);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, fasciaH);
+    ctx.lineTo(w, fasciaH);
+    ctx.stroke();
+
+    // Diagonal pop-art promo tech banners along top wall (pure geometric shapes, zero text)
+    const bannerCount = 5;
+    const bw = w / bannerCount;
+    for (let i = 0; i < bannerCount; i++) {
+      const bx = i * bw;
+      if (i % 2 === 1) {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(bx + 12, 8);
+        ctx.lineTo(bx + bw - 6, 8);
+        ctx.lineTo(bx + bw - 18, fasciaH - 8);
+        ctx.lineTo(bx, fasciaH - 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Abstract tech icon inside banner (TV / speaker / lightning prism)
+        const icx = bx + bw * 0.48;
+        const icy = fasciaH * 0.5;
+        ctx.fillStyle = i === 1 ? '#facc15' : '#38bdf8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(icx - 18, icy - 11, 36, 20);
+        ctx.strokeRect(icx - 18, icy - 11, 36, 20);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(icx - 14, icy + 5);
+        ctx.lineTo(icx - 4, icy - 4);
+        ctx.lineTo(icx + 4, icy + 3);
+        ctx.lineTo(icx + 14, icy - 7);
+        ctx.lineTo(icx + 14, icy + 5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Bold slanted white/yellow accent chevron
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * 0.25, 0);
+        ctx.lineTo(bx + bw * 0.42, 0);
+        ctx.lineTo(bx + bw * 0.3, fasciaH);
+        ctx.lineTo(bx + bw * 0.13, fasciaH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Hanging LED ceiling light strips
+    for (const lx of [w * 0.2, w * 0.5, w * 0.8]) {
+      const ly = fasciaH + 14;
+      drawRadialGlow(ctx, lx, ly + 8, Math.min(w, h) * 0.24, 'rgba(248, 250, 252, 0.14)', 'rgba(248, 250, 252, 0)');
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.fillRect(lx - 42, ly, 84, 6);
+      ctx.strokeRect(lx - 42, ly, 84, 6);
+    }
+
+    // Electronics display shelves flanking left & right with LED shelf strips
+    const shelfW = clamp(w * 0.25, 110, 220);
+    const shelfTop = fasciaH + 34;
+    const shelfBot = horizonY - 2;
+    const tiers = 3;
+    for (const side of [-1, 1]) {
+      const sx = side < 0 ? 10 : w - shelfW - 10;
+      ctx.fillStyle = '#181c26';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.fillRect(sx, shelfTop, shelfW, shelfBot - shelfTop);
+      ctx.strokeRect(sx, shelfTop, shelfW, shelfBot - shelfTop);
+
+      const th = (shelfBot - shelfTop) / tiers;
+      for (let ti = 0; ti < tiers; ti++) {
+        const ty = shelfTop + (ti + 1) * th;
+        // Glowing LED shelf strip
+        const stripCol = ti === 0 ? '#38bdf8' : ti === 1 ? '#ef4444' : '#f8fafc';
+        ctx.fillStyle = stripCol;
+        ctx.fillRect(sx + 4, ty - 5, shelfW - 8, 4);
+        drawRadialGlow(ctx, sx + shelfW * 0.5, ty - 3, shelfW * 0.45, ti === 1 ? 'rgba(239, 68, 68, 0.16)' : 'rgba(56, 189, 248, 0.12)', 'rgba(0,0,0,0)');
+
+        // Electronics boxes / monitor silhouettes sitting on shelf
+        const items = 4;
+        const iw = (shelfW - 16) / items;
+        for (let k = 0; k < items; k++) {
+          const ix = sx + 8 + k * iw + 3;
+          const bh = th * (0.48 + seededRand(side * 13 + ti * 7 + k * 5) * 0.28);
+          ctx.fillStyle = k % 2 === 0 ? '#272f40' : '#3b151e';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(ix, ty - 5 - bh, iw - 6, bh);
+          ctx.strokeRect(ix, ty - 5 - bh, iw - 6, bh);
+          // Subtle screen glow rectangle
+          if (k % 2 === 0) {
+            ctx.fillStyle = `rgba(56, 189, 248, ${0.18 + 0.08 * Math.sin(t * 2 + k + ti)})`;
+            ctx.fillRect(ix + 4, ty - 5 - bh + 5, iw - 14, Math.max(6, bh * 0.52));
+          }
+        }
+      }
+    }
+
+    // Center aisle backlit promo wall screen (abstract equalizer bars)
+    const wallW = Math.min(w * 0.34, 290);
+    const wallH = (horizonY - fasciaH) * 0.62;
+    const wx = (w - wallW) * 0.5;
+    const wy = fasciaH + 34;
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.8;
+    safeRoundRect(ctx, wx, wy, wallW, wallH, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
+    safeRoundRect(ctx, wx + 4, wy + 4, wallW - 8, wallH - 8, 5);
+    ctx.stroke();
+    const bars = 9;
+    const barGap = (wallW - 36) / bars;
+    for (let b = 0; b < bars; b++) {
+      const amp = 0.28 + 0.58 * (0.5 + 0.5 * Math.sin(t * 2.8 + b * 0.85));
+      const bh = (wallH - 28) * amp;
+      ctx.fillStyle = b % 2 === 0 ? 'rgba(239, 68, 68, 0.55)' : 'rgba(250, 204, 21, 0.45)';
+      ctx.fillRect(wx + 18 + b * barGap, wy + wallH - 14 - bh, barGap * 0.62, bh);
+    }
+
+    // Glossy red/anthracite perspective tiled floor
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      horizonY,
+      0,
+      h,
+      [
+        [0, '#141720'],
+        [0.45, '#1e222e'],
+        [1, '#0d0f17'],
+      ],
+      '#181b25'
+    );
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY, w, h - horizonY);
+    ctx.clip();
+    const rows = 6;
+    const cols = 10;
+    for (let r = 0; r < rows; r++) {
+      const f0 = Math.pow(r / rows, 1.42);
+      const f1 = Math.pow((r + 1) / rows, 1.42);
+      const y0 = horizonY + (h - horizonY) * f0;
+      const y1 = horizonY + (h - horizonY) * f1;
+      for (let c = -2; c < cols + 2; c++) {
+        const u0 = (c / cols - 0.5) * 2.2;
+        const u1 = ((c + 1) / cols - 0.5) * 2.2;
+        const s0 = 0.36 + f0 * 0.96;
+        const s1 = 0.36 + f1 * 0.96;
+        const x00 = vanishX + u0 * w * 0.5 * s0;
+        const x10 = vanishX + u1 * w * 0.5 * s0;
+        const x11 = vanishX + u1 * w * 0.5 * s1;
+        const x01 = vanishX + u0 * w * 0.5 * s1;
+        const isRedTile = (r + c + 12) % 3 === 0;
+        const isLight = (r + c + 12) % 2 === 0;
+        ctx.fillStyle = isRedTile
+          ? 'rgba(185, 28, 28, 0.22)'
+          : isLight
+            ? 'rgba(148, 163, 184, 0.08)'
+            : 'rgba(9, 13, 22, 0.26)';
+        ctx.beginPath();
+        ctx.moveTo(x00, y0);
+        ctx.lineTo(x10, y0);
+        ctx.lineTo(x11, y1);
+        ctx.lineTo(x01, y1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(9, 13, 22, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+    // Glossy overhead light reflection streaks on tiles
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.06)';
+    for (const rx of [w * 0.22, w * 0.5, w * 0.78]) {
+      ctx.beginPath();
+      ctx.moveTo(rx - 20, horizonY);
+      ctx.lineTo(rx + 20, horizonY);
+      ctx.lineTo(rx + 58, h);
+      ctx.lineTo(rx - 58, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Horizon floor seam
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(w, horizonY);
+    ctx.stroke();
+
+    // Subtle checkout security EAS gates flanking the foreground edges
+    const gatePulse = 0.45 + 0.35 * Math.sin(t * 3.1);
+    for (const side of [-1, 1]) {
+      const gx = side < 0 ? 18 : w - 42;
+      const gy = h * 0.56;
+      const gw = 24;
+      const gh = h * 0.34;
+      drawRadialGlow(ctx, gx + gw * 0.5, gy + 10, 62, `rgba(239, 68, 68, ${gatePulse * 0.28})`, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.14)';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      safeRoundRect(ctx, gx, gy, gw, gh, 8);
+      ctx.fill();
+      ctx.stroke();
+      // Glowing red security LED bar at gate crown
+      ctx.fillStyle = `rgba(248, 113, 113, ${0.45 + gatePulse * 0.5})`;
+      safeRoundRect(ctx, gx + 4, gy + 5, gw - 8, 9, 4);
+      ctx.fill();
+    }
+
+    drawHalftoneOverlay(ctx, w, h, INK, 0.08, 12, 1.5);
+    drawHalftoneCorners(ctx, w, h, INK, 0.14);
+    drawReadabilityScrim(ctx, w, h, 0.14, 0.42, '9, 13, 22');
+  } finally {
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 12. PLAYGROUND — Sunny Sendlinger Park Lawn, Sandbox & Chestnut Trees
+// ============================================================================
+export function drawPlaygroundBackdrop(ctx, w, h, nowMs = 0) {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+
+  ctx.save();
+  try {
+    const horizonY = h * 0.46;
+
+    // Sunny Bavarian sky gradient
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      0,
+      horizonY + 24,
+      [
+        [0, '#38bdf8'],
+        [0.52, '#7dd3fc'],
+        [1, '#fef3c7'],
+      ],
+      '#7dd3fc'
+    );
+    ctx.fillRect(0, 0, w, horizonY + 30);
+
+    // Warm sun disk & radial glow
+    const sunX = w * 0.78;
+    const sunY = h * 0.16;
+    drawRadialGlow(ctx, sunX, sunY, Math.min(w, h) * 0.3, 'rgba(254, 240, 138, 0.55)', 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, clamp(Math.min(w, h) * 0.065, 22, 42), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft puffy drifting clouds
+    const clouds = [
+      { bx: 0.18, by: 0.14, s: 1.0, spd: 8 },
+      { bx: 0.5, by: 0.2, s: 0.82, spd: 5.5 },
+      { bx: 0.88, by: 0.1, s: 0.75, spd: 6.5 },
+    ];
+    for (const cl of clouds) {
+      const cx = ((cl.bx * w + t * cl.spd) % (w + 180)) - 90;
+      const cy = cl.by * h;
+      const s = cl.s;
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx - 22 * s, cy + 4 * s, 18 * s, 0, Math.PI * 2);
+      ctx.arc(cx, cy - 8 * s, 24 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 24 * s, cy + 4 * s, 17 * s, 0, Math.PI * 2);
+      ctx.fill();
+      safeRoundRect(ctx, cx - 32 * s, cy + 4 * s, 64 * s, 18 * s, 8 * s);
+      ctx.fill();
+    }
+
+    // Rolling Sendlinger park lawn layers
+    ctx.fillStyle = '#4ade80';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 12);
+    ctx.quadraticCurveTo(w * 0.28, horizonY - 26, w * 0.62, horizonY + 10);
+    ctx.quadraticCurveTo(w * 0.84, horizonY + 26, w, horizonY - 6);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Foreground meadow tone
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      horizonY + 16,
+      0,
+      h,
+      [
+        [0, '#22c55e'],
+        [0.6, '#16a34a'],
+        [1, '#15803d'],
+      ],
+      '#16a34a'
+    );
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 38);
+    ctx.quadraticCurveTo(w * 0.5, horizonY + 6, w, horizonY + 36);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle halftone texture across sunny lawn
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY + 6, w, h - horizonY);
+    ctx.clip();
+    drawHalftoneOverlay(ctx, w, h, '#064e3b', 0.14, 14, 1.8);
+    ctx.restore();
+
+    // Climbing frame & swing silhouettes on distant park hill
+    ctx.save();
+    const cfX = w * 0.34;
+    const cfY = horizonY + 14;
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 3.5;
+    // Geodesic climbing dome silhouette
+    ctx.beginPath();
+    ctx.arc(cfX, cfY, 34, Math.PI, 0, false);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cfX - 34, cfY);
+    ctx.lineTo(cfX - 18, cfY - 29);
+    ctx.lineTo(cfX + 18, cfY - 29);
+    ctx.lineTo(cfX + 34, cfY);
+    ctx.moveTo(cfX - 18, cfY - 29);
+    ctx.lineTo(cfX, cfY);
+    ctx.lineTo(cfX + 18, cfY - 29);
+    ctx.stroke();
+
+    // A-frame swing set silhouette
+    const swX = w * 0.66;
+    const swY = horizonY + 16;
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(swX - 42, swY);
+    ctx.lineTo(swX - 28, swY - 46);
+    ctx.lineTo(swX - 14, swY);
+    ctx.moveTo(swX + 14, swY);
+    ctx.lineTo(swX + 28, swY - 46);
+    ctx.lineTo(swX + 42, swY);
+    ctx.moveTo(swX - 28, swY - 46);
+    ctx.lineTo(swX + 28, swY - 46);
+    ctx.stroke();
+    const swAng = Math.sin(t * 1.4) * 0.12;
+    for (const ropeX of [-12, 12]) {
+      ctx.save();
+      ctx.translate(swX + ropeX, swY - 46);
+      ctx.rotate(swAng + (ropeX > 0 ? 0.04 : -0.04));
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 32);
+      ctx.stroke();
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(-5, 31, 10, 4);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Chestnut trees framing left & right edges
+    const trees = [
+      { x: w * 0.07, y: horizonY + 58, r: 58, trunkH: 76, col: '#166534' },
+      { x: w * 0.2, y: horizonY + 34, r: 42, trunkH: 56, col: '#15803d' },
+      { x: w * 0.82, y: horizonY + 38, r: 46, trunkH: 60, col: '#15803d' },
+      { x: w * 0.94, y: horizonY + 58, r: 62, trunkH: 78, col: '#166534' },
+    ];
+    for (const tr of trees) {
+      const sway = Math.sin(t * 0.9 + tr.x * 0.02) * 3;
+      // Trunk
+      ctx.fillStyle = '#78350f';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.fillRect(tr.x - 10, tr.y - tr.trunkH, 20, tr.trunkH + 14);
+      ctx.strokeRect(tr.x - 10, tr.y - tr.trunkH, 20, tr.trunkH + 14);
+
+      // Rounded chestnut canopy clusters
+      ctx.fillStyle = tr.col;
+      for (const [ox, oy, rr] of [
+        [-tr.r * 0.48, -tr.trunkH - tr.r * 0.25, tr.r * 0.56],
+        [tr.r * 0.48, -tr.trunkH - tr.r * 0.22, tr.r * 0.54],
+        [0, -tr.trunkH - tr.r * 0.62, tr.r * 0.7],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(tr.x + ox + sway, tr.y + oy, rr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Subtle sun-lit leaf highlight
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.28)';
+      ctx.beginPath();
+      ctx.arc(tr.x + tr.r * 0.16 + sway, tr.y - tr.trunkH - tr.r * 0.78, tr.r * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wooden park benches flanking the mid-lawn
+    for (const side of [-1, 1]) {
+      const bx = side < 0 ? w * 0.13 : w * 0.87 - 78;
+      const by = h * 0.6;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx + 8, by + 18, 7, 20);
+      ctx.fillRect(bx + 63, by + 18, 7, 20);
+      ctx.fillStyle = '#b45309';
+      for (const slatY of [by, by + 10, by + 19]) {
+        ctx.fillRect(bx, slatY, 78, 7);
+        ctx.strokeRect(bx, slatY, 78, 7);
+      }
+    }
+
+    // Cobblestone park path edging across lower foreground
+    const cobbleY = h * 0.86;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, cobbleY, w, h - cobbleY);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, cobbleY);
+    ctx.lineTo(w, cobbleY);
+    ctx.stroke();
+    const stoneW = 34;
+    for (let row = 0; row < 3; row++) {
+      const ry = cobbleY + 4 + row * 19;
+      if (ry > h) break;
+      const offset = row % 2 === 0 ? 0 : stoneW * 0.5;
+      for (let sx = -stoneW; sx < w + stoneW; sx += stoneW) {
+        const tone = seededRand(row * 17 + sx * 0.3) > 0.5 ? '#cbd5e1' : '#64748b';
+        ctx.fillStyle = tone;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        safeRoundRect(ctx, sx + offset + 2, ry, stoneW - 4, 15, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Wooden sandbox border centered on lower lawn above cobblestones
+    const sbW = clamp(w * 0.62, 220, 560);
+    const sbH = clamp(h * 0.16, 48, 86);
+    const sbX = (w - sbW) * 0.5;
+    const sbY = cobbleY - sbH - 6;
+    // Outer thick timber frame
+    ctx.fillStyle = '#b45309';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    safeRoundRect(ctx, sbX, sbY, sbW, sbH, 8);
+    ctx.fill();
+    ctx.stroke();
+    // Sand fill inside
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      sbX,
+      sbY + 12,
+      sbX,
+      sbY + sbH - 12,
+      [
+        [0, '#fde68a'],
+        [1, '#f59e0b'],
+      ],
+      '#fcd34d'
+    );
+    safeRoundRect(ctx, sbX + 12, sbY + 12, sbW - 24, sbH - 24, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Subtle corner wood miter lines
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sbX, sbY);
+    ctx.lineTo(sbX + 12, sbY + 12);
+    ctx.moveTo(sbX + sbW, sbY);
+    ctx.lineTo(sbX + sbW - 12, sbY + 12);
+    ctx.moveTo(sbX, sbY + sbH);
+    ctx.lineTo(sbX + 12, sbY + sbH - 12);
+    ctx.moveTo(sbX + sbW, sbY + sbH);
+    ctx.lineTo(sbX + sbW - 12, sbY + sbH - 12);
+    ctx.stroke();
+
+    drawHalftoneCorners(ctx, w, h, INK, 0.12);
+    drawReadabilityScrim(ctx, w, h, 0.08, 0.28, '9, 13, 22');
+  } finally {
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 13. ROOFTOP SKEE — Warm Sunset Munich Rooftop Terrace
+// ============================================================================
+export function drawRooftopSkeeBackdrop(ctx, w, h, nowMs = 0) {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+
+  ctx.save();
+  try {
+    const horizonY = h * 0.62;
+
+    // Warm sunset / twilight Munich sky gradient
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      0,
+      horizonY,
+      [
+        [0, '#1e1b4b'],
+        [0.34, '#581c5f'],
+        [0.64, '#be3e58'],
+        [0.86, '#ea7d4b'],
+        [1, '#fde68a'],
+      ],
+      '#581c5f'
+    );
+    ctx.fillRect(0, 0, w, horizonY + 4);
+
+    // Subtle twilight stars near zenith
+    for (let i = 0; i < 20; i++) {
+      const sx = seededRand(i * 14.3) * w;
+      const sy = seededRand(i * 8.1) * horizonY * 0.42;
+      const tw = 0.28 + 0.4 * (0.5 + 0.5 * Math.sin(t * 2.1 + i * 1.9));
+      ctx.fillStyle = `rgba(254, 249, 195, ${tw})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm low sunset sun halo & disk
+    const sunX = w * 0.5;
+    const sunY = horizonY - h * 0.12;
+    drawRadialGlow(ctx, sunX, sunY, Math.min(w, h) * 0.42, 'rgba(254, 240, 138, 0.42)', 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, clamp(Math.min(w, h) * 0.1, 32, 62), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant Munich Altstadt roofline silhouette
+    ctx.fillStyle = '#2c1638';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    const roofs = [
+      [0, -34],
+      [0.07, -58],
+      [0.14, -40],
+      [0.2, -74],
+      [0.29, -74],
+      [0.32, -48],
+      [0.43, -44],
+      [0.47, -66],
+      [0.54, -66],
+      [0.57, -42],
+      [0.68, -46],
+      [0.72, -72],
+      [0.82, -62],
+      [0.86, -42],
+      [0.93, -64],
+      [1, -46],
+    ];
+    for (const [fx, fy] of roofs) {
+      ctx.lineTo(w * fx, horizonY + fy);
+    }
+    ctx.lineTo(w, horizonY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Iconic Munich landmarks on horizon: Frauenkirche & Olympiaturm
+    drawFrauenkircheSilhouette(ctx, w * 0.24, horizonY + 4, clamp(h / 520, 0.52, 0.9), '#2b1636', '#4a2356', INK);
+    const beacon = 0.5 + 0.5 * Math.sin(t * 3.8);
+    drawOlympiaturmSilhouette(ctx, w * 0.77, horizonY + 6, clamp(h / 520, 0.56, 0.95), '#251430', '#44204e', beacon);
+
+    // Rooftop terrace glass/steel parapet & glowing neon lounge bar trim
+    const barY = horizonY;
+    ctx.fillStyle = '#1f172b';
+    ctx.fillRect(0, barY, w, 16);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(0, barY, w, 16);
+
+    // Neon lounge bar edge trim (magenta + cyan alternating dual tube)
+    const neonGlow = 0.75 + 0.25 * Math.sin(t * 2.2);
+    ctx.save();
+    ctx.strokeStyle = `rgba(244, 114, 182, ${neonGlow})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, barY + 18);
+    ctx.lineTo(w * 0.52, barY + 18);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(34, 211, 238, ${neonGlow})`;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.52, barY + 18);
+    ctx.lineTo(w, barY + 18);
+    ctx.stroke();
+    drawRadialGlow(ctx, w * 0.25, barY + 20, w * 0.22, 'rgba(244, 114, 182, 0.16)', 'rgba(244, 114, 182, 0)');
+    drawRadialGlow(ctx, w * 0.75, barY + 20, w * 0.22, 'rgba(34, 211, 238, 0.16)', 'rgba(34, 211, 238, 0)');
+    ctx.restore();
+
+    // Wooden boardwalk planks perspective deck floor
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      barY + 18,
+      0,
+      h,
+      [
+        [0, '#3b241c'],
+        [0.5, '#4a2c20'],
+        [1, '#22120d'],
+      ],
+      '#3b241c'
+    );
+    ctx.fillRect(0, barY + 18, w, h - (barY + 18));
+
+    // Perspective boardwalk plank lines
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, barY + 18, w, h - (barY + 18));
+    ctx.clip();
+    for (let i = -8; i <= 8; i++) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + i * (w * 0.055), barY + 18);
+      ctx.lineTo(w * 0.5 + i * (w * 0.125), h);
+      ctx.stroke();
+    }
+    // Cross plank joints & subtle neon bounce highlight
+    for (const fy of [0.22, 0.52, 0.8]) {
+      const py = barY + 18 + (h - (barY + 18)) * fy;
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Overhead warm festoon string lights framing top corners
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 22);
+    ctx.quadraticCurveTo(w * 0.5, h * 0.14, w, 20);
+    ctx.stroke();
+    const bulbs = 11;
+    for (let i = 1; i < bulbs; i++) {
+      const u = i / bulbs;
+      const bx = u * w;
+      const by = (1 - u) * (1 - u) * 22 + 2 * (1 - u) * u * (h * 0.14) + u * u * 20;
+      const tw = 0.65 + 0.25 * Math.sin(t * 2.4 + i * 1.3);
+      drawRadialGlow(ctx, bx, by + 5, 24, `rgba(253, 224, 71, ${tw * 0.4})`, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = `rgba(254, 243, 199, ${tw})`;
+      ctx.beginPath();
+      ctx.arc(bx, by + 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawHalftoneOverlay(ctx, w, h, INK, 0.08, 12, 1.4);
+    drawHalftoneCorners(ctx, w, h, INK, 0.15);
+    drawReadabilityScrim(ctx, w, h, 0.1, 0.36, '15, 10, 28');
+  } finally {
+    ctx.restore();
+  }
+}
+
+// ============================================================================
+// 14. STREET SHOOTOUT — Munich Night Alley with Neon Glows & Police Light Bars
+// ============================================================================
+export function drawStreetShootoutBackdrop(ctx, w, h, nowMs = 0) {
+  if (!isValidFrame(ctx, w, h)) return;
+  const t = normalizeTime(nowMs) * 0.001;
+
+  ctx.save();
+  try {
+    const horizonY = h * 0.62;
+    const vanishX = w * 0.5;
+
+    // Deep Munich night sky sliver above alley rooflines
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      0,
+      0,
+      horizonY,
+      [
+        [0, '#070a14'],
+        [0.55, '#12192e'],
+        [1, '#1e2438'],
+      ],
+      '#101728'
+    );
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // Distant alley end wall & faint Altstadt silhouettes
+    ctx.fillStyle = '#141926';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(w * 0.24, h * 0.2, w * 0.52, horizonY - h * 0.2);
+    ctx.strokeRect(w * 0.24, h * 0.2, w * 0.52, horizonY - h * 0.2);
+
+    // Faint apartment windows glowing warmly on far alley building
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const lit = seededRand(r * 11 + c * 7) > 0.45;
+        ctx.fillStyle = lit ? 'rgba(251, 191, 36, 0.26)' : 'rgba(9, 13, 22, 0.55)';
+        ctx.fillRect(w * 0.31 + c * (w * 0.1), h * 0.25 + r * (h * 0.09), w * 0.055, h * 0.055);
+      }
+    }
+
+    // Flanking dark brick storefronts converging in perspective
+    for (const side of [-1, 1]) {
+      const innerX = side < 0 ? w * 0.26 : w * 0.74;
+      const outerX = side < 0 ? 0 : w;
+      const topOuterY = h * 0.02;
+      const topInnerY = h * 0.22;
+
+      ctx.fillStyle = side < 0 ? '#241821' : '#1b1c29';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(outerX, topOuterY);
+      ctx.lineTo(innerX, topInnerY);
+      ctx.lineTo(innerX, horizonY);
+      ctx.lineTo(outerX, h * 0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle brick course texture strokes
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.35)';
+      ctx.lineWidth = 1.4;
+      for (let by = topOuterY; by < h * 0.8; by += 14) {
+        ctx.beginPath();
+        ctx.moveTo(outerX, by);
+        ctx.lineTo(innerX, by + (horizonY - h * 0.8) * ((by - topOuterY) / (h * 0.8)));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Dark shuttered storefront awning & window on each side
+      const awX = side < 0 ? w * 0.04 : w * 0.79;
+      const awW = w * 0.17;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.fillRect(awX, h * 0.44, awW, h * 0.22);
+      ctx.strokeRect(awX, h * 0.44, awW, h * 0.22);
+      // Roll-up steel shutter ribs
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 1.4;
+      for (let sy = h * 0.46; sy < h * 0.65; sy += 9) {
+        ctx.beginPath();
+        ctx.moveTo(awX + 3, sy);
+        ctx.lineTo(awX + awW - 3, sy);
+        ctx.stroke();
+      }
+
+      // Pure geometric neon sign glow mounted high on brick wall (zero text)
+      const nx = side < 0 ? w * 0.11 : w * 0.89;
+      const ny = h * 0.27;
+      const flick = 0.78 + 0.22 * Math.sin(t * (side < 0 ? 5.2 : 3.9) + (side < 0 ? 0 : 1.7));
+      const neonCol = side < 0 ? '#ec4899' : '#22d3ee';
+      const glowRgba = side < 0 ? `rgba(236, 72, 153, ${flick * 0.34})` : `rgba(34, 211, 238, ${flick * 0.34})`;
+      drawRadialGlow(ctx, nx, ny, Math.min(w, h) * 0.24, glowRgba, 'rgba(0,0,0,0)');
+
+      ctx.strokeStyle = neonCol;
+      ctx.lineWidth = 3.5;
+      ctx.globalAlpha = flick;
+      if (side < 0) {
+        // Neon diamond frame
+        ctx.beginPath();
+        ctx.moveTo(nx, ny - 22);
+        ctx.lineTo(nx + 28, ny);
+        ctx.lineTo(nx, ny + 22);
+        ctx.lineTo(nx - 28, ny);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        // Neon stacked bar frame
+        ctx.strokeRect(nx - 28, ny - 16, 56, 32);
+        ctx.beginPath();
+        ctx.moveTo(nx - 18, ny);
+        ctx.lineTo(nx + 18, ny);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Wet asphalt alley street floor
+    ctx.fillStyle = safeLinearGrad(
+      ctx,
+      0,
+      horizonY,
+      0,
+      h,
+      [
+        [0, '#111622'],
+        [0.45, '#171d2c'],
+        [1, '#090d16'],
+      ],
+      '#121826'
+    );
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // Subtle alley center curb/perspective seams
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.26, horizonY);
+    ctx.lineTo(0, h * 0.8);
+    ctx.moveTo(w * 0.74, horizonY);
+    ctx.lineTo(w, h * 0.8);
+    ctx.moveTo(w * 0.26, horizonY);
+    ctx.lineTo(w * 0.74, horizonY);
+    ctx.stroke();
+
+    // Dashed faded street lane stripe receding to vanish point
+    ctx.save();
+    safeLineDash(ctx, [16, 14]);
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(vanishX, horizonY + 4);
+    ctx.lineTo(vanishX, h);
+    ctx.stroke();
+    safeLineDash(ctx, []);
+    ctx.restore();
+
+    // Faint alternating red/blue police light bar reflections on wet asphalt
+    const redPhase = Math.max(0, Math.sin(t * 6.5));
+    const bluePhase = Math.max(0, Math.sin(t * 6.5 + Math.PI));
+    drawRadialGlow(
+      ctx,
+      w * 0.22,
+      h * 0.82,
+      Math.min(w, h) * 0.36,
+      `rgba(239, 68, 68, ${0.12 + redPhase * 0.2})`,
+      'rgba(239, 68, 68, 0)'
+    );
+    drawRadialGlow(
+      ctx,
+      w * 0.78,
+      h * 0.82,
+      Math.min(w, h) * 0.36,
+      `rgba(59, 130, 246, ${0.12 + bluePhase * 0.2})`,
+      'rgba(59, 130, 246, 0)'
+    );
+
+    // Glistening wet asphalt puddle streaks
+    for (let i = 0; i < 12; i++) {
+      const py = horizonY + 14 + seededRand(i * 9.3) * (h - horizonY - 22);
+      const pw = 48 + seededRand(i * 4.7) * (w * 0.22);
+      const px = seededRand(i * 15.1) * (w - pw);
+      const isLeft = px + pw * 0.5 < w * 0.5;
+      ctx.fillStyle = isLeft
+        ? `rgba(244, 114, 182, ${0.06 + redPhase * 0.08})`
+        : `rgba(56, 189, 248, ${0.06 + bluePhase * 0.08})`;
+      safeEllipse(ctx, px + pw * 0.5, py, pw * 0.5, 3 + seededRand(i * 2.1) * 3.5);
+      ctx.fill();
+    }
+
+    drawHalftoneOverlay(ctx, w, h, INK, 0.1, 12, 1.5);
+    drawHalftoneCorners(ctx, w, h, INK, 0.18);
+    drawReadabilityScrim(ctx, w, h, 0.14, 0.44, '9, 13, 22');
+  } finally {
+    ctx.restore();
+  }
+}

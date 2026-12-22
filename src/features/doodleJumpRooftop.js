@@ -440,58 +440,94 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
   const leftLegRot = isWave ? 0.04 : isUp ? -0.35 : 0.28;
   const rightLegRot = isWave ? -0.04 : isUp ? 0.3 : -0.22;
 
-  const legColor = isAnni ? '#1e3a8a' : '#1d4ed8';
-  const shoeMain = isAnni ? '#f472b6' : '#f8fafc';
-  const shoeStripe = isAnni ? '#7e22ce' : '#f59e0b';
+  const legColor = isAnni ? '#f5cba7' : '#1d4ed8';
+  const shoeMain = '#f8fafc';
+  const shoeStripe = isAnni ? '#111827' : '#f59e0b';
+  const torsoOffsetY = isAnni ? -5 : 0;
 
   const drawLeg = (ox, rot) => {
     ctx.save();
-    ctx.translate(ox, 7);
+    ctx.translate(ox, isAnni ? 4 : 7);
     ctx.rotate(rot);
-    ctx.fillStyle = legColor;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.3;
-    roundRectPath(ctx, -4.5, 0, 9, 13, 3.5);
-    ctx.fill();
-    ctx.stroke();
-    // Jeans seam highlight
-    ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(1.5, 2);
-    ctx.lineTo(1.5, 10);
-    ctx.stroke();
-    // Sneaker
-    ctx.fillStyle = shoeMain;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, -5, 10, 13, 6.5, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = shoeStripe;
-    ctx.fillRect(-2, 12, 7, 2);
-    ctx.fillStyle = INK;
-    ctx.fillRect(-4.5, 15, 12, 1.8);
+    if (isAnni) {
+      // Longer, slender athletic legs (1.75 m / 58 kg)
+      ctx.fillStyle = legColor;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      roundRectPath(ctx, -3.4, 0, 6.8, 17, 3.2);
+      ctx.fill();
+      ctx.stroke();
+      // Subtle knee/shin highlight
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(1.2, 4);
+      ctx.lineTo(1.2, 13);
+      ctx.stroke();
+      // Black ankle sock
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      roundRectPath(ctx, -3.6, 12, 7.2, 4.5, 1.5);
+      ctx.fill();
+      ctx.stroke();
+      // Clean white/black sneaker
+      ctx.fillStyle = shoeMain;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.9;
+      roundRectPath(ctx, -4.6, 15.5, 12.2, 5.8, 2.8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = shoeStripe;
+      ctx.fillRect(-1.8, 17.2, 6.5, 1.9);
+      ctx.fillStyle = INK;
+      ctx.fillRect(-4.0, 20.0, 11.2, 1.6);
+    } else {
+      ctx.fillStyle = legColor;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.3;
+      roundRectPath(ctx, -4.5, 0, 9, 13, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      // Jeans seam highlight
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(1.5, 2);
+      ctx.lineTo(1.5, 10);
+      ctx.stroke();
+      // Sneaker
+      ctx.fillStyle = shoeMain;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, -5, 10, 13, 6.5, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = shoeStripe;
+      ctx.fillRect(-2, 12, 7, 2);
+      ctx.fillStyle = INK;
+      ctx.fillRect(-4.5, 15, 12, 1.8);
+    }
     ctx.restore();
   };
 
   // Back leg & back arm
-  drawLeg(-5, leftLegRot);
+  drawLeg(isAnni ? -4.2 : -5, leftLegRot);
 
   // Back arm
   ctx.save();
-  ctx.translate(-9, -6);
+  ctx.translate(isAnni ? -7.8 : -9, (isAnni ? -8 : -6) + torsoOffsetY);
   ctx.rotate(isWave ? -0.25 : isUp ? -2.25 : -0.65);
-  ctx.fillStyle = isAnni ? '#2563eb' : '#d6a57a';
+  ctx.fillStyle = isAnni ? '#f5cba7' : '#d6a57a';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  roundRectPath(ctx, -3.5, 0, 7, 12, 3.5);
+  ctx.lineWidth = isAnni ? 2.0 : 2.2;
+  roundRectPath(ctx, isAnni ? -2.8 : -3.5, 0, isAnni ? 5.6 : 7, isAnni ? 13 : 12, 3.0);
   ctx.fill();
   ctx.stroke();
   // Hand
   ctx.fillStyle = '#f5cba7';
   ctx.beginPath();
-  ctx.arc(0, 13, 3.6, 0, Math.PI * 2);
+  ctx.arc(0, isAnni ? 13.8 : 13, isAnni ? 3.2 : 3.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   // Subtle pink accent on back of Tobi's hand
@@ -504,17 +540,17 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
   ctx.restore();
 
   // Front leg
-  drawLeg(5, rightLegRot);
+  drawLeg(isAnni ? 4.2 : 5, rightLegRot);
 
-  // Back hair layer for Anni (wavy brown hair flowing behind shoulders)
+  // Back hair layer for Anni (wavy chestnut-brown hair flowing behind shoulders)
   if (isAnni) {
     ctx.fillStyle = '#5c3317';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.moveTo(-11, -18);
-    ctx.quadraticCurveTo(-17, -6, -13, 4);
-    ctx.quadraticCurveTo(-7, 2, -6, -8);
+    ctx.moveTo(-10, -18 + torsoOffsetY);
+    ctx.quadraticCurveTo(-16, -6 + torsoOffsetY, -12, 5 + torsoOffsetY);
+    ctx.quadraticCurveTo(-6, 3 + torsoOffsetY, -5, -8 + torsoOffsetY);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -522,33 +558,102 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
 
   // Torso
   if (isAnni) {
-    // White hoodie inner
-    ctx.fillStyle = '#f8fafc';
+    // Slim exposed toned midriff & upper torso
+    ctx.fillStyle = '#f5cba7';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    roundRectPath(ctx, -10.5, -10, 21, 19, 6);
+    ctx.lineWidth = 2.1;
+    roundRectPath(ctx, -8.2, -10.5 + torsoOffsetY, 16.4, 16.5, 4.8);
     ctx.fill();
     ctx.stroke();
-    // Denim jacket panels
-    ctx.fillStyle = '#2563eb';
-    roundRectPath(ctx, -11, -10, 8.5, 19, 4.5);
-    ctx.fill();
-    ctx.stroke();
-    roundRectPath(ctx, 2.5, -10, 8.5, 19, 4.5);
-    ctx.fill();
-    ctx.stroke();
-    // Hoodie drawstrings
+
+    // Subtle delicate silver underbust/waist chain (#cbd5e1)
     ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(-1.5, -8); ctx.lineTo(-1.8, 0);
-    ctx.moveTo(1.5, -8); ctx.lineTo(1.8, 0);
+    ctx.moveTo(-7.2, -1.6 + torsoOffsetY);
+    ctx.quadraticCurveTo(0, 1.2 + torsoOffsetY, 7.2, -1.6 + torsoOffsetY);
     ctx.stroke();
-    // Jacket pocket button
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.arc(6.5, -1, 1.5, 0, Math.PI * 2);
+    ctx.arc(0, 0.9 + torsoOffsetY, 1.2, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle navel piercing glint
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(1.2, 3.6 + torsoOffsetY, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Black V-neck sports bra / bralette (#111827)
+    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-8.8, -10.5 + torsoOffsetY);
+    ctx.lineTo(-4.8, -10.5 + torsoOffsetY);
+    ctx.lineTo(0.8, -4.8 + torsoOffsetY);
+    ctx.lineTo(5.8, -10.5 + torsoOffsetY);
+    ctx.lineTo(8.8, -10.5 + torsoOffsetY);
+    ctx.lineTo(8.6, -2.5 + torsoOffsetY);
+    ctx.lineTo(-8.6, -2.5 + torsoOffsetY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Subtle bralette highlight
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-6.2, -5.0 + torsoOffsetY);
+    ctx.lineTo(-2.4, -4.2 + torsoOffsetY);
+    ctx.stroke();
+
+    // Medium-blue high-waisted denim cargo mini skirt (#3b6ea5)
+    ctx.fillStyle = '#3b6ea5';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-9.0, 4.2 + torsoOffsetY);
+    ctx.lineTo(9.0, 4.2 + torsoOffsetY);
+    ctx.lineTo(10.8, 15.2 + torsoOffsetY);
+    ctx.lineTo(-10.8, 15.2 + torsoOffsetY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Center seam & belt loops
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0.8, 4.4 + torsoOffsetY);
+    ctx.lineTo(0.8, 15.0 + torsoOffsetY);
+    ctx.stroke();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.arc(0.8, 6.2 + torsoOffsetY, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#60a5fa';
+    ctx.fillRect(-5.2, 4.4 + torsoOffsetY, 1.8, 2.8);
+    ctx.fillRect(4.8, 4.4 + torsoOffsetY, 1.8, 2.8);
+
+    // Prominent side flap cargo pockets (#2b5482)
+    ctx.fillStyle = '#2b5482';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    roundRectPath(ctx, -11.4, 7.6 + torsoOffsetY, 4.6, 6.4, 1.4);
+    ctx.fill();
+    ctx.stroke();
+    roundRectPath(ctx, 6.8, 7.6 + torsoOffsetY, 4.6, 6.4, 1.4);
+    ctx.fill();
+    ctx.stroke();
+    // Flap lines & drawstring accent
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-11.4, 9.6 + torsoOffsetY);
+    ctx.lineTo(-6.8, 9.6 + torsoOffsetY);
+    ctx.moveTo(6.8, 9.6 + torsoOffsetY);
+    ctx.lineTo(11.4, 9.6 + torsoOffsetY);
+    ctx.stroke();
   } else {
     // Tobi: brown tanktop
     ctx.fillStyle = '#78350f';
@@ -578,31 +683,32 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
   }
 
   // Head
+  const headCenterY = -19.5 + torsoOffsetY;
   ctx.fillStyle = '#f5cba7';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(0, -19.5, 10.8, 0, Math.PI * 2);
+  ctx.arc(0, headCenterY, isAnni ? 10.2 : 10.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   // Warm cheek blush
   ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(5.5, -16.8, 2.5, 1.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(5.5, headCenterY + 2.7, 2.5, 1.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Eyes
   ctx.fillStyle = INK;
   ctx.beginPath();
-  ctx.ellipse(4.4, -20.5, 1.7, 2.1, 0, 0, Math.PI * 2);
-  ctx.ellipse(-1.2, -20.5, 1.5, 1.9, 0, 0, Math.PI * 2);
+  ctx.ellipse(4.4, headCenterY - 1.0, 1.7, 2.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(-1.2, headCenterY - 1.0, 1.5, 1.9, 0, 0, Math.PI * 2);
   ctx.fill();
   // Eye shine
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(4.9, -21.2, 0.8, 0, Math.PI * 2);
-  ctx.arc(-0.7, -21.2, 0.7, 0, Math.PI * 2);
+  ctx.arc(4.9, headCenterY - 1.7, 0.8, 0, Math.PI * 2);
+  ctx.arc(-0.7, headCenterY - 1.7, 0.7, 0, Math.PI * 2);
   ctx.fill();
 
   if (isAnni) {
@@ -611,17 +717,17 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
     ctx.lineWidth = 1.7;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(2.5, -16.8, 3.2, 0.15, Math.PI - 0.15);
+    ctx.arc(2.5, headCenterY + 2.7, 3.0, 0.15, Math.PI - 0.15);
     ctx.stroke();
 
-    // Wavy brown side bangs
+    // Wavy chestnut-brown side bangs
     ctx.fillStyle = '#6d3b1a';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-10.5, -21);
-    ctx.quadraticCurveTo(-12, -13, -8, -8);
-    ctx.quadraticCurveTo(-4, -14, -5, -21);
+    ctx.moveTo(-9.8, headCenterY - 1.5);
+    ctx.quadraticCurveTo(-11.4, headCenterY + 6.5, -7.6, headCenterY + 11.5);
+    ctx.quadraticCurveTo(-3.8, headCenterY + 5.5, -4.8, headCenterY - 1.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -629,28 +735,28 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
     // Pink snapback cap
     ctx.fillStyle = '#ec4899';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, -22.5, 11.2, Math.PI, 0);
+    ctx.arc(0, headCenterY - 3.0, 10.6, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // Cap highlight
     ctx.fillStyle = '#f9a8d4';
     ctx.beginPath();
-    ctx.ellipse(-2.5, -28.5, 4.5, 2, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(-2.3, headCenterY - 8.6, 4.2, 1.9, -0.35, 0, Math.PI * 2);
     ctx.fill();
     // Button on top
     ctx.fillStyle = '#7e22ce';
     ctx.beginPath();
-    ctx.arc(0, -33.5, 2, 0, Math.PI * 2);
+    ctx.arc(0, headCenterY - 13.6, 1.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     // Purple brim pointing forward
     ctx.fillStyle = '#7e22ce';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.2;
-    roundRectPath(ctx, -1, -24.5, 16.5, 4.8, 2.4);
+    ctx.lineWidth = 2.1;
+    roundRectPath(ctx, -1, headCenterY - 4.8, 15.8, 4.5, 2.2);
     ctx.fill();
     ctx.stroke();
   } else {
@@ -702,17 +808,17 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
 
   // Front arm (with wave animation or sunflower wristband for Tobi)
   ctx.save();
-  ctx.translate(8.5, -6);
+  ctx.translate(isAnni ? 7.4 : 8.5, (isAnni ? -8 : -6) + torsoOffsetY);
   const armRot = isWave
     ? -2.3 + Math.sin(animTime * 8) * 0.42
     : isUp
       ? -1.85
       : 0.42;
   ctx.rotate(armRot);
-  ctx.fillStyle = isAnni ? '#2563eb' : '#e0b185';
+  ctx.fillStyle = isAnni ? '#f5cba7' : '#e0b185';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  roundRectPath(ctx, -3.5, 0, 7, 12.5, 3.5);
+  ctx.lineWidth = isAnni ? 2.0 : 2.2;
+  roundRectPath(ctx, isAnni ? -2.8 : -3.5, 0, isAnni ? 5.6 : 7, isAnni ? 13.5 : 12.5, 3.0);
   ctx.fill();
   ctx.stroke();
 
@@ -732,9 +838,9 @@ function drawPopCharacter(ctx, x, y, facing, isAnni, opts = {}) {
   // Hand + small back-of-hand pink accent for Tobi
   ctx.fillStyle = '#f5cba7';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = isAnni ? 1.85 : 2;
   ctx.beginPath();
-  ctx.arc(0, 13.5, 3.8, 0, Math.PI * 2);
+  ctx.arc(0, isAnni ? 14.2 : 13.5, isAnni ? 3.2 : 3.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   if (!isAnni) {

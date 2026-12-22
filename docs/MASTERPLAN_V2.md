@@ -1,4 +1,10 @@
-# 💘 Project Love Fighter — Masterplan **V2 (v2.1)** & Vorbereitung **V3 (3D)**
+# 💘 Project Love Fighter — Masterplan **V2 (v2.1 Complete)** & **V3.0.0 (Phase 1 Live)**
+
+> [!TIP]
+> **Live-Stand `v3.0.0` (22. Dezember 2026):** **V2 ist zu 100 % abgeschlossen** (inkl. Therme-360°-Bouncer, Pokémon-Spitznamen & einzigartige Pokédex-Dossiers, gelöschtem Adrian-Minispiel, finalem Legacy-Minispiel-Polish & Annis neuem Standard-Outfit `Sport-BH & Cargo-Jeansrock` mit `1,75 m / 58 kg`) **und V3 Phase 1 ist LIVE!**
+> - **Three.js 3D-Stadtkarte** (`src/world/overworld3D.js`) mit 4 umschaltbaren Kameramodi (`[B]`): `3D-Schrägblick`, `3D-Verfolger`, `3D-Vogelblick` & `2D-Pop-Art Klassik`.
+> - **4 echte Tripo3D `P2-20260801` Multiview-`.glb` Pilotmodelle** in `public/assets/models/`: `tobi.glb` (4,91 MB), `anni.glb` (5,15 MB), `ford_mustang.glb` (5,02 MB), `vw_eos.glb` (4,43 MB).
+> - **Tripo3D-Kontostand:** `440` Credits (\$4,40) verbraucht · **`2.060` Credits (\$20,60) verbleibend** für Welle 2 & 3!
 
 > [!IMPORTANT]
 > **Kurz-Fazit:** Diese überarbeitete Version **v2.1** integriert alle deine neuen Wünsche: **Gen-1-Pokémon-Mini-System** (14 Pokémon, max. 2 aktiv), **Gesundheit (`HP`) statt Energie** (inkl. Aufgeben, Tribut & witziger/sexy Siegbeute), **Kleiderschrank/Outfits inkl. oberkörperfrei & sexy** (+ Tattoo-Korrektur am **Handrücken**!), **alle 47 Figuren für 3D**, **echte bekannte Charaktere als Straßen-Passanten**, **Endbosse direkt auf der Karte (`2× 80`)** sowie **Love Worms mit 2 zufälligen NPC-Gangs**. Comic-Effektwörter/Onomatopoesie und Rand-Sprechblasen wurden vollständig entfernt.

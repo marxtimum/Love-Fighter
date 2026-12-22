@@ -91,9 +91,15 @@ export const V3_OUTFIT_SWAPS = Object.freeze({
   mausi: Object.freeze([
     Object.freeze({
       id: 'streetwear',
-      label: 'Streetwear (Standard)',
+      label: 'Schwarzer V-Neck Sport-BH mit feiner Silberkette + blauer Cargo-Jeansrock mit Seitentaschen (Standard, 1,75 m / 58 kg)',
       dateBonus: 1.0,
       modelSuffix: 'streetwear',
+    }),
+    Object.freeze({
+      id: 'casual_denim',
+      label: 'Blaue Jeansjacke über weißem Hoodie + Rosa Snapback-Cap',
+      dateBonus: 1.0,
+      modelSuffix: 'casual_denim',
     }),
     Object.freeze({
       id: 'casual_roadtrip',
@@ -180,6 +186,9 @@ export const V3_CHARACTER_ROSTER = Object.freeze([
   Object.freeze({
     id: 'mausi',
     name: 'Anni',
+    heightMeters: 1.75,
+    weightKg: 58,
+    description: 'Groß & schlank (1,75 m / 58 kg) · Schwarzer V-Neck Sport-BH mit feiner Silberkette, blauer Cargo-Jeansrock mit Seitentaschen, gewellte braune Haare & rosa Snapback-Cap.',
     wave: 1,
     group: 'heroes',
     rig: 'hero_multiview',

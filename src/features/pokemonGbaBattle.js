@@ -8,6 +8,11 @@ import {
   ensurePokemonState,
   awardPokemonBattleXp,
   getEffectivePokemonStats,
+  addCaughtPokemon,
+  getPokemonDisplayName,
+  setPokemonNickname,
+  rollRandomPokemonNickname,
+  formatTraitBonusLabel,
 } from '../core/pokemonSystem.js';
 import {
   TYPE_COLORS,
@@ -818,12 +823,12 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   const isAnni = !isFactionHuman && fighter.id === 'mausi';
   const isTobi = !isFactionHuman && fighter.id === 'prollo';
 
-  let shirt = style.shirt || (isAnni ? '#ec4899' : isTobi ? '#2563eb' : '#f59e0b');
-  let pants = style.pants || (isAnni ? '#312e81' : isTobi ? '#0f172a' : '#1e293b');
+  let shirt = style.shirt || (isAnni ? '#111827' : isTobi ? '#2563eb' : '#f59e0b');
+  let pants = style.pants || (isAnni ? '#3b6ea5' : isTobi ? '#0f172a' : '#1e293b');
   let skin = style.skin || '#f5cba7';
   let hair = style.hair || (isAnni ? '#7c2d12' : '#451a03');
-  let shoeColor = isAnni ? '#f472b6' : '#facc15';
-  let stripeColor = isAnni ? '#fde047' : isTobi ? '#38bdf8' : 'rgba(255,255,255,0.28)';
+  let shoeColor = isAnni ? '#f8fafc' : '#facc15';
+  let stripeColor = isAnni ? '#cbd5e1' : isTobi ? '#38bdf8' : 'rgba(255,255,255,0.28)';
 
   if (isFactionHuman) {
     if (archetype === 'oma') {
@@ -871,7 +876,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
 
   // Ground shadow
   ctx.beginPath();
-  ctx.ellipse(0, 26 * s, 26 * s, 8 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 26 * s, (isAnni ? 22 : 26) * s, 8 * s, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(9,13,22,0.32)';
   ctx.fill();
 
@@ -879,6 +884,144 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   ctx.scale(facing * s, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+
+  if (isAnni) {
+    // Slightly taller & slimmer silhouette in her default streetwear look:
+    // Black V-neck sports bra + silver chain + medium-blue cargo denim mini skirt + pink snapback cap
+    ctx.translate(0, -4);
+
+    // Back leg (slim bare leg + black ankle sock + white sneaker)
+    ctx.save();
+    ctx.translate(-6, 8);
+    ctx.rotate(-0.1 - armSwing * 0.4);
+    drawRoundRect(ctx, -4, 0, 8, 22, 4);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.3; ctx.strokeStyle = INK; ctx.stroke();
+    drawRoundRect(ctx, -4.2, 16, 8.4, 6.5, 2.5);
+    ctx.fillStyle = '#111827'; ctx.fill(); ctx.stroke();
+    drawRoundRect(ctx, -5, 20.5, 13.5, 6, 3);
+    ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111827'; ctx.fillRect(-1, 22.8, 6.5, 1.8);
+    ctx.restore();
+
+    // Front leg (slim bare leg + black ankle sock + white sneaker)
+    ctx.save();
+    ctx.translate(6, 8);
+    ctx.rotate(0.12 + armSwing * 0.4);
+    drawRoundRect(ctx, -4, 0, 8, 22, 4);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.3; ctx.strokeStyle = INK; ctx.stroke();
+    drawRoundRect(ctx, -4.2, 16, 8.4, 6.5, 2.5);
+    ctx.fillStyle = '#111827'; ctx.fill(); ctx.stroke();
+    drawRoundRect(ctx, -4.5, 20.5, 14, 6, 3);
+    ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111827'; ctx.fillRect(-0.5, 22.8, 7, 1.8);
+    ctx.restore();
+
+    // Medium-blue cargo denim mini skirt with side pockets
+    ctx.beginPath();
+    ctx.moveTo(-11.5, -2.5);
+    ctx.lineTo(11.5, -2.5);
+    ctx.lineTo(14.5, 13.5);
+    ctx.lineTo(-14.5, 13.5);
+    ctx.closePath();
+    ctx.fillStyle = '#3b6ea5'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
+    // Waistband seam & button
+    ctx.fillStyle = '#2b5482';
+    ctx.fillRect(-11.5, -2.5, 23, 3.8);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.strokeRect(-11.5, -2.5, 23, 3.8);
+    ctx.beginPath(); ctx.arc(2.5, -0.6, 1.3, 0, Math.PI * 2); ctx.fillStyle = '#cbd5e1'; ctx.fill();
+    // Side cargo pockets with flap
+    for (const [px, pw] of [[-12.5, 6.5], [6, 6.5]]) {
+      drawRoundRect(ctx, px, 4, pw, 7.2, 1.5);
+      ctx.fillStyle = '#2b5482'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.fillStyle = '#3b6ea5'; ctx.fillRect(px, 4, pw, 2.2);
+      ctx.strokeRect(px, 4, pw, 2.2);
+    }
+
+    // Slim bare midriff & shoulders base
+    drawRoundRect(ctx, -10.5, -29, 21, 27, 7);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = INK; ctx.stroke();
+
+    // Black V-neck sports bra
+    ctx.beginPath();
+    ctx.moveTo(-10.5, -28.5);
+    ctx.lineTo(-4.8, -28.5);
+    ctx.lineTo(0.8, -19.5);
+    ctx.lineTo(6.2, -28.5);
+    ctx.lineTo(10.5, -28.5);
+    ctx.lineTo(10.5, -13);
+    ctx.lineTo(-10.5, -13);
+    ctx.closePath();
+    ctx.fillStyle = '#111827'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+    // Fine silver band accent & necklace chain
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-10, -14.2, 20, 1.8);
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -29);
+    ctx.quadraticCurveTo(0.8, -21.5, 6.2, -29);
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Slim back arm
+    ctx.save();
+    ctx.translate(-11.5, -25.5);
+    ctx.rotate(0.42 + armSwing);
+    drawRoundRect(ctx, -3.6, 0, 7.2, 22, 3.6);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 22.2, 4.4, 0, Math.PI * 2);
+    ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Head (slightly higher for taller proportions)
+    ctx.beginPath();
+    ctx.arc(0, -45.5, 14.5, 0, Math.PI * 2);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
+
+    // Brown hair & ponytail tucked under snapback
+    ctx.beginPath();
+    ctx.ellipse(-14.5, -41, 5.2, 13.5, 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = hair; ctx.fill(); ctx.lineWidth = 2.3; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -47, 14.8, Math.PI * 0.92, Math.PI * 2.02);
+    ctx.quadraticCurveTo(8, -50, -14, -44);
+    ctx.closePath();
+    ctx.fillStyle = hair; ctx.fill(); ctx.stroke();
+
+    // Pink snapback cap (crown, button, upturned flat brim)
+    ctx.beginPath();
+    ctx.arc(0, -49.5, 15.2, Math.PI * 0.96, Math.PI * 2.04);
+    ctx.closePath();
+    ctx.fillStyle = '#ec4899'; ctx.fill(); ctx.lineWidth = 2.3; ctx.strokeStyle = INK; ctx.stroke();
+    drawRoundRect(ctx, -15.5, -51.2, 31, 4.8, 2);
+    ctx.fillStyle = '#db2777'; ctx.fill(); ctx.lineWidth = 1.9; ctx.strokeStyle = INK; ctx.stroke();
+    // Flat snapback visor pointing forward
+    drawRoundRect(ctx, 4.5, -51.8, 17, 4.5, 2);
+    ctx.fillStyle = '#f472b6'; ctx.fill(); ctx.lineWidth = 2.0; ctx.strokeStyle = INK; ctx.stroke();
+    // Snapback top button
+    ctx.beginPath(); ctx.arc(0, -64.5, 2.1, 0, Math.PI * 2);
+    ctx.fillStyle = '#f472b6'; ctx.fill(); ctx.stroke();
+
+    // Expressive eyes & confident grin
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.arc(5.5, -44.2, 2.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(10.8, -44.2, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(7.5, -39, 3.6, 0.1, Math.PI * 0.85);
+    ctx.lineWidth = 1.9; ctx.strokeStyle = INK; ctx.stroke();
+
+    // Slim front arm + sleek chrome pole prop
+    ctx.save();
+    ctx.translate(10.8, -24.5);
+    ctx.rotate(-0.46 - armSwing);
+    drawRoundRect(ctx, -3.6, 0, 7.2, 22, 3.6);
+    ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 22.2, 4.4, 0, Math.PI * 2);
+    ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+    ctx.save();
+    ctx.translate(2, 20);
+    ctx.rotate(-0.88);
+    drawRoundRect(ctx, -2.2, -26, 4.4, 46, 2);
+    ctx.fillStyle = '#e2e8f0'; ctx.fill(); ctx.lineWidth = 1.9; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  } else {
 
   // Back leg
   ctx.save();
@@ -1002,12 +1145,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
     ctx.quadraticCurveTo(-8, -46, -16, -39);
     ctx.closePath();
     ctx.fillStyle = hair; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
-    if (isAnni) {
-      // Ponytail
-      ctx.beginPath();
-      ctx.ellipse(-15, -36, 6, 13, 0.35, 0, Math.PI * 2);
-      ctx.fillStyle = hair; ctx.fill(); ctx.stroke();
-    } else if (style.accessory === 'cap' || style.accessory === 'cena_cap') {
+    if (style.accessory === 'cap' || style.accessory === 'cena_cap') {
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(-15, -52, 31, 8);
       ctx.strokeRect(-15, -52, 31, 8);
@@ -1066,15 +1204,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   ctx.beginPath(); ctx.arc(0, 22, 5.5, 0, Math.PI * 2);
   ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
 
-  if (isAnni) {
-    // Sleek chrome pole prop
-    ctx.save();
-    ctx.translate(2, 19);
-    ctx.rotate(-0.9);
-    drawRoundRect(ctx, -2.5, -24, 5, 42, 2);
-    ctx.fillStyle = '#e2e8f0'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
-    ctx.restore();
-  } else if (isTobi) {
+  if (isTobi) {
     // Compact iron dumbbell prop
     ctx.save();
     ctx.translate(2, 21);
@@ -1143,6 +1273,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
     ctx.restore();
   }
   ctx.restore();
+  }
 
   ctx.restore();
 
@@ -2170,6 +2301,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const norm = makeFighterDefaults(f, 'player', gangCatalogRef);
     norm.resolvedPortrait = resolvePortraitUrl(norm, portraits, gangCatalogRef);
     if (norm.kind === 'pokemon') {
+      const displayName = getPokemonDisplayName(player, norm.id);
+      norm.name = displayName;
+      norm.shortName = displayName;
       const eff = getEffectivePokemonStats(player, norm.id);
       norm.level = norm.level || eff.level;
       norm.xp = eff.xp;
@@ -3468,6 +3602,13 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     if (won) playSfx(sound, 'playSuccess');
     else if (!fled && !surrendered) playSfx(sound, 'playError');
 
+    const caughtId = getEnemy().id;
+    let catchAddRes = null;
+    if (caught && mode !== 'gang_battle' && POKEMON_CATALOG[caughtId]) {
+      catchAddRes = addCaughtPokemon(player, caughtId, biomeLabel || biome);
+      onHudSync?.();
+    }
+
     if (mode === 'gang_battle') {
       const hpSnap = getPlayerHpSnapshot();
       finalPayload = {
@@ -3492,7 +3633,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
         won: Boolean(won),
         defeatedWild: Boolean(defeatedWild),
         fled: Boolean(fled),
-        pokeId: getEnemy().id,
+        pokeId: caughtId,
+        alreadyAddedToBox: Boolean(catchAddRes),
+        addRes: catchAddRes,
         paydayCash: Number(pCash || 0),
         paydayBonus: Number(paydayBonus || pCash || 0),
         xpAwards: Array.isArray(xps) ? xps : [],
@@ -3502,14 +3645,86 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       };
     }
 
+    let catchNickInput = null;
+    const persistCatchNickname = (valOverride) => {
+      if (!caught || !POKEMON_CATALOG[caughtId]) return;
+      const raw = valOverride !== undefined ? valOverride : (catchNickInput ? catchNickInput.value : '');
+      const saved = setPokemonNickname(player, caughtId, raw);
+      if (saved.ok && finalPayload) {
+        finalPayload.nickname = saved.nickname;
+        finalPayload.displayName = saved.displayName;
+      }
+    };
+
     shell.showResult({
       won: Boolean(won),
       stampText: stampText || (caught ? 'GEFANGEN!' : won ? 'SIEG!' : fled ? 'GEFLOHEN' : 'NIEDERLAGE'),
       summary,
       details,
       exitLabel: '🚪 Weiter [ENTER]',
-      onExit: () => callFinishOnce(finalPayload),
+      onExit: () => {
+        if (caught && catchNickInput) persistCatchNickname();
+        callFinishOnce(finalPayload);
+      },
     });
+
+    if (caught && mode !== 'gang_battle' && POKEMON_CATALOG[caughtId] && shell.endBarEl) {
+      const speciesName = POKEMON_CATALOG[caughtId]?.name || caughtId;
+      const prof = catchAddRes?.profile || player.pokemonProfiles?.[caughtId] || null;
+      const bonusLbl = formatTraitBonusLabel(prof?.trait);
+      const nickRow = document.createElement('div');
+      nickRow.id = 'plf-catch-nickname-box';
+      nickRow.style.cssText = `margin-top:8px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; background:#fefce8; color:${INK}; border:2.5px solid ${INK}; border-radius:10px; padding:7px 10px; box-shadow:2px 2px 0 ${INK};`;
+      nickRow.innerHTML = `
+        <label for="plf-catch-nickname-input" style="font-size:12px; font-weight:900; white-space:nowrap;">✏️ Spitzname vergeben:</label>
+        <input id="plf-catch-nickname-input" type="text" maxlength="18" placeholder="${escapeHtml(speciesName)}" style="flex:1; min-width:130px; padding:5px 9px; font-size:13px; font-weight:800; border:2px solid ${INK}; border-radius:8px; background:#fff; color:${INK}; outline:none;" />
+        <button type="button" id="plf-catch-nickname-save" style="padding:5px 10px; font-size:12px; font-weight:900; border:2px solid ${INK}; border-radius:8px; background:#22c55e; color:${INK}; cursor:pointer;">💾 Speichern</button>
+        <button type="button" id="plf-catch-nickname-random" style="padding:5px 10px; font-size:12px; font-weight:900; border:2px solid ${INK}; border-radius:8px; background:#fde047; color:${INK}; cursor:pointer;">🎲 Zufallsname</button>
+        ${prof?.trait ? `<span style="font-size:11px; font-weight:900; padding:2px 7px; border-radius:999px; background:#bbf7d0; border:1.5px solid ${INK}; color:#14532d;">${escapeHtml(prof.trait.emoji || '')} ${escapeHtml(prof.trait.name)}${bonusLbl ? ` (${escapeHtml(bonusLbl)})` : ''}</span>` : ''}
+      `;
+      const _resultInfo = shell.endBarEl.querySelector('.comic-shell-result-info');
+      const _exitBtn = shell.endBarEl.querySelector('[data-plf-finish-exit="1"]');
+      if (_resultInfo && _exitBtn && _exitBtn.parentElement === _resultInfo) {
+        _resultInfo.insertBefore(nickRow, _exitBtn);
+      } else if (_resultInfo) {
+        _resultInfo.appendChild(nickRow);
+      } else {
+        shell.endBarEl.style.flexDirection = 'column';
+        shell.endBarEl.appendChild(nickRow);
+      }
+      catchNickInput = nickRow.querySelector('#plf-catch-nickname-input');
+      if (catchNickInput) {
+        catchNickInput.value = prof?.nickname || '';
+        catchNickInput.addEventListener('input', () => persistCatchNickname());
+        catchNickInput.addEventListener('change', () => persistCatchNickname());
+        catchNickInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            persistCatchNickname();
+            catchNickInput.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            catchNickInput.blur();
+          }
+        });
+      }
+      const saveNickBtn = nickRow.querySelector('#plf-catch-nickname-save');
+      if (saveNickBtn) {
+        saveNickBtn.addEventListener('click', () => {
+          persistCatchNickname();
+          saveNickBtn.textContent = '✅ Gespeichert';
+        });
+      }
+      const randNickBtn = nickRow.querySelector('#plf-catch-nickname-random');
+      if (randNickBtn) {
+        randNickBtn.addEventListener('click', () => {
+          const rolled = rollRandomPokemonNickname(caughtId);
+          if (catchNickInput) catchNickInput.value = rolled;
+          persistCatchNickname(rolled);
+        });
+      }
+    }
 
     if (mode === 'gang_battle') {
       const exitBtn = shell.endBarEl?.querySelector('[data-plf-finish-exit="1"]');
@@ -3616,6 +3831,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
 
   function onKeyDown(e) {
     if (destroyed || finished) return;
+    const tgt = e.target;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)) {
+      return;
+    }
     const k = e.key;
     const kl = k.toLowerCase();
 

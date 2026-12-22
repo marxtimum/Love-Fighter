@@ -111,7 +111,7 @@ def run():
             clear_modal(page)
             assert page.evaluate("() => !!window.__PLF_API__.getState()"), "Game failed to start"
             title_txt = page.title()
-            assert "v2." in title_txt, f"Expected v2. in title, got {title_txt}"
+            assert ("v2." in title_txt or "v3." in title_txt), f"Expected v2. in title, got {title_txt}"
             print(f"OK 0. Game started cleanly ({title_txt})")
 
             # =========================================================

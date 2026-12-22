@@ -9,6 +9,10 @@ import {
   addCaughtPokemon,
   drawPokemonSprite,
   getBiomeMeta,
+  setPokemonNickname,
+  rollRandomPokemonNickname,
+  getPokemonDisplayName,
+  formatTraitBonusLabel,
 } from '../core/pokemonSystem.js';
 
 const INK = '#090d16';
@@ -496,9 +500,9 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     cancelAnimationFrame(rafId);
     if (controlsBar) controlsBar.style.display = 'none';
 
-    let rewardInfo = { alreadyOwned: false, bonusCash: 0, autoEquipped: false };
+    let rewardInfo = { alreadyOwned: false, bonusCash: 0, autoEquipped: false, profile: null };
     if (caught) {
-      rewardInfo = addCaughtPokemon(player, pokeId);
+      rewardInfo = addCaughtPokemon(player, pokeId, biomeMeta.label || biome);
       pokeVisible = false;
       spawnBurst(targetX, targetY + 12, '#facc15', 22);
       if (sound && typeof sound.playSuccess === 'function') sound.playSuccess();
@@ -508,12 +512,13 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
       if (sound && typeof sound.playError === 'function') sound.playError();
     }
 
+    const displayName = caught ? getPokemonDisplayName(player, pokeId) : def.name;
     const summary = customSummary || (caught
       ? (rewardInfo.alreadyOwned
-        ? `${def.name} ist schon in der Box! +${rewardInfo.bonusCash} € Forschungs-Bonus.`
+        ? `${displayName} ist schon in der Box! +${rewardInfo.bonusCash} € Forschungs-Bonus.`
         : (rewardInfo.autoEquipped
-          ? `${def.name} wurde gefangen und direkt ins aktive Team gesetzt!`
-          : `${def.name} wurde gefangen und liegt in deiner Pokébox!`))
+          ? `${displayName} wurde gefangen und direkt ins aktive Team gesetzt!`
+          : `${displayName} wurde gefangen und liegt in deiner Pokébox!`))
       : `${def.name} ist entkommen!`);
 
     const details = caught
@@ -524,13 +529,14 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
         ]
       : [
           `Tipp: Triff den kleineren grünen Ring für höhere Fangchance.`,
-          `Superbälle & Himmihbeeren verbessern deine Chancen deutlich!`,
+          `Superbälle verbessern deine Chancen deutlich!`,
         ];
 
     const payload = {
       caught,
       pokeId,
       name: def.name,
+      displayName,
       biome,
       spawnId: options?.spawnId || null,
       alreadyOwned: rewardInfo.alreadyOwned,
@@ -538,8 +544,22 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
       autoEquipped: rewardInfo.autoEquipped,
     };
 
-    const doExit = () => completeOnce(payload);
-    statusBanner = caught ? `${def.name} gefangen!` : `${def.name} ist entkommen!`;
+    let catchNickInput = null;
+    const persistCatchNickname = (valOverride) => {
+      if (!caught) return;
+      const raw = valOverride !== undefined ? valOverride : (catchNickInput ? catchNickInput.value : '');
+      const saved = setPokemonNickname(player, pokeId, raw);
+      if (saved.ok) {
+        payload.nickname = saved.nickname;
+        payload.displayName = saved.displayName;
+      }
+    };
+
+    const doExit = () => {
+      if (caught && catchNickInput) persistCatchNickname();
+      completeOnce(payload);
+    };
+    statusBanner = caught ? `${displayName} gefangen!` : `${def.name} ist entkommen!`;
     renderFrame(performance.now() / 1000);
     shell.setBadges(getBadges());
     shell.showResult({
@@ -550,6 +570,64 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
       exitLabel: '🚪 EXIT / Weiter [ENTER]',
       onExit: doExit,
     });
+
+    if (caught && shell.endBarEl) {
+      const prof = rewardInfo.profile || player.pokemonProfiles?.[pokeId] || null;
+      const bonusLbl = formatTraitBonusLabel(prof?.trait);
+      const nickRow = document.createElement('div');
+      nickRow.id = 'plf-catch-nickname-box';
+      nickRow.style.cssText = `margin-top:8px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; background:#fefce8; color:${INK}; border:2.5px solid ${INK}; border-radius:10px; padding:7px 10px; box-shadow:2px 2px 0 ${INK};`;
+      nickRow.innerHTML = `
+        <label for="plf-catch-nickname-input" style="font-size:12px; font-weight:900; white-space:nowrap;">✏️ Spitzname vergeben:</label>
+        <input id="plf-catch-nickname-input" type="text" maxlength="18" placeholder="${def.name}" style="flex:1; min-width:130px; padding:5px 9px; font-size:13px; font-weight:800; border:2px solid ${INK}; border-radius:8px; background:#fff; color:${INK}; outline:none;" />
+        <button type="button" id="plf-catch-nickname-save" style="padding:5px 10px; font-size:12px; font-weight:900; border:2px solid ${INK}; border-radius:8px; background:#22c55e; color:${INK}; cursor:pointer;">💾 Speichern</button>
+        <button type="button" id="plf-catch-nickname-random" style="padding:5px 10px; font-size:12px; font-weight:900; border:2px solid ${INK}; border-radius:8px; background:#fde047; color:${INK}; cursor:pointer;">🎲 Zufallsname</button>
+        ${prof?.trait ? `<span style="font-size:11px; font-weight:900; padding:2px 7px; border-radius:999px; background:#bbf7d0; border:1.5px solid ${INK}; color:#14532d;">${prof.trait.emoji || ''} ${prof.trait.name}${bonusLbl ? ` (${bonusLbl})` : ''}</span>` : ''}
+      `;
+      const _resultInfo = shell.endBarEl.querySelector('.comic-shell-result-info');
+      const _exitBtn = shell.endBarEl.querySelector('[data-plf-finish-exit="1"]');
+      if (_resultInfo && _exitBtn && _exitBtn.parentElement === _resultInfo) {
+        _resultInfo.insertBefore(nickRow, _exitBtn);
+      } else if (_resultInfo) {
+        _resultInfo.appendChild(nickRow);
+      } else {
+        shell.endBarEl.style.flexDirection = 'column';
+        shell.endBarEl.appendChild(nickRow);
+      }
+      catchNickInput = nickRow.querySelector('#plf-catch-nickname-input');
+      if (catchNickInput) {
+        catchNickInput.value = prof?.nickname || '';
+        catchNickInput.addEventListener('input', () => persistCatchNickname());
+        catchNickInput.addEventListener('change', () => persistCatchNickname());
+        catchNickInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            persistCatchNickname();
+            catchNickInput.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            catchNickInput.blur();
+          }
+        });
+      }
+      const saveNickBtn = nickRow.querySelector('#plf-catch-nickname-save');
+      if (saveNickBtn) {
+        saveNickBtn.addEventListener('click', () => {
+          persistCatchNickname();
+          saveNickBtn.textContent = '✅ Gespeichert';
+        });
+      }
+      const randNickBtn = nickRow.querySelector('#plf-catch-nickname-random');
+      if (randNickBtn) {
+        randNickBtn.addEventListener('click', () => {
+          const rolled = rollRandomPokemonNickname(pokeId);
+          if (catchNickInput) catchNickInput.value = rolled;
+          persistCatchNickname(rolled);
+        });
+      }
+    }
+
     ensureExitButtonHasAttr(doExit);
     finalPayload = payload;
     return payload;
@@ -600,7 +678,7 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     player.pokeballs.berry = Math.max(0, player.pokeballs.berry - 1);
     berryActive = true;
     spawnBurst(targetX, targetY, '#f472b6', 12);
-    statusBanner = 'Himmihbeere aktiv! Ring verlangsamt & Fangchance erhöht!';
+    statusBanner = 'Fokus-Bonus aktiv! Ring verlangsamt & Fangchance erhöht!';
     if (sound && typeof sound.playCoin === 'function') sound.playCoin();
     syncButtons();
   };
@@ -820,6 +898,10 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
   };
 
   const onKeyDown = (e) => {
+    const tgt = e.target;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)) {
+      return;
+    }
     if (finished) {
       if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
         e.preventDefault();

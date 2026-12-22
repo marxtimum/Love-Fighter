@@ -340,6 +340,331 @@ export function getBiomeMeta(biome) {
 
 export const MAX_POKEMON_LEVEL = 15;
 
+export const POKEDEX_SPECIES_LORE = {
+  bisasam:
+    'Schleppt seit seiner Geburt eine eigenwillige Knospe über Sendlinger Hinterhöfe und parkt sie gezielt im Nachmittagslicht. Nach zwei Minuten auf der Isarwiese riecht es nach frisch gemähtem Park und entspannter Urlaubsplanung.',
+  glumanda:
+    'Seine Schwanzflamme dient inoffiziell als mobiler Teelicht-Anzünder und zuverlässiger Stimmungsmesser an kühlen Biergarten-Abenden. Wer ihm im Regen einen Schirm hält, bekommt automatisch wärmende Begleitung für die ganze U-Bahn-Fahrt.',
+  schiggy:
+    'Gleitet am Flaucher mit makelloser Wassersport-Eleganz an jeder Strömung vorbei und trocknet sich danach stolz auf dem kleinsten Handtuch. Sein Panzer speichert beeindruckende Mengen Flusswasser und ein gesundes Maß an Coolness.',
+  pikachu:
+    'Lädt sich an Münchner Tram-Oberleitungen und zu lauten Basslines gleichermaßen begeistert auf. Im entscheidenden Moment verpasst es Gegnern eine hochkonzentrierte Elektro-Lektion, während es selbst noch nach einem weiteren Snack schielt.',
+  pummeluff:
+    'Betritt jede WG-Küche und jedes After-Hour-Wohnzimmer, als wäre sofort Karaoke-Zeit angesagt. Mit erstaunlich viel Bühnenpräsenz singt es selbst hartnäckige Nachteulen schneller in den Tiefschlaf als jede Vorlesung.',
+  mauzi:
+    'Wittert verlorene Zwei-Euro-Münzen in Sofaritzen und auf Flohmarkttischen über mehrere Häuserblocks hinweg. Seine Verhandlungstaktik besteht aus eleganter Arroganz, blitzschnellem Kralleneinsatz und perfektem Timing.',
+  enton:
+    'Starrt manchmal zwanzig Minuten lang tiefsinnig auf eine halbvolle Kaffeetasse, nur um im nächsten Augenblick unerwartete Psycho-Kräfte zu entfesseln. Niemand versteht ganz, was in seinem Kopf vorgeht — inklusive ihm selbst.',
+  fukano:
+    'Bewacht Rucksäcke, Haustüren und Picknickdecken mit vorbildlicher Münchner Nachbarschaftstreue. Sobald jemand verdächtig oft ums Eck schleicht, stehen seine Nackenhaare steiler als jede Alarmanlage in der Stadt.',
+  abra:
+    'Verschläft den Großteil des Tages im Schneidersitz auf dem sonnigsten Fensterbrett und verschwindet blitzartig, sobald jemand nach einem Gefallen fragt. Im Ernstfall kennt es immer den schnellsten Ausgang ohne lästige Rückfragen.',
+  machollo:
+    'Sieht jeden Umzugskarton, jede Wasserkiste und jedes schwere Einkaufspaket als persönlich adressierte Trainingsherausforderung. Es dehnt sich sogar vor dem Brötchenholen und hält seine Haltung tadellos gerade.',
+  gengar:
+    'Grinst aus dem Schatten von Altbau-Treppenhäusern und sorgt zuverlässig dafür, dass verschwundene Socken plötzlich an absurden Orten wieder auftauchen. Hinter seinem fiesen Grinsen steckt ein überraschend loyaler Sinn für trockenen Humor.',
+  evoli:
+    'Wechselt seine Laune schneller als der Münchner Himmel zwischen Sonne und Wolkenbruch und kommt damit irgendwie überall sympathisch durch. Ob Parkbank, Couch oder Altstadt-Spaziergang — es passt sich jeder Energie sofort an.',
+  relaxo:
+    'Verwandelt jeden freien Quadratmeter Wohnzimmerboden augenblicklich in eine geschützte Ruhezone mit maximaler Schwerkraft. Wer es rechtzeitig vor dem Mittagsschlaf motiviert, erhält einen unerschütterlichen Schutzschild für den ganzen Tag.',
+  dratini:
+    'Zieht elegante Bahnen zwischen Isar-Kiesbänken und verträumten Küstenbuchten, als würde es nur auf den perfekten Sonnenuntergang warten. Trotz seiner Seltenheit wirkt es erstaunlich gelassen und verleiht der Crew sofort legendären Glanz.',
+};
+
+const POKEMON_TRAITS = [
+  { name: 'Frech', emoji: '😏', bonus: { atk: 3 }, desc: 'Greift gern eine Sekunde früher an als angekündigt.' },
+  { name: 'Ehrgeizig', emoji: '🔥', bonus: { atk: 3 }, desc: 'Will aus Prinzip jede Runde ein bisschen sauberer abschließen.' },
+  { name: 'Tiefentspannt', emoji: '😎', bonus: { hp: 8 }, desc: 'Lässt sich nicht mal von U-Bahn-Ausfällen aus der Ruhe bringen.' },
+  { name: 'Flink', emoji: '💨', bonus: { spd: 4 }, desc: 'Ist meistens schon um die Ecke, bevor der Plan zu Ende erklärt ist.' },
+  { name: 'Zäh', emoji: '🛡️', bonus: { hp: 8 }, desc: 'Steckt Treffer weg wie ein alter Sendlinger Altbau den Winterwind.' },
+  { name: 'Impulsiv', emoji: '⚡', bonus: { spd: 4 }, desc: 'Entscheidet erst im Sprint und überlegt auf dem Rückweg.' },
+  { name: 'Souverän', emoji: '👑', bonus: { hp: 8 }, desc: 'Wirkt selbst bei knappem Punktestand wie im sicheren Heimspiel.' },
+  { name: 'Bissig', emoji: '🦷', bonus: { atk: 3 }, desc: 'Verliert niemals den Fokus, sobald ein Gegner provoziert.' },
+  { name: 'Nachtaktiv', emoji: '🌙', bonus: { spd: 4 }, desc: 'Läuft erst nach Sonnenuntergang zur echten Bestform auf.' },
+  { name: 'Standfest', emoji: '🪨', bonus: { hp: 8 }, desc: 'Bleibt auch im dichtesten Gedränge ruhig auf seinem Platz stehen.' },
+  { name: 'Direkt', emoji: '🎯', bonus: { atk: 3 }, desc: 'Verzichtet auf Umwege und setzt Treffer sauber auf den Punkt.' },
+  { name: 'Wachsam', emoji: '👀', bonus: { spd: 4 }, desc: 'Bemerkt jede Bewegung im Raum, noch bevor andere hochschauen.' },
+  { name: 'Robust', emoji: '💪', bonus: { hp: 8 }, desc: 'Braucht selten eine Pause und erholt sich beeindruckend schnell.' },
+  { name: 'Mutig', emoji: '🦁', bonus: { atk: 3 }, desc: 'Stellt sich auch deutlich größeren Gegnern ohne Zögern.' },
+  { name: 'Schlitzohrig', emoji: '🦊', bonus: { spd: 4 }, desc: 'Findet fast immer eine unerwartete Lücke in der gegnerischen Deckung.' },
+  { name: 'Stoisch', emoji: '🗿', bonus: { hp: 8 }, desc: 'Zieht selbst bei lauter Hektik keine einzige Augenbraue hoch.' },
+  { name: 'Temperamentvoll', emoji: '🌋', bonus: { atk: 3 }, desc: 'Schaltet in knappen Duellen sofort auf volle Durchschlagskraft.' },
+  { name: 'Spritzig', emoji: '✨', bonus: { spd: 4 }, desc: 'Bringt ein spürbares Tempo in jede noch so zähe Runde.' },
+  { name: 'Ausdauernd', emoji: '🔋', bonus: { hp: 8 }, desc: 'Hat selbst in der fünften Verlängerung noch überraschend viel Kraft.' },
+  { name: 'Forsch', emoji: '🚀', bonus: { atk: 3 }, desc: 'Geht mit breiter Brust voran und setzt sofort ein Zeichen.' },
+  { name: 'Geschmeidig', emoji: '🌀', bonus: { spd: 4 }, desc: 'Weicht brenzligen Situationen mit fast lässigem Timing aus.' },
+  { name: 'Unerschütterlich', emoji: '⚓', bonus: { hp: 8 }, desc: 'Sorgt mit ruhiger Präsenz sofort für Ordnung im eigenen Team.' },
+  { name: 'Konzentriert', emoji: '🧠', bonus: { atk: 3 }, desc: 'Lässt keinen offenen Angriffspunkt ungenutzt liegen.' },
+  { name: 'Reaktionsstark', emoji: '⏱️', bonus: { spd: 4 }, desc: 'Zuckt beim ersten Signal schon los, bevor der Gegner ausholt.' },
+];
+
+const POKEMON_QUIRKS = [
+  'Sortiert abends im Flur heimlich alle Sneaker exakt parallel nach Sohlenfarbe.',
+  'Sammelt im IKEA-Labyrinth systematisch die kleinen Bleistifte als persönliche Trophäen.',
+  'Bekommt beim ersten dumpfen Techno-Bass sofort perfekt synchronisiertes Kopfnicken.',
+  'Starrt in der Sendlinger Bleriotstraße jeden vorbeifahrenden Bus an, als wäre er ein Rivale.',
+  'Schmuggelt auf jedem Ausflug eine extra Packung Taschentücher und ein Ersatzfeuerzeug mit.',
+  'Behauptet durch Körpersprache fest, dass der Weg zur Praia do Barranco immer zu kurz war.',
+  'Steht an Ampeln in München genau einen halben Schritt weiter vorn als alle anderen.',
+  'Macht vor dem Betreten des McFit eine erstaunlich ernste Aufwärm-Routine mit den Schultern.',
+  'Bewahrt leere Teelicht-Halterungen von IKEA auf, „falls man später noch Deko braucht“.',
+  'Erkennt das Geräusch einer geöffneten Pastéis-de-Nata-Schachtel aus zwei Zimmern Entfernung.',
+  'Bekommt beim Anblick von sonnigen Flaucher-Kiesbänken sofort sichtbare Urlaubsstimmung.',
+  'Hält sich nachts vor dem Club Lehmann stets in der Nähe des wärmsten Heizpilzes auf.',
+  'Zählt im Kopf mit, wie viele E-Scooter schief vor dem Hauseingang geparkt wurden.',
+  'Verteilt auf dem Balkon unsichtbare Punkte für die beste Nachmittagssonne in Sendling.',
+  'Läuft beim Einkaufen immer zielstrebig in den Gang mit den unnötigen Küchen-Gadgets.',
+  'Reagiert auf klassisches KVR-Wartenummern-Piepen mit tiefem, theatralischem Seufzen.',
+  'Macht beim Hören von Synth-Arpeggios automatisch elegante Seitwärtsschritte.',
+  'Lässt sich beim Picknick an der Isar niemals ohne eigene Sitzunterlage nieder.',
+  'Begrüßt jede halbwegs freundliche Nachbarskatze mit einem höflichen Militär-Nicken.',
+  'Behält auf dem Rückweg von der Algarve tagelang mindestens drei feine Sandkörner bei sich.',
+  'Prüft jedes neue IKEA-Regal zuerst mit einem kritischen Klopftest auf Standfestigkeit.',
+  'Hat einen sechsten Sinn dafür, wann in der WG die letzte Kaffeepackung zur Neige geht.',
+  'Bleibt an jedem Münchner Schaufenster stehen, in dem etwas ordentlich blinkt oder glitzert.',
+  'Schläft bei sanftem Regen auf dem Fensterbrett deutlich besser als im leisesten Raum.',
+  'Trägt imaginäre Kopfhörer, sobald jemand auf der Straße laut telefoniert.',
+  'Markiert auf jeder Parkbank sofort den Platz mit dem wenigsten Gegenwind.',
+  'Versucht nach langen Nächten, jedem Gespräch eine vernünftige Wasserpause zu verordnen.',
+  'Klatscht im Geist mit, wenn die U-Bahn pünktlich genau dann einfährt, wenn man ankommt.',
+];
+
+const POKEMON_FAVORITE_SNACKS = [
+  'Warme Pastéis de Nata mit Zimt',
+  'Frische Laugenbreze mit viel Butter',
+  'Knusprige Falafel im Fladenbrot',
+  'Knackige Gurkenscheiben mit Meersalz',
+  'Kalter Matcha-Eistee aus dem Becher',
+  'Ein kleines Stück Zimtschnecke',
+  'Gekühlte Wassermelonenwürfel',
+  'Geröstete Cashewkerne leicht gesalzen',
+  'Warmer Käsetoast direkt aus dem Kontaktgrill',
+  'Dunkle Schokolade mit Orangenschale',
+  'Knusprige Edamame mit grobem Salz',
+  'Frische Feigen vom Wochenmarkt',
+  'Karamellisierte Mandeln vom Flohmarkt',
+  'Eisgekühlte Zitronenlimonade mit Minze',
+  'Gebackene Süßkartoffelstreifen',
+  'Ein Löffel cremiges Erdnussmus',
+  'Frisches Sauerteigbrot mit Olivenöl',
+  'Reife Mango in sauberen Würfeln',
+  'Knusprige Sesamcracker',
+  'Lauwarmer Apfelstrudel ohne Rosinen',
+  'Kleine Oliven mit Rosmarin',
+  'Vanilleeis mit einem Espresso-Schuss',
+  'Würzige Brezelchips nach dem Training',
+  'Frische Nektarinen direkt vom Obststand',
+];
+
+const POKEMON_PET_PEEVES = [
+  'Nieselregen ohne Kapuze in Sendling',
+  'Menschen, die mitten auf der Rolltreppe stehen bleiben',
+  'Laute Handyvideos ohne Kopfhörer in der U-Bahn',
+  'Ein leeres Tiefkühlfach am Sonntagabend',
+  'Schleifende E-Scooter-Bremsen direkt vorm Fenster',
+  'Fehlende Schrauben beim Möbelaufbau',
+  'Lauwarmer Kaffee aus dem Pappbecher',
+  'Nasse Socken kurz nach dem Verlassen der Wohnung',
+  'Unerwartete Warteschlangen vor dem Späti',
+  'Quietschende Einkaufswagenräder mit Eigenleben',
+  'Plötzlich abbrechende Techno-Übergänge',
+  'Sand in der Trinkflasche nach dem Strand',
+  'Ungleichmäßig geschnittene Pizza-Stücke',
+  'Starker Gegenwind auf dem Radweg an der Isar',
+  'Zu helle Deckenlampen nach Mitternacht',
+  'Türen, die immer zweimal ins Schloss fallen',
+  'Verschwundene Kugelschreiber genau bei Bedarf',
+  'Klapprige Biergarten-Bänke ohne Gegengewicht',
+  'Dauerhaft blinkende Fahrradlampen auf Augenhöhe',
+  'Überfüllte Tram-Türen im Berufsverkehr',
+  'Schwer zu öffnende Folienverpackungen',
+  'Fliegende Servietten bei jeder leichten Brise',
+  'Trockene Brötchen vom Vortag',
+  'Wenn die Musik genau vor dem Drop pausiert wird',
+];
+
+const POKEMON_COUPLE_BONDS = [
+  'Sichert bei Tobi erst die Kraftprobe ab und checkt danach sofort bei Anni, ob die Haltung stimmt.',
+  'Läuft mit Anni im schnellen Fokus-Tempo voraus und wartet dann geduldig, bis Tobi den letzten Snack verstaut.',
+  'Schaut bei Diskussionen zwischen Tobi und Anni interessiert hin und her wie bei einem guten Finale.',
+  'Lässt sich von Tobi zum kurzen Sprint überreden, vertraut bei der Taktik aber bedingungslos Anni.',
+  'Hält bei Anni brav Abstand zur Tanzfläche, klatscht bei Tobi aber motivierend mit den Pfoten.',
+  'Bringt Tobi nach dem Training das Handtuch und setzt sich bei Anni sofort auf die wärmste Jacke.',
+  'Bewacht Anni in vollen Bars mit Adlerblick und schmiedet mit Tobi stille Essenspläne für danach.',
+  'Glaubt bei Tobi, jedes Geräusch sei ein Duell, und entspannt bei Anni innerhalb von drei Sekunden.',
+  'Teilt seine beste Aussicht mit Anni und seinen lautesten Siegesjubel mit Tobi.',
+  'Stimmt heimlich fast immer für Annis Routenwahl, schlägt aber gern Tobis Umweg zum Späti vor.',
+  'Folgt Tobi aufmerksam in die Küche, verlässt sich beim Aufbrechen aber ausschließlich auf Annis Timing.',
+  'Erinnert Tobi sanft an seine Wasserflasche und hält bei Anni die Stirn für extra Motivation frei.',
+  'Sucht bei Regen sofort Schutz hinter Tobi und bei Sonne sofort einen Platz neben Anni.',
+  'Lächelt bei Tobis trockensten Sprüchen zuerst und nickt bei Annis Plänen ohne zu zögern.',
+  'Wird in der Nähe von Anni auffällig ordentlich und dreht bei Tobi im Gegenzug leicht auf.',
+  'Verteilt seine Loyalität exakt 50/50 — außer es gibt Nachtisch, dann geht es kurz zu Tobi.',
+  'Hört sich Annis komplette Analyse bis zum letzten Punkt an und fasst sie Tobi per Blick in einem Satz zusammen.',
+  'Hilft Tobi beim Schleppen schwerer Taschen und feiert danach mit Anni die sauberste Deko im Raum.',
+  'Macht bei Anni gern den ruhigen Aufpasser und bei Tobi den übermotivierten Sparringspartner.',
+  'Fühlt sich genau dann komplett zu Hause, wenn Tobi und Anni beide im selben Raum lachen.',
+];
+
+const POKEMON_RANDOM_NICKNAMES = {
+  bisasam: ['Knospi', 'Grünzeug', 'Flaucher', 'Moosbert', 'Sendling', 'Spross'],
+  glumanda: ['Zündi', 'Glutbert', 'Fackel', 'Algarve', 'Funke', 'Kerzi'],
+  schiggy: ['Platschi', 'Isarheld', 'Panzer', 'Welle', 'Tropfi', 'Spritz'],
+  pikachu: ['Volti', 'Blitzchen', 'Stromi', 'Bassline', 'Zapfi', 'Funki'],
+  pummeluff: ['Karaoke', 'Pummeli', 'Singsang', 'Mikro', 'Schlummi', 'Tönli'],
+  mauzi: ['Münzchen', 'Kralle', 'Cashie', 'Pfote', 'Glitzer', 'Trinkgeld'],
+  enton: ['Grübler', 'Quaki', 'Denker', 'Konfusi', 'Paddel', 'Kopfweh'],
+  fukano: ['Wuffi', 'Späher', 'Flammi', 'Bello', 'Wächter', 'Sprinti'],
+  abra: ['Wegda', 'Nickerchen', 'Beam', 'Zen', 'Schlafy', 'Zapp'],
+  machollo: ['Pumpbert', 'McFit', 'Bizeps', 'Kante', 'Hantel', 'Stemmi'],
+  gengar: ['Schatti', 'Grinser', 'Spuki', 'Phantom', 'Altbauboy', 'Kicher'],
+  evoli: ['Flausch', 'Wuschel', 'Fuchsi', 'Sunny', 'Flocke', 'Vibes'],
+  relaxo: ['Dösi', 'Bauchberg', 'Sofa', 'Kissen', 'Ruhepol', 'Mittag'],
+  dratini: ['Drachi', 'Schlange', 'Küste', 'Sterni', 'Saphir', 'Glanz'],
+};
+
+function pickUniqueFromPool(pool, usedSet, fallbackIndex = 0) {
+  const available = pool.filter((item) => {
+    const key = typeof item === 'string' ? item : item?.name;
+    return key && !usedSet.has(key);
+  });
+  if (available.length > 0) {
+    return available[Math.floor(Math.random() * available.length)];
+  }
+  return pool[fallbackIndex % pool.length];
+}
+
+function sanitizeNickname(rawName) {
+  if (typeof rawName !== 'string') return '';
+  return rawName.replace(/\s+/g, ' ').trim().slice(0, 18);
+}
+
+function composePokedexBio(pokeId, profile) {
+  const speciesLore = POKEDEX_SPECIES_LORE[pokeId] || 'Ein außergewöhnliches Gen-1-Pokémon mit starkem Wiedererkennungswert.';
+  const traitName = profile?.trait?.name ? String(profile.trait.name).toLowerCase() : 'eigenwillig';
+  const quirk = (profile?.personalQuirk || '').replace(/\.$/, '');
+  const snack = profile?.favoriteSnack || 'frischen Snacks';
+  const peeve = profile?.petPeeve || 'schlechter Laune';
+  const bond = (profile?.coupleBond || '').replace(/\.$/, '');
+  const locPart = profile?.caughtLocation ? ` Aufgefunden in ${profile.caughtLocation}: ` : ' ';
+  return `${speciesLore}${locPart}Dieses Exemplar gilt als ausgesprochen ${traitName} und hat eine unverwechselbare Marotte: ${quirk}. Es schwärmt für ${snack}, verabscheut jedoch ${peeve} — und ${bond ? bond.charAt(0).toLowerCase() + bond.slice(1) : 'bleibt der Crew immer treu'}.`;
+}
+
+export function formatTraitBonusLabel(trait) {
+  const bonus = trait?.bonus;
+  if (!bonus || typeof bonus !== 'object') return '';
+  const parts = [];
+  if (Number(bonus.atk) > 0) parts.push(`+${Number(bonus.atk)} ATK`);
+  if (Number(bonus.hp) > 0) parts.push(`+${Number(bonus.hp)} KP`);
+  if (Number(bonus.spd) > 0) parts.push(`+${Number(bonus.spd)} INIT`);
+  return parts.join(' · ');
+}
+
+export function createUniquePokemonProfile(pokeId, existingProfiles = {}, catchMeta = {}) {
+  const usedTraits = new Set();
+  const usedQuirks = new Set();
+  const usedSnacks = new Set();
+  const usedPeeves = new Set();
+  const usedBonds = new Set();
+
+  if (existingProfiles && typeof existingProfiles === 'object') {
+    for (const [id, prof] of Object.entries(existingProfiles)) {
+      if (id === pokeId || !prof || typeof prof !== 'object') continue;
+      if (prof.trait?.name) usedTraits.add(prof.trait.name);
+      if (prof.personalQuirk) usedQuirks.add(prof.personalQuirk);
+      if (prof.favoriteSnack) usedSnacks.add(prof.favoriteSnack);
+      if (prof.petPeeve) usedPeeves.add(prof.petPeeve);
+      if (prof.coupleBond) usedBonds.add(prof.coupleBond);
+    }
+  }
+
+  const seedIdx = Math.max(0, POKEMON_ORDER.indexOf(pokeId));
+  const pickedTrait = pickUniqueFromPool(POKEMON_TRAITS, usedTraits, seedIdx);
+  const trait = {
+    name: pickedTrait.name,
+    emoji: pickedTrait.emoji,
+    bonus: { ...(pickedTrait.bonus || {}) },
+    desc: pickedTrait.desc,
+  };
+  const personalQuirk = pickUniqueFromPool(POKEMON_QUIRKS, usedQuirks, seedIdx);
+  const favoriteSnack = pickUniqueFromPool(POKEMON_FAVORITE_SNACKS, usedSnacks, seedIdx);
+  const petPeeve = pickUniqueFromPool(POKEMON_PET_PEEVES, usedPeeves, seedIdx);
+  const coupleBond = pickUniqueFromPool(POKEMON_COUPLE_BONDS, usedBonds, seedIdx);
+  const caughtLocation = typeof catchMeta?.caughtLocation === 'string'
+    ? catchMeta.caughtLocation.trim().slice(0, 48)
+    : '';
+  const nickname = sanitizeNickname(catchMeta?.nickname || '');
+
+  const profile = {
+    nickname,
+    trait,
+    personalQuirk,
+    favoriteSnack,
+    petPeeve,
+    coupleBond,
+    caughtLocation,
+    pokedexBio: '',
+  };
+  profile.pokedexBio = composePokedexBio(pokeId, profile);
+  return profile;
+}
+
+export function getPokemonProfile(player, pokeId) {
+  if (!player || typeof player !== 'object' || !POKEMON_CATALOG[pokeId]) return null;
+  ensurePokemonState(player);
+  if (!player.pokemonProfiles[pokeId] && player.pokemonBox.includes(pokeId)) {
+    player.pokemonProfiles[pokeId] = createUniquePokemonProfile(pokeId, player.pokemonProfiles);
+  }
+  return player.pokemonProfiles[pokeId] || null;
+}
+
+export function getPokemonDisplayName(player, pokeId, opts = { includeSpecies: false }) {
+  const speciesName = POKEMON_CATALOG[pokeId]?.name || pokeId || 'Pokémon';
+  const rawNick = player?.pokemonProfiles?.[pokeId]?.nickname;
+  const nick = sanitizeNickname(rawNick);
+  if (!nick) return speciesName;
+  if (opts && opts.includeSpecies) {
+    return `${nick} (${speciesName})`;
+  }
+  return nick;
+}
+
+export function setPokemonNickname(player, pokeId, rawName) {
+  if (!player || typeof player !== 'object' || !POKEMON_CATALOG[pokeId]) {
+    return { ok: false, msg: 'Unbekanntes Pokémon.' };
+  }
+  ensurePokemonState(player);
+  if (!player.pokemonProfiles[pokeId]) {
+    player.pokemonProfiles[pokeId] = createUniquePokemonProfile(pokeId, player.pokemonProfiles);
+  }
+  const nickname = sanitizeNickname(rawName);
+  player.pokemonProfiles[pokeId].nickname = nickname;
+  return {
+    ok: true,
+    pokeId,
+    nickname,
+    displayName: getPokemonDisplayName(player, pokeId),
+    profile: player.pokemonProfiles[pokeId],
+  };
+}
+
+export function rollRandomPokemonNickname(pokeId) {
+  const pool = POKEMON_RANDOM_NICKNAMES[pokeId] || ['Sterni', 'Kumpel', 'Münchner', 'Buddy', 'Flitzi', 'Goldi'];
+  return pool[Math.floor(Math.random() * pool.length)].slice(0, 18);
+}
+
+export function rerollPokemonPersonality(player, pokeId) {
+  if (!player || typeof player !== 'object' || !POKEMON_CATALOG[pokeId]) return null;
+  ensurePokemonState(player);
+  const prev = player.pokemonProfiles[pokeId] || {};
+  const next = createUniquePokemonProfile(pokeId, player.pokemonProfiles, {
+    nickname: prev.nickname || '',
+    caughtLocation: prev.caughtLocation || '',
+  });
+  player.pokemonProfiles[pokeId] = next;
+  return next;
+}
+
 function calcNextPokemonXp(level) {
   const safeLv = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(level) || 1)));
   return 50 + (safeLv - 1) * 35;
@@ -353,6 +678,7 @@ export function ensurePokemonState(player) {
       pokeballs: { pokeball: 3, superball: 0 },
       pokemonStats: {},
       pokemonBattleHp: {},
+      pokemonProfiles: {},
     };
   }
   if (!Array.isArray(player.pokemonBox)) player.pokemonBox = [];
@@ -408,24 +734,46 @@ export function ensurePokemonState(player) {
     player.pokemonBattleHp = {};
   }
 
+  if (!player.pokemonProfiles || typeof player.pokemonProfiles !== 'object' || Array.isArray(player.pokemonProfiles)) {
+    player.pokemonProfiles = {};
+  }
+  for (const pid of player.pokemonBox) {
+    const existing = player.pokemonProfiles[pid];
+    if (!existing || typeof existing !== 'object' || !existing.trait || !existing.personalQuirk) {
+      player.pokemonProfiles[pid] = createUniquePokemonProfile(pid, player.pokemonProfiles, {
+        nickname: existing?.nickname || '',
+        caughtLocation: existing?.caughtLocation || '',
+      });
+    } else {
+      existing.nickname = sanitizeNickname(existing.nickname);
+      if (!existing.pokedexBio) {
+        existing.pokedexBio = composePokedexBio(pid, existing);
+      }
+    }
+  }
+
   return player;
 }
 
 export function getEffectivePokemonStats(player, pokeId) {
   const base = POKEMON_CATALOG[pokeId];
   if (!base) {
-    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, range: 2.8 };
+    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, spd: 18, range: 2.8 };
   }
   const raw = (player && typeof player === 'object' && player.pokemonStats && typeof player.pokemonStats === 'object')
     ? player.pokemonStats[pokeId]
     : null;
+  const traitBonus = (player && typeof player === 'object' && player.pokemonProfiles && typeof player.pokemonProfiles === 'object')
+    ? (player.pokemonProfiles[pokeId]?.trait?.bonus || {})
+    : {};
   const level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(raw?.level) || 1)));
   const xp = level >= MAX_POKEMON_LEVEL ? 0 : Math.max(0, Math.floor(Number(raw?.xp) || 0));
   const nextXp = calcNextPokemonXp(level);
-  const hp = base.hp + (level - 1) * 5;
-  const atk = base.atk + (level - 1) * 2;
+  const hp = base.hp + (level - 1) * 5 + (Number(traitBonus.hp) || 0);
+  const atk = base.atk + (level - 1) * 2 + (Number(traitBonus.atk) || 0);
+  const spd = 18 + (level - 1) + (Number(traitBonus.spd) || 0);
   const range = base.range;
-  return { level, xp, nextXp, hp, atk, range };
+  return { level, xp, nextXp, hp, atk, spd, range };
 }
 
 export function awardPokemonBattleXp(player, participantPokeIds = [], xpGain = 35) {
@@ -457,7 +805,7 @@ export function awardPokemonBattleXp(player, participantPokeIds = [], xpGain = 3
     player.pokemonStats[pokeId] = { level, xp };
     results.push({
       pokeId,
-      name: base.name,
+      name: getPokemonDisplayName(player, pokeId),
       oldLevel,
       newLevel: level,
       leveledUp: level > oldLevel,
@@ -474,23 +822,25 @@ export function healAllPokemonAndCrewBattleHp(player) {
   player.pokemonBattleHp = {};
 }
 
-export function addCaughtPokemon(player, pokeId) {
+export function addCaughtPokemon(player, pokeId, catchLocation = '') {
   ensurePokemonState(player);
   if (!POKEMON_CATALOG[pokeId]) {
-    return { alreadyOwned: false, bonusCash: 0, autoEquipped: false };
+    return { alreadyOwned: false, bonusCash: 0, autoEquipped: false, profile: null };
   }
   if (player.pokemonBox.includes(pokeId)) {
     const bonusCash = 80;
     player.cleanMoney = Math.max(0, (Number(player.cleanMoney) || 0) + bonusCash);
-    return { alreadyOwned: true, bonusCash, autoEquipped: false };
+    return { alreadyOwned: true, bonusCash, autoEquipped: false, profile: player.pokemonProfiles[pokeId] || null };
   }
   player.pokemonBox.push(pokeId);
+  const profile = createUniquePokemonProfile(pokeId, player.pokemonProfiles, { caughtLocation: catchLocation });
+  player.pokemonProfiles[pokeId] = profile;
   let autoEquipped = false;
   if (player.activePokemon.length < 2 && !player.activePokemon.includes(pokeId)) {
     player.activePokemon.push(pokeId);
     autoEquipped = true;
   }
-  return { alreadyOwned: false, bonusCash: 0, autoEquipped };
+  return { alreadyOwned: false, bonusCash: 0, autoEquipped, profile };
 }
 
 export function toggleActivePokemon(player, pokeId) {
@@ -501,13 +851,14 @@ export function toggleActivePokemon(player, pokeId) {
   if (!player.pokemonBox.includes(pokeId)) {
     return { ok: false, msg: `${POKEMON_CATALOG[pokeId].name} wurde noch nicht gefangen.` };
   }
+  const displayName = getPokemonDisplayName(player, pokeId);
   const idx = player.activePokemon.indexOf(pokeId);
   if (idx >= 0) {
     player.activePokemon.splice(idx, 1);
     return {
       ok: true,
       equipped: false,
-      msg: `${POKEMON_CATALOG[pokeId].name} ruht jetzt in der Box.`,
+      msg: `${displayName} ruht jetzt in der Box.`,
     };
   }
   if (player.activePokemon.length >= 2) {
@@ -520,7 +871,7 @@ export function toggleActivePokemon(player, pokeId) {
   return {
     ok: true,
     equipped: true,
-    msg: `${POKEMON_CATALOG[pokeId].name} ist jetzt aktiv im Team!`,
+    msg: `${displayName} ist jetzt aktiv im Team!`,
   };
 }
 
@@ -2453,6 +2804,15 @@ function paintMiniSpriteCanvas(canvas, pokeId, timeSec = 0, locked = false) {
   }
 }
 
+function escapePokeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {}) {
   if (!container) return null;
   ensurePokemonState(player);
@@ -2463,6 +2823,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   let statusTone = '#0f172a';
   const liveCanvases = [];
   const initialFocusId = player.activePokemon[0] || player.pokemonBox[0] || POKEMON_ORDER[0];
+  let selectedDexId = initialFocusId;
   let selectedIdx = Math.max(0, POKEMON_ORDER.indexOf(initialFocusId));
 
   const KB_FOCUS_OUTLINE = '3px solid #fbbf24';
@@ -2471,6 +2832,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   const kbHook = () => ({
     selectedIdx,
     selectedId: POKEMON_ORDER[selectedIdx],
+    selectedDexId,
   });
   if (typeof window !== 'undefined') {
     window.__PLF_POKEBOX_KB__ = kbHook;
@@ -2505,7 +2867,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   });
 
   const body = shell.stageEl || shell.bodyEl;
-  body.style.cssText = 'display:flex; flex-direction:column; gap:12px; padding:12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:68vh;';
+  body.style.cssText = 'display:flex; flex-direction:column; gap:12px; padding:12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:76vh;';
 
   const detectGridCols = () => {
     const cards = Array.from(body.querySelectorAll('[data-poke-toggle]'));
@@ -2517,6 +2879,190 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       else break;
     }
     return cols > 0 ? cols : 7;
+  };
+
+  const buildDossierHtml = (dexId) => {
+    const p = POKEMON_CATALOG[dexId] || POKEMON_CATALOG[POKEMON_ORDER[0]];
+    const owned = player.pokemonBox.includes(p.id);
+    if (!owned) {
+      const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
+      return `
+        <div id="plf-pokedex-dossier" style="border:3px solid ${INK}; border-radius:14px; background:#f1f5f9; box-shadow:3px 3px 0 ${INK}; padding:12px 14px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div style="width:76px; height:76px; border:2.5px dashed #94a3b8; border-radius:12px; background:#e2e8f0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <canvas data-dossier-canvas="${p.id}" data-locked="1" width="76" height="76" style="width:68px; height:68px;"></canvas>
+          </div>
+          <div style="flex:1; min-width:220px; display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:11px; font-weight:900; padding:2px 7px; border-radius:999px; background:#334155; color:#f8fafc;">${p.dexNo || ''}</span>
+              <span style="font-size:15px; font-weight:900;">📖 Unentdecktes Pokémon (???)</span>
+              <span style="font-size:11px; font-weight:800; padding:1px 7px; border-radius:999px; background:#e2e8f0; border:1.5px solid #94a3b8; color:#475569;">${escapePokeHtml(p.rarity)}</span>
+            </div>
+            <div style="font-size:12px; font-weight:700; color:#475569;">Lebensraum: ${escapePokeHtml(biomeLabels)}</div>
+            <div style="font-size:12px; color:#64748b; font-style:italic;">Fange dieses Pokémon, um seinen einzigartigen Charakter, seine Münchner Marotte und den vollständigen Pokédex-Eintrag freizuschalten.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const profile = getPokemonProfile(player, p.id);
+    const displayName = getPokemonDisplayName(player, p.id, { includeSpecies: true });
+    const eff = getEffectivePokemonStats(player, p.id);
+    const bonusText = formatTraitBonusLabel(profile?.trait);
+    const speciesLore = POKEDEX_SPECIES_LORE[p.id] || '';
+    const traitEmoji = profile?.trait?.emoji || '✨';
+    const traitName = profile?.trait?.name || 'Eigenwillig';
+    const traitDesc = profile?.trait?.desc || '';
+    const caughtLoc = profile?.caughtLocation || '';
+
+    return `
+      <div id="plf-pokedex-dossier" style="border:3px solid ${INK}; border-radius:14px; background:#ffffff; box-shadow:4px 4px 0 ${INK}; overflow:hidden;">
+        <div style="background:linear-gradient(90deg, ${p.typeColor}33 0%, #fef08a88 100%); border-bottom:2.5px solid ${INK}; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+            <div style="width:74px; height:74px; border:2.5px solid ${INK}; border-radius:12px; background:#fffbeb; box-shadow:2px 2px 0 ${INK}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <canvas data-dossier-canvas="${p.id}" data-locked="0" width="76" height="76" style="width:68px; height:68px;"></canvas>
+            </div>
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; color:#475569;">📖 Individueller Pokédex-Eintrag &amp; Spitzname</div>
+              <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:2px;">
+                <span style="font-size:11px; font-weight:900; padding:1px 6px; border-radius:999px; background:#090d16; color:#f8fafc;">${p.dexNo || ''}</span>
+                <span style="font-size:17px; font-weight:900; color:${INK};">${p.emoji} ${escapePokeHtml(displayName)}</span>
+                <span style="font-size:10.5px; font-weight:900; padding:1px 7px; border-radius:999px; background:#0f172a; color:#fde047;">Lv. ${eff.level}</span>
+                <span style="font-size:10.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:${p.typeColor}; border:1.5px solid ${INK}; color:${INK};">${escapePokeHtml(p.type)}</span>
+                ${caughtLoc ? `<span style="font-size:10.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:#e0f2fe; border:1.5px solid ${INK}; color:#0c4a6e;">📍 ${escapePokeHtml(caughtLoc)}</span>` : ''}
+              </div>
+              <div style="font-size:11.5px; font-weight:800; color:#334155; margin-top:3px;">${eff.hp} KP · ${eff.atk} ATK · ${eff.spd} INIT · Signatur: ${escapePokeHtml(p.moveName)}</div>
+            </div>
+          </div>
+          <button type="button" id="plf-poke-personality-reroll" style="padding:6px 10px; font-size:11.5px; font-weight:900; border:2px solid ${INK}; border-radius:9px; background:#f8fafc; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer; flex-shrink:0;">🎲 Charakter neu würfeln</button>
+        </div>
+
+        <div style="padding:11px 14px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; background:#fefce8; border:2px solid ${INK}; border-radius:10px; padding:8px 10px;">
+            <label for="plf-poke-nickname-input" style="font-size:12px; font-weight:900; white-space:nowrap;">✏️ Spitzname:</label>
+            <input id="plf-poke-nickname-input" type="text" maxlength="18" value="${escapePokeHtml(profile?.nickname || '')}" placeholder="Spitzname vergeben..." style="flex:1; min-width:150px; padding:6px 10px; font-size:13px; font-weight:800; border:2.5px solid ${INK}; border-radius:8px; background:#ffffff; color:${INK}; outline:none;" />
+            <button type="button" id="plf-poke-nickname-save" style="padding:6px 11px; font-size:12px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#22c55e; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">💾 Speichern</button>
+            <button type="button" id="plf-poke-nickname-random" style="padding:6px 11px; font-size:12px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#fde047; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">🎲 Zufallsname</button>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px;">
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
+              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Wesen / Charakter</div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:13px; font-weight:900;">${escapePokeHtml(traitEmoji)} ${escapePokeHtml(traitName)}</span>
+                ${bonusText ? `<span style="font-size:10px; font-weight:900; padding:1px 6px; border-radius:999px; background:#bbf7d0; border:1.5px solid ${INK}; color:#14532d;">${escapePokeHtml(bonusText)}</span>` : ''}
+              </div>
+              ${traitDesc ? `<div style="font-size:11.5px; color:#334155; margin-top:3px;">${escapePokeHtml(traitDesc)}</div>` : ''}
+            </div>
+
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
+              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Persönliche Eigenart</div>
+              <div style="font-size:12px; font-weight:700; color:${INK}; line-height:1.35;">${escapePokeHtml(profile?.personalQuirk || '')}</div>
+            </div>
+
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
+              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Liebt / Mag gar nicht</div>
+              <div style="font-size:11.5px; color:#15803d; font-weight:800; line-height:1.35;">❤️ ${escapePokeHtml(profile?.favoriteSnack || '')}</div>
+              <div style="font-size:11.5px; color:#b91c1c; font-weight:800; line-height:1.35; margin-top:2px;">🚫 ${escapePokeHtml(profile?.petPeeve || '')}</div>
+            </div>
+
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
+              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Dynamik mit Tobi &amp; Anni</div>
+              <div style="font-size:12px; font-weight:700; color:${INK}; line-height:1.35;">${escapePokeHtml(profile?.coupleBond || '')}</div>
+            </div>
+          </div>
+
+          <div style="border:2px solid ${INK}; border-radius:10px; background:#fffbeb; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
+            <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#92400e;">Pokédex-Eintrag (${escapePokeHtml(p.name)})</div>
+            <div style="font-size:12px; color:#334155; font-style:italic; line-height:1.4;">${escapePokeHtml(speciesLore)}</div>
+            <div style="font-size:12.5px; color:${INK}; font-weight:700; line-height:1.45; border-top:1.5px dashed rgba(9,13,22,0.22); padding-top:5px;">${escapePokeHtml(profile?.pokedexBio || '')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const wireDossierEvents = () => {
+    const dossierEl = body.querySelector('#plf-pokedex-dossier');
+    if (!dossierEl) return;
+
+    const dossierCanvas = dossierEl.querySelector('canvas[data-dossier-canvas]');
+    if (dossierCanvas) {
+      const id = dossierCanvas.getAttribute('data-dossier-canvas');
+      const locked = dossierCanvas.getAttribute('data-locked') === '1';
+      liveCanvases.push({ cv: dossierCanvas, id, locked, isDossier: true });
+      paintMiniSpriteCanvas(dossierCanvas, id, performance.now() / 1000, locked);
+    }
+
+    const nickInput = dossierEl.querySelector('#plf-poke-nickname-input');
+    const saveBtn = dossierEl.querySelector('#plf-poke-nickname-save');
+    const randomBtn = dossierEl.querySelector('#plf-poke-nickname-random');
+    const rerollBtn = dossierEl.querySelector('#plf-poke-personality-reroll');
+
+    const saveCurrentNickname = (valOverride) => {
+      const rawVal = valOverride !== undefined ? valOverride : (nickInput ? nickInput.value : '');
+      const res = setPokemonNickname(player, selectedDexId, rawVal);
+      if (res.ok) {
+        statusMsg = res.nickname
+          ? `Spitzname gespeichert: ${res.nickname} (${POKEMON_CATALOG[selectedDexId].name})!`
+          : `Spitzname zurückgesetzt auf ${POKEMON_CATALOG[selectedDexId].name}.`;
+        statusTone = '#15803d';
+        if (typeof onUpdate === 'function') onUpdate(player, { ok: true, renamed: true, pokeId: selectedDexId, nickname: res.nickname });
+        render();
+        syncCardFocus(false);
+      }
+    };
+
+    if (nickInput) {
+      nickInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveCurrentNickname();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          nickInput.blur();
+        }
+      });
+    }
+    if (saveBtn) {
+      saveBtn.addEventListener('click', () => saveCurrentNickname());
+    }
+    if (randomBtn) {
+      randomBtn.addEventListener('click', () => {
+        const rolled = rollRandomPokemonNickname(selectedDexId);
+        if (nickInput) nickInput.value = rolled;
+        saveCurrentNickname(rolled);
+      });
+    }
+    if (rerollBtn) {
+      rerollBtn.addEventListener('click', () => {
+        const nextProf = rerollPokemonPersonality(player, selectedDexId);
+        if (nextProf) {
+          const dName = getPokemonDisplayName(player, selectedDexId);
+          statusMsg = `Neuer Charakter für ${dName}: ${nextProf.trait?.emoji || ''} ${nextProf.trait?.name || ''}!`;
+          statusTone = '#7c3aed';
+          if (typeof onUpdate === 'function') onUpdate(player, { ok: true, rerolled: true, pokeId: selectedDexId });
+          render();
+          syncCardFocus(false);
+        }
+      });
+    }
+  };
+
+  const refreshDossierOnly = () => {
+    const oldEl = body.querySelector('#plf-pokedex-dossier');
+    if (!oldEl) return;
+    // Remove previous dossier canvas from liveCanvases
+    for (let i = liveCanvases.length - 1; i >= 0; i--) {
+      if (liveCanvases[i].isDossier) liveCanvases.splice(i, 1);
+    }
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = buildDossierHtml(selectedDexId).trim();
+    const nextEl = wrapper.firstElementChild;
+    if (nextEl && oldEl.parentNode) {
+      oldEl.parentNode.replaceChild(nextEl, oldEl);
+      wireDossierEvents();
+    }
   };
 
   const syncCardFocus = (shouldScroll = false) => {
@@ -2547,6 +3093,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   const toggleSelectedPokemon = () => {
     const id = POKEMON_ORDER[selectedIdx];
     if (!id || !POKEMON_CATALOG[id]) return;
+    selectedDexId = id;
     if (!player.pokemonBox.includes(id)) {
       statusMsg = `${POKEMON_CATALOG[id].name} wurde noch nicht gefangen.`;
       statusTone = '#b45309';
@@ -2568,6 +3115,9 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     const ownedSet = new Set(player.pokemonBox);
     const active = player.activePokemon;
     const focusedId = POKEMON_ORDER[selectedIdx];
+    if (!selectedDexId || !POKEMON_CATALOG[selectedDexId]) {
+      selectedDexId = active[0] || player.pokemonBox[0] || focusedId || POKEMON_ORDER[0];
+    }
 
     const teamSlotsHtml = [0, 1].map((slotIdx) => {
       const id = active[slotIdx];
@@ -2583,13 +3133,14 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         `;
       }
       const p = POKEMON_CATALOG[id];
+      const dName = getPokemonDisplayName(player, id, { includeSpecies: true });
       const eff = getEffectivePokemonStats(player, id);
       return `
         <div data-team-remove="${id}" style="flex:1; min-width:190px; display:flex; align-items:center; gap:10px; padding:8px 12px; border:3px solid ${INK}; border-radius:12px; background:#ffffff; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">
           <canvas data-poke-canvas="${id}" width="64" height="64" style="width:56px; height:56px; flex-shrink:0;"></canvas>
           <div style="flex:1; min-width:0;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <span style="font-weight:900; font-size:14px;">${p.name}</span>
+              <span style="font-weight:900; font-size:14px;">${escapePokeHtml(dName)}</span>
               <span style="font-size:10px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; border:1.5px solid ${INK};">Lv. ${eff.level}</span>
               <span style="font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:999px; background:${p.typeColor}; border:1.5px solid ${INK}; color:${INK};">${p.type}</span>
             </div>
@@ -2606,6 +3157,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       const owned = ownedSet.has(id);
       const isActive = active.includes(id);
       const isFocused = id === focusedId;
+      const dName = owned ? getPokemonDisplayName(player, id) : '???';
       const eff = owned ? getEffectivePokemonStats(player, id) : null;
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
@@ -2621,7 +3173,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
           <div style="width:62px; height:56px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
             <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:56px;"></canvas>
           </div>
-          <div style="font-weight:900; font-size:12px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${p.name}` : '???'}</div>
+          <div style="font-weight:900; font-size:12px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${escapePokeHtml(dName)}` : '???'}</div>
           ${owned ? `<div style="font-size:9.5px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; line-height:1.2;">Lv. ${eff.level}</div>` : `<div style="font-size:10px; font-weight:800; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${biomeLabels}">${biomeLabels}</div>`}
           ${owned ? `<div style="font-size:9.5px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.moveName}</div>` : `<div style="font-size:9.5px; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.rarity}</div>`}
         </button>
@@ -2648,10 +3200,11 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         ${teamSlotsHtml}
       </div>
-      ${statusMsg ? `<div style="font-size:12.5px; font-weight:900; padding:6px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${statusMsg}</div>` : ''}
+      ${statusMsg ? `<div style="font-size:12.5px; font-weight:900; padding:6px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${escapePokeHtml(statusMsg)}</div>` : ''}
       <div class="plf-pokedex-grid" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px;">
         ${gridHtml}
       </div>
+      ${buildDossierHtml(selectedDexId)}
       <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:2px;">
         <div style="font-size:11.5px; font-weight:800; color:#334155;">⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen</div>
         <button type="button" id="pokebox-close-btn" data-plf-finish-exit="1" style="padding:8px 18px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#22c55e; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🚪 Schließen [ESC]</button>
@@ -2665,11 +3218,14 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       paintMiniSpriteCanvas(cv, id, performance.now() / 1000, locked);
     });
 
+    wireDossierEvents();
+
     body.querySelectorAll('[data-poke-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-poke-toggle');
         const idx = POKEMON_ORDER.indexOf(id);
         if (idx >= 0) selectedIdx = idx;
+        selectedDexId = id;
         const res = toggleActivePokemon(player, id);
         statusMsg = res.msg || '';
         statusTone = res.ok ? '#15803d' : '#dc2626';
@@ -2683,6 +3239,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         const id = card.getAttribute('data-team-remove');
         const idx = POKEMON_ORDER.indexOf(id);
         if (idx >= 0) selectedIdx = idx;
+        selectedDexId = id;
         const res = toggleActivePokemon(player, id);
         statusMsg = res.msg || '';
         statusTone = res.ok ? '#0369a1' : '#dc2626';
@@ -2709,6 +3266,10 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
 
   const onKeyDown = (e) => {
     if (closed) return;
+    const tgt = e.target;
+    if (tgt && (tgt.id === 'plf-poke-nickname-input' || tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) {
+      return;
+    }
     const k = e.key.toLowerCase();
     const total = POKEMON_ORDER.length;
     if (e.key === 'Escape' || e.key === 'Backspace') {
@@ -2719,27 +3280,35 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     if (e.key === 'ArrowRight' || k === 'd') {
       e.preventDefault();
       selectedIdx = (selectedIdx + 1) % total;
+      selectedDexId = POKEMON_ORDER[selectedIdx];
       syncCardFocus(true);
+      refreshDossierOnly();
       return;
     }
     if (e.key === 'ArrowLeft' || k === 'a') {
       e.preventDefault();
       selectedIdx = (selectedIdx - 1 + total) % total;
+      selectedDexId = POKEMON_ORDER[selectedIdx];
       syncCardFocus(true);
+      refreshDossierOnly();
       return;
     }
     if (e.key === 'ArrowDown' || k === 's') {
       e.preventDefault();
       const cols = detectGridCols();
       selectedIdx = Math.min(total - 1, selectedIdx + cols);
+      selectedDexId = POKEMON_ORDER[selectedIdx];
       syncCardFocus(true);
+      refreshDossierOnly();
       return;
     }
     if (e.key === 'ArrowUp' || k === 'w') {
       e.preventDefault();
       const cols = detectGridCols();
       selectedIdx = Math.max(0, selectedIdx - cols);
+      selectedDexId = POKEMON_ORDER[selectedIdx];
       syncCardFocus(true);
+      refreshDossierOnly();
       return;
     }
     if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
@@ -2792,10 +3361,14 @@ export function createRealtimePokemonCompanions(player, baseX = 380, baseY = 348
     const baseDef = POKEMON_CATALOG[pokeId];
     if (!baseDef) continue;
     const eff = getEffectivePokemonStats(player, pokeId);
+    const displayName = getPokemonDisplayName(player, pokeId);
     const def = {
       ...baseDef,
+      name: displayName,
+      speciesName: baseDef.name,
       hp: eff.hp,
       atk: eff.atk,
+      spd: eff.spd,
       range: eff.range,
       level: eff.level,
     };
@@ -2804,6 +3377,7 @@ export function createRealtimePokemonCompanions(player, baseX = 380, baseY = 348
     const maxCd = Math.max(1.15, 2.2 - (def.spd || 20) * 0.02);
     companions.push({
       pokeId,
+      displayName,
       def,
       level: eff.level,
       xp: eff.xp,
@@ -2982,7 +3556,7 @@ export function stepAndDrawRealtimePokemon(ctx, companions, enemies, dt, timeSec
     drawPokemonSprite(ctx, c.pokeId, c.x, c.y, spriteSize, tSec);
 
     const badgeY = c.y + Math.round(spriteSize * 0.54);
-    const label = c.def.name || c.pokeId;
+    const label = c.displayName || c.def.name || c.pokeId;
     ctx.font = '800 10px "Inter", system-ui, sans-serif';
     const tw = Math.ceil(ctx.measureText(label).width) + 12;
     const bh = 15;

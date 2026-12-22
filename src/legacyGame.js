@@ -115,7 +115,15 @@ import {
   drawPoliceChaseBackdrop,
   drawTetrisBackdrop,
   drawFriendQuestBackdrop,
+  drawAcousticVaultBackdrop,
+  drawLockpickBackdrop,
+  drawMediaMarktBackdrop,
+  drawPlaygroundBackdrop,
+  drawRooftopSkeeBackdrop,
+  drawStreetShootoutBackdrop,
 } from './features/popArtBackdrops.js';
+import { showCenteredResultOverlay } from './ui/centeredResultOverlay.js';
+import { createOverworld3DController, openV3ModelShowcaseModal } from './world/overworld3D.js';
 import { mountReadyOverlay } from './ui/readyOverlay.js';
 import {
   OUTFIT_CATALOG,
@@ -18654,13 +18662,7 @@ function lr(e, t, n) {
           <span id="av-dir" style="color:#fde047; font-weight:700;">1. Bolzen: ↻ RECHTS drehen (→ / D)</span>
           <span id="av-strikes" style="color:#fca5a5;">🚨 Stiller Alarm: 0 / 3 Fehlversuche</span>
         </div>
-        <canvas
-          id="av-canvas"
-          class="minigame-canvas"
-          width="${sr}"
-          height="${cr}"
-          style="max-width:${sr}px; aspect-ratio:${sr} / ${cr};"
-        ></canvas>
+        <div id="av-stage" style="position:relative;max-width:${sr}px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="av-canvas" class="minigame-canvas" width="${sr}" height="${cr}" style="max-width:${sr}px; aspect-ratio:${sr} / ${cr};display:block;"></canvas></div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" id="av-step-left" class="btn">↺ Links [← / A]</button>
@@ -18671,14 +18673,25 @@ function lr(e, t, n) {
         </div>
       </div>
     `;
-      let N = e.querySelector(`#av-canvas`),
+      let _avStage = e.querySelector(`#av-stage`),
+      _avReady = mountReadyOverlay(_avStage, {
+        title: `Akustischer Tresor-Knacker`,
+        badge: `🏦 BANK-TRESOR`,
+        playerColor: `#fbbf24`,
+        playerLabel: `Du: ${t.name}`,
+        controls: [`[← / →] oder [A / D]: Wählrad drehen`, `[LEERTASTE / ENTER]: Bolzen einrasten`],
+        rewardText: `Tresor-Beute nach Öffnen aller 3 Bolzen!`,
+        accentColor: `#fbbf24`,
+      }),
+      _avResultShown = !1,
+      N = e.querySelector(`#av-canvas`),
         P = N.getContext(`2d`),
         I = e.querySelector(`#av-timer`),
         L = e.querySelector(`#av-dir`),
         R = e.querySelector(`#av-strikes`),
         z = e.querySelector(`#av-bolts-tag`),
         B = (e) => {
-          if (g !== `playing`) return;
+          if (g !== `playing` || _avReady?.isWaiting?.()) return;
           ((c = (c + e + 100) % 100), (u = e));
           let t = performance.now() / 1e3;
           (C.push(t), (C = C.filter((e) => t - e <= 0.35)), (S = C.length / 0.35), F.safeTick(c % 10 == 0));
@@ -18793,8 +18806,18 @@ function lr(e, t, n) {
           }
         },
         ne = (e) => {
+          if (_avReady?.isWaiting?.()) return;
           if (g !== `playing`) {
-            ((_ -= e), _ <= 0 && te());
+            if (!_avResultShown) {
+              _avResultShown = !0;
+              showCenteredResultOverlay(_avStage, {
+                won: g === `won`,
+                stampText: g === `won` ? `TRESOR OFFEN!` : `ALARM!`,
+                summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${w}</div>`,
+                exitBtnId: `av-exit-btn`,
+                onExit: () => te(),
+              });
+            }
             return;
           }
           if (((m += e), (d -= e), d <= 0)) {
@@ -18830,15 +18853,7 @@ function lr(e, t, n) {
         },
         re = () => {
           P.clearRect(0, 0, sr, cr);
-          let e = P.createLinearGradient(0, 0, sr, cr);
-          (e.addColorStop(0, `#1e293b`),
-            e.addColorStop(0.5, `#0f172a`),
-            e.addColorStop(1, `#1e293b`),
-            (P.fillStyle = e),
-            P.fillRect(0, 0, sr, cr),
-            (P.strokeStyle = `rgba(255,255,255,0.03)`),
-            (P.lineWidth = 1));
-          for (let e = 8; e < cr; e += 5) (P.beginPath(), P.moveTo(0, e), P.lineTo(sr, e), P.stroke());
+          drawAcousticVaultBackdrop(P, sr, cr, performance.now(), b);
           P.fillStyle = `#475569`;
           for (let e = 24; e < 744; e += 46)
             (P.beginPath(), P.arc(e, 16, 4, 0, Math.PI * 2), P.arc(e, 414, 4, 0, Math.PI * 2), P.fill());
@@ -19148,13 +19163,7 @@ function ur(e, t) {
         <span id="cl-progress" style="color:#10b981; font-weight:700;">🔩 Stifte gesetzt: 0 / ${t.pinsCount}</span>
         <span id="cl-picks" style="color:#fde047; font-weight:700;">🪝Dietriche: ${`🪝`.repeat(i)} (${i})</span>
       </div>
-      <canvas
-        id="cl-canvas"
-        class="minigame-canvas"
-        width="${sr}"
-        height="${cr}"
-        style="max-width:${sr}px; aspect-ratio:${sr} / ${cr};"
-      ></canvas>
+      <div id="cl-stage" style="position:relative;max-width:${sr}px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="cl-canvas" class="minigame-canvas" width="${sr}" height="${cr}" style="max-width:${sr}px; aspect-ratio:${sr} / ${cr};display:block;"></canvas></div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <div style="display:flex; gap:6px;">
           <button type="button" id="cl-prev" class="btn">◀ Stift [← / A]</button>
@@ -19165,7 +19174,18 @@ function ur(e, t) {
       </div>
     </div>
   `;
-  let _ = e.querySelector(`#cl-canvas`),
+  let _clStage = e.querySelector(`#cl-stage`),
+  _clReady = mountReadyOverlay(_clStage, {
+    title: t.headerTitle || `Dietrich-Schlossknacken`,
+    badge: `🔓 SCHLOSS`,
+    playerColor: t.accentColor || `#fde047`,
+    playerLabel: `${t.pinsCount} Stifte knacken`,
+    controls: [`[← / →] oder [A / D]: Stift wählen`, `[↑ / W halten]: Stift anheben`, `[LEERTASTE / ENTER]: Einrasten`],
+    rewardText: `Zutritt & Beute nach Öffnen des Zylinders!`,
+    accentColor: t.accentColor || `#fde047`,
+  }),
+  _clResultShown = !1,
+  _ = e.querySelector(`#cl-canvas`),
     v = _.getContext(`2d`),
     y = e.querySelector(`#cl-timer`),
     b = e.querySelector(`#cl-progress`),
@@ -19267,8 +19287,18 @@ function ur(e, t) {
         _.removeEventListener(`contextmenu`, A));
     },
     N = (e) => {
+      if (_clReady?.isWaiting?.()) return;
       if (s !== `playing`) {
-        ((c -= e), c <= 0 && !n && ((n = !0), M(), t.onComplete(s === `won`, r, i, l)));
+        if (!_clResultShown && !n) {
+          _clResultShown = !0;
+          showCenteredResultOverlay(_clStage, {
+            won: s === `won`,
+            stampText: s === `won` ? `OFFEN!` : `GEBROCHEN!`,
+            summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${s === `won` ? f : l}</div>`,
+            exitBtnId: `cl-exit-btn`,
+            onExit: () => { if (!n) { n = !0; M(); t.onComplete(s === `won`, r, i, l); } },
+          });
+        }
         return;
       }
       if (((o += e), (r -= e), r <= 0)) {
@@ -19294,8 +19324,7 @@ function ur(e, t) {
     },
     P = () => {
       (v.clearRect(0, 0, sr, cr),
-        (v.fillStyle = `#090f1a`),
-        v.fillRect(0, 0, sr, cr),
+        drawLockpickBackdrop(v, sr, cr, performance.now(), t.accentColor || `#fde047`),
         u > 0
           ? ((v.fillStyle = `rgba(239, 68, 68, ${u * 0.3})`), v.fillRect(0, 0, sr, cr))
           : d > 0 && ((v.fillStyle = `rgba(16, 185, 129, ${d * 0.2})`), v.fillRect(0, 0, sr, cr)));
@@ -19717,7 +19746,7 @@ function fr(e, t, n, r) {
                 f >= 100))
             ) {
               U(
-                `KLIRR & KLIMPER! Du hast „${t.label}“ in der Reisetasche angerempelt – der Besitzer packt sofort dein Handgelenk!`
+                `ERTAPPT! Du hast „${t.label}“ in der Reisetasche angerempelt – der Besitzer packt sofort dein Handgelenk!`
               );
               return;
             }
@@ -20821,20 +20850,25 @@ function Nr(e, t, n) {
           <span id="mm-speed" style="color:#cbd5e1;">👟 Tempo: 100%</span>
           <span id="mm-gate-hud" style="color:#10b981; font-weight:700;">🚪 Ausgang: Erst Beute schnappen!</span>
         </div>
-        <canvas
-          id="mm-canvas"
-          class="minigame-canvas"
-          width="${hr}"
-          height="${gr}"
-          style="max-width:${hr}px; aspect-ratio:${hr} / ${gr};"
-        ></canvas>
+        <div id="mm-stage" style="position:relative;max-width:${hr}px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="mm-canvas" class="minigame-canvas" width="${hr}" height="${gr}" style="max-width:${hr}px; aspect-ratio:${hr} / ${gr};display:block;"></canvas></div>
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-secondary);">
           <span>⌨️ <strong>WASD / Pfeiltasten</strong> oder <strong>Maus ziehen/klicken</strong> · Regale blockieren Sichtkegel!</span>
           <span id="mm-loot-icons" style="font-size:13px; color:#f8fafc;">Noch offen: ${s.map((e) => e.emoji).join(` `)}</span>
         </div>
       </div>
     `;
-      let E = e.querySelector(`#mm-canvas`),
+      let _mmStage = e.querySelector(`#mm-stage`),
+      _mmReady = mountReadyOverlay(_mmStage, {
+        title: `MediaMarkt Stealth — ${r.title}`,
+        badge: `🛒 ELEKTRO-RAUB`,
+        playerColor: `#ef4444`,
+        playerLabel: `Du: ${t.name}`,
+        controls: [`[WASD / Pfeile] oder Maus ziehen: Schleichen`, `Regale blockieren Sichtkegel & Kameras!`],
+        rewardText: `Schnappe alle ${s.length} Geräte & ab zum Fluchtwagen!`,
+        accentColor: `#ef4444`,
+      }),
+      _mmResultShown = !1,
+      E = e.querySelector(`#mm-canvas`),
         D = E.getContext(`2d`),
         O = e.querySelector(`#mm-timer`),
         k = e.querySelector(`#mm-bag-tag`),
@@ -20906,8 +20940,18 @@ function Nr(e, t, n) {
           }
         },
         G = (e) => {
+          if (_mmReady?.isWaiting?.()) return;
           if (_ !== `playing`) {
-            ((v -= e), v <= 0 && W());
+            if (!_mmResultShown) {
+              _mmResultShown = !0;
+              showCenteredResultOverlay(_mmStage, {
+                won: _ === `escaped`,
+                stampText: _ === `escaped` ? `ENTKOMMEN!` : (b || `ERTAPPT!`),
+                summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${_ === `escaped` ? `Alle ${s.length} Geräte sicher im Fluchtwagen!` : y}</div>`,
+                exitBtnId: `mm-exit-btn`,
+                onExit: () => W(),
+              });
+            }
             return;
           }
           if (((g += e), (h -= e), h <= 0)) {
@@ -21115,8 +21159,7 @@ function Nr(e, t, n) {
             (D.font = `bold 10.5px "JetBrains Mono", monospace`),
             (D.fillStyle = `#fde047`),
             D.fillText(`HAUSDETEKTIV & VIDEOÜBERWACHUNG AKTIV`, 486, 25),
-            (D.fillStyle = `#222d40`),
-            D.fillRect(_r, yr, 720, 364));
+            D.save(), D.beginPath(), D.rect(_r, yr, 720, 364), D.clip(), drawMediaMarktBackdrop(D, hr, gr, performance.now()), D.restore());
           for (let e = _r; e < vr; e += 36)
             for (let t = yr; t < br; t += 36)
               ((e - _r) / 36 + (t - yr) / 36) % 2 == 0 &&
@@ -23004,7 +23047,7 @@ function Qr(t, n, r) {
             (fe = 0),
             (me = 9),
             F.bump(),
-            Ne(R, L - 26, n.kind === `police_barrier` ? `💥 SPERRE!` : `💥 KRACH!`, `#f87171`),
+            Ne(R, L - 26, n.kind === `police_barrier` ? `💥 SPERRE!` : `💥 KOLLISION!`, `#f87171`),
             P >= p)
           ) {
             Ge(
@@ -23583,7 +23626,7 @@ function yi(e, t, n, r) {
           <span id="pk-timer" style="font-weight:700; color:#fde047;">⏱️ Zeit: ${l.toFixed(1)}s</span>
         </div>
 
-        <canvas id="pk-canvas" class="minigame-canvas" width="${$r}" height="${ei}" style="display:block; margin:0 auto; border-radius:8px; cursor:crosshair;"></canvas>
+        <div id="pk-stage" style="position:relative;max-width:${$r}px;margin:0 auto;border-radius:8px;overflow:hidden;"><canvas id="pk-canvas" class="minigame-canvas" width="${$r}" height="${ei}" style="display:block; margin:0 auto; border-radius:8px; cursor:crosshair;"></canvas></div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <span style="font-size:12px; color:var(--text-secondary);">
@@ -23706,14 +23749,28 @@ function yi(e, t, n, r) {
         (b.disabled = I <= 0),
         (b.style.opacity = I <= 0 ? `0.55` : `1`));
     }
-    function q(e, t, n, i) {
-      c ||
-        ((c = !0),
-        (B = { title: t, sub: n, color: i }),
-        de(performance.now()),
-        (m = setTimeout(() => {
-          f || r(e);
-        }, 950)));
+    let _pkStage = e.querySelector(`#pk-stage`),
+    _pkReady = mountReadyOverlay(_pkStage, {
+      title: `Spielplatz-Aktion: ${n.bratName}`,
+      badge: `🍦 SPIELPLATZ`,
+      playerColor: `#10b981`,
+      playerLabel: `Verstecke dich im Gebüsch vor den Omas!`,
+      controls: [`[WASD / Pfeile]: Laufen`, `[LEERTASTE / E]: Eis-Köder werfen`],
+      rewardText: `Schnappe ${n.bratName} unentdeckt vor Ablauf der Zeit!`,
+      accentColor: `#10b981`,
+    });
+    function q(resObj, t2, n2, i) {
+      if (c) return;
+      c = !0;
+      B = { title: t2, sub: n2, color: i };
+      de(performance.now());
+      showCenteredResultOverlay(_pkStage, {
+        won: !!resObj.caughtChild,
+        stampText: resObj.caughtChild ? `ERWISCHT!` : `ALARM!`,
+        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;"><strong>${t2}</strong><br/>${n2}</div>`,
+        exitBtnId: `pk-exit-btn`,
+        onExit: () => { if (!f) r(resObj); },
+      });
     }
     let te = (e) => {
         (e.key === `ArrowLeft` ||
@@ -23773,7 +23830,7 @@ function yi(e, t, n, r) {
       A += l * Math.min(1, n * 12);
     }
     function oe(e) {
-      if (c) return;
+      if (c || _pkReady?.isWaiting?.()) return;
       if (((R = Math.max(0, R - e)), R <= 0)) {
         (F.bump(),
           q(
@@ -23907,8 +23964,7 @@ function yi(e, t, n, r) {
         (g.fillStyle = `#94a0ad`),
         g.fill(),
         X(g, ai, oi, si, ci, 7),
-        (g.fillStyle = `#3d7a47`),
-        g.fill(),
+        g.save(), g.clip(), drawPlaygroundBackdrop(g, $r, ei, performance.now()), g.restore(),
         (g.strokeStyle = `#141c27`),
         (g.lineWidth = 2.4),
         g.stroke(),
@@ -24418,7 +24474,7 @@ function Ei(t, n, r, i, a) {
           <span id="pe-hull">🛡️ Zustand: 100 %</span>
           <span id="pe-timer">🏁 Flucht-Tor: 18.0s</span>
         </div>
-        <canvas id="pe-canvas" class="minigame-canvas" width="760" height="420" style="aspect-ratio:760 / 420;"></canvas>
+        <div id="pe-stage" style="position:relative;max-width:760px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="pe-canvas" class="minigame-canvas" width="760" height="420" style="aspect-ratio:760 / 420;display:block;"></canvas></div>
         <div style="font-size:14px; color:var(--text-secondary); text-align:center;">
           ⌨️ <strong>WASD / Pfeile</strong> Direkte Vogelperspektive (Hoch/Runter/Links/Rechts) · <strong>W/▲</strong> Vollgas · <strong>S/▼</strong> Brems-Juke · <strong>[SPACE]</strong> Handbremse!
         </div>
@@ -24504,16 +24560,36 @@ function Ei(t, n, r, i, a) {
       },
       oe = (e) => ae.delete(e.key.toLowerCase());
     (window.addEventListener(`keydown`, J), window.addEventListener(`keyup`, oe));
-    function se(e) {
-      l || ((l = !0), (u = e), e ? F.loveFanfare() : F.bump(), setTimeout(() => a({ escaped: e }), 600));
+    let _peStage = t.querySelector(`#pe-stage`),
+    _peReady = mountReadyOverlay(_peStage, {
+      title: `Polizei-Flucht durch München!`,
+      badge: `🚔 VERFOLGUNG`,
+      playerColor: `#38bdf8`,
+      playerLabel: `Entkomme den ${c} Streifenwagen!`,
+      controls: [`[WASD / Pfeile]: Lenken & Gas/Bremse`, `[LEERTASTE]: Handbremse-Drift`],
+      rewardText: `Erreiche das Flucht-Tor mit Zustand > 0 %!`,
+      accentColor: `#38bdf8`,
+    });
+    function se(esc) {
+      if (l) return;
+      l = !0;
+      u = esc;
+      esc ? F.loveFanfare() : F.bump();
+      showCenteredResultOverlay(_peStage, {
+        won: !!esc,
+        stampText: esc ? `ENTKOMMEN!` : `GESCHNAPPT!`,
+        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${esc ? `Du hast die Streifenwagen abgehängt!` : `Dein Fluchtwagen hat schlappgemacht.`}</div>`,
+        exitBtnId: `pe-exit-btn`,
+        onExit: () => a({ escaped: esc }),
+      });
     }
     function ce(e) {
-      ((T = Math.max(0, T - e)), (O = 0.28), F.bump(), ne(_, v - 28, `KRACH!`, `#f87171`), T <= 0 && se(!1));
+      ((T = Math.max(0, T - e)), (O = 0.28), F.bump(), ne(_, v - 28, `-${e} %`, `#f87171`), T <= 0 && se(!1));
     }
     let le = performance.now();
     function ue(e) {
       let t = Math.min(0.05, (e - le) / 1e3);
-      if (((le = e), !l)) {
+      if (((le = e), !l && !_peReady?.isWaiting?.())) {
         ((E += t), O > 0 && (O -= t), j > 0 && (j -= t));
         let n = 0;
         ((ae.has(`arrowleft`) || ae.has(`a`)) && --n, (ae.has(`arrowright`) || ae.has(`d`)) && (n += 1));
@@ -24885,7 +24961,7 @@ function Di(e, t, n, r, i, a) {
           <span id="pf-enemies">${f} ${a} übrig: ${d}</span>
           <span>🔫 Waffe: ${u.shortName}</span>
         </div>
-        <canvas id="pf-canvas" class="minigame-canvas" width="760" height="420" style="aspect-ratio:760 / 420;"></canvas>
+        <div id="pf-stage" style="position:relative;max-width:760px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="pf-canvas" class="minigame-canvas" width="760" height="420" style="aspect-ratio:760 / 420;display:block;"></canvas></div>
         <div style="font-size:14.5px; color:var(--text-secondary); text-align:center;">
           ⌨️ <strong>A / D</strong> oder <strong>◀ / ▶</strong>: Laufen & Deckung · <strong>LEERTASTE / ENTER</strong>: Senkrecht nach oben feuern!
         </div>
@@ -24956,12 +25032,23 @@ function Di(e, t, n, r, i, a) {
         (e.preventDefault(), N());
       };
     (window.addEventListener(`keydown`, P), window.addEventListener(`keyup`, I), p.addEventListener(`mousedown`, L));
-    function R(e) {
+    function R(wonFlag) {
       if (r) return;
       r = !0;
-      let loot = e ? resolveJackpotLoot(D.filter((en) => en.isJackpot && en.hp <= 0), t, de) : { bonusCash: 0, lootedWeapons: [] };
-      e ? F.loveFanfare() : F.bump();
-      setTimeout(() => o({ wonFight: e, bonusCash: loot.bonusCash, lootedWeapons: loot.lootedWeapons }), 650);
+      let loot = wonFlag ? resolveJackpotLoot(D.filter((en) => en.isJackpot && en.hp <= 0), t, de) : { bonusCash: 0, lootedWeapons: [] };
+      wonFlag ? F.loveFanfare() : F.bump();
+      const _pfHost = (typeof p !== 'undefined' && p?.parentElement) ? p.parentElement : document.querySelector('#pf-stage');
+      if (_pfHost) {
+        showCenteredResultOverlay(_pfHost, {
+          won: !!wonFlag,
+          stampText: wonFlag ? `SIEG!` : `ÜBERWÄLTIGT`,
+          summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Gefecht gewonnen!${loot.bonusCash > 0 ? ` Bonus-Beute: +${loot.bonusCash} €` : ``}` : `Du musstest dich zurückziehen.`}</div>`,
+          exitBtnId: `pf-exit-btn`,
+          onExit: () => o({ wonFight: wonFlag, bonusCash: loot.bonusCash, lootedWeapons: loot.lootedWeapons }),
+        });
+      } else {
+        o({ wonFight: wonFlag, bonusCash: loot.bonusCash, lootedWeapons: loot.lootedWeapons });
+      }
     }
     function z(e) {
       if (
@@ -25556,7 +25643,7 @@ function Mi(e, t, n, r, i = 0) {
               let t = d >= e.y + e.h / 2 ? 1 : -1;
               ((d = Math.max(90, Math.min(445, d + t * 32))),
                 F.bump(),
-                (y = `💥 KRACH!! Zu viel in der Rollküche – ALLE SCHUBLADEN GLEITEN AUF & SIE KIPPT NACH VORNE! (2s benommen!)`));
+                (y = `💥 ÜBERLADEN! Zu viel in der Rollküche – ALLE SCHUBLADEN GLEITEN AUF & SIE KIPPT NACH VORNE! (2s benommen!)`));
             } else y = `⚠️ „${e.label}“ ist schon randvoll – such ein anderes Versteck!`;
             break;
           }
@@ -26145,7 +26232,7 @@ function zi(e, t, n, r) {
           <span id="gta-hull">🛡️ Zustand: 100 %</span>
           <span id="gta-speed">⚡ ${o.shortName}</span>
         </div>
-        <canvas id="gta-canvas" class="minigame-canvas" width="760" height="430" style="aspect-ratio:760 / 430;"></canvas>
+        <div id="gta-stage" style="position:relative;max-width:760px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="gta-canvas" class="minigame-canvas" width="760" height="430" style="aspect-ratio:760 / 430;display:block;"></canvas></div>
         <div style="font-size:14px; color:var(--text-secondary); text-align:center;">
           ⌨️ <strong>WASD / Pfeiltasten</strong>: Direkte Steuerung aus der Vogelperspektive (▲ Oben · ▼ Unten · ◀ Links · ▶ Rechts) · <strong>LEERTASTE</strong>: Hupe!
         </div>
@@ -26174,21 +26261,35 @@ function zi(e, t, n, r) {
       oe = (e) => ae.delete(e.key.toLowerCase());
     (window.addEventListener(`keydown`, J), window.addEventListener(`keyup`, oe));
     let se = null;
-    function ce(e, t = ``) {
+    let _gtaStage = e.querySelector(`#gta-stage`),
+    _gtaReady = mountReadyOverlay(_gtaStage, {
+      title: i.title || `Top-Down-Drift`,
+      badge: `🏎️ DRIFT-ETAPPE`,
+      playerColor: i.accent || `#38bdf8`,
+      playerLabel: `${o.shortName} · 3 Checkpoints erreichen`,
+      controls: [`[WASD / Pfeile]: Fahren`, `[LEERTASTE]: Hupe (Passanten warnen!)`],
+      rewardText: `Erreiche alle 3 Etappen vor Ablauf der Zeit!`,
+      accentColor: i.accent || `#38bdf8`,
+    });
+    function ce(wonFlag, reason = ``) {
       if (I) return;
-      ((I = !0), (L = e), (R = t), e ? F.loveFanfare() : F.stealthAlert());
+      ((I = !0), (L = wonFlag), (R = reason), wonFlag ? F.loveFanfare() : F.stealthAlert());
       let n = w / y.length,
-        i = e ? Math.min(1, 0.75 + (E / 38) * 0.25) : Math.min(0.6, n * 0.55);
-      se = window.setTimeout(() => {
-        j || r({ won: e, performanceRatio: Number(i.toFixed(2)), reasonIfFailed: e ? void 0 : t });
-      }, 900);
+        ratio = wonFlag ? Math.min(1, 0.75 + (E / 38) * 0.25) : Math.min(0.6, n * 0.55);
+      showCenteredResultOverlay(_gtaStage, {
+        won: !!wonFlag,
+        stampText: wonFlag ? `ZIEL ERREICHT!` : `ABBRUCH`,
+        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Alle 3 Etappen sauber gemeistert!` : reason}</div>`,
+        exitBtnId: `gta-exit-btn`,
+        onExit: () => { if (!j) r({ won: wonFlag, performanceRatio: Number(ratio.toFixed(2)), reasonIfFailed: wonFlag ? void 0 : reason }); },
+      });
     }
     let le = performance.now();
     function ue(e) {
       let r = Math.min(0.05, (e - le) / 1e3);
       le = e;
       let o = Math.hypot(g, _);
-      if (!I) {
+      if (!I && !_gtaReady?.isWaiting?.()) {
         ((E -= r),
           E <= 0 && ((E = 0), ce(!1, `Die Zeit ist abgelaufen, bevor du das Ziel erreicht hast!`)),
           D > 0 && (D -= r),
@@ -33830,7 +33931,7 @@ var Jo = {
         `Patrick: „Bumper-Gaudi vom Allerfeinsten! Weiter draufhalten!“`,
       ],
       multiballLine: `🥨 LEBKUCHENHERZ-MULTIBALL! JETZT FLIEGEN DIE KUGELN DURCHS ZELT!`,
-      jackpotLine: `🔔 BING-BING-BING! FESTZELT-GLOCKEN-JACKPOT GEKNACKT!`,
+      jackpotLine: `🔔 FESTZELT-GLOCKEN-JACKPOT GEKNACKT!`,
       winLine: `„Wiesn-König an den Flipperfingern! Die Hauptgewinn-Marken gehören dir!“`,
       chordFreqs: [392, 493.88, 587.33, 783.99],
     },
@@ -38763,7 +38864,7 @@ function Bc(e, t, n) {
           <span id="rd-sub" style="color:#38bdf8;">Kugeln übrig: ${f} · Zielen [A/D] + Power [SPACE]</span>
           <span id="rd-timer" style="color:#fda4af;">⏱️ ${k.toFixed(1)}s</span>
         </div>
-        <canvas id="rd-canvas" class="minigame-canvas"></canvas>
+        <div id="rd-stage" style="position:relative;max-width:${wc}px;margin:0 auto;border-radius:10px;overflow:hidden;"><canvas id="rd-canvas" class="minigame-canvas"></canvas></div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; gap:6px;">
             <button type="button" id="rd-left-btn" class="btn">◀ Spur Links [A / ←]</button>
@@ -38900,6 +39001,17 @@ function Bc(e, t, n) {
           { label: `250`, pts: 250, rx: 0, ry: 22, rad: 48, color: `#f59e0b`, jackpot: !1 },
           { label: `100`, pts: 100, rx: 0, ry: 16, rad: 88, color: `#38bdf8`, jackpot: !1 },
         ],
+        _rdStage = e.querySelector(`#rd-stage`),
+        _rdReady = mountReadyOverlay(_rdStage, {
+          title: `Sunset Rooftop Skee-Ball`,
+          badge: `🍹 ROOFTOP-DATE`,
+          playerColor: `#f472b6`,
+          playerLabel: `Ziel: 700+ Date-Punkte`,
+          controls: [`[A / D]: Zielen`, `[LEERTASTE halten & loslassen]: Wurf-Power`],
+          rewardText: `+❤️ & Perfekt-Bonus beim 500er Herz-Jackpot!`,
+          accentColor: `#f472b6`,
+        }),
+        _rdResultShown = !1,
         ae = () => {
           c !== `done` && ((c = `done`), (l = d + p >= 700), (u = 1.15), l ? F.loveFanfare() : F.bump());
         },
@@ -38907,8 +39019,18 @@ function Bc(e, t, n) {
           A += e;
           for (let t of O)
             ((t.x += t.vx * e), (t.y += t.vy * e), (t.vy += 360 * e), (t.rot += t.vrot * e), (t.life -= e));
-          if (((O = O.filter((e) => e.life > 0)), D > 0 && (D -= e), w > 0 && (w -= e), c === `done`)) {
-            ((u -= e), u <= 0 && re());
+          if (((O = O.filter((e) => e.life > 0)), D > 0 && (D -= e), w > 0 && (w -= e), _rdReady?.isWaiting?.())) return;
+          if (c === `done`) {
+            if (!_rdResultShown) {
+              _rdResultShown = !0;
+              showCenteredResultOverlay(_rdStage, {
+                won: l,
+                stampText: l ? `TRAUM-DATE!` : `KNAPP VORBEI`,
+                summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">Mixology +${d} Pkt · Skee-Ball +${p} Pkt = <strong>${d + p} Punkte</strong></div>`,
+                exitBtnId: `rd-exit-btn`,
+                onExit: () => re(),
+              });
+            }
             return;
           }
           if (((k -= e), k <= 0)) {
@@ -38972,7 +39094,7 @@ function Bc(e, t, n) {
           ((L.textContent = `💖 Date-Punkte: ${t} / 700`), (z.textContent = `⏱️ ${k.toFixed(1)}s`));
         },
         oe = () => {
-          (P.resetTransform(), Fc(I, wc, Tc, `bg_rooftop`, 0.36, `#4c1d95`, `#0f172a`));
+          (P.resetTransform(), drawRooftopSkeeBackdrop(I, wc, Tc, performance.now()));
           let e = I.createLinearGradient(0, 0, 0, Tc);
           (e.addColorStop(0, `rgba(244, 114, 182, 0.22)`),
             e.addColorStop(0.5, `rgba(251, 146, 60, 0.14)`),
@@ -41051,7 +41173,7 @@ function qc(e, t, n) {
                 (t.xOffset = r * 18),
                 (e.superMeter = Math.min(100, e.superMeter + 18)),
                 F.bump(),
-                T(`🥊 POW!`, `#fbbf24`));
+                T(`🥊 KONTER!`, `#fbbf24`));
           else {
             let n = t.action === `block`,
               i = n ? 21 : 16;
@@ -44978,14 +45100,23 @@ function _l(e, t, n) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px 14px 12px; gap:8px;">
-        <canvas id="jk-canvas" class="minigame-canvas" style="width:100%; max-width:${t}px; aspect-ratio:${t} / 348; border:3px solid #020617; border-radius:12px; display:block; margin:0 auto; cursor:ew-resize;"></canvas>
+        <div id="jk-stage" style="position:relative;max-width:${t}px;margin:0 auto;border-radius:12px;overflow:hidden;"><canvas id="jk-canvas" class="minigame-canvas" style="width:100%; max-width:${t}px; aspect-ratio:${t} / 348; border:3px solid #020617; border-radius:12px; display:block; margin:0 auto; cursor:ew-resize;"></canvas></div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <span id="jk-msg" style="font-size:14.5px; font-weight:800; color:#a5f3fc;">${f}</span>
           <button type="button" id="jk-drop-btn" class="btn btn-primary" style="padding:7px 18px; font-size:15px; font-weight:900;">🔊 BASS-DROP! [SPACE]</button>
         </div>
       </div>
     `;
-    let g = e.querySelector(`#jk-canvas`),
+    let _jkReady = mountReadyOverlay(e.querySelector(`#jk-stage`), {
+      title: `Gleis 44 · Jakls Bass-Synchronizer`,
+      badge: `🎧 CLUB-DJ`,
+      playerColor: `#22d3ee`,
+      playerLabel: `4 synchronisierte Bass-Drops landen!`,
+      controls: [`[A / D] oder Maus ziehen: Crossfader in türkise Zone`, `[LEERTASTE / ENTER] auf TAKT 4: DROP!`],
+      rewardText: `+❤️ & Gleis-44 Ehren-Set mit Jakl!`,
+      accentColor: `#22d3ee`,
+    }),
+    g = e.querySelector(`#jk-canvas`),
       _ = g.getContext(`2d`),
       v = e.querySelector(`#jk-drops`),
       y = e.querySelector(`#jk-time`),
@@ -45060,7 +45191,9 @@ function _l(e, t, n) {
       j = (e) => {
         if (r || p) return;
         let n = Math.min(0.05, (e - E) / 1e3);
-        ((E = e), (d = Math.max(0, d - n)), (u = Math.max(0, u - n * 2.4)));
+        E = e;
+        if (_jkReady?.isWaiting?.()) { sl(g, _, t, 348); drawFriendQuestBackdrop(_, t, 348, `club_dj`, e); T = requestAnimationFrame(j); return; }
+        ((d = Math.max(0, d - n)), (u = Math.max(0, u - n * 2.4)));
         let i = (m.has(`arrowright`) || m.has(`d`) ? 1 : 0) - (m.has(`arrowleft`) || m.has(`a`) ? 1 : 0);
         ((a = ol(a + i * 0.85 * n)), (o = ol(o + Math.sin(e / 900) * 0.12 * n)));
         let x = s;
@@ -45077,8 +45210,8 @@ function _l(e, t, n) {
           return;
         }
         (sl(g, _, t, 348),
-          (_.fillStyle = u > 0.1 ? `#083344` : `#050811`),
-          _.fillRect(0, 0, t, 348),
+          drawFriendQuestBackdrop(_, t, 348, `club_dj`, e),
+          u > 0.1 && ((_.fillStyle = `rgba(34,211,238,${u * 0.25})`), _.fillRect(0, 0, t, 348)),
           (_.strokeStyle = `rgba(34, 211, 238, ${0.22 + u * 0.55})`),
           (_.lineWidth = 3));
         for (let n = 0; n < 5; n++)
@@ -45158,8 +45291,6 @@ function vl(e, t, n, r) {
       return pl(e, n, r);
     case `nessi_pasteis`:
       return ml(e, n, r);
-    case `adrian_style`:
-      return hl(e, n, r);
     case `carina_alarm`:
       return gl(e, n, r);
     case `jakl_gleis44`:
@@ -50131,8 +50262,7 @@ function Ru(t, n) {
     case `careteria`: {
       let e = Math.round(180 * l),
         t = Yl(r),
-        n = (r.completedSpecialQuests ?? []).includes(`nessi_pasteis`),
-        i = (r.completedSpecialQuests ?? []).includes(`adrian_style`);
+        n = (r.completedSpecialQuests ?? []).includes(`nessi_pasteis`);
       u = [
         {
           id: `play_debate_careteria`,
@@ -50227,23 +50357,6 @@ function Ru(t, n) {
           cutsceneOneLiner: `„Ofen auf 250 Grad, Zimtstreuer bereit – wir holen Lissabon nach München!“`,
           disabled: false && r.energy < 14,
           customChallenge: { type: `friend_quest`, questId: `nessi_pasteis` },
-        },
-        {
-          id: `quest_adrian_style`,
-          activityId: `quest_adrian_style`,
-          title: i
-            ? `🕶️ Adrians Style- & Takt-Coaching (Auffrischen)`
-            : `🕶️ FREUNDE-MISSION: Adrians Style- & Takt-Check`,
-          desc: `Feinschliff für Auftreten, Timing & Charisma bei Espresso!`,
-          tag: `-14 En. · 🎮 ADRIAN`,
-          badges: [
-            { text: `⚡ -14 En.`, tone: `neutral` },
-            { text: `✨ +10 Charme`, tone: `ocean` },
-            { text: `❤️ +220 & +150 €`, tone: `emerald` },
-          ],
-          cutsceneOneLiner: `„Kragen richten, Schultern locker – Adrian macht dich bereit fürs Rampenlicht!“`,
-          disabled: false && r.energy < 14,
-          customChallenge: { type: `friend_quest`, questId: `adrian_style` },
         },
         {
           id: `helmut_tribute`,
@@ -52519,7 +52632,7 @@ function Uu(e, t, n, r = !0) {
         return {
           speaker: i.name,
           portrait: i.portrait,
-          headline: `💥 KRACH! Rollküche nach vorne gekippt!`,
+          headline: `💥 ÜBERGEWICHT! Rollküche nach vorne gekippt!`,
           text: `Alle Schubladen auf einmal offen – 0 Punkte!`,
         };
       {
@@ -53822,31 +53935,6 @@ function Uu(e, t, n, r = !0) {
           portrait: `nessi`,
           headline: `🥧✨ NESSIS PASTÉIS DE NATA PERFEKT! (100 % En., +130 € 💚 & +${hu(e, i, 245)} ❤️)`,
           text: `Knuspriger Blätterteig, karamellisierter Pudding und Zimtduft wie in Lissabon!`,
-        }
-      );
-    case `quest_adrian_style`:
-      if (((i.energy = Math.max(0, i.energy - 14)), !r))
-        return (
-          (i.stats.charme = Math.min(100, i.stats.charme + 3)),
-          {
-            speaker: `Adrian`,
-            portrait: `adrian`,
-            headline: `🕶️ Guter Look (+3 Charme), aber der Blitz saß noch nicht ganz!`,
-            text: `Adrian richtet den Kragen: „Gleich nochmal vors Objektiv!“`,
-          }
-        );
-      {
-        let e = (i.completedSpecialQuests ??= []);
-        e.includes(`adrian_style`) || e.push(`adrian_style`);
-      }
-      return (
-        (i.stats.charme = Math.min(100, i.stats.charme + 10)),
-        (i.cleanMoney += 150),
-        {
-          speaker: `Adrian`,
-          portrait: `adrian`,
-          headline: `🕶️📸 COVER-SHOOTING MIT ADRIAN! (+10 Charme, +150 € 💚 & +${hu(e, i, 220)} ❤️)`,
-          text: `„10 von 10 Gala-Vibes – mit dem Auftritt schmilzt ganz München dahin!“`,
         }
       );
     case `quest_oma_thea`:
@@ -64013,6 +64101,7 @@ function hf() {
 
           <div class="top-utility-btns">
             <button id="top-poke-hud" class="top-pill-btn" title="Poké-Inventar &amp; Pokédex öffnen">🔴 0 · 🔵 0</button>
+            <button id="btn-3d-cam" class="top-pill-btn" title="Kamerawinkel wechseln: 3D-Schrägblick / Verfolger / Vogelblick / 2D [B]">🧊 3D-Schräg [B]</button>
             <button id="btn-closeup" class="top-pill-btn" title="Bis auf 380 % direkt auf Tobi & Anni auf der Straße heranzoomen [+]">🔍 Nahzoom [+]</button>
             <button id="btn-fullmap" class="top-pill-btn" title="Komplette Weltkarte live ein-/auszoomen [V]">🌍 Karte [V]</button>
             <button id="btn-music" class="top-pill-btn" title="Synthwave/Techno-Groove an/aus [K]">🎵 Musik [K]</button>
@@ -64061,6 +64150,31 @@ function hf() {
       },
     })),
     zd.start(),
+    (window._plfOpen3DShowcase = openV3ModelShowcaseModal),
+    (window._plf3D?.destroy?.(),
+    window._plf3D = createOverworld3DController(document.querySelector(`#overworld-canvas`), () => zd, {
+      getState: () => $,
+      getWorldSim: () => cd,
+      getBuildings: () => ee,
+      getResidentialHouses: () => _plfGetResidentialHouses(),
+      getVehicles: () => oe,
+      tryPokemonClick: (wx, wy) => {
+        if (!$) return false;
+        const _wp = findWildPokemonAtWorldPos($, wx, wy, 1.1);
+        if (_wp) { _plfLaunchPokemonCatch(_wp); return true; }
+        return false;
+      },
+      tryResidentialClick: (tx, ty) => {
+        if (!$) return false;
+        const _h = _plfGetResidentialHouses().find((x) => x.tileX === tx && x.tileY === ty);
+        if (_h) { _plfOpenResidentialHouse(_h); return true; }
+        return false;
+      },
+    }),
+    window._plf3D?.start?.()),
+    document.querySelector(`#btn-3d-cam`)?.addEventListener(`click`, () => {
+      (window._plf3D?.cycleMode?.(), $?.soundEnabled && F.click());
+    }),
     document.querySelector(`#btn-closeup`)?.addEventListener(`click`, () => {
       (zd?.zoomIn(), $?.soundEnabled && F.click());
     }),
@@ -64078,7 +64192,7 @@ function hf() {
     }),
     document.querySelector(`#btn-rules`)?.addEventListener(`click`, () => Lf()),
     document.querySelector(`#btn-menu`)?.addEventListener(`click`, () => {
-      ($ && gu($), F.stopMusic(), (Jd = `home`), ff());
+      ($ && gu($), window._plf3D?.destroy?.(), (window._plf3D = null), F.stopMusic(), (Jd = `home`), ff());
     }),
     vf());
 }

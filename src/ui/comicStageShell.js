@@ -141,6 +141,10 @@ export function mountComicStageShell(
 
   function onFinishKeyDown(e) {
     if (destroyed || !resultShown || exitTriggered) return;
+    const tgt = e.target;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)) {
+      return;
+    }
     const key = e.key;
     if (key === 'Enter' || key === ' ' || key === 'Escape') {
       e.preventDefault();

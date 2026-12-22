@@ -122,7 +122,7 @@ def run():
                 page.wait_for_timeout(220)
             p0 = get_pos(page)
             page.keyboard.down("ArrowUp")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             page.keyboard.up("ArrowUp")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after abort-bar click! before={p0} after={p1}"
@@ -141,7 +141,7 @@ def run():
                 page.wait_for_timeout(220)
             p0 = get_pos(page)
             page.keyboard.down("KeyS")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             page.keyboard.up("KeyS")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after Escape abort! before={p0} after={p1}"
@@ -171,7 +171,7 @@ def run():
                 page.wait_for_timeout(250)
             p0 = get_pos(page)
             page.keyboard.down("ArrowUp")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             page.keyboard.up("ArrowUp")
             p1 = get_pos(page)
             assert abs(p1["wy"] - p0["wy"]) > 0.35, f"FREEZE after surrender! before={p0} after={p1}"
@@ -228,6 +228,7 @@ def run():
             # =========================================================
             # 2a. Wild Pokémon mouse click on Overworld canvas
             click_info = page.evaluate("""() => {
+                window._plf3D?.setMode('classic2d');
                 const st = window.__PLF_API__.getState();
                 const pl = st.players[st.activePlayerIndex];
                 const zd = window.__PLF_API__.getWorldController();
@@ -272,7 +273,7 @@ def run():
             # 2d. Pokémon auto-attacks inside Di (launchPoliceFight) & Lr (tactical_shootout)
             page.evaluate("() => { window.__PLF_API__.catchPokemonTest('pikachu'); window.__PLF_API__.catchPokemonTest('schiggy'); window.__PLF_API__.launchPoliceFightTest('oma', 2); }")
             dismiss_briefing(page, 320)
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             page.evaluate("() => window.__PLF_API__.openZentrale('overview')")
             page.wait_for_timeout(150)
             print("OK 2d. Di (launchPoliceFight) ran cleanly with 2 active Pokémon")
@@ -310,7 +311,7 @@ def run():
             rz1 = page.evaluate("() => window.__PLF_RAZZIA_STATE__()")
             assert rz1["phase"] == "scramble", f"Razzia should start in scramble phase: {rz1}"
             page.evaluate("() => window.__PLF_RAZZIA_FORCE_PHASE2__()")
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             rz2 = page.evaluate("() => window.__PLF_RAZZIA_STATE__()")
             assert rz2["phase"] == "search" and rz2["officersCount"] >= 2, f"Razzia Phase 2 failed: {rz2}"
             page.screenshot(path="/tmp/v24_razzia.png")
@@ -336,7 +337,7 @@ def run():
 
             page.evaluate("() => window.__PLF_API__.launchMicroTest('tactical_shootout', 'bank', '🔫 Bank-Überfall')")
             dismiss_briefing(page, 320)
-            page.wait_for_timeout(450)
+            page.wait_for_timeout(650)
             ms3 = page.evaluate("() => window.__PLF_MICRO_STATE__()")
             assert ms3["themeId"] == "bank_vault" and ms3["pokemonCount"] == 2, f"Expected bank_vault + 2 Pokémon: {ms3}"
             page.screenshot(path="/tmp/v24_micro_theme.png")

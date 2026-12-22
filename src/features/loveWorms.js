@@ -152,7 +152,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
   const closeBrief = showBriefing(
     container,
     {
-      title: '💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!',
+      title: '💥 KAIMAUER-GEFECHT: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!',
       subtitle: `1280×600 Zerstörbare Welten · 4-Fraktionen-Artillerie-Chaos · Fallschirm-Waffen-Kisten!`,
       icon: '🎯',
       goal: 'Besiege dein Gegenüber und <strong>2 zufällige NPC-Gangs</strong> in einer <strong>riesigen zerstörbaren Arena</strong>! <strong>Wichtig:</strong> <em>Fäuste &amp; Nahkampfwaffen können NICHT schießen</em> – spring oder lauf nah ran für einen harten Schwinger ODER schnapp dir eine <strong>🔫 Waffen-Kiste vom Himmel</strong>!',
@@ -684,7 +684,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       container.innerHTML = `
         <div class="modal-header" style="padding:8px 14px; gap:10px; flex-wrap:wrap;">
           <div>
-            <h2 style="font-size:17px; color:#fbbf24; margin:0;">💥 KAIMAUER-KRACH: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!</h2>
+            <h2 style="font-size:17px; color:#fbbf24; margin:0;">💥 KAIMAUER-GEFECHT: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!</h2>
             <span id="wm-sub-hint" style="font-size:12px; color:var(--text-secondary);">
               1280×600 Arena · 4-Fraktionen-Artillerie · ${chosenNpcFactions[0].name} &amp; ${chosenNpcFactions[1].name}
             </span>

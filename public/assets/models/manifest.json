@@ -1,0 +1,50 @@
+{
+  "version": "3.0.0",
+  "models": {
+    "tobi": {
+      "modelId": "tobi",
+      "file": "./assets/models/tobi.glb",
+      "sizeBytes": 5152124,
+      "polyTarget": 18000,
+      "tripoModel": "P2-20260801",
+      "mode": "multiview_to_model",
+      "creditsConsumed": 110,
+      "costUsd": "1.10",
+      "generatedAt": "2026-12-22T19:05:00.608Z"
+    },
+    "anni": {
+      "modelId": "anni",
+      "file": "./assets/models/anni.glb",
+      "sizeBytes": 5400904,
+      "polyTarget": 18000,
+      "tripoModel": "P2-20260801",
+      "mode": "multiview_to_model",
+      "creditsConsumed": 110,
+      "costUsd": "1.10",
+      "generatedAt": "2026-12-22T19:07:11.075Z"
+    },
+    "ford_mustang": {
+      "modelId": "ford_mustang",
+      "file": "./assets/models/ford_mustang.glb",
+      "sizeBytes": 5259620,
+      "polyTarget": 18000,
+      "tripoModel": "P2-20260801",
+      "mode": "multiview_to_model",
+      "creditsConsumed": 110,
+      "costUsd": "1.10",
+      "generatedAt": "2026-12-22T19:07:41.978Z"
+    },
+    "vw_eos": {
+      "modelId": "vw_eos",
+      "file": "./assets/models/vw_eos.glb",
+      "sizeBytes": 4640400,
+      "polyTarget": 18000,
+      "tripoModel": "P2-20260801",
+      "mode": "multiview_to_model",
+      "creditsConsumed": 110,
+      "costUsd": "1.10",
+      "generatedAt": "2026-12-22T19:07:57.171Z"
+    }
+  },
+  "updatedAt": "2026-12-22T19:07:57.171Z"
+}

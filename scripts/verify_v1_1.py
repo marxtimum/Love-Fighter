@@ -39,9 +39,10 @@ try:
             const wi = api.getWeaponImages();
             const b = api.getBuildings();
             const gc = api.getGangCatalog();
-            const missingImg = wo.filter(id => !wi[id] || !wi[id].startsWith('data:image/'));
+            const isValidImg = (u) => typeof u === 'string' && u.length > 4 && (u.startsWith('data:image/') || u.startsWith('./') || u.startsWith('/') || u.startsWith('assets/') || u.startsWith('portraits/') || u.startsWith('http'));
+            const missingImg = wo.filter(id => !isValidImg(wi[id]));
             const missingDef = wo.filter(id => !w[id] || typeof w[id].range !== 'number');
-            const missingPortrait = Object.keys(gc).filter(id => !gc[id].portrait || !gc[id].portrait.startsWith('data:image/'));
+            const missingPortrait = Object.keys(gc).filter(id => !isValidImg(gc[id].portrait));
             const strand = b.find(x => x.id === 'strand_waffen');
             const rotCounts = ['hafenpub','festival','mcfit','schmuggel_bucht','strand_waffen','oktoberfest'].map(loc => [loc, api.getLocationRecruits(loc, 1).length, api.getLocationRecruits(loc, 2).map(r => r.id).join(',')]);
             return {

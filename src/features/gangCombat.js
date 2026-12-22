@@ -4,7 +4,7 @@ import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META
 import { getActiveSquad, ensureGangRoster, GANG_CATALOG } from './gangCatalog.js';
 import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs.js';
 import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
-import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks, getEffectivePokemonStats } from '../core/pokemonSystem.js';
+import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks, getEffectivePokemonStats, getPokemonDisplayName } from '../core/pokemonSystem.js';
 import { launchPokemonGbaBattle } from './pokemonGbaBattle.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -246,6 +246,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       (cell) => !units.some((u) => u.col === cell.col && u.row === cell.row)
     ) || { col: 0, row: (4 + pIdx) % ROWS };
     const eff = getEffectivePokemonStats(player, pokeId);
+    const displayName = getPokemonDisplayName(player, pokeId);
     const pokeMaxHp = Math.round((eff.hp || def.hp || 95) * hotelBuff.hpMult);
     units.push({
       id: `poke_${pokeId}_${pIdx}`,
@@ -254,8 +255,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       isPokemon: true,
       pokeId,
       pokeDef: def,
-      name: def.name,
-      shortName: def.name,
+      name: displayName,
+      shortName: displayName,
       kind: 'pokemon',
       weaponId: 'faust',
       kraft: Math.round((eff.atk || def.atk || 22) * 2.1),
@@ -702,7 +703,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
     if (!target) {
       addPopup(u.col, u.row, `${def.emoji} ${def.moveName}!`, col);
-      logText = `${def.emoji} ${def.name} setzt ${def.moveName} ein!`;
+      logText = `${def.emoji} ${u.shortName} setzt ${def.moveName} ein!`;
       finishSpecial();
       return;
     }
@@ -715,7 +716,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             target.stunTurns = 1;
             addPopup(target.col, target.row, '⚡ BETÄUBT!', '#facc15');
           }
-          logText = `⚡ ${def.name} trifft ${target.shortName} mit ${def.moveName} — betäubt!`;
+          logText = `⚡ ${u.shortName} trifft ${target.shortName} mit ${def.moveName} — betäubt!`;
           break;
         }
         case 'shield_push': {
@@ -729,7 +730,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             playerUnit.shield = (playerUnit.shield || 0) + 15;
             addPopup(playerUnit.col, playerUnit.row, '🛡️ +15', '#38bdf8');
           }
-          logText = `💧 ${def.name} nutzt ${def.moveName}: Rückstoß & +15 Wasserschild!`;
+          logText = `💧 ${u.shortName} nutzt ${def.moveName}: Rückstoß & +15 Wasserschild!`;
           break;
         }
         case 'pierce_confuse': {
@@ -739,7 +740,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             if (Math.random() < 0.55) target.stunTurns = 1;
             addPopup(target.col, target.row, 'VERWIRRT!', '#c084fc');
           }
-          logText = `👻 ${def.name} durchdringt Deckung mit ${def.moveName}!`;
+          logText = `👻 ${u.shortName} durchdringt Deckung mit ${def.moveName}!`;
           break;
         }
         case 'burn': {
@@ -749,7 +750,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             target.burnTurns = 2;
             addPopup(target.col, target.row, '🔥 BRENNT!', '#f97316');
           }
-          logText = `🔥 ${def.name} setzt ${def.moveName} ein — Nachbrand aktiv!`;
+          logText = `🔥 ${u.shortName} setzt ${def.moveName} ein — Nachbrand aktiv!`;
           break;
         }
         case 'root_heal': {
@@ -762,7 +763,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             wounded.hp = Math.min(wounded.maxHp, wounded.hp + 18);
             addPopup(wounded.col, wounded.row, '+18 HP', '#4ade80');
           }
-          logText = `🌿 ${def.name} fesselt mit ${def.moveName} & heilt das Team!`;
+          logText = `🌿 ${u.shortName} fesselt mit ${def.moveName} & heilt das Team!`;
           break;
         }
         case 'morale': {
@@ -772,7 +773,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             addPopup(a.col, a.row, '+12 HP', '#fde047');
           }
           if (playerUnit) playerUnit.shield = (playerUnit.shield || 0) + 10;
-          logText = `✨ ${def.name} stärkt die Crew mit ${def.moveName} (+12 HP & +10 Schild)!`;
+          logText = `✨ ${u.shortName} stärkt die Crew mit ${def.moveName} (+12 HP & +10 Schild)!`;
           break;
         }
         case 'sleep': {
@@ -784,7 +785,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
               addPopup(e.col, e.row, '💤 SCHLÄFT', '#f9a8d4');
             }
           }
-          logText = `🎵 ${def.name} singt ${def.moveName} — ${targets2.length} Gegner schlummern!`;
+          logText = `🎵 ${u.shortName} singt ${def.moveName} — ${targets2.length} Gegner schlummern!`;
           break;
         }
         case 'payday': {
@@ -792,7 +793,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           const coins = Math.round(120 * buddyPerks.mauziCashMult);
           paydayCash += coins;
           addPopup(u.col, u.row, `+${coins} €`, '#fde047');
-          logText = `💰 ${def.name} trifft mit ${def.moveName} — +${coins} € Extrabeute!`;
+          logText = `💰 ${u.shortName} trifft mit ${def.moveName} — +${coins} € Extrabeute!`;
           break;
         }
         case 'chaos': {
@@ -801,7 +802,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           if (other) {
             applyDamage(other, Math.round(baseDmg * 0.65), '#38bdf8', `🌀 -${Math.round(baseDmg * 0.65)}`);
           }
-          logText = `🌀 ${def.name} entfesselt ${def.moveName} auf mehrere Gegner!`;
+          logText = `🌀 ${u.shortName} entfesselt ${def.moveName} auf mehrere Gegner!`;
           break;
         }
         case 'burst': {
@@ -812,7 +813,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
               applyDamage(other, Math.round(baseDmg * 0.55), '#fb923c', `🔥 -${Math.round(baseDmg * 0.55)}`);
             }
           }
-          logText = `🔥 ${def.name} fegt mit ${def.moveName} durch die Reihen!`;
+          logText = `🔥 ${u.shortName} fegt mit ${def.moveName} durch die Reihen!`;
           break;
         }
         case 'armor_break': {
@@ -823,7 +824,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             nearCov.hp = 0;
             addPopup(nearCov.col, nearCov.row, 'ZERBRÖSELT!', '#fb923c');
           }
-          logText = `💪 ${def.name} sprengt Deckung mit ${def.moveName}!`;
+          logText = `💪 ${u.shortName} sprengt Deckung mit ${def.moveName}!`;
           break;
         }
         case 'teleport': {
@@ -837,7 +838,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             u.inCover = true;
           }
           addPopup(u.col, u.row, '🔮 TELEPORT!', '#c084fc');
-          logText = `🔮 ${def.name} nutzt ${def.moveName} — Schutzschild & Stellungswechsel!`;
+          logText = `🔮 ${u.shortName} nutzt ${def.moveName} — Schutzschild & Stellungswechsel!`;
           break;
         }
         case 'block': {
@@ -848,7 +849,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
             addPopup(playerUnit.col, playerUnit.row, '🛡️ +10', '#38bdf8');
           }
           addPopup(u.col, u.row, '🛡️ +22', '#38bdf8');
-          logText = `🛡️ ${def.name} rammt mit ${def.moveName} & baut Barriere auf!`;
+          logText = `🛡️ ${u.shortName} rammt mit ${def.moveName} & baut Barriere auf!`;
           break;
         }
         case 'dragon_pierce': {
@@ -857,12 +858,12 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
           for (const e of hitList) {
             applyDamage(e, Math.round(baseDmg * 1.1), '#6366f1', `🐉 -${Math.round(baseDmg * 1.1)}`, { ignoreCover: true });
           }
-          logText = `🐉 ${def.name} entfesselt ${def.moveName} — durchbricht die gesamte Reihe!`;
+          logText = `🐉 ${u.shortName} entfesselt ${def.moveName} — durchbricht die gesamte Reihe!`;
           break;
         }
         default: {
           applyDamage(target, baseDmg, col, `${def.emoji} -${baseDmg}`);
-          logText = `${def.emoji} ${def.name} setzt ${def.moveName} ein!`;
+          logText = `${def.emoji} ${u.shortName} setzt ${def.moveName} ein!`;
         }
       }
       updateHud();

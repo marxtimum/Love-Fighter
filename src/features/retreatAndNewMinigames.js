@@ -1693,534 +1693,1593 @@ export function launchHandstandMini(container, player, deps, onFinish) {
 }
 
 // ===========================================================================
-// 4. THERME ERDING: SPANNER ABWEHREN (Palm Lagoon Splash Defense)
+// 4. THERME ERDING: 360° LAGUNEN-BODYGUARD BOUNCER (Palm Lagoon Defense)
 // ===========================================================================
 
 export function launchThermeSpannerMini(container, player, deps, onFinish) {
+  const TE_W = 800;
+  const TE_H = 460;
+  const CX = TE_W / 2;
+  const CY = TE_H / 2;
+  const DURATION = 32;
+  const GOAL_BOUNCES = 14;
+  const PARTNER_HIT_RADIUS = 36;
+  const PLAYER_RADIUS = 23;
+  const WAVE_RADIUS = 105;
+  const WAVE_COOLDOWN = 1.4;
+  const POOL_PAD_X = 28;
+  const POOL_PAD_TOP = 64;
+  const POOL_PAD_BOTTOM = 26;
+
   const meta = getPlayerMeta(player);
-  const DURATION = 25;
-  const GOAL_SCORE = 75;
+  const playerId = player?.id || player?.playerId || (meta.isMausi ? 'mausi' : 'prollo');
+  const partnerIsAnni = playerId === 'prollo' || (!meta.isMausi && playerId !== 'mausi');
+  const partnerName = partnerIsAnni ? 'Anni' : 'Tobi';
+  const playerAccent = meta.isMausi ? '#f472b6' : '#facc15';
+  const playerRingOuter = meta.isMausi ? '#fb7185' : '#fde047';
+  const playerRingStripe = meta.isMausi ? '#a3e635' : '#22d3ee';
+
   let destroyed = false;
-  let ended = false;
-  let exitDispatched = false;
-  let rafId = 0;
-  let lastT = performance.now();
-  let readyOverlay = null;
+  let closeBrief = null;
+  let innerCleanup = null;
 
-  let elapsed = 0;
-  let score = 0;
-  let peepersCaught = 0;
-  let guestsSplashed = 0;
+  function startStage() {
+    if (destroyed) return () => {};
 
-  const keys = new Set();
-  const aim = { x: CW / 2, y: CH / 2 };
-  let splashFx = [];
-  let spawnTimer = 0.55;
+    let stageDestroyed = false;
+    let ended = false;
+    let exitDispatched = false;
+    let rafId = 0;
+    let lastT = performance.now();
+    let readyOverlay = null;
 
-  // 6 natural cover spots behind palms, steam clouds, sauna doors & poolbar
-  const spots = [
-    { x: 112, y: 232, label: 'palm' },
-    { x: 255, y: 205, label: 'sauna' },
-    { x: 405, y: 215, label: 'steam' },
-    { x: 545, y: 202, label: 'palm' },
-    { x: 652, y: 248, label: 'slide' },
-    { x: 332, y: 288, label: 'umbrella' },
-  ];
+    let elapsed = 0;
+    let score = 0;
+    let peepersCaught = 0;
+    let bouncedCount = 0;
+    let partnerCalm = 100;
+    let combo = 0;
+    let comboTimer = 0;
+    let chainBounces = 0;
+    let traysCollected = 0;
+    let shakeTime = 0;
+    let shakeMag = 0;
+    let partnerFlash = 0;
+    let partnerHealFlash = 0;
 
-  // Active pop-ups occupying spots
-  let popups = [];
+    let waveCd = 0;
+    let dashTimer = 0;
+    let dashVx = 0;
+    let dashVy = 0;
+    let spawnTimer = 0.7;
+    let trayTimer = 6.8;
+    let peeperIdSeq = 1;
 
-  function spawnPopup() {
-    const occupied = new Set(popups.map((p) => p.spotIdx));
-    const free = spots.map((_, i) => i).filter((i) => !occupied.has(i));
-    if (free.length === 0) return;
-    const spotIdx = free[Math.floor(Math.random() * free.length)];
-    const isPeeper = Math.random() < 0.68;
-    popups.push({
-      spotIdx,
-      x: spots[spotIdx].x,
-      y: spots[spotIdx].y,
-      isPeeper,
-      life: isPeeper ? 2.55 : 2.35,
-      maxLife: isPeeper ? 2.55 : 2.35,
-      hit: false,
-      propType: Math.random() < 0.5 ? 'binoculars' : 'phone',
-    });
-  }
+    const keys = new Set();
+    let pointerActive = false;
+    const pointerTarget = { x: CX + 92, y: CY + 12 };
 
-  // Seed two initial silhouettes
-  spawnPopup();
-  spawnPopup();
+    const pl = {
+      x: CX + 96,
+      y: CY + 18,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI * 0.12,
+      swimPhase: 0,
+    };
 
-  const hasHostAbort = hasHostAbortFor(container);
+    const peepers = [];
+    const trays = [];
+    const particles = [];
+    const waves = [];
+    const popups = [];
 
-  const shell = mountComicStageShell(container, {
-    title: '👀 Therme Erding: Spanner abwehren!',
-    subtitle: 'Palmenlagune · Wasserstrahl auf Spanner – Gäste verschonen!',
-    badges: [
-      { text: '⏱ 25.0s', tone: 'ocean' },
-      { text: `🎯 0 / ${GOAL_SCORE} Pkt`, tone: 'emerald' },
-    ],
-    controlsHint: '[Maus] Zielen & Klick ODER [WASD/Pfeile] + [SPACE/ENTER]: Wasserstrahl · [ESC] Abbrechen',
-    accent: '#0284c7',
-    onAbort: () => handleAbort(),
-    hasHostAbort,
-  });
+    const SWIMWEAR_COLORS = ['#f97316', '#8b5cf6', '#ef4444', '#14b8a6', '#eab308', '#ec4899', '#3b82f6'];
+    const HAIR_COLORS = ['#0f172a', '#451a03', '#713f12', '#1e293b', '#7c2d12', '#374151'];
+    const SKIN_TONES = ['#f5cba7', '#eab689', '#d29c6e', '#fde2c8', '#b97a4b'];
+    const PROPS = ['binoculars', 'selfie', 'goggles', 'croc'];
 
-  const { stageWrap, canvas, ctx } = mountStageCanvas(shell, 'te-canvas', '#0369a1');
-  canvas.style.cursor = 'crosshair';
+    function addPopup(x, y, text, color = '#fde047', size = 20) {
+      popups.push({
+        x,
+        y,
+        vy: -48,
+        text,
+        color,
+        size,
+        life: 0.92,
+        maxLife: 0.92,
+      });
+    }
 
-  const hook = {
-    get timer() { return Math.max(0, DURATION - elapsed); },
-    get score() { return score; },
-    get peepersCaught() { return peepersCaught; },
-    get ended() { return ended; },
-    get readyWaiting() { return Boolean(readyOverlay?.isWaiting?.()); },
-    forceFinish(won = true) {
-      if (ended || destroyed) return;
-      readyOverlay?.destroy?.();
-      if (won) {
-        score = Math.max(score, GOAL_SCORE);
-        peepersCaught = Math.max(peepersCaught, 5);
-      } else {
-        score = Math.min(score, 20);
+    function addSplashBurst(x, y, count = 10, color = '#e0f2fe', speedMin = 60, speedMax = 210) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = speedMin + Math.random() * (speedMax - speedMin);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          r: 2.5 + Math.random() * 4.5,
+          color: i % 3 === 0 ? '#ffffff' : color,
+          life: 0.32 + Math.random() * 0.28,
+          maxLife: 0.6,
+        });
       }
-      finishGame(Boolean(won));
-    },
-  };
-  if (typeof window !== 'undefined') window.__PLF_THERME_STATE__ = hook;
+    }
 
-  function dispatchFinishOnce(payload) {
-    if (exitDispatched || destroyed) return;
-    exitDispatched = true;
-    cleanup();
-    if (typeof onFinish === 'function') onFinish(payload);
-  }
+    function addFoamWake(x, y, vx, vy, r = 5, color = 'rgba(240,253,250,0.88)') {
+      particles.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: vx * -0.08 + (Math.random() - 0.5) * 18,
+        vy: vy * -0.08 + (Math.random() - 0.5) * 18,
+        r,
+        color,
+        life: 0.34 + Math.random() * 0.16,
+        maxLife: 0.5,
+      });
+    }
 
-  function handleAbort() {
-    if (ended || destroyed) return;
-    ended = true;
-    dispatchFinishOnce({ won: false, aborted: true, score, peepersCaught, guestsSplashed, cashPrize: 0, bonusCharm: 0, bonusLove: 0 });
-  }
+    function pickEdgeSpawn(margin = 20) {
+      const side = Math.floor(Math.random() * 4);
+      if (side === 0) {
+        return { x: POOL_PAD_X + 40 + Math.random() * (TE_W - (POOL_PAD_X + 40) * 2), y: POOL_PAD_TOP - margin };
+      }
+      if (side === 1) {
+        return { x: POOL_PAD_X + 40 + Math.random() * (TE_W - (POOL_PAD_X + 40) * 2), y: TE_H + margin };
+      }
+      if (side === 2) {
+        return { x: -margin, y: POOL_PAD_TOP + 30 + Math.random() * (TE_H - POOL_PAD_TOP - POOL_PAD_BOTTOM - 60) };
+      }
+      return { x: TE_W + margin, y: POOL_PAD_TOP + 30 + Math.random() * (TE_H - POOL_PAD_TOP - POOL_PAD_BOTTOM - 60) };
+    }
 
-  function finishGame(won) {
-    if (ended || destroyed) return;
-    ended = true;
-    safeSound(deps, won ? 'playWin' : 'playLose');
-    shell.setBadges([
-      { text: `⏱ ${Math.max(0, DURATION - elapsed).toFixed(1)}s`, tone: 'ocean' },
-      { text: `🎯 ${score} / ${GOAL_SCORE} Pkt`, tone: won ? 'emerald' : 'rose' },
-    ]);
-    showCenteredShellResult(shell, {
-      won,
-      stampText: won ? 'LAGUNE SICHER!' : 'ZU WENIG PUNKTE',
-      summary: won
-        ? `${peepersCaught} Spanner verjagt! ${score} Punkte erreicht (${guestsSplashed} Gäste versehentlich erwischt).`
-        : `Nur ${score} Punkte – Ziel waren ${GOAL_SCORE} Punkte.`,
-      details: won ? 'Belohnung: +180 € 💚 · +10 ✨ Charme · +210 ❤️' : 'Tipp: Achte auf Fernglas/Handy bei Spannern – Gäste tragen Sonnenbrille!',
-      exitLabel: '🚪 EXIT / Weiter [ENTER]',
-      onExit: () => dispatchFinishOnce({
-        won,
-        aborted: false,
+    function spawnPeeper(forcedSide = null) {
+      let sx;
+      let sy;
+      if (forcedSide !== null) {
+        if (forcedSide === 0) { sx = 230 + Math.random() * 340; sy = POOL_PAD_TOP - 8; }
+        else if (forcedSide === 1) { sx = 210 + Math.random() * 380; sy = TE_H - 12; }
+        else if (forcedSide === 2) { sx = 26; sy = 150 + Math.random() * 210; }
+        else { sx = TE_W - 26; sy = 150 + Math.random() * 210; }
+      } else {
+        const pt = pickEdgeSpawn(16);
+        sx = pt.x;
+        sy = pt.y;
+      }
+
+      const progress = clamp(elapsed / DURATION, 0, 1);
+      const speed = 58 + progress * 36 + Math.random() * 18;
+      const prop = PROPS[Math.floor(Math.random() * PROPS.length)];
+      peepers.push({
+        id: peeperIdSeq++,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: 0,
+        speed,
+        r: prop === 'croc' ? 21 : 17,
+        state: 'in', // 'in' | 'bounced'
+        prop,
+        swimColor: SWIMWEAR_COLORS[Math.floor(Math.random() * SWIMWEAR_COLORS.length)],
+        hairColor: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)],
+        skinColor: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)],
+        beanie: prop === 'binoculars' && Math.random() < 0.65,
+        wobblePhase: Math.random() * Math.PI * 2,
+        angle: Math.atan2(CY - sy, CX - sx),
+        spin: 0,
+        bouncedLife: 0,
+        trail: [],
+      });
+    }
+
+    function spawnTray() {
+      const pt = pickEdgeSpawn(14);
+      trays.push({
+        x: pt.x,
+        y: pt.y,
+        r: 18,
+        speed: 44,
+        phase: Math.random() * Math.PI * 2,
+        collected: false,
+      });
+    }
+
+    // Seed initial swimmers so the lagoon looks lively right behind the ready overlay
+    spawnPeeper(0);
+    spawnPeeper(2);
+    spawnPeeper(3);
+
+    // ALWAYS clear container immediately before mountComicStageShell
+    container.innerHTML = '';
+
+    const hasHostAbort = hasHostAbortFor(container);
+
+    const shell = mountComicStageShell(container, {
+      title: '🛟 Therme Erding: Lagunen-Bodyguard!',
+      subtitle: `360°-Pool-Bouncer · Beschütze ${partnerName} mit Schwimmring & Wellen-Stoß!`,
+      badges: [
+        { text: `⏱ ${DURATION.toFixed(1)}s`, tone: 'ocean' },
+        { text: `🛟 0 / ${GOAL_BOUNCES}`, tone: 'emerald' },
+        { text: '💚 Ruhe 100%', tone: 'emerald' },
+        { text: '🎯 0 Pkt', tone: 'amber' },
+      ],
+      controlsHint: '[WASD/Pfeile] oder [Maus] Schwimmen · [LEERTASTE / ENTER / Klick]: Wellen-Stoß (1.4s CD) · [ESC] Abbrechen',
+      accent: '#06b6d4',
+      onAbort: () => handleAbort(),
+      hasHostAbort,
+    });
+
+    // Mount 800x460 #te-canvas inside shell
+    const body = shell.stageEl || shell.bodyEl;
+    body.style.cssText = 'display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; background:#0f172a;';
+
+    const stageWrap = document.createElement('div');
+    stageWrap.style.cssText = [
+      'position:relative',
+      'width:100%',
+      `max-width:${TE_W}px`,
+      `border:3.5px solid ${INK}`,
+      'border-radius:14px',
+      'overflow:hidden',
+      `box-shadow:5px 5px 0 ${INK}`,
+      'background:#0369a1',
+    ].join(';');
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'te-canvas';
+    canvas.width = TE_W;
+    canvas.height = TE_H;
+    canvas.style.cssText = `display:block; width:100%; height:auto; aspect-ratio:${TE_W} / ${TE_H}; user-select:none; touch-action:none; cursor:pointer;`;
+    stageWrap.appendChild(canvas);
+    body.appendChild(stageWrap);
+
+    const ctx = canvas.getContext('2d');
+
+    function getTePointer(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { x: CX, y: CY };
+      return {
+        x: clamp(((clientX - rect.left) / rect.width) * TE_W, POOL_PAD_X, TE_W - POOL_PAD_X),
+        y: clamp(((clientY - rect.top) / rect.height) * TE_H, POOL_PAD_TOP, TE_H - POOL_PAD_BOTTOM),
+      };
+    }
+
+    function updateBadges() {
+      const timeLeft = Math.max(0, DURATION - elapsed);
+      shell.setBadges([
+        { text: `⏱ ${timeLeft.toFixed(1)}s`, tone: timeLeft < 6 ? 'rose' : 'ocean' },
+        { text: `🛟 ${bouncedCount} / ${GOAL_BOUNCES}`, tone: bouncedCount >= GOAL_BOUNCES ? 'emerald' : 'cyan' },
+        { text: `💚 Ruhe ${Math.round(partnerCalm)}%`, tone: partnerCalm <= 25 ? 'rose' : partnerCalm <= 50 ? 'amber' : 'emerald' },
+        { text: `🎯 ${score} Pkt`, tone: 'amber' },
+      ]);
+    }
+
+    const hook = {
+      get timer() { return Math.max(0, DURATION - elapsed); },
+      get score() { return score; },
+      get peepersCaught() { return peepersCaught; },
+      get bouncedCount() { return bouncedCount; },
+      get partnerCalm() { return partnerCalm; },
+      get ended() { return ended; },
+      get readyWaiting() { return Boolean(readyOverlay?.isWaiting?.()); },
+      forceFinish(won = true) {
+        if (ended || stageDestroyed) return;
+        readyOverlay?.destroy?.();
+        if (won) {
+          score = Math.max(score, 210);
+          bouncedCount = Math.max(bouncedCount, GOAL_BOUNCES);
+          peepersCaught = Math.max(peepersCaught, GOAL_BOUNCES);
+          partnerCalm = Math.max(partnerCalm, 50);
+        } else {
+          partnerCalm = 0;
+        }
+        finishGame(Boolean(won));
+      },
+    };
+    if (typeof window !== 'undefined') window.__PLF_THERME_STATE__ = hook;
+
+    function dispatchFinishOnce(payload) {
+      if (exitDispatched || stageDestroyed) return;
+      exitDispatched = true;
+      stageCleanup();
+      if (typeof onFinish === 'function') onFinish(payload);
+    }
+
+    function handleAbort() {
+      if (ended || stageDestroyed) return;
+      ended = true;
+      dispatchFinishOnce({
+        won: false,
+        aborted: true,
         score,
         peepersCaught,
-        guestsSplashed,
-        cashPrize: won ? 180 : 0,
-        bonusCharm: won ? 10 : 0,
-        bonusLove: won ? 210 : 0,
-      }),
-    });
-  }
+        bouncedCount,
+        partnerCalm,
+        cashPrize: 0,
+        bonusCharm: 0,
+        bonusLove: 0,
+      });
+    }
 
-  readyOverlay = mountReadyOverlay(stageWrap, {
-    title: 'Therme Erding: Spanner abwehren!',
-    badge: 'PALMENLAGUNE · 25 SEK',
-    playerColor: meta.color,
-    playerLabel: `${meta.label}: BADEMEISTER-ASSISTENZ`,
-    rewardText: 'Sieg: +180 € 💚 · +10 ✨ · +210 ❤️',
-    accentColor: '#2dd4bf',
-    controls: [
-      'Maus zielen + Klick (oder WASD/Pfeile + SPACE)',
-      'Spanner mit Fernglas/Handy: +15 Pkt',
-      'Entspannte Gäste verschonen: -10 Pkt',
-    ],
-    onStart: () => { lastT = performance.now(); },
-  });
+    function finishGame(won) {
+      if (ended || stageDestroyed) return;
+      ended = true;
+      safeSound(deps, won ? 'playWin' : 'playLose');
+      updateBadges();
+      const reason = partnerCalm <= 0
+        ? `Zu viele Spanner sind zu ${partnerName} durchgekommen!`
+        : bouncedCount >= GOAL_BOUNCES
+          ? `${bouncedCount} Spanner weggecheckt & ${partnerName} perfekt abgeschirmt!`
+          : `32 Sekunden durchgehalten! ${partnerName} hatte ${Math.round(partnerCalm)}% Wohlfühl-Ruhe.`;
+      showCenteredShellResult(shell, {
+        won,
+        stampText: won ? 'LAGUNE GESICHERT!' : 'RUHE GESTÖRT',
+        summary: `${reason} (${score} Pkt · ${chainBounces} Doppel-Abpraller · ${traysCollected} Tabletts)`,
+        details: won
+          ? 'Belohnung: +200 € 💚 · +12 ✨ Charme · +230 ❤️'
+          : `Tipp: Nutze [LEERTASTE/Klick] für den Wellen-Stoß und ramme Spanner ineinander für +25 Bonus!`,
+        exitLabel: '🚪 EXIT / Weiter [ENTER]',
+        onExit: () => dispatchFinishOnce({
+          won,
+          aborted: false,
+          score,
+          peepersCaught,
+          bouncedCount,
+          partnerCalm,
+          chainBounces,
+          traysCollected,
+          cashPrize: won ? 200 : 0,
+          bonusCharm: won ? 12 : 0,
+          bonusLove: won ? 230 : 0,
+        }),
+      });
+    }
 
-  function fireSplash() {
-    if (ended || destroyed || readyOverlay?.isWaiting?.()) return;
-    splashFx.push({ x: aim.x, y: aim.y, r: 10, alpha: 1, color: '#38bdf8' });
+    function registerComboBounce(x, y, basePts, isChain = false) {
+      combo += 1;
+      comboTimer = 2.8;
+      const mult = Math.min(4, 1 + Math.floor((combo - 1) / 2));
+      const pts = isChain ? basePts : basePts * mult;
+      score += pts;
+      bouncedCount += 1;
+      peepersCaught += 1;
+      if (isChain) chainBounces += 1;
 
-    for (const p of popups) {
-      if (p.hit) continue;
-      if (Math.hypot(aim.x - p.x, aim.y - p.y) <= 44) {
-        p.hit = true;
-        if (p.isPeeper) {
-          score += 15;
-          peepersCaught += 1;
-          safeSound(deps, 'playCoin');
-          splashFx.push({ x: p.x, y: p.y - 24, r: 14, alpha: 1, color: '#34d399', text: '+15' });
-        } else {
-          score = Math.max(0, score - 10);
-          guestsSplashed += 1;
-          safeSound(deps, 'playHit');
-          splashFx.push({ x: p.x, y: p.y - 24, r: 14, alpha: 1, color: '#fb7185', text: '-10' });
-        }
-        break;
+      addPopup(x, y - 14, `+${pts}`, isChain ? '#38bdf8' : '#fde047', isChain ? 23 : 20);
+      if (combo >= 2) {
+        addPopup(x, y - 36, `COMBO x${combo}`, '#f472b6', 14);
       }
     }
-  }
 
-  function onKeyDown(e) {
-    if (ended || destroyed || readyOverlay?.isWaiting?.()) return;
-    if (e.key === 'Escape') { e.preventDefault(); handleAbort(); return; }
-    const k = e.key.toLowerCase();
-    keys.add(k);
-    if (k === ' ' || k === 'enter') {
-      e.preventDefault();
-      if (!e.repeat) fireSplash();
-    } else if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
-      e.preventDefault();
-    }
-  }
-  function onKeyUp(e) { keys.delete(e.key.toLowerCase()); }
-  function onPointerMove(e) {
-    if (ended || destroyed) return;
-    const p = getCanvasPointer(canvas, e.clientX, e.clientY);
-    aim.x = p.x;
-    aim.y = p.y;
-  }
-  function onPointerDown(e) {
-    if (ended || destroyed || readyOverlay?.isWaiting?.()) return;
-    const p = getCanvasPointer(canvas, e.clientX, e.clientY);
-    aim.x = p.x;
-    aim.y = p.y;
-    fireSplash();
-  }
-
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerdown', onPointerDown);
-
-  function update(dt) {
-    for (const fx of splashFx) {
-      fx.r += 95 * dt;
-      fx.alpha -= 1.8 * dt;
-    }
-    splashFx = splashFx.filter((f) => f.alpha > 0.02);
-
-    if (ended || readyOverlay?.isWaiting?.()) return;
-    elapsed += dt;
-
-    // Keyboard crosshair move
-    let dx = 0;
-    let dy = 0;
-    if (keys.has('w') || keys.has('arrowup')) dy -= 1;
-    if (keys.has('s') || keys.has('arrowdown')) dy += 1;
-    if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
-    if (keys.has('d') || keys.has('arrowright')) dx += 1;
-    if (dx !== 0 || dy !== 0) {
-      const len = Math.hypot(dx, dy);
-      aim.x = clamp(aim.x + (dx / len) * 340 * dt, 24, CW - 24);
-      aim.y = clamp(aim.y + (dy / len) * 340 * dt, 24, CH - 24);
+    function bouncePeeper(p, nx, ny, speed, isChain = false) {
+      p.state = 'bounced';
+      p.vx = nx * speed;
+      p.vy = ny * speed;
+      p.spin = (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 6);
+      p.bouncedLife = 0;
+      addSplashBurst(p.x, p.y, isChain ? 14 : 10, isChain ? '#67e8f9' : '#bae6fd', 70, 220);
+      if (isChain) {
+        waves.push({ x: p.x, y: p.y, r: 10, maxR: 54, alpha: 0.9, color: '#fde047', lineW: 5 });
+        registerComboBounce(p.x, p.y, 25, true);
+        shakeTime = Math.max(shakeTime, 0.14);
+        shakeMag = Math.max(shakeMag, 4.5);
+        safeSound(deps, 'playCoin');
+      } else {
+        registerComboBounce(p.x, p.y, 15, false);
+        shakeTime = Math.max(shakeTime, 0.08);
+        shakeMag = Math.max(shakeMag, 2.8);
+        safeSound(deps, 'playHit');
+      }
     }
 
-    spawnTimer -= dt;
-    if (spawnTimer <= 0 && popups.length < 4) {
-      spawnTimer = 0.85;
-      spawnPopup();
+    function triggerWaveBodycheck() {
+      if (ended || stageDestroyed || readyOverlay?.isWaiting?.()) return;
+      if (waveCd > 0) return;
+
+      waveCd = WAVE_COOLDOWN;
+      dashTimer = 0.18;
+
+      // Short dash burst in movement/aim direction (or radially away from partner if idle)
+      let dirX = Math.cos(pl.angle);
+      let dirY = Math.sin(pl.angle);
+      const speedNow = Math.hypot(pl.vx, pl.vy);
+      if (speedNow < 30) {
+        const rx = pl.x - CX;
+        const ry = pl.y - CY;
+        const rLen = Math.hypot(rx, ry) || 1;
+        dirX = rx / rLen;
+        dirY = ry / rLen;
+      }
+      dashVx = dirX * 520;
+      dashVy = dirY * 520;
+
+      // Expanding radial turquoise splash wave
+      waves.push({ x: pl.x, y: pl.y, r: 18, maxR: WAVE_RADIUS, alpha: 1, color: '#22d3ee', lineW: 9 });
+      waves.push({ x: pl.x, y: pl.y, r: 10, maxR: WAVE_RADIUS * 0.78, alpha: 0.95, color: '#e0f2fe', lineW: 5 });
+      addSplashBurst(pl.x, pl.y, 18, '#67e8f9', 95, 290);
+      shakeTime = Math.max(shakeTime, 0.16);
+      shakeMag = Math.max(shakeMag, 5);
+      safeSound(deps, 'playJump');
+
+      // Blast nearby incoming peepers outward (never affects friendly cocktail trays!)
+      for (const p of peepers) {
+        if (p.state !== 'in') continue;
+        const dx = p.x - pl.x;
+        const dy = p.y - pl.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= WAVE_RADIUS + p.r) {
+          const nx = dist > 0.01 ? dx / dist : Math.cos(Math.atan2(p.y - CY, p.x - CX));
+          const ny = dist > 0.01 ? dy / dist : Math.sin(Math.atan2(p.y - CY, p.x - CX));
+          bouncePeeper(p, nx, ny, 520, false);
+        }
+      }
     }
 
-    for (const p of popups) {
-      p.life -= dt * (p.hit ? 4.5 : 1);
+    readyOverlay = mountReadyOverlay(stageWrap, {
+      title: 'Therme Erding: Lagunen-Bodyguard!',
+      badge: '360° BOUNCER · 32 SEK',
+      playerColor: playerAccent,
+      playerLabel: `${meta.label}: BESCHÜTZE ${partnerName.toUpperCase()}`,
+      rewardText: 'Sieg: +200 € 💚 · +12 ✨ · +230 ❤️',
+      accentColor: '#22d3ee',
+      controls: [
+        'WASD / Pfeile oder Maus: 360° Schwimmen',
+        'Spanner rammen (+15) · Doppel-Abpraller (+25)',
+        'SPACE / Klick: Wellen-Stoß (1.4s CD)',
+        'Poolbar-Tabletts einsammeln (+20% Ruhe)',
+      ],
+      onStart: () => { lastT = performance.now(); },
+    });
+
+    function onKeyDown(e) {
+      if (ended || stageDestroyed || readyOverlay?.isWaiting?.()) return;
+      if (e.key === 'Escape') { e.preventDefault(); handleAbort(); return; }
+      const k = e.key.toLowerCase();
+      keys.add(k);
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        pointerActive = false;
+        e.preventDefault();
+      }
+      if (k === ' ' || k === 'enter') {
+        e.preventDefault();
+        if (!e.repeat) triggerWaveBodycheck();
+      }
     }
-    popups = popups.filter((p) => p.life > 0);
-
-    shell.setBadges([
-      { text: `⏱ ${Math.max(0, DURATION - elapsed).toFixed(1)}s`, tone: DURATION - elapsed < 5 ? 'rose' : 'ocean' },
-      { text: `🎯 ${score} / ${GOAL_SCORE} Pkt`, tone: score >= GOAL_SCORE ? 'emerald' : 'amber' },
-      { text: `👀 ${peepersCaught}`, tone: 'emerald' },
-    ]);
-
-    if (elapsed >= DURATION) {
-      finishGame(score >= GOAL_SCORE);
+    function onKeyUp(e) {
+      keys.delete(e.key.toLowerCase());
     }
-  }
-
-  function render(nowSec) {
-    // Tropical glass cupola backdrop
-    const domeGrad = ctx.createLinearGradient(0, 0, 0, 235);
-    domeGrad.addColorStop(0, '#0284c7');
-    domeGrad.addColorStop(0.55, '#38bdf8');
-    domeGrad.addColorStop(1, '#ccfbf1');
-    ctx.fillStyle = domeGrad;
-    ctx.fillRect(0, 0, CW, 235);
-
-    // Glass dome arch ribs
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 4;
-    for (const rx of [120, 260, 380, 500, 640]) {
-      ctx.beginPath();
-      ctx.moveTo(rx, 0);
-      ctx.quadraticCurveTo(380, 68, rx, 225);
-      ctx.stroke();
+    function onPointerMove(e) {
+      if (ended || stageDestroyed) return;
+      const pt = getTePointer(e.clientX, e.clientY);
+      pointerTarget.x = pt.x;
+      pointerTarget.y = pt.y;
+      pointerActive = true;
     }
-    ctx.beginPath();
-    ctx.moveTo(0, 96);
-    ctx.lineTo(CW, 96);
-    ctx.stroke();
-
-    // Wooden sauna doors at back terrace
-    ctx.fillStyle = '#92400e';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.6;
-    rr(ctx, 210, 146, 92, 92, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    rr(ctx, 228, 162, 56, 36, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Colorful waterslide curve on right
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 36;
-    ctx.beginPath();
-    ctx.moveTo(740, 74);
-    ctx.bezierCurveTo(610, 96, 700, 178, 608, 228);
-    ctx.stroke();
-    ctx.strokeStyle = '#f43f5e';
-    ctx.lineWidth = 26;
-    ctx.stroke();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 8;
-    ctx.setLineDash([16, 14]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Turquoise lagoon water with sunlit ripples
-    const poolGrad = ctx.createLinearGradient(0, 220, 0, CH);
-    poolGrad.addColorStop(0, '#5eead4');
-    poolGrad.addColorStop(0.45, '#06b6d4');
-    poolGrad.addColorStop(1, '#0369a1');
-    ctx.fillStyle = poolGrad;
-    ctx.fillRect(0, 225, CW, CH - 225);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 12; i++) {
-      const rx = ((i * 86 + nowSec * 18) % (CW + 120)) - 60;
-      const ry = 250 + (i % 5) * 28;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(rx + 28, ry - 5, rx + 56, ry);
-      ctx.stroke();
+    function onPointerDown(e) {
+      if (ended || stageDestroyed || readyOverlay?.isWaiting?.()) return;
+      const pt = getTePointer(e.clientX, e.clientY);
+      pointerTarget.x = pt.x;
+      pointerTarget.y = pt.y;
+      pointerActive = true;
+      triggerWaveBodycheck();
     }
 
-    // Active popups (Peepers vs Relaxed Guests)
-    for (const p of popups) {
-      const popScale = p.hit ? 0.72 : Math.min(1, (p.maxLife - p.life) * 6 + 0.3);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerdown', onPointerDown);
+
+    function update(dt) {
+      // Visual FX always decay smoothly
+      for (const fx of particles) {
+        fx.x += fx.vx * dt;
+        fx.y += fx.vy * dt;
+        fx.vx *= 0.92;
+        fx.vy *= 0.92;
+        fx.life -= dt;
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        if (particles[i].life <= 0) particles.splice(i, 1);
+      }
+
+      for (const w of waves) {
+        w.r += (w.maxR - w.r) * Math.min(1, dt * 11) + 70 * dt;
+        w.alpha -= dt * 2.5;
+      }
+      for (let i = waves.length - 1; i >= 0; i--) {
+        if (waves[i].alpha <= 0.02 || waves[i].r >= waves[i].maxR + 8) waves.splice(i, 1);
+      }
+
+      for (const pop of popups) {
+        pop.y += pop.vy * dt;
+        pop.vy *= 0.94;
+        pop.life -= dt;
+      }
+      for (let i = popups.length - 1; i >= 0; i--) {
+        if (popups[i].life <= 0) popups.splice(i, 1);
+      }
+
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+      if (partnerFlash > 0) partnerFlash = Math.max(0, partnerFlash - dt * 2.5);
+      if (partnerHealFlash > 0) partnerHealFlash = Math.max(0, partnerHealFlash - dt * 2.2);
+
+      // Pause gameplay timer & physics while ready overlay is waiting
+      if (ended || readyOverlay?.isWaiting?.()) {
+        pl.swimPhase += dt * 2.5;
+        return;
+      }
+
+      elapsed += dt;
+      waveCd = Math.max(0, waveCd - dt);
+      if (comboTimer > 0) {
+        comboTimer -= dt;
+        if (comboTimer <= 0) combo = 0;
+      }
+
+      // Player 360 movement
+      let ix = 0;
+      let iy = 0;
+      if (keys.has('w') || keys.has('arrowup')) iy -= 1;
+      if (keys.has('s') || keys.has('arrowdown')) iy += 1;
+      if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+      if (keys.has('d') || keys.has('arrowright')) ix += 1;
+
+      if (dashTimer > 0) {
+        dashTimer -= dt;
+        pl.vx = dashVx;
+        pl.vy = dashVy;
+        dashVx *= 0.88;
+        dashVy *= 0.88;
+        addFoamWake(pl.x, pl.y, pl.vx, pl.vy, 6, '#e0f2fe');
+      } else if (ix !== 0 || iy !== 0) {
+        const len = Math.hypot(ix, iy);
+        const targetVx = (ix / len) * 320;
+        const targetVy = (iy / len) * 320;
+        pl.vx += (targetVx - pl.vx) * Math.min(1, dt * 15);
+        pl.vy += (targetVy - pl.vy) * Math.min(1, dt * 15);
+      } else if (pointerActive) {
+        const dx = pointerTarget.x - pl.x;
+        const dy = pointerTarget.y - pl.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          const spd = Math.min(350, dist * 7.8);
+          const targetVx = (dx / dist) * spd;
+          const targetVy = (dy / dist) * spd;
+          pl.vx += (targetVx - pl.vx) * Math.min(1, dt * 14);
+          pl.vy += (targetVy - pl.vy) * Math.min(1, dt * 14);
+        } else {
+          pl.vx *= 0.78;
+          pl.vy *= 0.78;
+        }
+      } else {
+        pl.vx *= 0.82;
+        pl.vy *= 0.82;
+      }
+
+      pl.x += pl.vx * dt;
+      pl.y += pl.vy * dt;
+
+      // Clamp to pool interior
+      pl.x = clamp(pl.x, POOL_PAD_X + PLAYER_RADIUS, TE_W - POOL_PAD_X - PLAYER_RADIUS);
+      pl.y = clamp(pl.y, POOL_PAD_TOP + PLAYER_RADIUS, TE_H - POOL_PAD_BOTTOM - PLAYER_RADIUS);
+
+      // Keep player gently outside partner's inner float ring
+      const pdx = pl.x - CX;
+      const pdy = pl.y - CY;
+      const pDist = Math.hypot(pdx, pdy);
+      const minCenterDist = 52;
+      if (pDist < minCenterDist) {
+        const nx = pDist > 0.01 ? pdx / pDist : 1;
+        const ny = pDist > 0.01 ? pdy / pDist : 0;
+        pl.x = CX + nx * minCenterDist;
+        pl.y = CY + ny * minCenterDist;
+      }
+
+      const plSpeed = Math.hypot(pl.vx, pl.vy);
+      if (plSpeed > 18) {
+        pl.angle = Math.atan2(pl.vy, pl.vx);
+        pl.swimPhase += dt * (4 + plSpeed * 0.025);
+        if (Math.random() < 0.48) {
+          addFoamWake(
+            pl.x - Math.cos(pl.angle) * 18,
+            pl.y - Math.sin(pl.angle) * 18,
+            pl.vx,
+            pl.vy,
+            3.5 + Math.random() * 2.5
+          );
+        }
+      } else {
+        pl.swimPhase += dt * 2.4;
+      }
+
+      // Spawning peepers from all 4 edges with smooth ramp
+      const progress = clamp(elapsed / DURATION, 0, 1);
+      const maxPeepers = Math.floor(5 + progress * 4);
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && peepers.filter((p) => p.state === 'in').length < maxPeepers) {
+        spawnPeeper();
+        spawnTimer = Math.max(0.76, 1.48 - progress * 0.68) + Math.random() * 0.25;
+      }
+
+      // Occasional friendly Poolbar-Tablett
+      trayTimer -= dt;
+      if (trayTimer <= 0 && trays.length < 1) {
+        spawnTray();
+        trayTimer = 7.4 + Math.random() * 2.2;
+      }
+
+      // Update incoming & bounced peepers
+      for (const p of peepers) {
+        if (p.state === 'in') {
+          const tx = CX - p.x;
+          const ty = CY - p.y;
+          const dist = Math.hypot(tx, ty) || 1;
+          const nx = tx / dist;
+          const ny = ty / dist;
+          const perpX = -ny;
+          const perpY = nx;
+          const wobble = Math.sin(elapsed * 3.1 + p.wobblePhase) * 20;
+          p.vx = nx * p.speed + perpX * wobble;
+          p.vy = ny * p.speed + perpY * wobble;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.angle = Math.atan2(p.vy, p.vx);
+
+          if (Math.random() < 0.24) {
+            addFoamWake(p.x - nx * 13, p.y - ny * 13, p.vx, p.vy, 2.8);
+          }
+
+          // Check direct swim-ring ramming by player
+          const hx = p.x - pl.x;
+          const hy = p.y - pl.y;
+          const hDist = Math.hypot(hx, hy);
+          const ramRange = PLAYER_RADIUS + p.r + (dashTimer > 0 ? 10 : 3);
+          if (hDist < ramRange) {
+            const bnx = hDist > 0.01 ? hx / hDist : -nx;
+            const bny = hDist > 0.01 ? hy / hDist : -ny;
+            const boost = Math.min(180, plSpeed * 0.45) + (dashTimer > 0 ? 90 : 0);
+            bouncePeeper(p, bnx, bny, 430 + boost, false);
+            // Slight playful recoil
+            p.x = pl.x + bnx * (ramRange + 3);
+            p.y = pl.y + bny * (ramRange + 3);
+            continue;
+          }
+
+          // Check hit on center partner (dist < 36 px)
+          if (dist < PARTNER_HIT_RADIUS) {
+            partnerCalm = Math.max(0, partnerCalm - 25);
+            combo = 0;
+            comboTimer = 0;
+            partnerFlash = 1;
+            shakeTime = 0.22;
+            shakeMag = 7;
+            addSplashBurst(CX, CY, 16, '#fb7185', 85, 220);
+            waves.push({ x: CX, y: CY, r: 22, maxR: 78, alpha: 0.95, color: '#fb7185', lineW: 6 });
+            addPopup(CX, CY - 42, '-25%', '#fb7185', 24);
+            safeSound(deps, 'playHit');
+            p.remove = true;
+          }
+        } else {
+          // Bounced peeper flies outward & can pinball-chain other incoming peepers!
+          p.bouncedLife += dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.angle += p.spin * dt;
+          p.trail.push({ x: p.x, y: p.y });
+          if (p.trail.length > 7) p.trail.shift();
+
+          if (Math.random() < 0.72) {
+            addFoamWake(p.x, p.y, p.vx, p.vy, 4.2, '#e0f2fe');
+          }
+
+          // Pinball chain-bounce check against incoming peepers
+          for (const other of peepers) {
+            if (other === p || other.state !== 'in' || other.remove) continue;
+            const cdx = other.x - p.x;
+            const cdy = other.y - p.y;
+            const cDist = Math.hypot(cdx, cdy);
+            if (cDist < p.r + other.r + 4) {
+              const cnx = cDist > 0.01 ? cdx / cDist : Math.cos(Math.atan2(other.y - CY, other.x - CX));
+              const cny = cDist > 0.01 ? cdy / cDist : Math.sin(Math.atan2(other.y - CY, other.x - CX));
+              // Nudge outward so it never flies into the partner
+              const rdx = other.x - CX;
+              const rdy = other.y - CY;
+              const rLen = Math.hypot(rdx, rdy) || 1;
+              const outX = cnx * 0.65 + (rdx / rLen) * 0.35;
+              const outY = cny * 0.65 + (rdy / rLen) * 0.35;
+              const oLen = Math.hypot(outX, outY) || 1;
+              bouncePeeper(other, outX / oLen, outY / oLen, 480, true);
+              other.x = p.x + cnx * (p.r + other.r + 6);
+              other.y = p.y + cny * (p.r + other.r + 6);
+            }
+          }
+
+          // Despawn once launched well outside the lagoon
+          if (p.x < -75 || p.x > TE_W + 75 || p.y < -75 || p.y > TE_H + 75 || p.bouncedLife > 2.2) {
+            p.remove = true;
+          }
+        }
+      }
+      for (let i = peepers.length - 1; i >= 0; i--) {
+        if (peepers[i].remove) peepers.splice(i, 1);
+      }
+
+      // Update friendly Poolbar-Tabletts (heal +20% partnerCalm, +25 Pkt)
+      for (const tr of trays) {
+        const tx = CX - tr.x;
+        const ty = CY - tr.y;
+        const dist = Math.hypot(tx, ty) || 1;
+        tr.phase += dt * 3;
+        tr.x += (tx / dist) * tr.speed * dt;
+        tr.y += (ty / dist) * tr.speed * dt;
+
+        const plDist = Math.hypot(tr.x - pl.x, tr.y - pl.y);
+        if (plDist < PLAYER_RADIUS + tr.r + 6 || dist < PARTNER_HIT_RADIUS + 8) {
+          tr.collected = true;
+          traysCollected += 1;
+          partnerCalm = Math.min(100, partnerCalm + 20);
+          score += 25;
+          partnerHealFlash = 1;
+          addSplashBurst(tr.x, tr.y, 14, '#34d399', 60, 180);
+          waves.push({ x: tr.x, y: tr.y, r: 10, maxR: 58, alpha: 0.9, color: '#34d399', lineW: 5 });
+          addPopup(tr.x, tr.y - 16, '+20%', '#34d399', 20);
+          addPopup(tr.x, tr.y - 38, '+25', '#fde047', 16);
+          safeSound(deps, 'playCoin');
+        }
+      }
+      for (let i = trays.length - 1; i >= 0; i--) {
+        if (trays[i].collected) trays.splice(i, 1);
+      }
+
+      updateBadges();
+
+      if (partnerCalm <= 0) {
+        finishGame(false);
+      } else if (bouncedCount >= GOAL_BOUNCES || elapsed >= DURATION) {
+        finishGame(partnerCalm > 0);
+      }
+    }
+
+    function drawHibiscus(x, y, r, petalColor, centerColor = '#fde047', rot = 0) {
       ctx.save();
-      ctx.translate(p.x, p.y - popScale * 12);
-      ctx.scale(popScale, popScale);
-      if (p.hit) ctx.globalAlpha = 0.5;
-
-      // Shoulders
-      ctx.fillStyle = p.isPeeper ? '#1e293b' : '#f472b6';
+      ctx.translate(x, y);
+      ctx.rotate(rot);
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      rr(ctx, -20, 4, 40, 26, 8);
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI * 2) / 5);
+        ctx.fillStyle = petalColor;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.56, r * 0.44, r * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = centerColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCornerPalmFronds(x, y, baseAngle, sway, scale = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      const offsets = [-0.52, -0.22, 0.08, 0.36, 0.62];
+      for (let i = 0; i < offsets.length; i++) {
+        const a = baseAngle + offsets[i] + Math.sin(sway + i * 0.8) * 0.045;
+        const len = i % 2 === 0 ? 84 : 68;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = i % 2 === 0 ? '#16a34a' : '#22c55e';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(len * 0.46, -18, len, 0);
+        ctx.quadraticCurveTo(len * 0.46, 18, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Leaf midrib
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(len - 10, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawBackground(nowSec) {
+      // Deep turquoise lagoon base
+      const waterGrad = ctx.createRadialGradient(CX, CY, 30, CX, CY, 480);
+      waterGrad.addColorStop(0, '#5eead4');
+      waterGrad.addColorStop(0.38, '#22d3ee');
+      waterGrad.addColorStop(0.75, '#0891b2');
+      waterGrad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, 0, TE_W, TE_H);
+
+      // Glowing underwater mosaic tiles
+      ctx.save();
+      ctx.strokeStyle = 'rgba(204, 251, 241, 0.22)';
+      ctx.lineWidth = 1.4;
+      const tileSize = 40;
+      for (let x = POOL_PAD_X; x < TE_W - POOL_PAD_X; x += tileSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, POOL_PAD_TOP);
+        ctx.lineTo(x, TE_H - POOL_PAD_BOTTOM);
+        ctx.stroke();
+      }
+      for (let y = POOL_PAD_TOP; y < TE_H - POOL_PAD_BOTTOM; y += tileSize) {
+        ctx.beginPath();
+        ctx.moveTo(POOL_PAD_X, y);
+        ctx.lineTo(TE_W - POOL_PAD_X, y);
+        ctx.stroke();
+      }
+
+      // Highlighted mosaic diamonds near center glow
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+      for (let i = 0; i < 10; i++) {
+        const mx = CX + Math.cos(i * 0.63 + nowSec * 0.08) * (110 + (i % 3) * 55);
+        const my = CY + Math.sin(i * 0.63 + nowSec * 0.08) * (72 + (i % 2) * 44);
+        ctx.fillRect(mx - 6, my - 6, 12, 12);
+      }
+
+      // Animated caustic water ripples
+      ctx.strokeStyle = 'rgba(236, 254, 255, 0.34)';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 4; i++) {
+        const rrPhase = ((nowSec * 0.36 + i * 0.25) % 1);
+        const rad = 54 + rrPhase * 290;
+        ctx.globalAlpha = (1 - rrPhase) * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(CX, CY, rad * 1.16, rad * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      for (let i = 0; i < 10; i++) {
+        const wx = ((i * 112 + nowSec * (18 + (i % 3) * 6)) % (TE_W + 80)) - 40;
+        const wy = POOL_PAD_TOP + 34 + (i % 5) * 72 + Math.sin(nowSec * 1.6 + i) * 6;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.quadraticCurveTo(wx + 24, wy - 7, wx + 48, wy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Pool rim coping stones (left, right, bottom)
+      ctx.fillStyle = '#fde68a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.fillRect(0, 0, POOL_PAD_X, TE_H);
+      ctx.fillRect(TE_W - POOL_PAD_X, 0, POOL_PAD_X, TE_H);
+      ctx.fillRect(0, TE_H - POOL_PAD_BOTTOM, TE_W, POOL_PAD_BOTTOM);
+
+      // Poolbar deck edge accent at bottom strip
+      ctx.fillStyle = '#fed7aa';
+      ctx.fillRect(POOL_PAD_X, TE_H - POOL_PAD_BOTTOM, TE_W - POOL_PAD_X * 2, POOL_PAD_BOTTOM);
+      ctx.strokeStyle = 'rgba(146, 64, 14, 0.35)';
+      ctx.lineWidth = 2;
+      for (let x = POOL_PAD_X; x < TE_W - POOL_PAD_X; x += 56) {
+        ctx.beginPath();
+        ctx.moveTo(x, TE_H - POOL_PAD_BOTTOM);
+        ctx.lineTo(x, TE_H);
+        ctx.stroke();
+      }
+      // Subtle awning stripes on left poolbar rim
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#f43f5e' : '#fffbeb';
+        ctx.fillRect(0, 140 + i * 32, 16, 32);
+      }
+
+      // Top edge: sunny sky & arched Therme Erding glass dome ribs
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, POOL_PAD_TOP);
+      skyGrad.addColorStop(0, '#0284c7');
+      skyGrad.addColorStop(0.58, '#38bdf8');
+      skyGrad.addColorStop(1, '#cffafe');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, TE_W, POOL_PAD_TOP);
+
+      // Sunburst behind glass dome
+      ctx.save();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(CX, 22, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.lineWidth = 4;
+      for (const rx of [90, 210, 330, 470, 590, 710]) {
+        ctx.beginPath();
+        ctx.moveTo(rx, 0);
+        ctx.quadraticCurveTo(CX, 28, rx, POOL_PAD_TOP);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, 28);
+      ctx.lineTo(TE_W, 28);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp inner pool rim outline
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.2;
+      ctx.strokeRect(POOL_PAD_X, POOL_PAD_TOP, TE_W - POOL_PAD_X * 2, TE_H - POOL_PAD_TOP - POOL_PAD_BOTTOM);
+
+      // Subtle inner water shadow under top/side rim
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.14)';
+      ctx.fillRect(POOL_PAD_X, POOL_PAD_TOP, TE_W - POOL_PAD_X * 2, 10);
+    }
+
+    function drawCenterPartner(nowSec) {
+      const bobY = Math.sin(nowSec * 2.1) * 2.6;
+      const sway = Math.sin(nowSec * 1.3) * 0.05;
+
+      // Subtle protective ring guide at PARTNER_HIT_RADIUS (36px)
+      ctx.save();
+      ctx.translate(CX, CY);
+      ctx.strokeStyle = partnerFlash > 0 ? 'rgba(251,113,133,0.9)' : 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = partnerFlash > 0 ? 4 : 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, PARTNER_HIT_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Heal / hurt glow pulse
+      if (partnerFlash > 0) {
+        ctx.fillStyle = `rgba(251, 113, 133, ${partnerFlash * 0.35})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (partnerHealFlash > 0) {
+        ctx.fillStyle = `rgba(52, 211, 153, ${partnerHealFlash * 0.35})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp radial arc Wohlfühl-Ruhe bar
+      const barR = 49;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.72)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, barR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const frac = clamp(partnerCalm / 100, 0, 1);
+      const barColor = partnerCalm <= 25 ? '#fb7185' : partnerCalm <= 50 ? '#fbbf24' : '#34d399';
+      if (frac > 0) {
+        ctx.strokeStyle = barColor;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, barR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Partner relaxing on float ring
+      ctx.save();
+      ctx.translate(CX, CY + bobY);
+      ctx.rotate(sway);
+
+      // Soft water shadow
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(3, 6, 30, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (partnerIsAnni) {
+        // Pink heart / flamingo pool ring for Anni!
+        ctx.fillStyle = '#f472b6';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Cute inner ring highlight
+        ctx.fillStyle = '#ec4899';
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Flamingo wings
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.ellipse(-24, 2, 7, 11, 0.35, 0, Math.PI * 2);
+        ctx.ellipse(24, 2, 7, 11, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Flamingo neck & head at front
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.ellipse(0, -28, 7, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath();
+        ctx.moveTo(-4, -36);
+        ctx.lineTo(4, -36);
+        ctx.lineTo(0, -44);
+        ctx.closePath();
+        ctx.fill();
+
+        // Anni's tall slim silhouette & wavy brown hair
+        ctx.fillStyle = '#6d3b1d';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(-9, -4, 7, 14, 0.25, 0, Math.PI * 2);
+        ctx.ellipse(9, -4, 7, 14, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(0, -11, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Slim torso in pink swimwear
+        ctx.fillStyle = '#f5cba7';
+        rr(ctx, -7, 2, 14, 18, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#db2777';
+        rr(ctx, -8, 4, 16, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Head
+        ctx.fillStyle = '#f5cba7';
+        ctx.beginPath();
+        ctx.arc(0, -6, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Wavy brown hair bangs
+        ctx.fillStyle = '#6d3b1d';
+        ctx.beginPath();
+        ctx.arc(0, -9, 10.5, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Pink sunglasses
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#fbcfe8';
+        ctx.lineWidth = 1.6;
+        rr(ctx, -8, -8, 7, 5, 2);
+        ctx.fill();
+        ctx.stroke();
+        rr(ctx, 1, -8, 7, 5, 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Cool sporty pool ring for Tobi
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Yellow Pop-Art ring stripes
+        ctx.fillStyle = '#facc15';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 27, i * Math.PI * 0.5 + 0.15, i * Math.PI * 0.5 + 0.65);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Tobi broad shoulders
+        ctx.fillStyle = '#f5cba7';
+        rr(ctx, -12, 1, 24, 16, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#2563eb';
+        rr(ctx, -11, 10, 22, 9, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Head & dark short hair
+        ctx.fillStyle = '#f5cba7';
+        ctx.beginPath();
+        ctx.arc(0, -6, 11.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, -9, 11.5, Math.PI * 1.02, Math.PI * 1.98);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Cool sunglasses
+        ctx.fillStyle = '#090d16';
+        rr(ctx, -9, -8, 8, 5, 2);
+        ctx.fill();
+        rr(ctx, 1, -8, 8, 5, 2);
+        ctx.fill();
+      }
+
+      // Tropical drink held beside ring
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(19, 10, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(19, 10, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(19, 10);
+      ctx.lineTo(26, 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Tiny calm percentage pill below partner
+      ctx.save();
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.84)';
+      rr(ctx, CX - 30, CY + 54, 60, 18, 9);
+      ctx.fill();
+      ctx.strokeStyle = partnerCalm <= 25 ? '#fb7185' : partnerCalm <= 50 ? '#fbbf24' : '#34d399';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 10.5px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(partnerCalm)}%`, CX, CY + 63);
+      ctx.restore();
+    }
+
+    function drawPlayer(nowSec) {
+      // Subtle radial wave cooldown arc under player
+      if (waveCd > 0) {
+        const readyFrac = 1 - clamp(waveCd / WAVE_COOLDOWN, 0, 1);
+        ctx.save();
+        ctx.translate(pl.x, pl.y);
+        ctx.strokeStyle = 'rgba(9, 13, 22, 0.45)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 33, -Math.PI * 0.5, Math.PI * 1.5);
+        ctx.stroke();
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 33, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyFrac);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Ready shimmer ring
+        ctx.save();
+        ctx.translate(pl.x, pl.y);
+        ctx.strokeStyle = `rgba(103, 232, 249, ${0.4 + Math.sin(nowSec * 6) * 0.2})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 32, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      ctx.rotate(pl.angle);
+
+      // Kicking legs wake
+      const kick = Math.sin(pl.swimPhase * 2.2) * 5;
+      ctx.fillStyle = meta.skin;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(-22, -6 + kick * 0.4, 9, 4.2, 0.15, 0, Math.PI * 2);
+      ctx.ellipse(-22, 6 - kick * 0.4, 9, 4.2, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Buoyant neon swim-ring bumper around waist!
+      const bumperScale = dashTimer > 0 ? 1.18 : 1;
+      ctx.save();
+      ctx.scale(bumperScale, bumperScale);
+      ctx.fillStyle = playerRingOuter;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Alternating Pop-Art stripes on swim ring
+      ctx.fillStyle = playerRingStripe;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, PLAYER_RADIUS - 1.5, i * Math.PI * 0.5, i * Math.PI * 0.5 + 0.52);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Active swimmer arms reaching forward
+      ctx.fillStyle = meta.skin;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(14, -12, 8.5, 4.5, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(14, 12, 8.5, 4.5, 0.35, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       // Head
-      ctx.fillStyle = '#f5cba7';
+      ctx.fillStyle = meta.skin;
       ctx.beginPath();
-      ctx.arc(0, -10, 17, 0, Math.PI * 2);
+      ctx.arc(2, 0, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = meta.hair;
+      ctx.beginPath();
+      ctx.arc(-1, 0, 11, Math.PI * 0.55, Math.PI * 1.45);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      if (p.isPeeper) {
-        // Dark sneaky beanie
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(0, -14, 17.5, Math.PI, 0);
-        ctx.fill();
-        ctx.stroke();
+      // Determined visor / goggles pointing forward
+      ctx.fillStyle = '#090d16';
+      rr(ctx, 4, -7, 6, 14, 3);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(6, -5, 3, 4);
+      ctx.fillRect(6, 1, 3, 4);
+      ctx.restore();
+    }
 
-        // Obvious binoculars or raised phone!
-        if (p.propType === 'binoculars') {
-          ctx.fillStyle = '#334155';
+    function drawPeeper(p, nowSec) {
+      // Motion trail for flying bounced peepers!
+      if (p.state === 'bounced' && p.trail.length > 1) {
+        ctx.save();
+        for (let i = 0; i < p.trail.length; i++) {
+          const t = p.trail[i];
+          const a = (i + 1) / p.trail.length;
+          ctx.fillStyle = `rgba(224, 242, 254, ${a * 0.5})`;
           ctx.beginPath();
-          ctx.arc(-8, -8, 7.5, 0, Math.PI * 2);
-          ctx.arc(8, -8, 7.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#38bdf8';
-          ctx.beginPath();
-          ctx.arc(-8, -8, 3.8, 0, Math.PI * 2);
-          ctx.arc(8, -8, 3.8, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = '#1e293b';
-          rr(ctx, 10, -24, 16, 26, 3);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(18, -16, 3, 0, Math.PI * 2);
+          ctx.arc(t.x, t.y, 4 + a * 7, 0, Math.PI * 2);
           ctx.fill();
         }
-      } else {
-        // Relaxed normal guest with bright sunglasses & cheerful smile
-        ctx.fillStyle = '#0ea5e9';
-        rr(ctx, -13, -15, 11, 8, 2);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+
+      // Inflatable croc ring prop
+      if (p.prop === 'croc') {
+        ctx.fillStyle = '#4ade80';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 23, 18, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        rr(ctx, 2, -15, 11, 8, 2);
+        // Croc snout
+        ctx.beginPath();
+        ctx.ellipse(22, 0, 9, 6, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      }
+
+      // Swimming arms/shoulders
+      const armSwing = Math.sin(nowSec * 9 + p.wobblePhase) * 4;
+      ctx.fillStyle = p.swimColor;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      rr(ctx, -10, -14, 18, 28, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.skinColor;
+      ctx.beginPath();
+      ctx.ellipse(8 + armSwing * 0.4, -14, 7.5, 4, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(8 - armSwing * 0.4, 14, 7.5, 4, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.fillStyle = p.skinColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hair or sneaky beanie
+      ctx.fillStyle = p.beanie ? '#0f172a' : p.hairColor;
+      ctx.beginPath();
+      ctx.arc(-2, 0, 12, Math.PI * 0.55, Math.PI * 1.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Obvious peeper props!
+      if (p.prop === 'binoculars') {
+        ctx.fillStyle = '#334155';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, -5, 6, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-        // Little cocktail glass
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.moveTo(-26, -2);
-        ctx.lineTo(-16, -2);
-        ctx.lineTo(-21, 9);
-        ctx.closePath();
+        ctx.arc(11, -5, 5.2, 0, Math.PI * 2);
+        ctx.arc(11, 5, 5.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // Foreground cover palms & poolbar umbrella
-    drawPalmTree(ctx, 88, 276, 0.9, 0.2, nowSec * 1.1);
-    drawPalmTree(ctx, 565, 250, 0.85, -0.25, nowSec * 1.0 + 1.4);
-
-    // Poolbar umbrella covering middle spot base
-    ctx.save();
-    ctx.translate(332, 316);
-    ctx.fillStyle = '#f97316';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, -6, 34, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.moveTo(-14, -6);
-    ctx.lineTo(0, -40);
-    ctx.lineTo(14, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Soft steam cloud at center back
-    ctx.fillStyle = 'rgba(240, 253, 250, 0.72)';
-    for (const [ox, oy, r] of [[-22, 0, 20], [0, -8, 24], [22, 2, 18]]) {
-      ctx.beginPath();
-      ctx.arc(405 + ox + Math.sin(nowSec + ox) * 3, 232 + oy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Splash effects & floating score tags
-    for (const fx of splashFx) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, fx.alpha);
-      ctx.strokeStyle = fx.color;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2);
-      ctx.stroke();
-      if (fx.text) {
-        ctx.fillStyle = fx.color;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(13, -5, 2.5, 0, Math.PI * 2);
+        ctx.arc(13, 5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.prop === 'selfie') {
+        // Waterproof selfie stick & phone
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-        ctx.font = '900 18px "Space Grotesk", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.strokeText(fx.text, fx.x, fx.y - fx.r * 0.5);
-        ctx.fillText(fx.text, fx.x, fx.y - fx.r * 0.5);
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(8, 10);
+        ctx.lineTo(24, 12);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        rr(ctx, 21, 5, 7, 13, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(24.5, 9, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.prop === 'goggles') {
+        ctx.fillStyle = '#facc15';
+        rr(ctx, 5, -9, 7, 18, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(7, -6, 3.5, 5);
+        ctx.fillRect(7, 1, 3.5, 5);
+      }
+
+      ctx.restore();
+    }
+
+    function drawTray(tr, nowSec) {
+      const bob = Math.sin(nowSec * 4 + tr.phase) * 2;
+      ctx.save();
+      ctx.translate(tr.x, tr.y + bob);
+
+      // Inviting golden-emerald aura
+      ctx.fillStyle = `rgba(52, 211, 153, ${0.28 + Math.sin(nowSec * 6) * 0.1})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, tr.r + 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bamboo floating tray
+      ctx.fillStyle = '#d97706';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, tr.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(0, 0, tr.r - 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two colorful tropical drinks
+      for (const [ox, oy, c] of [[-5, -3, '#fb7185'], [6, 3, '#38bdf8']]) {
+        ctx.fillStyle = c;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + 5, oy - 5);
+        ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Water-jet crosshair
-    ctx.save();
-    ctx.translate(aim.x, aim.y);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-27, 0);
-    ctx.lineTo(-12, 0);
-    ctx.moveTo(12, 0);
-    ctx.lineTo(27, 0);
-    ctx.moveTo(0, -27);
-    ctx.lineTo(0, -12);
-    ctx.moveTo(0, 12);
-    ctx.lineTo(0, 27);
-    ctx.stroke();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    function render(nowSec) {
+      ctx.save();
+      if (shakeTime > 0) {
+        const amt = shakeMag * (shakeTime / 0.22);
+        ctx.translate((Math.random() - 0.5) * amt * 2, (Math.random() - 0.5) * amt * 2);
+      }
 
-    // Compact top-left HUD pill
-    ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-    rr(ctx, 16, 14, 240, 30, 9);
-    ctx.fill();
-    ctx.strokeStyle = '#2dd4bf';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 13px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`🎯 ${score}/${GOAL_SCORE} Pkt  ·  👀 ${peepersCaught}  ·  ${Math.max(0, DURATION - elapsed).toFixed(1)}s`, 28, 29);
+      drawBackground(nowSec);
+
+      // Expanding splash waves
+      for (const w of waves) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, w.alpha);
+        ctx.strokeStyle = w.color;
+        ctx.lineWidth = w.lineW;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Friendly cocktail trays
+      for (const tr of trays) drawTray(tr, nowSec);
+
+      // Center partner
+      drawCenterPartner(nowSec);
+
+      // Peepers
+      for (const p of peepers) drawPeeper(p, nowSec);
+
+      // Active player swimmer
+      drawPlayer(nowSec);
+
+      // Splash & foam particles
+      for (const fx of particles) {
+        ctx.save();
+        ctx.globalAlpha = clamp(fx.life / fx.maxLife, 0, 1);
+        ctx.fillStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Corner tropical palm fronds & hibiscus flowers (foreground frame)
+      drawCornerPalmFronds(6, 54, 0.45, nowSec * 1.15, 0.96);
+      drawCornerPalmFronds(TE_W - 6, 54, Math.PI - 0.45, nowSec * 1.1 + 1.2, 0.96);
+      drawCornerPalmFronds(8, TE_H - 10, -0.52, nowSec * 1.05 + 2.1, 0.9);
+      drawCornerPalmFronds(TE_W - 8, TE_H - 10, Math.PI + 0.52, nowSec * 1.08 + 0.6, 0.9);
+
+      drawHibiscus(32, 74, 15, '#fb7185', '#fde047', nowSec * 0.15);
+      drawHibiscus(TE_W - 34, 76, 15, '#f472b6', '#fef08a', -nowSec * 0.15);
+      drawHibiscus(34, TE_H - 28, 13, '#fb923c', '#fef08a', 0.4);
+      drawHibiscus(TE_W - 34, TE_H - 28, 13, '#f43f5e', '#fde047', -0.4);
+
+      // Crisp numeric floating popups (zero onomatopoeia words!)
+      for (const pop of popups) {
+        const a = clamp(pop.life / pop.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = `900 ${pop.size}px "Space Grotesk", system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = INK;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      // Compact top-left HUD pill
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+      rr(ctx, 16, 14, 290, 32, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 13px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`🛟 ${bouncedCount}/${GOAL_BOUNCES}  ·  🎯 ${score}  ·  ⏱ ${Math.max(0, DURATION - elapsed).toFixed(1)}s`, 28, 30);
+
+      // Compact top-right wave-cooldown pill
+      const waveReady = waveCd <= 0;
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+      rr(ctx, TE_W - 186, 14, 170, 32, 10);
+      ctx.fill();
+      ctx.strokeStyle = waveReady ? '#34d399' : '#64748b';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      if (!waveReady) {
+        const fillW = 162 * (1 - clamp(waveCd / WAVE_COOLDOWN, 0, 1));
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
+        rr(ctx, TE_W - 182, 18, Math.max(4, fillW), 24, 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = waveReady ? '#6ee7b7' : '#cbd5e1';
+      ctx.font = '900 12px "Space Grotesk", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(waveReady ? '🌊 WELLEN-STOSS BEREIT' : `🌊 ${waveCd.toFixed(1)}s`, TE_W - 101, 30);
+
+      ctx.restore();
+    }
+
+    function loop(ts) {
+      if (stageDestroyed) return;
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastT) / 1000));
+      lastT = ts;
+      update(dt);
+      render(ts / 1000);
+      if (!ended) rafId = requestAnimationFrame(loop);
+    }
+
+    function stageCleanup() {
+      if (stageDestroyed) return;
+      stageDestroyed = true;
+      cancelAnimationFrame(rafId);
+      readyOverlay?.destroy?.();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      if (typeof window !== 'undefined' && window.__PLF_THERME_STATE__ === hook) {
+        delete window.__PLF_THERME_STATE__;
+      }
+      shell.destroy();
+    }
+
+    rafId = requestAnimationFrame(loop);
+    return stageCleanup;
   }
 
-  function loop(ts) {
-    if (destroyed) return;
-    const dt = Math.min(0.05, Math.max(0.001, (ts - lastT) / 1000));
-    lastT = ts;
-    update(dt);
-    render(ts / 1000);
-    if (!ended) rafId = requestAnimationFrame(loop);
+  if (typeof deps?.showBriefing === 'function') {
+    closeBrief = deps.showBriefing(
+      container,
+      {
+        title: '🛟 Therme Erding: Lagunen-Bodyguard!',
+        subtitle: `360°-Pool-Bouncer · Beschütze ${partnerName} vor Spannern!`,
+        icon: '🛟',
+        goal: `Halte <strong>${DURATION}s</strong> durch mit Wohlfühl-Ruhe &gt; 0% ODER checke <strong>${GOAL_BOUNCES} Spanner</strong> aus der Lagune!`,
+        controls: [
+          '<strong>WASD / Pfeiltasten</strong> oder <strong>Maus</strong>: Frei 360° schwimmen',
+          '<strong>Schwimmring-Rammen:</strong> +15 Pkt · <strong>Doppel-Abpraller:</strong> +25 Bonus',
+          '<strong>[LEERTASTE / ENTER / Klick]:</strong> Wellen-Stoß (1.4s CD)',
+          '<strong>🍹 Poolbar-Tabletts:</strong> +20% Wohlfühl-Ruhe &amp; +25 Pkt',
+        ],
+        risk: `Jeder Spanner, der ${partnerName} erreicht, kostet -25% Wohlfühl-Ruhe!`,
+        accentColor: '#06b6d4',
+      },
+      () => {
+        if (!destroyed) innerCleanup = startStage();
+      }
+    );
+  } else {
+    innerCleanup = startStage();
   }
 
-  function cleanup() {
+  return function cleanup() {
     if (destroyed) return;
     destroyed = true;
-    cancelAnimationFrame(rafId);
-    readyOverlay?.destroy?.();
-    window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('keyup', onKeyUp);
-    canvas.removeEventListener('pointermove', onPointerMove);
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    if (typeof window !== 'undefined' && window.__PLF_THERME_STATE__ === hook) {
-      delete window.__PLF_THERME_STATE__;
+    if (typeof closeBrief === 'function') {
+      try { closeBrief(); } catch { /* ignore */ }
     }
-    shell.destroy();
-  }
-
-  rafId = requestAnimationFrame(loop);
-  return cleanup;
+    if (typeof innerCleanup === 'function') {
+      innerCleanup();
+    }
+  };
 }
+

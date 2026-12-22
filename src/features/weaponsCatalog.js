@@ -57,7 +57,7 @@ export const NEW_WEAPON_IMAGES = {
     `,
   }),
   gehstock: popArtWeaponCard({
-    bg1: '#334155', bg2: '#0f172a', accent: '#38bdf8', burst: '#94a3b8', label: 'STAHL-GEHSTOCK', subLabel: 'ZACK!',
+    bg1: '#334155', bg2: '#0f172a', accent: '#38bdf8', burst: '#94a3b8', label: 'STAHL-GEHSTOCK', subLabel: 'STAHL',
     drawing: `
       <g transform="rotate(-32 120 82)">
         <path d="M58,64 C40,64 40,94 60,94" fill="none" stroke="#0f172a" stroke-width="17" stroke-linecap="round"/>
@@ -85,7 +85,7 @@ export const NEW_WEAPON_IMAGES = {
     `,
   }),
   holzhammer: popArtWeaponCard({
-    bg1: '#ea580c', bg2: '#7c2d12', accent: '#fef08a', burst: '#fde047', label: 'BONK-3000 HAMMER', subLabel: 'POW!',
+    bg1: '#ea580c', bg2: '#7c2d12', accent: '#fef08a', burst: '#fde047', label: 'BONK-3000 HAMMER', subLabel: 'BONK',
     drawing: `
       <g transform="rotate(-28 120 78)">
         <rect x="108" y="54" width="16" height="86" rx="5" fill="#d97706" stroke="#0f172a" stroke-width="4.5"/>
@@ -174,7 +174,7 @@ export const NEW_WEAPON_IMAGES = {
     `,
   }),
   minigun: popArtWeaponCard({
-    bg1: '#b91c1c', bg2: '#0f172a', accent: '#fde047', burst: '#ef4444', label: 'MINIGUN BRZZT!', subLabel: 'JACKPOT',
+    bg1: '#b91c1c', bg2: '#0f172a', accent: '#fde047', burst: '#ef4444', label: 'MINIGUN M134', subLabel: 'JACKPOT',
     drawing: `
       <g transform="translate(-6, 0)">
         <rect x="36" y="50" width="66" height="46" rx="7" fill="#334155" stroke="#0f172a" stroke-width="5"/>
@@ -188,7 +188,7 @@ export const NEW_WEAPON_IMAGES = {
     `,
   }),
   railgun: popArtWeaponCard({
-    bg1: '#0ea5e9', bg2: '#1e1b4b', accent: '#22d3ee', burst: '#38bdf8', label: 'TUM-RAILGUN', subLabel: 'ZAP!!',
+    bg1: '#0ea5e9', bg2: '#1e1b4b', accent: '#22d3ee', burst: '#38bdf8', label: 'TUM-RAILGUN', subLabel: 'PLASMA',
     drawing: `
       <g transform="translate(-4, 0)">
         <rect x="34" y="52" width="76" height="44" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="5"/>

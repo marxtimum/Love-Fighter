@@ -626,7 +626,7 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
       title: 'Club Lehmann · 140 BPM',
       badge: 'STUTTGARTER BETON-BUNKER',
       playerColor: isMausi ? '#f472b6' : '#f59e0b',
-      playerLabel: isMausi ? 'DU: ANNI (Pink Cap & White Top)' : 'DU: TOBI (Braunes Tanktop & Tattoos)',
+      playerLabel: isMausi ? 'DU: ANNI (Sport-BH & Cargo-Jeansrock)' : 'DU: TOBI (Braunes Tanktop & Tattoos)',
       accentColor: '#ec4899',
       rewardText: `Ziel: ≥${WIN_VIBE}% Vibe oder höherer Score`,
       controls: [
@@ -1464,11 +1464,12 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
 
       ctx.save();
       ctx.translate(cx + sway * 0.5, footY);
+      // Tall & slim athletic stature (~1.75 m / 58 kg)
       ctx.scale(scale, scale);
 
       ctx.fillStyle = 'rgba(9,13,22,0.55)';
       ctx.beginPath();
-      ctx.ellipse(0, 2, 40, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 36, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const bodyY = -bounce - hitPop * 0.6;
@@ -1476,79 +1477,218 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
       const rStep = moveTimer > 0 && moveId === 4 ? -10 : 0;
 
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.8;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
-      // Wavy brown hair back layer
-      ctx.fillStyle = '#5c3a21';
+      // Wavy chestnut-brown hair back layer (taller silhouette: head up around -205)
+      ctx.fillStyle = '#5c3317';
       ctx.beginPath();
-      ctx.moveTo(-24, -196 + bodyY);
-      ctx.quadraticCurveTo(-36, -158 + bodyY, -28, -124 + bodyY);
-      ctx.lineTo(28, -124 + bodyY);
-      ctx.quadraticCurveTo(36, -158 + bodyY, 24, -196 + bodyY);
+      ctx.moveTo(-22, -214 + bodyY);
+      ctx.quadraticCurveTo(-34, -172 + bodyY, -26, -134 + bodyY);
+      ctx.lineTo(26, -134 + bodyY);
+      ctx.quadraticCurveTo(34, -172 + bodyY, 22, -214 + bodyY);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Denim jeans
-      ctx.fillStyle = '#2563eb';
-      roundRectPath(ctx, -22, -88 + bodyY, 19, 76 + lStep, 6);
+      // Long slender athletic bare legs
+      ctx.fillStyle = '#f7d0b5';
+      roundRectPath(ctx, -18, -90 + bodyY, 13.5, 76 + lStep, 6);
       ctx.fill();
       ctx.stroke();
-      roundRectPath(ctx, 3, -88 + bodyY, 19, 76 + rStep, 6);
+      roundRectPath(ctx, 4.5, -90 + bodyY, 13.5, 76 + rStep, 6);
       ctx.fill();
       ctx.stroke();
 
-      // Sneakers
-      for (const [sx, sy] of [[-25, -14 + lStep], [2, -14 + rStep]]) {
+      // Subtle shin cel-shading
+      ctx.fillStyle = '#ecc0a1';
+      ctx.fillRect(-10, -78 + bodyY, 4.5, 52 + lStep);
+      ctx.fillRect(12.5, -78 + bodyY, 4.5, 52 + rStep);
+
+      // Black ankle socks
+      ctx.fillStyle = '#111827';
+      roundRectPath(ctx, -18.5, -28 + lStep + bodyY, 14.5, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+      roundRectPath(ctx, 4, -28 + rStep + bodyY, 14.5, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clean white/black sneakers
+      for (const [sx, sy] of [[-23, -14 + lStep], [1.5, -14 + rStep]]) {
         ctx.fillStyle = '#f8fafc';
-        roundRectPath(ctx, sx, sy, 25, 14, 5);
+        roundRectPath(ctx, sx, sy, 23, 14, 5);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ec4899';
-        ctx.fillRect(sx + 4, sy + 3, 17, 4);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(sx + 4, sy + 3, 15, 4);
+        ctx.fillRect(sx + 1, sy + 10.5, 21, 3);
       }
 
-      // Midriff sliver
-      ctx.fillStyle = '#f7d0b5';
-      ctx.fillRect(-16, -98 + bodyY, 32, 12);
-      ctx.strokeRect(-16, -98 + bodyY, 32, 12);
-
-      // White club crop/tank top
-      ctx.fillStyle = '#f8fafc';
+      // Medium-blue high-waisted denim cargo mini skirt (#3b6ea5)
+      ctx.fillStyle = '#3b6ea5';
       ctx.beginPath();
-      ctx.moveTo(-18, -98 + bodyY);
-      ctx.lineTo(-22, -144 + bodyY);
-      ctx.lineTo(-13, -156 + bodyY);
-      ctx.lineTo(-6, -156 + bodyY);
-      ctx.quadraticCurveTo(0, -144 + bodyY, 6, -156 + bodyY);
-      ctx.lineTo(13, -156 + bodyY);
-      ctx.lineTo(22, -144 + bodyY);
-      ctx.lineTo(18, -98 + bodyY);
+      ctx.moveTo(-20, -112 + bodyY);
+      ctx.lineTo(20, -112 + bodyY);
+      ctx.lineTo(25, -74 + bodyY);
+      ctx.lineTo(-25, -74 + bodyY);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(6, -142 + bodyY, 12, 42);
 
-      // Arms dancing dynamically
+      // Subtle right-side denim cel shade
+      ctx.fillStyle = '#2f5d8f';
+      ctx.beginPath();
+      ctx.moveTo(8, -112 + bodyY);
+      ctx.lineTo(20, -112 + bodyY);
+      ctx.lineTo(25, -74 + bodyY);
+      ctx.lineTo(10, -74 + bodyY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Center seam, fly stitching & silver button
+      ctx.strokeStyle = '#1e3a5f';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(0, -111 + bodyY);
+      ctx.lineTo(0, -75 + bodyY);
+      ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(0, -106 + bodyY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Waistband & belt loops
+      ctx.strokeStyle = '#1e3a5f';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-20, -103 + bodyY);
+      ctx.lineTo(20, -103 + bodyY);
+      ctx.stroke();
+      ctx.fillStyle = '#60a5fa';
+      for (const lx of [-14, -6, 4, 12]) {
+        ctx.fillRect(lx, -111 + bodyY, 3, 8);
+      }
+
+      // Prominent side flap cargo pockets (#2b5482) + drawstring accents
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.2;
+      ctx.fillStyle = '#2b5482';
+      roundRectPath(ctx, -29, -98 + bodyY, 10, 21, 3);
+      ctx.fill();
+      ctx.stroke();
+      roundRectPath(ctx, 19, -98 + bodyY, 10, 21, 3);
+      ctx.fill();
+      ctx.stroke();
+      // Cargo pocket flaps & hanging drawstrings
+      ctx.strokeStyle = '#1e3a5f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-29, -91 + bodyY);
+      ctx.lineTo(-19, -91 + bodyY);
+      ctx.moveTo(19, -91 + bodyY);
+      ctx.lineTo(29, -91 + bodyY);
+      ctx.stroke();
+      ctx.strokeStyle = '#3b6ea5';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-26, -79 + bodyY);
+      ctx.lineTo(-30, -69 + bodyY);
+      ctx.moveTo(26, -79 + bodyY);
+      ctx.lineTo(30, -69 + bodyY);
+      ctx.stroke();
+
+      // Exposed toned midriff (slim waist!)
+      ctx.fillStyle = '#f7d0b5';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-15.5, -142 + bodyY);
+      ctx.lineTo(15.5, -142 + bodyY);
+      ctx.lineTo(18.5, -112 + bodyY);
+      ctx.lineTo(-18.5, -112 + bodyY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle delicate silver underbust/waist chain (#cbd5e1)
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-15.5, -138 + bodyY);
+      ctx.quadraticCurveTo(-8, -131 + bodyY, 0, -136 + bodyY);
+      ctx.quadraticCurveTo(8, -131 + bodyY, 15.5, -138 + bodyY);
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(0, -132 + bodyY, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle navel piercing glint
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(0, -119 + bodyY, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Slim upper shoulders/neck base
+      ctx.fillStyle = '#f7d0b5';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-19, -142 + bodyY);
+      ctx.lineTo(-19, -162 + bodyY);
+      ctx.quadraticCurveTo(0, -170 + bodyY, 19, -162 + bodyY);
+      ctx.lineTo(19, -142 + bodyY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Black V-neck sports bra / bralette (#111827)
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-19, -138 + bodyY);
+      ctx.lineTo(-18, -162 + bodyY);
+      ctx.lineTo(-11, -166 + bodyY);
+      ctx.lineTo(-7, -166 + bodyY);
+      ctx.lineTo(0, -148 + bodyY);
+      ctx.lineTo(7, -166 + bodyY);
+      ctx.lineTo(11, -166 + bodyY);
+      ctx.lineTo(18, -162 + bodyY);
+      ctx.lineTo(19, -138 + bodyY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle charcoal highlight along bralette cups
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.32)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-14, -146 + bodyY);
+      ctx.quadraticCurveTo(-9, -142 + bodyY, -4, -145 + bodyY);
+      ctx.moveTo(4, -145 + bodyY);
+      ctx.quadraticCurveTo(9, -142 + bodyY, 14, -146 + bodyY);
+      ctx.stroke();
+
+      // Slender arms dancing dynamically
       const rLift = moveTimer > 0 && (moveId === 1 || moveId === 3) ? -22 : -4 - Math.sin(visualTime * 7) * 6;
       const lLift = moveTimer > 0 && (moveId === 2 || moveId === 4) ? -22 : -4 - Math.cos(visualTime * 7) * 6;
 
       for (const [sx, sy, ex, ey, wx, wy] of [
-        [-20, -140 + bodyY, -40, -122 + bodyY + rLift * 0.3, -38, -154 + bodyY + rLift],
-        [20, -140 + bodyY, 40, -122 + bodyY + lLift * 0.3, 38, -154 + bodyY + lLift],
+        [-18, -158 + bodyY, -37, -136 + bodyY + rLift * 0.3, -36, -168 + bodyY + rLift],
+        [18, -158 + bodyY, 37, -136 + bodyY + lLift * 0.3, 36, -168 + bodyY + lLift],
       ]) {
         ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 17;
+        ctx.lineWidth = 14.5;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
         ctx.lineTo(wx, wy);
         ctx.stroke();
         ctx.strokeStyle = '#f7d0b5';
-        ctx.lineWidth = 11.5;
+        ctx.lineWidth = 9.5;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
@@ -1556,42 +1696,44 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
         ctx.stroke();
         ctx.fillStyle = '#f7d0b5';
         ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(wx, wy - 3, 7.5, 0, Math.PI * 2);
+        ctx.arc(wx, wy - 3, 6.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Neck & head
+      // Neck & head (raised higher for tall 1.75 m stature!)
       ctx.fillStyle = '#ecc0a1';
-      ctx.fillRect(-7, -166 + bodyY, 14, 14);
-      ctx.strokeRect(-7, -166 + bodyY, 14, 14);
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.6;
+      ctx.fillRect(-6, -182 + bodyY, 12, 16);
+      ctx.strokeRect(-6, -182 + bodyY, 12, 16);
 
-      const headY = -188 + bodyY;
+      const headY = -204 + bodyY;
       ctx.fillStyle = '#f7d0b5';
       ctx.beginPath();
-      ctx.ellipse(0, headY, 22, 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, headY, 21, 23, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Wavy hair framing face
-      ctx.fillStyle = '#6b4226';
+      // Wavy chestnut-brown hair framing face
+      ctx.fillStyle = '#6d3b1a';
       ctx.beginPath();
-      ctx.ellipse(-20, headY + 4, 8, 22, 0.14, 0, Math.PI * 2);
+      ctx.ellipse(-19, headY + 4, 7.5, 21, 0.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.ellipse(20, headY + 4, 8, 22, -0.14, 0, Math.PI * 2);
+      ctx.ellipse(19, headY + 4, 7.5, 21, -0.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       // Pink snapback cap with purple brim!
       ctx.fillStyle = '#ec4899';
       ctx.beginPath();
-      ctx.arc(0, headY - 12, 23, Math.PI, 0, false);
-      ctx.lineTo(23, headY - 8);
-      ctx.lineTo(-23, headY - 8);
+      ctx.arc(0, headY - 12, 22, Math.PI, 0, false);
+      ctx.lineTo(22, headY - 8);
+      ctx.lineTo(-22, headY - 8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -1599,16 +1741,16 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
       // Cap top button
       ctx.fillStyle = '#7e22ce';
       ctx.beginPath();
-      ctx.arc(0, headY - 35, 4, 0, Math.PI * 2);
+      ctx.arc(0, headY - 34, 3.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       // Purple brim curved boldly forward
       ctx.fillStyle = '#7e22ce';
       ctx.beginPath();
-      ctx.moveTo(-25, headY - 11);
-      ctx.quadraticCurveTo(0, headY - 19, 32, headY - 9);
-      ctx.quadraticCurveTo(4, headY - 2, -25, headY - 11);
+      ctx.moveTo(-24, headY - 11);
+      ctx.quadraticCurveTo(0, headY - 19, 30, headY - 9);
+      ctx.quadraticCurveTo(4, headY - 2, -24, headY - 11);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -1616,19 +1758,19 @@ export function launchClubLehmannMini(container, player = {}, options = {}, deps
       // Eyes & happy smile
       ctx.fillStyle = '#090d16';
       ctx.beginPath();
-      ctx.arc(-8, headY + 1, 3, 0, Math.PI * 2);
-      ctx.arc(8, headY + 1, 3, 0, Math.PI * 2);
+      ctx.arc(-7.5, headY + 1, 2.9, 0, Math.PI * 2);
+      ctx.arc(7.5, headY + 1, 2.9, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.beginPath();
-      ctx.arc(-7, headY, 1, 0, Math.PI * 2);
-      ctx.arc(9, headY, 1, 0, Math.PI * 2);
+      ctx.arc(-6.6, headY, 1, 0, Math.PI * 2);
+      ctx.arc(8.4, headY, 1, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = '#090d16';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(0, headY + 9, 7, 0.2, Math.PI - 0.2);
+      ctx.arc(0, headY + 9, 6.8, 0.2, Math.PI - 0.2);
       ctx.stroke();
 
       // Nameplate
