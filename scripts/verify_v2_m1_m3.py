@@ -136,8 +136,8 @@ def run():
                 return { clean: pl.cleanMoney, hot: pl.hotMoney };
             }""")
             page.wait_for_timeout(280)
-            math_disabled = page.locator("button:has-text('Mathe')").first.is_disabled()
-            assert math_disabled, "TUM Math Blitz should be disabled when cleanMoney < cost even with 5000 hotMoney!"
+            logic_disabled = page.locator("button:has-text('Logik')").first.is_disabled()
+            assert logic_disabled, "TUM Logic Game should be disabled when cleanMoney < cost even with 5000 hotMoney!"
             page.evaluate("() => { const b = document.querySelector('#plf-modal-backdrop'); if (b) b.remove(); }")
 
             dmg = page.evaluate("() => window.__PLF_API__.applyDamageTest(40)")

@@ -7,6 +7,8 @@ import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 const CW = 760;
 const CH = 440;
 const WIN_SCORE = 2;
+const BASE_PUCK_SPEED = 480;
+const MAX_PUCK_SPEED = 820;
 
 export function launchAirhockeyPong(container, options, deps, onFinish) {
   const { showBriefing, sound } = deps;
@@ -52,7 +54,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     const padW = 14;
     const p1 = { x: 26, y: CH / 2 - padH / 2, score: 0 };
     const p2 = { x: CW - 26 - padW, y: CH / 2 - padH / 2, score: 0 };
-    const puck = { x: CW / 2, y: CH / 2, vx: 330, vy: 160, r: 10 };
+    const puck = { x: CW / 2, y: CH / 2, vx: 455, vy: 190, r: 10 };
 
     container.innerHTML = `
       <div class="modal-header" style="padding:8px 14px; background:#020617; border-bottom:3px solid #22c55e;">
@@ -106,8 +108,8 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       puck.x = CW / 2;
       puck.y = CH / 2;
       const ang = (Math.random() - 0.5) * 0.7;
-      puck.vx = Math.cos(ang) * 330 * dir;
-      puck.vy = Math.sin(ang) * 330;
+      puck.vx = Math.cos(ang) * BASE_PUCK_SPEED * dir;
+      puck.vy = Math.sin(ang) * BASE_PUCK_SPEED;
     }
 
     function addSparks(x, y, color = '#4ade80') {
@@ -196,7 +198,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       lastT = now;
 
       if (!finished && !readyOverlay?.isWaiting()) {
-        const sp = 420;
+        const sp = 485;
         const b = getGameBindings('airhockey');
         if (keys.has(b.p1.up) || (!twoPlayer && keys.has('arrowup'))) p1.y -= sp * dt;
         if (keys.has(b.p1.down) || (!twoPlayer && keys.has('arrowdown'))) p1.y += sp * dt;
@@ -208,10 +210,11 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         } else {
           const target = puck.y - padH / 2;
           const diff = target - p2.y;
-          p2.y += Math.max(-295 * dt, Math.min(295 * dt, diff * 4.5));
+          p2.y += Math.max(-365 * dt, Math.min(365 * dt, diff * 4.5));
         }
         p2.y = Math.max(12, Math.min(CH - padH - 12, p2.y));
 
+        const prevPuckX = puck.x;
         puck.x += puck.vx * dt;
         puck.y += puck.vy * dt;
 
@@ -228,18 +231,18 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         }
 
         // Paddle collisions
-        if (puck.vx < 0 && puck.x - puck.r <= p1.x + padW && puck.x > p1.x - 4 && puck.y > p1.y - 6 && puck.y < p1.y + padH + 6) {
+        if (puck.vx < 0 && puck.x - puck.r <= p1.x + padW && (puck.x > p1.x - 4 || prevPuckX >= p1.x) && puck.y > p1.y - 6 && puck.y < p1.y + padH + 6) {
           const rel = (puck.y - (p1.y + padH / 2)) / (padH / 2);
-          const speed = Math.min(680, Math.hypot(puck.vx, puck.vy) * 1.06);
+          const speed = Math.min(MAX_PUCK_SPEED, Math.hypot(puck.vx, puck.vy) * 1.065);
           const ang = rel * 0.85;
           puck.vx = Math.cos(ang) * speed;
           puck.vy = Math.sin(ang) * speed;
           puck.x = p1.x + padW + puck.r + 1;
           addSparks(puck.x, puck.y, '#4ade80');
           sound?.tone?.(520, 0.05, 'square', 0.07);
-        } else if (puck.vx > 0 && puck.x + puck.r >= p2.x && puck.x < p2.x + padW + 4 && puck.y > p2.y - 6 && puck.y < p2.y + padH + 6) {
+        } else if (puck.vx > 0 && puck.x + puck.r >= p2.x && (puck.x < p2.x + padW + 4 || prevPuckX <= p2.x + padW) && puck.y > p2.y - 6 && puck.y < p2.y + padH + 6) {
           const rel = (puck.y - (p2.y + padH / 2)) / (padH / 2);
-          const speed = Math.min(680, Math.hypot(puck.vx, puck.vy) * 1.06);
+          const speed = Math.min(MAX_PUCK_SPEED, Math.hypot(puck.vx, puck.vy) * 1.065);
           const ang = Math.PI - rel * 0.85;
           puck.vx = Math.cos(ang) * speed;
           puck.vy = Math.sin(ang) * speed;
@@ -373,6 +376,8 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       p2Score: p2.score,
       winScore: WIN_SCORE,
       maxRounds: 3,
+      puckSpeed: Math.round(Math.hypot(puck.vx, puck.vy)),
+      basePuckSpeed: BASE_PUCK_SPEED,
       readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#ah-exit-btn')),
       forceFinish: (w = true) => finish(w),

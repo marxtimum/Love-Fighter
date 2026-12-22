@@ -285,9 +285,9 @@ Jeder Meilenstein endet mit **Playwright-Prüfsuite (0 Fehler)**, **GitHub-Commi
   - **Wiesn-Moorhuhn 2.0** (Parallax-Wiesn, echte Hühnergrößen, Nachladeleiste, Bonus-Ziele)
   - **Love Worms 2.0** mit **2 zufälligen mitkämpfenden NPC-Banden/Gangs** (+ Pokémon-Assist)
   - Arcade-Bezels & Sprite-Upgrade für Little Fighter (echte Möbel!), Pinball, Dstroy, Bomberman, Pong, Curve Fever, Doodle Jump, Pipe Dream & Tetris
-- [ ] **V2-M7 — V2.0-Gold-Abschluss & 4-Seiten-Turnaround-Sheets**
-  - Karten-Geometrie & Animations-/Outfit-/Socket-Schema final einfrieren
-  - Aus Drive-Ordner **`Personen (Originalbilder)`** alle hochgeladenen Ansichten (`(1)`, `(2)`, …) zu `1024×1024` Turnaround-Sheets verarbeiten → **Sprungbrett in V3 (Tripo3D + Three.js)!**
+- [x] **V2-M7 — V2.0-Gold-Abschluss & 4-Seiten-Turnaround-Sheets**
+  - Karten-Geometrie (`src/world/mapDataV2.js`) & Animations-/Outfit-/Socket-/47-Figuren-Schema (`src/core/v3CharacterSchema.js`) final auf `2.0.0-gold` eingefroren (inkl. 42 begehbarer Wohnhäuser & `80+`-Bereinigung)
+  - Aus Drive-Ordner **`Personen und Autos (Originalbilder)`** die 4 `1024×1024` Pop-Art-Turnaround-Sheets erstellt (**Tobi**, **Anni**, **Ford Mustang**, **VW Eos**) unter `public/assets/turnarounds/` → **Sprungbrett in V3 (Tripo3D + Three.js)!**
 
 ---
 
