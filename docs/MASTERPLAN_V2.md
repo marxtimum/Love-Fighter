@@ -265,17 +265,17 @@ flowchart TD
 
 Jeder Meilenstein endet mit **Playwright-Prüfsuite (0 Fehler)**, **GitHub-Commit/Tag** und **Windows-`.exe`-Build**.
 
-- [ ] **V2-M1 — Architektur-Fundament, Asset-Auslagerung & echte Passanten**
+- [x] **V2-M1 — Architektur-Fundament, Asset-Auslagerung & echte Passanten**
   - Entflechtung von `legacyGame.js` in ES-Module, Base64 → `public/assets/`, zentraler `InputManager` & `ComicStageShell`
   - **Echte bekannte Charaktere** als Straßen-Passanten statt anonymer Platzhalter
-- [ ] **V2-M2 — Wirtschaft 2.0, Gesundheit (`HP`) & Endboss-Kartenorte (`2× 80`)**
+- [x] **V2-M2 — Wirtschaft 2.0, Gesundheit (`HP`) & Endboss-Kartenorte (`2× 80`)**
   - Strikte `🔥`/`💚`-Trennung, gedeckelter `hotMultiplier`, `hu()`-Bereinigung, Revier-Einkommen, Ziel-Presets (`4.000 / 9.000 / 18.000 ❤️`)
   - **Gesundheit (`HP 0–100`) ersetzt Energie komplett** — inkl. Aufgeben/Tribut/Revier, Notaufnahme, Heilung & witziger/sexy Siegbeute (Handschellen-Nacht, Waffen abnehmen, VIP-Pass)
   - **Helmuts Hütte** & **Werners Hof** als eigene Karten-Orte mit **`2× 80`**-Fortschrittspanel & GPS
-- [ ] **V2-M3 — Gen-1-Pokémon-Mini-System & Kleiderschrank/Outfits**
+- [x] **V2-M3 — Gen-1-Pokémon-Mini-System & Kleiderschrank/Outfits**
   - **14 Gen-1-Pokémon** (Pflicht: Pikachu, Schiggy, Gengar + 11 Basisformen), Fang-Minispiel, Sendlinger Box, max. 2 aktiv in Bandenkampf, Echtzeit-Gefechten, LF2, Love Worms & Overworld
   - **Kleiderschrank & situative Outfits** für Tobi & Anni (inkl. oberkörperfrei/sexy) + **Korrektur von Tobis Handrücken-Tattoo**
-- [ ] **V2-M4 — Großes Remake der „Sorgenkinder“**
+- [x] **V2-M4 — Großes Remake der „Sorgenkinder“**
   - **Brieftaschenklau 2.0** (Split-Screen + Röntgen-Tasche + Fallen + Ablenkung)
   - **Sendlinger Dachgeschoss-Razzia 2.0** (2 Phasen, Rollküche, SEK-Sichtkegel, Obermeier-Ablenkung)
   - Ortsspezifische Vignetten für generische `microChallenges` + Zusammenlegung `hw-canvas` → [carHijackMini.js](file:///home/antigravity/project-love-fighter/src/features/carHijackMini.js)

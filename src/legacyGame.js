@@ -60,8 +60,18 @@ import {
   findNearbyWildPokemon,
   drawWildPokemonOnMap,
   drawOverworldBuddyPokemon,
+  findWildPokemonAtWorldPos,
+  createRealtimePokemonCompanions,
+  stepAndDrawRealtimePokemon,
   openPokemonBoxModal,
 } from './core/pokemonSystem.js';
+import { launchPickpocketV2 } from './features/pickpocketV2.js';
+import { launchRazziaV2 } from './features/razziaV2.js';
+import {
+  resolveMicroChallengeTheme,
+  drawMicroChallengeBackdrop,
+  drawThemedCoverProp,
+} from './features/microChallengeThemes.js';
 import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
 import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
 import {
@@ -21426,23 +21436,26 @@ function Lr(t, n, r, i) {
     c = new Image();
   n.vehicleId !== `foot` && (c.src = e[n.vehicleId]);
   let { resolved: l, rolledDexterityLabel: u } = Fr(r.kind),
+    _mcTheme = resolveMicroChallengeTheme({ ...r, kind: l }, r.buildingId || ''),
+    _mcPokeCount = 0,
     d = Ir(l, r, u, o.shortName, s.shortName),
     f = !1,
     p = 0,
     m = null,
     h = [];
+  window.__PLF_MICRO_STATE__ = () => ({ kind: l, themeId: _mcTheme.id, themeLabel: _mcTheme.label, pokemonCount: _mcPokeCount, finished: f });
   function g() {
     if (f) return;
     ((m = null),
       (t.innerHTML = `
-      <div class="modal-header">
+      <div class="modal-header" style="border-bottom:3px solid ${_mcTheme.accent};">
         <div>
           <h2>${r.title}</h2>
           <span style="font-size:12px; color:var(--text-secondary);">
-            ${u ? `${u} · ` : `${r.subtitle} · `}Relevanter Wert: <strong>${r.statLabel} (${r.statValue})</strong>
+            <strong style="color:${_mcTheme.accent};">${_mcTheme.label}</strong> · ${u ? `${u} · ` : `${r.subtitle} · `}Relevanter Wert: <strong>${r.statLabel} (${r.statValue})</strong>
           </span>
         </div>
-        <span class="action-tag" id="mc-status">Aktiv!</span>
+        <span class="action-tag" id="mc-status" style="border-color:${_mcTheme.accent};">Aktiv!</span>
       </div>
       <div class="modal-body">
         <div class="minigame-hud-bar" id="mc-hud">
@@ -21478,9 +21491,17 @@ function Lr(t, n, r, i) {
         (_.textContent = e ? `✅ GESCHAFFT!` : `❌ VERGEIGT!`),
         (_.style.color = e ? `#34d399` : `#f87171`),
         e ? F.loveFanfare() : F.siren(),
-        (x = window.setTimeout(() => {
-          b || i({ won: e, performanceRatio: Math.max(0, Math.min(1, t)) });
-        }, 850)));
+        (() => {
+          const _resPayload = { won: e, performanceRatio: Math.max(0, Math.min(1, t)) };
+          let _dispatched = false;
+          const _done = () => { if (_dispatched || b) return; _dispatched = true; i(_resPayload); };
+          const _endBar = document.createElement('div');
+          _endBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; padding:9px 14px; border-radius:10px; background:rgba(15,23,42,0.96); border:2.5px solid ' + (e ? '#10b981' : '#ef4444') + ';';
+          _endBar.innerHTML = '<span style="font-weight:800; color:' + (e ? '#4ade80' : '#fca5a5') + ';">' + (e ? '✅ Geschafft!' : '❌ Leider nicht geschafft!') + '</span><button type="button" id="mc-exit-btn" data-plf-finish-exit="1" class="btn ' + (e ? 'btn-emerald' : 'btn-amber') + '" style="padding:8px 18px; font-weight:900;">🚪 EXIT / Weiter [ENTER]</button>';
+          t.querySelector('.modal-body')?.appendChild(_endBar);
+          _endBar.querySelector('#mc-exit-btn')?.addEventListener('click', _done);
+          x = window.setTimeout(_done, 1600);
+        })());
     }
     if (l === `piano_rhythm`) {
       y.innerHTML = `Drücke <strong>LEERTASTE / ENTER</strong> oder <strong>KLICKE aufs Spielfeld</strong>, sobald eine Note in der grünen Zielzone ist! (Maximal 2 Fehler!)`;
@@ -21531,11 +21552,7 @@ function Lr(t, n, r, i) {
           ((v.textContent = `Treffer: ${m}/${e} · Fehler: ${_}/2`),
             _ > 2 ? S(!1, m / e) : c.every((e) => e.hit || e.missed) && S(m >= t && _ <= 2, m / e));
         }
-        ((g.fillStyle = `#0d1522`),
-          g.fillRect(0, 0, 760, 420),
-          b > 0 &&
-            ((g.fillStyle = x === `#10b981` ? `rgba(16,185,129,0.18)` : `rgba(239,68,68,0.22)`),
-            g.fillRect(0, 0, 760, 420)),
+        (drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, i / 1e3, b > 0 ? x : null, b > 0 ? 0.22 : 0),
           (g.fillStyle = `rgba(16, 185, 129, 0.22)`),
           g.fillRect(s - n / 2, 70, n, 280),
           (g.strokeStyle = `#10b981`),
@@ -21607,7 +21624,7 @@ function Lr(t, n, r, i) {
             i = o * r * c;
           ((n = (n + i * u + 360) % 360), (v.textContent = `Schloss: ${e}/3 · Fehlversuche: ${t}/2`));
         }
-        ((g.fillStyle = `#0b121e`), g.fillRect(0, 0, 760, 420));
+        drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, a / 1e3);
         for (let t = 0; t < 3; t++) {
           let a = 136 - t * 34;
           if (
@@ -21704,8 +21721,7 @@ function Lr(t, n, r, i) {
               (v.textContent = `Ziel in: ${Math.max(0, s).toFixed(1)}s · Panzerung: ${`🛡️`.repeat(Math.max(0, i))}`),
               s <= 0 && i > 0 && S(!0, i / r));
           }
-          ((g.fillStyle = `#132a23`),
-            g.fillRect(0, 0, 760, 420),
+          (drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, d / 1e3),
             (g.fillStyle = `#1e293b`),
             g.fillRect(155, 0, 450, 420),
             (g.strokeStyle = `#f8fafc`),
@@ -21747,6 +21763,7 @@ function Lr(t, n, r, i) {
       p = requestAnimationFrame(D);
     } else if (l === `tactical_shootout`) {
       ensureGangRoster(n);
+      const _tsPlayer = n;
       let _tsSquad = getActiveSquad(n, 4).map((gm, idx) => ({
           profile: gm,
           x: 170 + idx * 140,
@@ -21756,9 +21773,11 @@ function Lr(t, n, r, i) {
           cd: 0.7 + idx * 0.25,
           muzzle: 0,
         })),
+        _tsPokes = createRealtimePokemonCompanions(n, 380, 348, [-230, 230]),
         _tsTracers = [],
         _tsJackpots = [],
         _tsPopups = [];
+      _mcPokeCount = _tsPokes.length;
       y.innerHTML = `Ziele per <strong>WASD / Pfeiltasten + LEERTASTE</strong>, <strong>[1–3]</strong> Schnellschuss oder <strong>KLICK</strong>! Deine <strong>${_tsSquad.length} Gangmitglieder</strong> feuern automatisch mit!`;
       let e = n.gangMembers.length * 15,
         t = 100 + e,
@@ -21903,12 +21922,27 @@ function Lr(t, n, r, i) {
           _tsPopups = _tsPopups.filter((pp) => pp.life > 0);
           v.textContent = `Ausgeschaltet: ${o}/6 · Schild/HP: ${t} · Crew: ${_tsSquad.length}`;
         }
-        ((g.fillStyle = `#111827`),
-          g.fillRect(0, 0, 760, 420),
-          (g.fillStyle = `#1f2937`),
+        (drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, n / 1e3),
+          (g.fillStyle = `rgba(15,23,42,0.72)`),
           g.fillRect(40, 332, 680, 68),
-          (g.fillStyle = `#334155`));
-        for (let e of m) g.fillRect(e.x, 308, e.w, 28);
+          (g.strokeStyle = `#090d16`),
+          (g.lineWidth = 2.5),
+          g.strokeRect(40, 332, 680, 68));
+        for (let e of m) drawThemedCoverProp(g, { x: e.x, y: 308, w: e.w, h: 28 }, _mcTheme);
+        stepAndDrawRealtimePokemon(g, _tsPokes, _, f ? 0 : r, n / 1e3, {
+          anchorX: 380,
+          anchorY: 348,
+          isEnemyAlive: (en) => en.hp > 0,
+          onHitEnemy: (en, dmg, col) => {
+            _tsDamageEnemy(en, dmg, col);
+            _ = _.filter((xEn) => xEn.hp > 0);
+            if (o >= 6) {
+              let loot = resolveJackpotLoot(_tsJackpots, _tsPlayer, de);
+              if (loot.bonusCash > 0) mu(_tsPlayer, loot.bonusCash, 1.9);
+              S(!0, Math.min(1, t / Math.max(1, 100 + _tsPlayer.gangMembers.length * 15)));
+            }
+          },
+        });
         (_.forEach((e, t) => {
           (g.beginPath(),
             g.arc(e.x, e.y, 28, 0, Math.PI * 2),
@@ -22093,7 +22127,7 @@ function Lr(t, n, r, i) {
               (v.textContent = `Alarm-Bypass in: ${Math.max(0, o).toFixed(1)}s · Schild: ${`⚡`.repeat(Math.max(0, r))}`),
               o <= 0 && r > 0 && S(!0, r / n));
           }
-          ((g.fillStyle = `#090e1a`), g.fillRect(0, 0, 760, 420), (g.strokeStyle = `#1e293b`), (g.lineWidth = 1));
+          (drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, a / 1e3), (g.strokeStyle = `rgba(148,163,184,0.22)`), (g.lineWidth = 1));
           for (let e = 60; e <= 700; e += 40) (g.beginPath(), g.moveTo(e, 50), g.lineTo(e, 370), g.stroke());
           for (let e = 50; e <= 370; e += 40) (g.beginPath(), g.moveTo(60, e), g.lineTo(700, e), g.stroke());
           ((g.strokeStyle = `#334155`),
@@ -22218,12 +22252,8 @@ function Lr(t, n, r, i) {
                 : ((i -= o * u),
                   i <= 18 && (n++, (c = `#ef4444`), F.lockBreak(), (r = -1), (s = 0.32), n > 2 && S(!1, t / 6))),
               (v.textContent = `Zündungen: ${t}/6 · Kurzschlüsse: ${n}/2`)),
-            (g.fillStyle = `#0b1220`),
-            g.fillRect(0, 0, 760, 420),
-            (c &&=
-              ((g.fillStyle = c === `#10b981` ? `rgba(16,185,129,0.14)` : `rgba(239,68,68,0.18)`),
-              g.fillRect(0, 0, 760, 420),
-              ``)),
+            drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, performance.now() / 1e3, c || null, c ? 0.18 : 0),
+            (c = ``),
             (g.strokeStyle = `#1e293b`),
             (g.lineWidth = 6));
           for (let t of e) (g.beginPath(), g.moveTo(380, 212), g.lineTo(t.x, t.y), g.stroke());
@@ -22306,8 +22336,7 @@ function Lr(t, n, r, i) {
             (s = Math.abs(t - i) <= r / 2 ? Math.min(100, s + 22.5 * u) : Math.max(0, s - 23.5 * u)),
             (v.textContent = `Stabilität / Fortschritt: ${Math.round(s)} %`),
             s >= 100 ? S(!0, 1) : s <= 0 && S(!1, 0)),
-          (g.fillStyle = `#0d1522`),
-          g.fillRect(0, 0, 760, 420),
+          drawMicroChallengeBackdrop(g, 760, 420, _mcTheme, l / 1e3),
           (g.fillStyle = `#1e293b`),
           g.fillRect(330, 55, 100, 310),
           (g.strokeStyle = `#475569`),
@@ -25270,6 +25299,7 @@ function Di(e, t, n, r, i, a) {
         cd: 0.65 + idx * 0.22,
         muzzle: 0,
       })),
+      _diPokes = createRealtimePokemonCompanions(t, b, 372, [-126, 126]),
       O = h.map((e) => ({ ...e })),
       k = [],
       A = new Set(),
@@ -25584,6 +25614,12 @@ function Di(e, t, n, r, i, a) {
           m.fill();
         }
       }
+      stepAndDrawRealtimePokemon(m, _diPokes, D, r ? 0 : o, e / 1000, {
+        anchorX: b,
+        anchorY: 372,
+        isEnemyAlive: (en) => en.hp > 0,
+        onHitEnemy: (en, dmg) => { en.hp -= dmg; F.tone(620, 0.05, 'triangle', 0.07); },
+      });
       if ((Tt(m, b, 368, T, t.id === `prollo` ? `prollo` : `mausi`, E, c, e, 1.14, { weaponId: t.equippedWeapon, lod: 1.7 }), w > 0)) {
         let e = b;
         (m.save(),
@@ -47840,7 +47876,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.0): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.1): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47880,6 +47916,31 @@ function _plfEnsureAllV2State(gs) {
   ensureWildPokemonSpawns(gs, H, ee);
   return gs;
 }
+function _plfBuildPokeShopSubmenu(player, priceScale, placeLabel = 'Flohmarkt') {
+  ensurePokemonState(player);
+  return {
+    id: 'submenu_pokeshop',
+    title: '🔴 Pokébälle, Superbälle & Himmihbeeren',
+    desc: 'Fange bis zu 14 Gen-1-Pokémon (max. 2 aktiv im Kampf)!',
+    tag: 'POKÉ-SHOP ▸',
+    badges: [
+      { text: `🔴 ${player.pokeballs?.pokeball || 0}`, tone: 'coral' },
+      { text: `🔵 ${player.pokeballs?.superball || 0}`, tone: 'ocean' },
+    ],
+    submenuTitle: `🔴 Poké-Shop (${placeLabel})`,
+    submenuChoices: Object.values(POKE_ITEMS).map((it) => {
+      const p = Math.round(it.price * priceScale);
+      return {
+        id: `buy_pokeitem_${it.id}`,
+        title: `${it.emoji} ${it.name} kaufen`,
+        desc: `${it.desc} (Besitz: ${player.pokeballs?.[it.id] || 0})`,
+        tag: `${p} €`,
+        badges: [{ text: `-${p} €`, tone: 'amber' }],
+        disabled: !canAffordUnderworld(player, p),
+      };
+    }),
+  };
+}
 function _plfOpenWardrobe(pl) {
   if (!pl) return;
   rf();
@@ -47889,7 +47950,7 @@ function _plfOpenWardrobe(pl) {
   el.appendChild(card);
   Bd = openWardrobeModal(card, pl, k, {
     onUpdate: () => { if ($) { gu($); vf(); } },
-    onClose: () => { af(); if ($) { gu($); vf(); } },
+    onClose: () => { if ($) { gu($); } uf(); },
   });
 }
 function _plfOpenPokemonBox(pl) {
@@ -47906,7 +47967,7 @@ function _plfOpenPokemonBox(pl) {
         gu($); vf();
       }
     },
-    onClose: () => { af(); if ($) { gu($); vf(); } },
+    onClose: () => { if ($) { gu($); } uf(); },
   });
   Bd = () => _pb?.destroy?.();
 }
@@ -49082,6 +49143,7 @@ function Ru(t, n) {
         u = [
           _selfMenu,
           ..._gangShopMenus,
+          _plfBuildPokeShopSubmenu(r, l, 'Strand-Arsenal'),
           { id: 'submenu_crew_strand', title: `👥 Strand-Crew anheuern (Monat ${_plfMonth})`, desc: 'Wechselnde Action-Legenden am Praia do Barranco!', tag: 'CREW ▸', badges: [{ text: `${_recruits.filter((x) => !x.disabled).length} frei`, tone: 'emerald' }], submenuTitle: `🏝️ Crew-Rekrutierung (Monat ${_plfMonth})`, submenuVisualGrid: !0, submenuChoices: _recruits },
           { id: 'turf_fight_strand', title: '⚔️ Strand-Bandenkampf am Praia do Barranco!', desc: 'Rundenbasiertes Crime-Fighter-Rastergefecht mit deiner Crew gegen das Küsten-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +680 € Beute', tone: 'amber' }, { text: '🎁 Jackpot-Chance', tone: 'coral' }], disabled: false && r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'beach_barranco', title: '⚔️ STRAND-BANDENKAMPF AM PRAIA DO BARRANCO!', rewardCash: 680 } },
         ];
@@ -49136,6 +49198,20 @@ function Ru(t, n) {
         },
         ..._gangShopMenus,
         ...Lu(r, `hotel`, l),
+        {
+          id: 'open_wardrobe_modal',
+          title: '👗 Kleiderschrank & Outfits wechseln',
+          desc: 'Wähle aus 5 Looks inkl. oberkörperfrei & sexy Date-Outfits!',
+          tag: 'OUTFITS',
+          badges: [{ text: '👗 5 Looks', tone: 'coral' }],
+        },
+        {
+          id: 'open_pokemon_box',
+          title: `🔴 Pokémon-Box & Team (${(r.activePokemon || []).length}/2)`,
+          desc: 'Stelle bis zu 2 aktive Gen-1-Begleiter für Gefechte zusammen!',
+          tag: 'BOX',
+          badges: [{ text: `${(r.pokemonBox || []).length}/14 gefangen`, tone: 'ocean' }],
+        },
         {
           id: `hotel_vip_safe`,
           activityId: `hotel_vip_safe`,
@@ -50926,6 +51002,7 @@ function Ru(t, n) {
               };
             });
       u = [
+        _plfBuildPokeShopSubmenu(r, l, 'Pfandhaus Gold-Giesing'),
         {
           id: `launder_hot_cash`,
           activityId: `launder_hot_cash`,
@@ -56177,6 +56254,20 @@ var Ld = class {
       let { wx: i, wy: a } = this.screenToWorld(n, r),
         o = Math.floor(i / 140),
         s = Math.floor(a / 140);
+      const _wpClick = findWildPokemonAtWorldPos(t, i / 140, a / 140, 0.95);
+      if (_wpClick) {
+        const _plC = t.players[t.activePlayerIndex];
+        const _px = _plC.wx ?? _plC.x + 0.5;
+        const _py = _plC.wy ?? _plC.y + 0.5;
+        if (Math.hypot(_px - _wpClick.wx, _py - _wpClick.wy) <= 2.5) {
+          this.pressedKeys.clear();
+          _plfLaunchPokemonCatch(_wpClick);
+          return;
+        }
+        cd.spawnFloatingPopup(_wpClick.wx, _wpClick.wy, `🔴 Auf zu ${POKEMON_CATALOG[_wpClick.pokeId]?.name || 'Pokémon'}!`, '#fbbf24');
+        this.emitTileClick(Math.floor(_wpClick.wx), Math.floor(_wpClick.wy));
+        return;
+      }
       if (o < 0 || o >= W || s < 0 || s >= U) return;
       let c = ne(o, s),
         l = t.players[t.activePlayerIndex],
@@ -62412,7 +62503,7 @@ function tf(e, t = {}) {
     },
     o = window.setTimeout(a, 15),
     s = (n) => {
-      if (document.getElementById(`plf-keybind-overlay`)) return;
+      if (!document.body.contains(e) || document.getElementById(`plf-keybind-overlay`)) return;
       let o = document.activeElement?.tagName;
       if (o === `INPUT` || o === `TEXTAREA` || o === `SELECT`) {
         n.key === `Escape` && (o === `SELECT` && document.activeElement?.blur?.(), t.onBack && (n.preventDefault(), n.stopPropagation(), t.onBack()));
@@ -62481,9 +62572,17 @@ function rf() {
 }
 function af() {
   window.__PLF_CLOSE_KEYBIND_MODAL__?.();
-  if (Bd) { const _b = Bd; Bd = null; typeof _b === 'function' ? _b() : (_b.cleanup?.() ?? _b.destroy?.()); }
-  let e = document.querySelector(`#plf-modal-backdrop`);
-  e && e.remove();
+  if (Bd) {
+    const _b = Bd;
+    Bd = null;
+    try { typeof _b === 'function' ? _b() : (_b.cleanup?.() ?? _b.destroy?.()); } catch (_err) { console.warn('Cleanup error:', _err); }
+  }
+  const _ae = document.activeElement;
+  if (_ae && _ae !== document.body && (!document.body.contains(_ae) || _ae.closest?.('#plf-modal-backdrop'))) {
+    try { _ae.blur?.(); } catch {}
+  }
+  document.querySelectorAll('#plf-modal-backdrop').forEach((el) => el.remove());
+  zd?.pressedKeys?.clear?.();
 }
 function of(e = !1) {
   af();
@@ -62537,7 +62636,7 @@ function cf(e, t, n, r, i = `✕ [ESC] Abbrechen`, a) {
             toastBadges: [`ESC · Keine Strafe`],
           });
         }
-        a ? (vf(), a()) : r && $ ? (vf(), Cf(r)) : uf();
+        a ? (vf(), a()) : r && $ && fu($).jailTurns <= 0 && !fu($).servingJailTurn ? (vf(), Cf(r)) : uf();
       }
     };
   c.addEventListener(`click`, (e) => {
@@ -62570,6 +62669,11 @@ function cf(e, t, n, r, i = `✕ [ESC] Abbrechen`, a) {
       e ? e.click() : (i.style.display = `none`);
       return;
     }
+    let _neg = t.querySelector(`#gc-negotiate-overlay`);
+    if (_neg && _neg.style.display !== `none` && _neg.offsetParent !== null) {
+      let _nc = t.querySelector(`#gc-negotiate-cancel`);
+      if (_nc) { (n.preventDefault(), n.stopImmediatePropagation(), _nc.click()); return; }
+    }
     let a = t.querySelector(`#chess-promo-cancel, #db-appeal-cancel`);
     a && a.offsetParent !== null
       ? (n.preventDefault(), n.stopImmediatePropagation(), a.click())
@@ -62600,14 +62704,27 @@ function lf(e) {
   }
 }
 function uf() {
-  (af(), rf(), vf(), df());
+  (af(), rf());
+  if (cd) { cd.velX = 0; cd.velY = 0; cd.playerSpeed = 0; }
+  zd?.pressedKeys?.clear?.();
+  const _ae = document.activeElement;
+  if (_ae && _ae !== document.body && _ae.tagName !== 'BODY') {
+    try { _ae.blur?.(); } catch {}
+  }
+  (vf(), df());
 }
 function df() {
   if (!$ || $.winnerId || Hd || document.querySelector(`#plf-modal-backdrop`)) return;
   let e = fu($);
-  !e.isAI &&
-    e.stepsLeft < 0.35 &&
-    (du($, `⛽ Sprit / Schritte von ${e.name} leer – Zentrale & Spielerwechsel öffnet automatisch!`), Sf(!0));
+  if (e.isAI) return;
+  if (e.jailTurns > 0 || e.servingJailTurn) {
+    e.stepsLeft = 0;
+    du($, `🏥/⛓️ ${e.name} setzt aus – Zugwechsel öffnet automatisch!`);
+    Sf(!0);
+  } else if (e.stepsLeft < 0.35) {
+    du($, `⛽ Sprit / Schritte von ${e.name} leer – Zentrale & Spielerwechsel öffnet automatisch!`);
+    Sf(!0);
+  }
 }
 function ff() {
   (af(), rf(), (Vd &&= (Vd(), null)), (zd &&= (zd.destroy(), null)), ($ = null));
@@ -63132,18 +63249,18 @@ function mf(n, r = !1, i = `overview`, a = ``) {
             : ``
         }
 
-        \x3C!-- ENDBOSS 2x 90 QUALIFICATION BANNER -->
+        \x3C!-- ENDBOSS 2x 80 QUALIFICATION BANNER -->
         <div style="padding:14px 20px; background:var(--bg-elevated); border:3px solid ${p.unlocked ? `var(--accent-emerald)` : `var(--ink-dark)`}; box-shadow:5px 5px 0 var(--ink-dark); border-radius:var(--radius-md); display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
           <div>
             <div style="font-size:17px; font-weight:800; color:${p.unlocked ? `var(--accent-emerald)` : `var(--accent-amber)`};">
-              ${p.unlocked ? `🏆 ENDBOSS-FREIGABE AKTIV (2× 90+ erreicht!): Werner (Hunding) & Helmut (Careteria) sind spielbar!` : `🔒 Endboss-Fortschritt (${p.qualifiedCount}/2 Fähigkeiten auf 90+ für Werner & Helmut)`}
+              ${p.unlocked ? `🏆 ENDBOSS-FREIGABE AKTIV (2× 80+ erreicht!): Helmuts Polarlicht-Hütte & Werners Satelliten-Hof sind offen!` : `🔒 Endboss-Fortschritt (${p.qualifiedCount}/2 Fähigkeiten auf 80+ für Helmuts Polarlicht-Hütte & Werners Satelliten-Hof)`}
             </div>
             <div style="font-size:15.5px; color:var(--text-secondary); margin-top:3px;">
-              ${p.statusText} — Trainiere <strong>Hirn</strong> an der TUM & <strong>Kraft / Charme</strong> im Retreat!
+              ${p.statusText} — Trainiere <strong>Hirn</strong> an der TUM, <strong>Kraft</strong> im McFit & <strong>Charme</strong> im Retreat!
             </div>
           </div>
           <span class="pop-count-badge" style="background:${p.unlocked ? `var(--accent-emerald)` : `var(--bg-surface)`}; color:${p.unlocked ? `var(--ink-dark)` : `var(--text-primary)`};">
-            ${p.qualifiedCount} / 2 AUF 90+
+            ${p.qualifiedCount} / 2 AUF 80+
           </span>
         </div>
 
@@ -63202,6 +63319,28 @@ function mf(n, r = !1, i = `overview`, a = ``) {
               </div>
             </div>
             <span class="pop-count-badge" style="background:var(--accent-amber); color:var(--ink-dark);">${o.gangMembers.length} CREW</span>
+          </button>
+
+          <button class="pop-nav-card" id="z-open-wardrobe" data-hotkey="7">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div class="pop-nav-card-icon">👗</div>
+              <div>
+                <span class="pop-nav-card-title">[7] Kleiderschrank &amp; Outfits</span>
+                <span class="pop-nav-card-sub">Aktives Outfit wechseln (inkl. oberkörperfrei &amp; sexy Date-Bonus)</span>
+              </div>
+            </div>
+            <span class="pop-count-badge" style="background:var(--accent-coral); color:#fff;">OUTFITS</span>
+          </button>
+
+          <button class="pop-nav-card" id="z-open-pokebox" data-hotkey="8">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div class="pop-nav-card-icon">🔴</div>
+              <div>
+                <span class="pop-nav-card-title">[8] Pokémon-Box &amp; Team</span>
+                <span class="pop-nav-card-sub">${(o.pokemonBox || []).length}/14 Gen-1 gefangen · ${(o.activePokemon || []).length}/2 aktiv im Kampf</span>
+              </div>
+            </div>
+            <span class="pop-count-badge" style="background:var(--accent-ocean);">${(o.activePokemon || []).length}/2</span>
           </button>
         </div>
       `;
@@ -63645,6 +63784,12 @@ function mf(n, r = !1, i = `overview`, a = ``) {
         }),
         x.querySelector(`#ts-open-keybindings`)?.addEventListener(`click`, () => {
           openKeybindingsModal(`little_fighter`);
+        }),
+        x.querySelector(`#z-open-wardrobe`)?.addEventListener(`click`, () => {
+          _plfOpenWardrobe(o);
+        }),
+        x.querySelector(`#z-open-pokebox`)?.addEventListener(`click`, () => {
+          _plfOpenPokemonBox(o);
         }),
         x.querySelector(`#ts-open-rules`)?.addEventListener(`click`, () => {
           Lf(() => mf(n, !1, `settings`));
@@ -64228,7 +64373,7 @@ function Cf(e, t = []) {
         du($, `🧭 GPS gesetzt: ${ee.find((x) => x.id === targetId)?.shortLabel || targetId}`);
         uf();
       },
-      onClose: () => af(),
+      onClose: () => uf(),
     });
     return;
   }
@@ -64383,7 +64528,7 @@ function wf(e, t, n) {
   if (!$) return;
   let r = fu($),
     { backdrop: i, card: a, stage: o } = sf(),
-    s = Lr(o, r, n, (n) => {
+    s = Lr(o, r, { ...n, buildingId: e?.id || n?.buildingId }, (n) => {
       if ((af(), !$)) return;
       let r = Hu($, e, t, n.won);
       (gu($), vf(), $.winnerId || Nf(r, e));
@@ -64443,8 +64588,9 @@ function Df(e) {
   let t = fu($);
   if (t.energy < 15) return;
   let { backdrop: n, card: r, stage: i } = sf(),
-    a = fr(i, t, `U-Bahn ${e}`, (n) => {
-      if ((af(), !$)) return;
+    a = launchPickpocketV2(i, t, `U-Bahn ${e}`, { sound: F, portraits: k }, (n) => {
+      if ((af(), !$ || n?.cancelled)) return;
+      if (n.hpDamage > 0) applyPlayerDamage($, t, n.hpDamage, 'Taschendieb-Falle', (m) => du($, m), getPlayerBuddyPerks(t));
       if (((t.energy = Math.max(0, t.energy - 15)), !n.won)) {
         (gu($),
           vf(),
@@ -64752,8 +64898,9 @@ function Mf(e, t, n) {
       });
       break;
     case `pickpocket`:
-      Bd = fr(o, r, n.locationLabel, (n) => {
-        if ((af(), !$)) return;
+      Bd = launchPickpocketV2(o, r, n.locationLabel, { sound: F, portraits: k }, (n) => {
+        if ((af(), !$ || n?.cancelled)) return;
+        if (n.hpDamage > 0) applyPlayerDamage($, r, n.hpDamage, 'Taschendieb-Falle', (m) => du($, m), getPlayerBuddyPerks(r));
         let i = Hu($, e, t, n.won);
         if (n.won) {
           let e = Math.max(0, n.cashStolen - 400);
@@ -64767,13 +64914,15 @@ function Mf(e, t, n) {
       break;
     case `car_heist`: {
       let i = oe[n.vehicleId];
-      Bd = mr(o, r, i, r.gangMembers.includes(`fluchtfahrer`), (n) => {
+      Bd = launchCarHijackMini(o, r, i, { sound: F, weaponsCatalog: de, isDealershipHeist: !0 }, (res) => {
         if ((af(), !$)) return;
-        let r = Hu($, e, t, n.won);
-        (!n.won && r.busted && n.reasonIfCaught && (r.busted.reason = `${i.name}: ${n.reasonIfCaught}`),
+        if (res?.cancelled) { Cf(e); return; }
+        let ok = Boolean(res?.success || res?.won);
+        let out = Hu($, e, t, ok);
+        (!ok && out.busted && (res?.reason || res?.reasonIfCaught) && (out.busted.reason = `${i.name}: ${res.reason || res.reasonIfCaught}`),
           gu($),
           vf(),
-          $.winnerId || Nf(r, e));
+          $.winnerId || Nf(out, e));
       });
       break;
     }
@@ -64919,7 +65068,6 @@ function Mf(e, t, n) {
       break;
     }
     case `turf_gang_fight`:
-      r.energy = Math.max(0, r.energy - 18);
       Bd = launchGangCombat(
         o,
         r,
@@ -65521,12 +65669,15 @@ function If(e, t, n = 0, r, i) {
     );
   } else
     e === `razzia`
-      ? (p = Mi(
+      ? (p = launchRazziaV2(
           f,
           a.id,
           t,
+          n,
+          { sound: F, portraits: k },
           (e) => {
-            if ((af(), !$)) return;
+            if ((af(), !$ || e?.cancelled)) return;
+            if (e.hpDamage > 0) applyPlayerDamage($, a, e.hpDamage, 'Rollküchen-Unfall', (m) => du($, m), getPlayerBuddyPerks(a));
             let n = Ql(a),
               i =
                 n > 0
@@ -65565,8 +65716,7 @@ function If(e, t, n = 0, r, i) {
                   r
                 ));
             }
-          },
-          n
+          }
         ))
       : e === `worms`
         ? (p = Al(f, a.id, s, c, $.mode === `2p`, (e) => {
@@ -65639,13 +65789,13 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.0)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.1)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
         <div style="background:var(--bg-elevated); padding:18px 20px; border-radius:var(--radius-md); border:2.5px solid var(--ink-dark); display:flex; flex-direction:column; gap:11px;">
           <div><strong>1. Direkte Steuerung & 380%-Straßen-Nahzoom 🕹️🔍:</strong> Du bewegst Tobi, Anni & Autos direkt in Bildschirmrichtung (<strong>W/↑</strong>, <strong>S/↓</strong>, <strong>A/←</strong>, <strong>D/→</strong>, <strong>[LEERTASTE]</strong> Boost/Drift, <strong>[F]</strong> Notauto). Mit <strong>[+]</strong> (oder <strong>🔍 Nahzoom [+]</strong> / Mausrad) zoomst du bis auf <strong>380 % direkt auf Tobi & Anni auf der Straße</strong> heran (inkl. Tattoos, Snapback, Dackel & Kennzeichen) – und mit <strong>[V]</strong> auf die komplette Weltkarte heraus!</div>
-          <div><strong>2. Direkter Orts-Nahzoom, [ESC]-Abbruch & Live-Vorschau [V] 🎬👀:</strong> Beim Betreten eines Ortes zoomt die Kamera direkt aufs Geschehen, jedes Minispiel lässt sich per <strong>[ESC]</strong> abbrechen, und per <strong>🎬 Vorschau zeigen [V]</strong> siehst du eine Live-Demo (inkl. echtem <strong>2-Stufen-Autoklau</strong> mit Türzylinder, Zündkabeln & Starter-Funke). Wer zu Spielbeginn die <strong>niedrigste Gesamtpunktzahl</strong> würfelt, fängt an!</div>
+          <div><strong>2. Direkter Orts-Nahzoom, [ESC]-Abbruch & Live-Vorschau [V] 🎬👀:</strong> Beim Betreten eines Ortes zoomt die Kamera direkt aufs Geschehen, jedes Minispiel lässt sich per <strong>[ESC]</strong> abbrechen, und per <strong>🎬 Vorschau zeigen [V]</strong> siehst du eine Live-Demo (inkl. <strong>3-Stufen-Autoklau</strong>, <strong>Taschendieb 2.0</strong> (Split-Screen-Röntgen) &amp; <strong>Razzia 2.0</strong> (2 Phasen im Sendlinger Dachgeschoss)). Wer zu Spielbeginn die <strong>niedrigste Gesamtpunktzahl</strong> würfelt, fängt an!</div>
           <div><strong>3. Streit-Challenge mit Vorwurfs-Detektor & 🚨 Einspruch! ⚖️:</strong> Wählt aus <strong>6 Runden-Zielen</strong> (Ich-Botschaft, Kompromiss, Charme u. a.). Wer „Du immer/nie!“-Vorwürfe statt echter Argumente nutzt, wird entlarvt – und nach dem Urteil könnt ihr per <strong>🚨 Einspruch einlegen! [E]</strong> in die Revisions-Verhandlung gehen!</div>
           <div><strong>4. 11×6 Bandenkampf, 4 Straßen-Gangs &amp; 3-Stufen-Autoknacker ⚔️🚘🕹️:</strong> Größere <strong>11×6 Taktik-Arenen</strong> passend zum Ort (Stadt, Hafen, Strand, Spielplatz, Wald, Luxusmeile) mit <strong>Vorwärts-Schussregel</strong>! Unterwegs lauern <strong>4 Straßen-Gangs</strong> (Wutbürger, Glatzen-Horde, Trump-Crew, Bloods). Neu im Hotel: <strong>Gang-Lazarett &amp; Moral-Buff</strong> sowie <strong>Undercover-Kostüme</strong>. Autoklau läuft jetzt über ein <strong>3-Stufen-Knacksystem</strong> (Stifte → Zündkabel → Tacho)!</div>
           <div><strong>5. Versteckte Lösungswörter + Tipps, Neue Stadtkarte &amp; 60-FPS-Zoom 💡🗺️✈️:</strong> Bei <strong>Wort- &amp; Rätselspielen</strong> sind keine Lösungen mehr eingeblendet – hol dir stattdessen <strong>Tipps gegen Gewinn-Abzug</strong>! Die überarbeitete <strong>Stadtkarte</strong> bietet Ost-Meeresbucht, <strong>2. Inselbrücke beim Kredithai</strong>, glatte Sandküsten, sattere <strong>Pop-Art-Grafik</strong> &amp; flüssigen <strong>60-FPS-Rauszoom</strong>. Beide Finale &amp; Controller laufen wie gewohnt!</div>
@@ -65914,6 +66064,31 @@ window.__PLF_API__ = {
   applyDamageTest: (amt = 35) => { if (!$) return null; const r = applyPlayerDamage($, fu($), amt, 'Test', (m) => du($, m), getPlayerBuddyPerks(fu($))); gu($); vf(); return r; },
   giveTrophyTest: (id = 'police_handcuffs') => { if (!$) return null; const r = addTrophy(fu($), id); gu($); vf(); return r; },
   catchPokemonTest: (id = 'pikachu') => { if (!$) return null; const r = addCaughtPokemon(fu($), id); window.__PLF_ACTIVE_POKEMON__ = fu($).activePokemon || []; gu($); vf(); return r; },
+  launchPickpocketTest: (locLabel = 'Oktoberfest-Festzelt') => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPickpocketV2(card, fu($), locLabel, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_PICKPOCKET__ = res; af(); });
+    return true;
+  },
+  launchRazziaTest: (isPanic = true) => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchRazziaV2(card, fu($).id, isPanic, 0, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_RAZZIA__ = res; af(); });
+    return true;
+  },
+  launchMicroTest: (kind = 'balance_meter', buildingId = 'tum', title = '🔬 TUM-Kybernetik') => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = Lr(card, fu($), { kind, buildingId, title, subtitle: 'V2 Pop-Art Vignette', statLabel: 'Hirn', statValue: 65 }, (res) => { window.__PLF_LAST_MICRO__ = res; af(); });
+    return true;
+  },
+  launchCarHeistTest: (vehicleId = 'fiat_panda') => {
+    if (!$) return null;
+    const v = oe[vehicleId] || oe.fiat_panda;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchCarHijackMini(card, fu($), v, { sound: F, weaponsCatalog: de, isDealershipHeist: !0 }, (res) => { window.__PLF_LAST_CAR_HEIST__ = res; af(); });
+    return true;
+  },
   launchWormsUnarmedTest: () => {
     if (!$) return null;
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);

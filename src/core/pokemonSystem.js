@@ -1686,3 +1686,228 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     refresh: render,
   };
 }
+
+// ---------- World Lookup & Realtime Companion Helpers ----------
+
+export function findWildPokemonAtWorldPos(gameState, wx, wy, radius = 0.95) {
+  const spawns = gameState?.wildPokemonSpawns;
+  if (!Array.isArray(spawns) || !Number.isFinite(wx) || !Number.isFinite(wy)) return null;
+  const maxR = Number.isFinite(radius) && radius >= 0 ? radius : 0.95;
+  let best = null;
+  let bestDist = maxR;
+  for (let i = 0; i < spawns.length; i++) {
+    const s = spawns[i];
+    if (!s || !POKEMON_CATALOG[s.pokeId]) continue;
+    if (s.caught || s.captured || s.active === false || s.removed) continue;
+    const sx = Number.isFinite(s.wx) ? s.wx : (Number.isFinite(s.x) ? s.x + 0.5 : NaN);
+    const sy = Number.isFinite(s.wy) ? s.wy : (Number.isFinite(s.y) ? s.y + 0.5 : NaN);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) continue;
+    const d = Math.hypot(wx - sx, wy - sy);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+export function createRealtimePokemonCompanions(player, baseX = 380, baseY = 348, offsets = [-78, 78]) {
+  ensurePokemonState(player);
+  const active = Array.isArray(player?.activePokemon) ? player.activePokemon : [];
+  const offArr = Array.isArray(offsets) && offsets.length > 0 ? offsets : [-78, 78];
+  const companions = [];
+  for (let i = 0; i < active.length && companions.length < 2; i++) {
+    const pokeId = active[i];
+    const def = POKEMON_CATALOG[pokeId];
+    if (!def) continue;
+    const idx = companions.length;
+    const offsetX = Number.isFinite(offArr[idx]) ? offArr[idx] : (idx === 0 ? -78 : 78);
+    const maxCd = Math.max(1.15, 2.2 - (def.spd || 20) * 0.02);
+    companions.push({
+      pokeId,
+      def,
+      offsetX,
+      x: baseX + offsetX,
+      y: baseY,
+      cd: 0.55 + idx * 0.35,
+      maxCd,
+      muzzle: 0,
+      bolts: [],
+    });
+  }
+  return companions;
+}
+
+export function stepAndDrawRealtimePokemon(ctx, companions, enemies, dt, timeSec, opts = {}) {
+  if (!Array.isArray(companions) || companions.length === 0) return;
+
+  const {
+    anchorX = 380,
+    anchorY = 348,
+    minX = 36,
+    maxX = 724,
+    spriteSize = 36,
+    isEnemyAlive = (e) => e.hp > 0,
+    onHitEnemy = () => {},
+  } = opts || {};
+
+  const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  const tSec = Number.isFinite(timeSec) ? timeSec : 0;
+  const aliveEnemies = Array.isArray(enemies) ? enemies.filter((e) => e && isEnemyAlive(e)) : [];
+
+  for (let i = 0; i < companions.length; i++) {
+    const c = companions[i];
+    if (!c || !c.def) continue;
+
+    c.x = Math.max(minX, Math.min(maxX, anchorX + (Number(c.offsetX) || 0)));
+    c.y = anchorY;
+    c.cd = (Number(c.cd) || 0) - stepDt;
+    c.muzzle = Math.max(0, (Number(c.muzzle) || 0) - stepDt);
+
+    if (!Array.isArray(c.bolts)) c.bolts = [];
+    for (let j = c.bolts.length - 1; j >= 0; j--) {
+      c.bolts[j].life -= stepDt;
+      if (c.bolts[j].life <= 0) c.bolts.splice(j, 1);
+    }
+
+    if (c.cd <= 0 && aliveEnemies.length > 0) {
+      let tgt = aliveEnemies[0];
+      let bestDist = Infinity;
+      for (let k = 0; k < aliveEnemies.length; k++) {
+        const e = aliveEnemies[k];
+        if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+        const d = Math.hypot(e.x - c.x, e.y - c.y);
+        if (d < bestDist) {
+          bestDist = d;
+          tgt = e;
+        }
+      }
+      const color = c.def.color || c.def.typeColor || '#facc15';
+      const dmg = Math.max(10, Math.round((c.def.atk || 20) * 0.65));
+      const tx = Number.isFinite(tgt.x) ? tgt.x : c.x;
+      const ty = Number.isFinite(tgt.y) ? tgt.y : c.y - 120;
+      c.bolts.push({
+        sx: c.x,
+        sy: c.y - 8,
+        tx,
+        ty,
+        color,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      if (typeof onHitEnemy === 'function') {
+        onHitEnemy(tgt, dmg, color, c.def);
+      }
+      c.cd = c.maxCd;
+      c.muzzle = 0.22;
+    }
+  }
+
+  if (!ctx) return;
+
+  ctx.save();
+  // Pass 1: active elemental energy beams & impact rings
+  for (let i = 0; i < companions.length; i++) {
+    const c = companions[i];
+    if (!c || !Array.isArray(c.bolts)) continue;
+    for (let j = 0; j < c.bolts.length; j++) {
+      const b = c.bolts[j];
+      const alpha = Math.max(0, Math.min(1, b.life / Math.max(0.01, b.maxLife || 0.24)));
+      const inv = 1 - alpha;
+      const dx = b.tx - b.sx;
+      const dy = b.ty - b.sy;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      const wave = Math.sin(tSec * 40 + j * 1.7) * 5 * alpha;
+
+      const mid1x = b.sx + dx * 0.33 + nx * wave;
+      const mid1y = b.sy + dy * 0.33 + ny * wave;
+      const mid2x = b.sx + dx * 0.67 - nx * wave;
+      const mid2y = b.sy + dy * 0.67 - ny * wave;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Dark comic ink rim
+      ctx.beginPath();
+      ctx.moveTo(b.sx, b.sy);
+      ctx.lineTo(mid1x, mid1y);
+      ctx.lineTo(mid2x, mid2y);
+      ctx.lineTo(b.tx, b.ty);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 8.5 * alpha + 2.5;
+      ctx.stroke();
+
+      // Colored elemental beam
+      ctx.beginPath();
+      ctx.moveTo(b.sx, b.sy);
+      ctx.lineTo(mid1x, mid1y);
+      ctx.lineTo(mid2x, mid2y);
+      ctx.lineTo(b.tx, b.ty);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.stroke();
+
+      // Bright inner energy core
+      ctx.beginPath();
+      ctx.moveTo(b.sx, b.sy);
+      ctx.lineTo(mid1x, mid1y);
+      ctx.lineTo(mid2x, mid2y);
+      ctx.lineTo(b.tx, b.ty);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.0 * alpha + 0.6;
+      ctx.stroke();
+
+      // Target impact ring
+      const ringR = 8 + inv * 24;
+      ctx.beginPath();
+      ctx.arc(b.tx, b.ty, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4.2 * alpha + 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(b.tx, b.ty, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 2.4 * alpha + 0.6;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  // Pass 2: companion sprites + muzzle glow + crisp dark name pill badge
+  for (let i = 0; i < companions.length; i++) {
+    const c = companions[i];
+    if (!c || !c.def) continue;
+
+    if (c.muzzle > 0) {
+      const mAlpha = Math.max(0, Math.min(1, c.muzzle / 0.22));
+      ctx.save();
+      ctx.globalAlpha = mAlpha * 0.72;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - 6, spriteSize * 0.56 + (1 - mAlpha) * 8, 0, Math.PI * 2);
+      ctx.fillStyle = c.def.color || c.def.typeColor || '#facc15';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawPokemonSprite(ctx, c.pokeId, c.x, c.y, spriteSize, tSec);
+
+    const badgeY = c.y + Math.round(spriteSize * 0.54);
+    const label = c.def.name || c.pokeId;
+    ctx.font = '800 10px "Inter", system-ui, sans-serif';
+    const tw = Math.ceil(ctx.measureText(label).width) + 12;
+    const bh = 15;
+    drawRoundRect(ctx, c.x - tw * 0.5, badgeY, tw, bh, 7.5);
+    fillStroke(ctx, 'rgba(15, 23, 42, 0.92)', 1.7, INK);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, c.x, badgeY + bh * 0.5 + 0.5);
+  }
+  ctx.restore();
+}
+

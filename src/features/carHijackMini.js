@@ -122,11 +122,16 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
 
   const CW = 540;
   const CH = 330;
+  const isDealershipHeist = Boolean(deps?.isDealershipHeist);
+  const hasHostAbortBar = () => Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+  const headerTitle = isDealershipHeist
+    ? `🏎️ AUTOHAUS-COUP: ${vehicleDef?.shortName || 'Wagen'}`
+    : `🚗 AUTO KNACKEN: ${(vehicleDef?.name || 'WAGEN').toUpperCase()}`;
 
   container.innerHTML = `
     <div class="modal-header" style="padding:10px 16px; border-bottom:3px solid #f59e0b;">
       <div>
-        <h2 style="font-size:21px; color:#fbbf24; margin:0;">🚗 AUTO KNACKEN: ${(vehicleDef?.name || 'WAGEN').toUpperCase()}</h2>
+        <h2 style="font-size:21px; color:#fbbf24; margin:0;">${headerTitle}</h2>
         <span style="font-size:12px; color:#cbd5e1;">${tier.label} · 3 Phasen (${tier.pins} Stifte → ${tier.wires} Kabel → ${tier.pulses}× Zündung)${proBonus ? ` · 🔧 ${hasZoran ? 'Zoran' : 'B.A.'}-Bonus!` : ''}</span>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
@@ -147,7 +152,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
         <div id="hj-wire-btns" style="display:none; gap:6px;">
           ${WIRES.map((w) => `<button class="btn hj-wire-btn" data-wire="${w.id}" style="padding:8px 14px; font-size:13.5px; border-color:${w.color}; color:${w.color};">[${w.id}] ${w.name}</button>`).join('')}
         </div>
-        <button id="hj-cancel-btn" class="btn" style="padding:9px 14px; font-size:13.5px;">✕ Abbruch [ESC]</button>
+        ${hasHostAbortBar() ? '' : '<button id="hj-cancel-btn" class="btn" style="padding:9px 14px; font-size:13.5px;">✕ Abbruch [ESC]</button>'}
       </div>
     </div>
   `;
@@ -171,6 +176,8 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     elP3.style.background = phase === 3 ? '#ef4444' : '#1e293b';
     elP3.style.color = phase === 3 ? '#fef08a' : '#94a3b8';
     elStrikes.textContent = `🔒 ${strikesLeft}/${maxStrikes}`;
+    const cancelBtn = container.querySelector('#hj-cancel-btn');
+    if (cancelBtn) cancelBtn.style.display = hasHostAbortBar() ? 'none' : 'inline-flex';
     if (phase === 1) {
       elHitBtn.style.display = 'inline-flex';
       elHitBtn.textContent = `🔓 STIFT ${pinIdx + 1}/${tier.pins} SETZEN [SPACE / F]`;
@@ -195,10 +202,23 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   let finishPayload = null;
   let cleanedUp = false;
 
+  function makePayload(success, triggerChase = false, reason = '', cancelled = false) {
+    return {
+      success,
+      won: success,
+      cancelled,
+      reason,
+      reasonIfCaught: reason,
+      alarmTriggered: Boolean(triggerChase),
+      triggerChase: Boolean(triggerChase),
+      wantedAdd: tier.wantedAdd,
+    };
+  }
+
   function completeOnce(override = null) {
     if (exitDispatched) return;
     exitDispatched = true;
-    const p = override || finishPayload || { cancelled: true, success: false };
+    const p = override || finishPayload || makePayload(false, false, '', true);
     cleanup();
     onFinish(p);
   }
@@ -206,7 +226,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   function finish(success, triggerChase = false, reason = '') {
     if (finished) return;
     finished = true;
-    finishPayload = { success, triggerChase, wantedAdd: tier.wantedAdd, reason };
+    finishPayload = makePayload(success, triggerChase, reason, false);
     success ? sound?.lockPinSet?.() : sound?.siren?.();
     elStatus.textContent = reason;
     const controls = container.querySelector('#hj-controls');
@@ -328,6 +348,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     if (e.repeat) return;
     const k = e.key.toLowerCase();
     if (finished) {
+      if (e.key === 'Escape' && hasHostAbortBar()) return;
       if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') {
         e.preventDefault();
         e.stopPropagation();
@@ -336,10 +357,11 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       return;
     }
     if (e.key === 'Escape') {
+      if (hasHostAbortBar()) return;
       e.preventDefault();
       e.stopPropagation();
       finished = true;
-      completeOnce({ cancelled: true, success: false });
+      completeOnce(makePayload(false, false, '', true));
       return;
     }
     if (performance.now() - openAt < 180) return;
@@ -367,7 +389,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
   });
   container.querySelector('#hj-cancel-btn')?.addEventListener('click', () => {
     finished = true;
-    completeOnce({ cancelled: true, success: false });
+    completeOnce(makePayload(false, false, '', true));
   });
 
   function drawPhase1(now) {
@@ -590,7 +612,10 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     rafId = requestAnimationFrame(render);
   }
 
+  const forceFinish = (ok = true) => finish(ok, false, ok ? 'Test-Knack erfolgreich!' : 'Test-Alarm!');
+
   window.__PLF_HIJACK_STATE__ = () => ({
+    vehicleId: vehicleDef?.id,
     phase,
     timer: Number(timer.toFixed(1)),
     strikesLeft,
@@ -603,10 +628,12 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     pulseIdx,
     pulsesTotal: tier.pulses,
     tier: tier.label,
+    isDealershipHeist,
     finished,
     hasExitBtn: Boolean(container.querySelector('#hj-exit-btn')),
-    forceFinish: (ok = true) => finish(ok, false, ok ? 'Test-Knack erfolgreich!' : 'Test-Alarm!'),
+    forceFinish,
   });
+  window.__PLF_HIJACK_FORCE_END__ = forceFinish;
 
   syncPhaseUi();
   rafId = requestAnimationFrame(render);
@@ -620,6 +647,9 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
       endTimerId = 0;
     }
     window.removeEventListener('keydown', onKeyDown, true);
+    if (document.activeElement && container.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
   }
   return cleanup;
 }

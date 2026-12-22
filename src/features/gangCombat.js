@@ -310,7 +310,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   let finishDispatched = false;
   let finishPayload = null;
   const destroyed = { value: false };
-  const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+  const hasHostAbortBar = () => Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
   function getPlayerHpSnapshot() {
     const pUnit = units.find((u) => u.isPlayer);
@@ -1180,21 +1180,10 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       }
       return;
     }
-    if (e.key === 'Escape' && !hasHostAbort) {
+    if (e.key === 'Escape' && !hasHostAbortBar()) {
       e.preventDefault();
       e.stopPropagation();
-      completeFightOnce({
-        wonFight: false,
-        surrendered: false,
-        surrenderChoice: null,
-        ...getPlayerHpSnapshot(),
-        paydayCash,
-        faction,
-        jackpotKills: 0,
-        bonusCash: 0,
-        lootedWeapons: [],
-        summary: 'Rückzug aus dem Bandenkampf!',
-      });
+      openNegotiate();
       return;
     }
     if (busy) return;
@@ -1840,6 +1829,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerdown', onClick);
     window.removeEventListener('keydown', onKey);
+    if (document.activeElement && container.contains(document.activeElement)) {
+      try { document.activeElement.blur?.(); } catch {}
+    }
   }
 
   window.__PLF_COMBAT_CHECK__ = () => {
@@ -1852,6 +1844,9 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       faction,
       finished,
       surrendered,
+      hasHostAbort: hasHostAbortBar(),
+      negotiateOpen,
+      destroyed: destroyed.value,
       hasExitBtn: Boolean(container.querySelector('#gc-exit-btn')),
       hasSurrenderBtn: Boolean(container.querySelector('#gc-surrender-btn')),
       pokemonUnitsCount: units.filter((u) => u.isPokemon && u.alive).length,

@@ -82,6 +82,7 @@ export function applyPlayerDamage(
   if (player.hp <= 0) {
     player.hp = 50;
     player.jailTurns = Math.max(player.jailTurns || 0, 1);
+    player.stepsLeft = 0;
 
     const hotBefore = Math.max(0, Math.round(player.hotMoney || 0));
     const hotLost = Math.round(hotBefore * 0.5);
@@ -303,6 +304,7 @@ export function applySurrenderOutcome(gameState, player, faction, choice, logFn)
   const f = String(faction || '').toLowerCase();
   if (f === 'police' || f === 'polizei') {
     player.jailTurns = Math.max(player.jailTurns || 0, 1);
+    player.stepsLeft = 0;
     const hotLost = Math.max(0, Math.round(player.hotMoney || 0));
     let lostSummary = '';
     if (hotLost > 0) {
