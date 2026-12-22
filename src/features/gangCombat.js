@@ -4,8 +4,25 @@ import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META
 import { getActiveSquad, ensureGangRoster, GANG_CATALOG } from './gangCatalog.js';
 import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs.js';
 import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
-import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks } from '../core/pokemonSystem.js';
+import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks, getEffectivePokemonStats } from '../core/pokemonSystem.js';
+import { launchPokemonGbaBattle } from './pokemonGbaBattle.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
+
+let _lastStyles = [];
+export function rollBandenkampfBattleStyle(explicitStyle = null) {
+  if (explicitStyle === 'gba' || explicitStyle === 'grid') return explicitStyle;
+  let chosen;
+  if (_lastStyles.length >= 2 && _lastStyles[_lastStyles.length - 1] === 'gba' && _lastStyles[_lastStyles.length - 2] === 'gba') {
+    chosen = 'grid';
+  } else if (_lastStyles.length >= 2 && _lastStyles[_lastStyles.length - 1] === 'grid' && _lastStyles[_lastStyles.length - 2] === 'grid') {
+    chosen = 'gba';
+  } else {
+    chosen = Math.random() < 0.45 ? 'gba' : 'grid';
+  }
+  _lastStyles.push(chosen);
+  if (_lastStyles.length > 4) _lastStyles.shift();
+  return chosen;
+}
 
 const COLS = 11;
 const ROWS = 6;
@@ -103,6 +120,27 @@ function distTiles(a, b) {
 }
 
 export function launchGangCombat(container, player, options, deps, onFinish) {
+  const chosenStyle = rollBandenkampfBattleStyle(options?.battleStyle || null);
+  if (chosenStyle === 'gba') {
+    const gbaHandle = launchPokemonGbaBattle(
+      container,
+      player,
+      {
+        ...options,
+        mode: 'gang_battle',
+        faction: options?.faction || 'police',
+        severity: options?.severity || 2,
+      },
+      {
+        ...deps,
+        portraits: deps?.portraits || (typeof window !== 'undefined' ? window.__PLF_PORTRAITS__ : null),
+        onHudSync: deps?.onHudSync || (typeof window !== 'undefined' ? window.__PLF_HUD_SYNC__ : null),
+      },
+      onFinish
+    );
+    return () => gbaHandle?.cleanup?.();
+  }
+
   const {
     weaponsCatalog,
     weaponImages,
@@ -207,7 +245,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const freeCell = candidateAllyCells.find(
       (cell) => !units.some((u) => u.col === cell.col && u.row === cell.row)
     ) || { col: 0, row: (4 + pIdx) % ROWS };
-    const pokeMaxHp = Math.round((def.hp || 95) * hotelBuff.hpMult);
+    const eff = getEffectivePokemonStats(player, pokeId);
+    const pokeMaxHp = Math.round((eff.hp || def.hp || 95) * hotelBuff.hpMult);
     units.push({
       id: `poke_${pokeId}_${pIdx}`,
       team: 'ally',
@@ -219,7 +258,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
       shortName: def.name,
       kind: 'pokemon',
       weaponId: 'faust',
-      kraft: Math.round((def.atk || 22) * 2.1),
+      kraft: Math.round((eff.atk || def.atk || 22) * 2.1),
       hirn: 72,
       charme: 65,
       hp: pokeMaxHp,

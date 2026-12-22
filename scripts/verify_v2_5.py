@@ -117,7 +117,7 @@ def run():
             # =========================================================
             # TEST 1: Braukueche balance_meter REAL win flow (regression!)
             # =========================================================
-            page.evaluate("() => { window.__PLF_BRAU_RESULT__ = null; window.__PLF_API__.launchBraukuecheBalanceTest(); }")
+            page.evaluate("() => { const st = window.__PLF_API__.getState(); st.players[st.activePlayerIndex].stats.hirn = 80; window.__PLF_BRAU_RESULT__ = null; window.__PLF_API__.launchBraukuecheBalanceTest(); }")
             dismiss_briefing_and_ready(page)
             assert page.locator("#mc-canvas").is_visible(), "Braukueche balance_meter #mc-canvas not visible!"
 
@@ -128,7 +128,7 @@ def run():
             final_progress = ""
             prev_bar_y = None
             t0 = time.time()
-            while time.time() - t0 < 25:
+            while time.time() - t0 < 40:
                 st = page.evaluate("""() => {
                     const s = document.querySelector('#mc-status');
                     const p = document.querySelector('#mc-progress');

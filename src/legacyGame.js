@@ -134,7 +134,7 @@ import { mergeWeaponsCatalog, getShopWeapons, FULL_WEAPON_ORDER, tierBadgeHtml }
 import { GANG_CATALOG, ensureGangRoster, hireGangMember, equipGangMemberWeapon, trainGangMember, getActiveSquad, getGangCombatBonus, getLocationRecruits, getGangPortrait, RECRUIT_LOCATIONS } from './features/gangCatalog.js';
 import { rollEnemyLoadout, computeHitAndSpread, resolveJackpotLoot, FACTION_META } from './features/enemyArsenal.js';
 import { drawTopDownWeapon, drawGangAccessory } from './features/weaponSpriteRenderer.js';
-import { launchGangCombat } from './features/gangCombat.js';
+import { launchGangCombat, rollBandenkampfBattleStyle } from './features/gangCombat.js';
 import { createWeaponShots, renderCockpitGangStrip, renderGangCrewTabHtml, bindGangCrewTabEvents, drawBeachWeaponShopGround, drawBeachWeaponShopBuilding } from './features/combatUpgrades.js';
 import { pickPoliceQuestion } from './features/policeQuestions.js';
 import { launchLittleFighterArena } from './features/littleFighterArena.js';
@@ -47631,7 +47631,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.7): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.8): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -63074,7 +63074,7 @@ function pf() {
                 <strong>Hirn</strong> trainierst du an der <strong>TUM</strong> (schaltet schwere Waffen frei!),
                 <strong>Charme & Kraft</strong> im <strong>Ayahuasca-Retreat</strong> im tiefen Süden.
                 <br />
-                🔒 <strong>Wichtig für Endbosse (Werner & Helmut):</strong> Mindestens <strong>zwei deiner drei Fähigkeiten müssen auf 90+ Punkten</strong> sein!
+                🔒 <strong>Wichtig für Endbosse (Werner & Helmut):</strong> Mindestens <strong>zwei deiner drei Fähigkeiten müssen auf 80+ Punkten</strong> sein!
               </div>
             </div>
           </div>
@@ -65113,7 +65113,7 @@ function Mf(e, t, n) {
         o,
         r,
         { faction: 'rival_gang', severity: 3, arena: n.arena || 'harbor', title: n.title || '⚔️ REVIER-BANDENKAMPF!' },
-        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F },
+        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
         (res) => {
           if ((af(), !$)) return;
           _plfApplyCombatOutcome(r, res, 'rival_gang', {
@@ -65421,13 +65421,14 @@ async function Nf(e, t, n) {
 }
 function _launchAlternatingFight(modalEl, player, severity, opts, cb) {
   let faction = opts?.faction || (opts?.directNpcFight ? 'shopkeeper' : 'police');
-  let useGrid = opts?.forceGangCombat || ($.combatModeToggle = !$.combatModeToggle);
+  $.combatCycle = (($.combatCycle || 0) + 1) % 3;
+  let useGrid = opts?.forceGangCombat || $.combatCycle !== 0;
   if (useGrid) {
     return launchGangCombat(
       modalEl,
       player,
       { faction, severity, title: opts?.title, subtitle: opts?.subtitle, arena: opts?.arena },
-      { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F },
+      { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
       cb
     );
   }
@@ -65856,7 +65857,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.7)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.8)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -65927,7 +65928,7 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
     onFight: (def) => {
       rf(); let el2 = of(); let card2 = document.createElement('div'); card2.className = 'modal-card minigame-modal'; el2.appendChild(card2);
       let arena = resolveArenaForPosition(_pl, null, def.faction);
-      Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: `${def.emoji} ${def.name.toUpperCase()}!` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => {
+      Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: `${def.emoji} ${def.name.toUpperCase()}!` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
         window.__PLF_LAST_COMBAT__ = res;
         af();
         _plfDismissStreetGang(rival, _pl, res?.wonFight ? 2 : 0);
@@ -65972,6 +65973,8 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
     },
   });
 };
+window.__PLF_PORTRAITS__ = k;
+window.__PLF_HUD_SYNC__ = () => { if ($) { gu($); vf(); } };
 window.__PLF_API__ = {
   getState: () => $,
   getMapGrid: () => H,
@@ -66023,10 +66026,19 @@ window.__PLF_API__ = {
   },
   launchGangCombatTest: (opts = {}) => {
     if (!$) return null;
+    const _normOpts = typeof opts === 'string' ? { arena: opts, battleStyle: 'grid' } : { battleStyle: 'grid', ...(opts || {}) };
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
-    Bd = launchGangCombat(card, fu($), opts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
+    Bd = launchGangCombat(card, fu($), _normOpts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
     return true;
   },
+  launchGbaGangCombatTest: (opts = {}) => {
+    if (!$) return null;
+    const _normOpts = { ...(typeof opts === 'string' ? { faction: opts } : (opts || {})), battleStyle: 'gba' };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGangCombat(card, fu($), _normOpts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
+    return true;
+  },
+  sampleRandomBandenkampfStyles: (n = 12) => Array.from({ length: n }, () => rollBandenkampfBattleStyle()),
   launchHijackTest: (vehicleId = 'porsche_911') => {
     if (!$) return null;
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);

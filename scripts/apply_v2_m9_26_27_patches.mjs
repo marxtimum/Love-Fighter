@@ -1144,10 +1144,115 @@ import {
   );
 
   // ============================================================================
-  // 7. VERSION BUMP (v2.5 -> v2.7) & PLAYWRIGHT TEST HOOKS ON window.__PLF_API__
+  // 7. V2.8 BANDENKAMPF RANDOM ROUTER, 3-WAY CYCLE, 80+ HINT & TEST HOOKS
   // ============================================================================
-  replaceAllSafe('Bump version strings v2.5 -> v2.7', 'v2.5', 'v2.7');
-  replaceAllSafe('Bump Version 2.5 -> Version 2.7', 'Version 2.5', 'Version 2.7');
+  assertReplace(
+    'Import rollBandenkampfBattleStyle from ./features/gangCombat.js',
+    `import { launchGangCombat } from './features/gangCombat.js';`,
+    `import { launchGangCombat, rollBandenkampfBattleStyle } from './features/gangCombat.js';`
+  );
+
+  assertReplace(
+    'Pass portraits and onHudSync into turf_gang_fight launchGangCombat call',
+    `    case \`turf_gang_fight\`:
+      Bd = launchGangCombat(
+        o,
+        r,
+        { faction: 'rival_gang', severity: 3, arena: n.arena || 'harbor', title: n.title || '⚔️ REVIER-BANDENKAMPF!' },
+        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F },`,
+    `    case \`turf_gang_fight\`:
+      Bd = launchGangCombat(
+        o,
+        r,
+        { faction: 'rival_gang', severity: 3, arena: n.arena || 'harbor', title: n.title || '⚔️ REVIER-BANDENKAMPF!' },
+        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },`
+  );
+
+  assertReplace(
+    'Update _launchAlternatingFight to 3-way rotation and pass portraits/onHudSync',
+    `function _launchAlternatingFight(modalEl, player, severity, opts, cb) {
+  let faction = opts?.faction || (opts?.directNpcFight ? 'shopkeeper' : 'police');
+  let useGrid = opts?.forceGangCombat || ($.combatModeToggle = !$.combatModeToggle);
+  if (useGrid) {
+    return launchGangCombat(
+      modalEl,
+      player,
+      { faction, severity, title: opts?.title, subtitle: opts?.subtitle, arena: opts?.arena },
+      { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F },
+      cb
+    );
+  }
+  return Di(modalEl, player, severity, Wl(player), cb, { ...opts, faction });
+}`,
+    `function _launchAlternatingFight(modalEl, player, severity, opts, cb) {
+  let faction = opts?.faction || (opts?.directNpcFight ? 'shopkeeper' : 'police');
+  $.combatCycle = (($.combatCycle || 0) + 1) % 3;
+  let useGrid = opts?.forceGangCombat || $.combatCycle !== 0;
+  if (useGrid) {
+    return launchGangCombat(
+      modalEl,
+      player,
+      { faction, severity, title: opts?.title, subtitle: opts?.subtitle, arena: opts?.arena },
+      { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
+      cb
+    );
+  }
+  return Di(modalEl, player, severity, Wl(player), cb, { ...opts, faction });
+}`
+  );
+
+  assertReplace(
+    'Pass portraits and onHudSync into __PLF_TRIGGER_STREET_GANG__ launchGangCombat call',
+    `      Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: \`\${def.emoji} \${def.name.toUpperCase()}!\` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => {`,
+    `      Bd = launchGangCombat(card2, _pl, { faction: def.faction, arena, severity: Math.max(2, Math.min(4, 2 + (_pl.wantedLevel > 2 ? 1 : 0))), enemyCount: 4, title: \`\${def.emoji} \${def.name.toUpperCase()}!\` }, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {`
+  );
+
+  assertReplace(
+    'Fix legacy 90+ text in Fähigkeiten-Automat Endboss hint',
+    `Mindestens <strong>zwei deiner drei Fähigkeiten müssen auf 90+ Punkten</strong> sein!`,
+    `Mindestens <strong>zwei deiner drei Fähigkeiten müssen auf 80+ Punkten</strong> sein!`
+  );
+
+  assertReplace(
+    'Expose window.__PLF_PORTRAITS__ and window.__PLF_HUD_SYNC__ before window.__PLF_API__',
+    `window.__PLF_API__ = {`,
+    `window.__PLF_PORTRAITS__ = k;
+window.__PLF_HUD_SYNC__ = () => { if ($) { gu($); vf(); } };
+window.__PLF_API__ = {`
+  );
+
+  assertReplace(
+    'Default launchGangCombatTest to grid style and add GBA/random style helpers',
+    `  launchGangCombatTest: (opts = {}) => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGangCombat(card, fu($), opts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
+    return true;
+  },`,
+    `  launchGangCombatTest: (opts = {}) => {
+    if (!$) return null;
+    const _normOpts = typeof opts === 'string' ? { arena: opts, battleStyle: 'grid' } : { battleStyle: 'grid', ...(opts || {}) };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGangCombat(card, fu($), _normOpts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
+    return true;
+  },
+  launchGbaGangCombatTest: (opts = {}) => {
+    if (!$) return null;
+    const _normOpts = { ...(typeof opts === 'string' ? { faction: opts } : (opts || {})), battleStyle: 'gba' };
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGangCombat(card, fu($), _normOpts, { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => { window.__PLF_LAST_COMBAT__ = res; af(); });
+    return true;
+  },
+  sampleRandomBandenkampfStyles: (n = 12) => Array.from({ length: n }, () => rollBandenkampfBattleStyle()),`
+  );
+
+  // ============================================================================
+  // 8. VERSION BUMP (v2.5/v2.7 -> v2.8) & PLAYWRIGHT TEST HOOKS ON window.__PLF_API__
+  // ============================================================================
+  replaceAllSafe('Bump version strings v2.5 -> v2.8', 'v2.5', 'v2.8');
+  replaceAllSafe('Bump version strings v2.7 -> v2.8', 'v2.7', 'v2.8');
+  replaceAllSafe('Bump Version 2.5 -> Version 2.8', 'Version 2.5', 'Version 2.8');
+  replaceAllSafe('Bump Version 2.7 -> Version 2.8', 'Version 2.7', 'Version 2.8');
 
   assertReplace(
     'Expose V2.6-V2.7 Playwright test hooks on window.__PLF_API__',

@@ -20,7 +20,10 @@ import {
   getTypeEffectiveness,
 } from '../core/pokemonBattleCatalog.js';
 import { GANG_PORTRAITS } from '../assets/gangPortraits.js';
+import { STREET_GANG_PORTRAITS } from '../assets/streetGangPortraits.js';
 import { GANG_CATALOG } from './gangCatalog.js';
+import { resolveJackpotLoot } from './enemyArsenal.js';
+import { getHotelGangBuff } from './hotelAndStreetGangs.js';
 
 const INK = '#090d16';
 const CW = 780;
@@ -28,6 +31,14 @@ const CH = 300;
 const ENEMY_POS = { x: 575, y: 162 };
 const PLAYER_POS = { x: 205, y: 238 };
 const STYLE_ID = 'plf-gba-battle-styles';
+const ARENA_TO_BIOME = {
+  harbor: 'water',
+  beach_barranco: 'beach',
+  playground: 'park',
+  forest_east: 'forest',
+  storefront: 'night',
+  munich_street: 'street',
+};
 
 function ensureGbaStyles() {
   if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
@@ -35,6 +46,7 @@ function ensureGbaStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     .gba-battle-wrap {
+      position: relative;
       width: 100%;
       max-width: 800px;
       display: flex;
@@ -52,10 +64,24 @@ function ensureGbaStyles() {
       overflow: hidden;
       background: #1e293b;
     }
-    #gba-battle-canvas {
+    .gba-battle-canvas {
       display: block;
       width: 100%;
       height: 100%;
+    }
+    .gba-hotel-buff-pill {
+      background: linear-gradient(90deg, #064e3b, #047857);
+      color: #ecfdf5;
+      border: 2px solid #34d399;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .plf-negotiate-overlay .kb-focus {
+      outline: 3px solid #fbbf24;
+      box-shadow: 0 0 0 2px #090d16, 0 0 14px rgba(251, 191, 36, 0.55);
     }
     .gba-deck {
       display: grid;
@@ -473,6 +499,16 @@ function resolvePortraitUrl(fighter, portraits, gangCatalogRef) {
     if (id === 'mausi' && portraits?.mausi) return portraits.mausi;
     return portraits?.mausi || portraits?.prollo || '';
   }
+  if (fighter.streetPortraitKey && STREET_GANG_PORTRAITS[fighter.streetPortraitKey]) {
+    return STREET_GANG_PORTRAITS[fighter.streetPortraitKey];
+  }
+  if (fighter.streetPortraitKey && portraits?.[fighter.streetPortraitKey]) {
+    return portraits[fighter.streetPortraitKey];
+  }
+  if (fighter.portraitKey && STREET_GANG_PORTRAITS[fighter.portraitKey]) {
+    return STREET_GANG_PORTRAITS[fighter.portraitKey];
+  }
+  if (STREET_GANG_PORTRAITS[id]) return STREET_GANG_PORTRAITS[id];
   const def = gangCatalogRef?.[id] || GANG_CATALOG[id];
   if (fighter.portraitKey && portraits?.[fighter.portraitKey]) return portraits[fighter.portraitKey];
   if (def?.portraitKey && portraits?.[def.portraitKey]) return portraits[def.portraitKey];
@@ -771,21 +807,67 @@ function drawBattlePlatform(ctx, cx, cy, rx, ry, topColor, sideColor, ringColor)
 function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   const s = size / 84;
   const isPlayer = fighter.side === 'player';
+  const isFactionHuman = fighter.kind === 'faction_human';
+  const archetype = isFactionHuman ? String(fighter.archetype || fighter.faction || 'guard').toLowerCase() : '';
+  const isJackpot = Boolean(fighter.isJackpot);
   const phase = sec * 3.8 + (fighter.id ? fighter.id.charCodeAt(0) : 0);
   const bob = Math.sin(phase) * 2.5 * s;
   const armSwing = Math.sin(phase) * 0.16;
 
   const style = fighter.spriteStyle || {};
-  const isAnni = fighter.id === 'mausi';
-  const isTobi = fighter.id === 'prollo';
-  const shirt = style.shirt || (isAnni ? '#ec4899' : isTobi ? '#2563eb' : '#f59e0b');
-  const pants = style.pants || (isAnni ? '#312e81' : isTobi ? '#0f172a' : '#1e293b');
-  const skin = style.skin || '#f5cba7';
-  const hair = style.hair || (isAnni ? '#7c2d12' : '#451a03');
+  const isAnni = !isFactionHuman && fighter.id === 'mausi';
+  const isTobi = !isFactionHuman && fighter.id === 'prollo';
+
+  let shirt = style.shirt || (isAnni ? '#ec4899' : isTobi ? '#2563eb' : '#f59e0b');
+  let pants = style.pants || (isAnni ? '#312e81' : isTobi ? '#0f172a' : '#1e293b');
+  let skin = style.skin || '#f5cba7';
+  let hair = style.hair || (isAnni ? '#7c2d12' : '#451a03');
+  let shoeColor = isAnni ? '#f472b6' : '#facc15';
+  let stripeColor = isAnni ? '#fde047' : isTobi ? '#38bdf8' : 'rgba(255,255,255,0.28)';
+
+  if (isFactionHuman) {
+    if (archetype === 'oma') {
+      shirt = '#7e22ce'; pants = '#4c1d95'; skin = '#f5d0b5'; hair = '#cbd5e1'; shoeColor = '#334155'; stripeColor = '#d8b4fe';
+    } else if (archetype === 'police') {
+      shirt = '#1e3a8a'; pants = '#0f172a'; skin = '#f1c27d'; hair = '#334155'; shoeColor = '#090d16'; stripeColor = '#f8fafc';
+    } else if (archetype === 'trump') {
+      shirt = '#172554'; pants = '#0f172a'; skin = '#fb923c'; hair = '#fde047'; shoeColor = '#090d16'; stripeColor = '#dc2626';
+    } else if (archetype === 'bloods') {
+      shirt = '#dc2626'; pants = '#18181b'; skin = '#8d5524'; hair = '#0f172a'; shoeColor = '#b91c1c'; stripeColor = '#991b1b';
+    } else if (archetype === 'afd') {
+      shirt = '#0284c7'; pants = '#1e293b'; skin = '#f1c27d'; hair = '#64748b'; shoeColor = '#334155'; stripeColor = '#e0f2fe';
+    } else if (archetype === 'skinhead') {
+      shirt = '#4d5d2b'; pants = '#1c1917'; skin = '#eab676'; hair = ''; shoeColor = '#090d16'; stripeColor = '#365314';
+    } else {
+      // guard / bouncer
+      shirt = '#1f2937'; pants = '#090d16'; skin = '#e5b887'; hair = '#1e293b'; shoeColor = '#090d16'; stripeColor = '#475569';
+    }
+  }
+
   const facing = isPlayer ? 1 : -1;
 
   ctx.save();
   ctx.translate(x, y);
+
+  // Pulsing golden jackpot aura ring on ground
+  if (isJackpot) {
+    const pulse = 0.5 + 0.5 * Math.sin(sec * 6.5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 26 * s, (34 + pulse * 8) * s, (11 + pulse * 3) * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(250, 204, 21, ${0.18 + pulse * 0.16})`;
+    ctx.fill();
+    ctx.lineWidth = (2.8 + pulse * 1.4) * s;
+    ctx.strokeStyle = '#fde047';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(0, 26 * s, (42 + pulse * 10) * s, (14 + pulse * 4) * s, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 1.8 * s;
+    ctx.strokeStyle = `rgba(245, 158, 11, ${0.65 - pulse * 0.3})`;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Ground shadow
   ctx.beginPath();
@@ -805,7 +887,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   drawRoundRect(ctx, -6, 0, 12, 22, 5);
   ctx.fillStyle = pants; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.stroke();
   drawRoundRect(ctx, -7, 19, 16, 7, 3);
-  ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = isFactionHuman && archetype === 'skinhead' ? '#1c1917' : '#f8fafc'; ctx.fill(); ctx.stroke();
   ctx.restore();
 
   // Front leg
@@ -815,17 +897,55 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   drawRoundRect(ctx, -6, 0, 12, 22, 5);
   ctx.fillStyle = pants; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.stroke();
   drawRoundRect(ctx, -6, 19, 17, 7, 3);
-  ctx.fillStyle = isAnni ? '#f472b6' : '#facc15'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = shoeColor; ctx.fill(); ctx.stroke();
   ctx.restore();
 
   // Torso jacket/shirt
   drawRoundRect(ctx, -16, -24, 32, 34, 9);
   ctx.fillStyle = shirt; ctx.fill(); ctx.lineWidth = 2.8; ctx.strokeStyle = INK; ctx.stroke();
-  // Stripe accent
-  ctx.fillStyle = isAnni ? '#fde047' : isTobi ? '#38bdf8' : 'rgba(255,255,255,0.28)';
-  ctx.fillRect(-4, -22, 8, 30);
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-  ctx.strokeRect(-4, -22, 8, 30);
+
+  if (isFactionHuman && archetype === 'trump') {
+    // Crisp white dress shirt V + iconic long red tie
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.moveTo(-6, -23); ctx.lineTo(6, -23); ctx.lineTo(0, -4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -22); ctx.lineTo(2.5, -22); ctx.lineTo(4.5, 11); ctx.lineTo(0, 17); ctx.lineTo(-4.5, 11);
+    ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+  } else if (isFactionHuman && archetype === 'police') {
+    // Tactical vest plate + white stripe badge
+    drawRoundRect(ctx, -12, -20, 24, 24, 4);
+    ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-11, -9, 22, 5);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(3, -16, 6, 5);
+  } else if (isFactionHuman && archetype === 'oma') {
+    // Purple cardigan button placket & collar
+    ctx.fillStyle = '#f3e8ff';
+    ctx.beginPath(); ctx.moveTo(-7, -23); ctx.lineTo(7, -23); ctx.lineTo(2, -8); ctx.lineTo(-2, -8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    for (const by of [-4, 2]) {
+      ctx.beginPath(); ctx.arc(0, by, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (isFactionHuman && archetype === 'bloods') {
+    // Crimson hoodie front pocket & drawstrings
+    drawRoundRect(ctx, -10, -2, 20, 10, 3);
+    ctx.fillStyle = '#b91c1c'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.strokeStyle = '#fef2f2'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-3, -22); ctx.lineTo(-3, -11); ctx.moveTo(3, -22); ctx.lineTo(3, -11); ctx.stroke();
+  } else if (isFactionHuman && archetype === 'afd') {
+    // Blue vest lapel stripe
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(-3, -22, 6, 29);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(-3, -22, 6, 29);
+  } else {
+    // Standard stripe accent
+    ctx.fillStyle = stripeColor;
+    ctx.fillRect(-4, -22, 8, 30);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.strokeRect(-4, -22, 8, 30);
+  }
 
   // Back arm
   ctx.save();
@@ -842,24 +962,58 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   ctx.arc(0, -39, 16, 0, Math.PI * 2);
   ctx.fillStyle = skin; ctx.fill(); ctx.lineWidth = 2.8; ctx.strokeStyle = INK; ctx.stroke();
 
-  // Hair / hat
-  ctx.beginPath();
-  ctx.arc(0, -42, 16.5, Math.PI * 0.92, Math.PI * 2.08);
-  ctx.quadraticCurveTo(8, -46, 0, -47);
-  ctx.quadraticCurveTo(-8, -46, -16, -39);
-  ctx.closePath();
-  ctx.fillStyle = hair; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
-  if (isAnni) {
-    // Ponytail
+  // Hair / headwear
+  if (isFactionHuman && archetype === 'oma') {
+    // Silver curly hair + bun on back
+    ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(-16, -45, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -43, 16, Math.PI * 0.9, Math.PI * 2.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (isFactionHuman && archetype === 'police') {
+    // Visored tactical helmet + white stripe
+    ctx.fillStyle = '#1e3a8a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, -43, 17.5, Math.PI * 0.95, Math.PI * 2.08); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(-14, -46, 28, 3.5);
+    // Dark visor shield
+    drawRoundRect(ctx, 2, -45, 16, 9, 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.72)'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = INK; ctx.stroke();
+  } else if (isFactionHuman && archetype === 'trump') {
+    // Swept golden quiff hair
+    ctx.fillStyle = '#fde047'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(-15, -36, 6, 13, 0.35, 0, Math.PI * 2);
-    ctx.fillStyle = hair; ctx.fill(); ctx.stroke();
-  } else if (style.accessory === 'cap' || style.accessory === 'cena_cap') {
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(-15, -52, 31, 8);
-    ctx.strokeRect(-15, -52, 31, 8);
-    ctx.fillRect(4, -47, 16, 4);
-    ctx.strokeRect(4, -47, 16, 4);
+    ctx.moveTo(-16, -40);
+    ctx.quadraticCurveTo(-18, -59, 6, -58);
+    ctx.quadraticCurveTo(22, -56, 17, -43);
+    ctx.quadraticCurveTo(6, -48, -16, -40);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (isFactionHuman && archetype === 'bloods') {
+    // Red bandana headband + trailing knot
+    ctx.fillStyle = '#dc2626'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.fillRect(-16, -49, 32, 7.5);
+    ctx.strokeRect(-16, -49, 32, 7.5);
+    ctx.beginPath(); ctx.moveTo(-16, -46); ctx.lineTo(-24, -41); ctx.lineTo(-21, -35); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (isFactionHuman && archetype === 'skinhead') {
+    // Smooth bald dome with specular shine
+    ctx.fillStyle = 'rgba(255,255,255,0.48)';
+    ctx.beginPath(); ctx.ellipse(-4, -49, 5.5, 2.8, -0.35, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, -42, 16.5, Math.PI * 0.92, Math.PI * 2.08);
+    ctx.quadraticCurveTo(8, -46, 0, -47);
+    ctx.quadraticCurveTo(-8, -46, -16, -39);
+    ctx.closePath();
+    ctx.fillStyle = hair; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
+    if (isAnni) {
+      // Ponytail
+      ctx.beginPath();
+      ctx.ellipse(-15, -36, 6, 13, 0.35, 0, Math.PI * 2);
+      ctx.fillStyle = hair; ctx.fill(); ctx.stroke();
+    } else if (style.accessory === 'cap' || style.accessory === 'cena_cap') {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-15, -52, 31, 8);
+      ctx.strokeRect(-15, -52, 31, 8);
+      ctx.fillRect(4, -47, 16, 4);
+      ctx.strokeRect(4, -47, 16, 4);
+    }
   }
 
   // Expressive eyes & grin
@@ -870,13 +1024,37 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
   ctx.arc(8, -33, 4, 0.1, Math.PI * 0.85);
   ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
 
-  if (style.accessory === 'shades' || style.accessory === 'terminator_eye') {
+  if (isFactionHuman && archetype === 'oma') {
+    // Round spectacles
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+    ctx.fillStyle = 'rgba(224,242,254,0.45)';
+    ctx.beginPath(); ctx.arc(6, -39, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(12.5, -39, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (
+    style.accessory === 'shades' ||
+    style.accessory === 'terminator_eye' ||
+    (isFactionHuman && (archetype === 'bloods' || archetype === 'guard'))
+  ) {
     ctx.fillStyle = '#090d16';
     ctx.fillRect(2, -43, 14, 6);
     if (style.accessory === 'terminator_eye') {
       ctx.beginPath(); ctx.arc(11, -40, 2, 0, Math.PI * 2);
       ctx.fillStyle = '#ef4444'; ctx.fill();
     }
+  }
+
+  // Pulsing golden crown above head for Jackpot enemies
+  if (isJackpot) {
+    const crownBob = Math.sin(sec * 7) * 2.2;
+    ctx.save();
+    ctx.translate(0, -61 + crownBob);
+    ctx.beginPath();
+    ctx.moveTo(-11, 4); ctx.lineTo(-13, -7); ctx.lineTo(-5, -1);
+    ctx.lineTo(0, -11); ctx.lineTo(5, -1); ctx.lineTo(13, -7); ctx.lineTo(11, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#facc15'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.restore();
   }
 
   // Front arm + thematic prop
@@ -909,6 +1087,60 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
     ctx.strokeRect(-13, -7, 6, 14);
     ctx.strokeRect(7, -7, 6, 14);
     ctx.restore();
+  } else if (isFactionHuman) {
+    ctx.save();
+    ctx.translate(2, 19);
+    if (archetype === 'oma' && isJackpot) {
+      // Multi-barrel minigun prop for Jackpot Oma
+      ctx.rotate(0.35);
+      drawRoundRect(ctx, -4, -6, 16, 12, 3);
+      ctx.fillStyle = '#334155'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+      for (const by of [-4, 0, 4]) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(11, by - 1.5, 18, 3);
+        ctx.strokeRect(11, by - 1.5, 18, 3);
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(21, -5, 4, 10);
+    } else if (archetype === 'oma') {
+      // Heavy leather handbag
+      ctx.rotate(0.2);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 2, 5, Math.PI, 0); ctx.stroke();
+      drawRoundRect(ctx, -9, 2, 18, 15, 4);
+      ctx.fillStyle = '#7c2d12'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#facc15'; ctx.fillRect(-2, 7, 4, 3);
+    } else if (archetype === 'police') {
+      // Tactical taser / shield badge
+      ctx.rotate(0.35);
+      drawRoundRect(ctx, -3, -5, 16, 9, 2);
+      ctx.fillStyle = '#facc15'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(10, -4, 5, 7);
+    } else if (archetype === 'trump') {
+      // Golden blaster / golf club
+      ctx.rotate(0.3);
+      drawRoundRect(ctx, -3, -4, 22, 8, 2);
+      ctx.fillStyle = '#facc15'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(15, -3, 5, 6);
+    } else if (archetype === 'afd') {
+      // White megaphone prop
+      ctx.rotate(0.28);
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-2, -3); ctx.lineTo(17, -10); ctx.lineTo(17, 10); ctx.lineTo(-2, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0284c7'; ctx.fillRect(-2, -3, 5, 6);
+    } else if (archetype === 'skinhead') {
+      // Wooden club
+      ctx.rotate(-0.45);
+      drawRoundRect(ctx, -3, -24, 6, 30, 3);
+      ctx.fillStyle = '#78350f'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+    } else if (archetype === 'bloods' || archetype === 'guard') {
+      // Compact blaster / bat prop
+      ctx.rotate(0.32);
+      drawRoundRect(ctx, -3, -4, 18, 8, 2);
+      ctx.fillStyle = archetype === 'bloods' ? '#991b1b' : '#334155';
+      ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+    }
+    ctx.restore();
   }
   ctx.restore();
 
@@ -935,7 +1167,7 @@ function drawArticulatedFighter(ctx, fighter, x, y, size, sec, imgCache) {
     ctx.drawImage(img, bx - br, by - br, br * 2, br * 2);
     ctx.restore();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = isPlayer ? '#fde047' : '#ef4444';
+    ctx.strokeStyle = isJackpot ? '#facc15' : isPlayer ? '#fde047' : '#ef4444';
     ctx.stroke();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = INK;
@@ -964,15 +1196,15 @@ function drawEnemyHudPanel(ctx, enemy, mode, catchPctPoke, teamRemain, teamTotal
 
   // Cream GBA plate
   drawRoundRect(ctx, x, y, w, h, 11);
-  ctx.fillStyle = '#fefce8';
+  ctx.fillStyle = enemy.isJackpot ? '#fef9c3' : '#fefce8';
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = INK;
+  ctx.lineWidth = enemy.isJackpot ? 3.5 : 3;
+  ctx.strokeStyle = enemy.isJackpot ? '#d97706' : INK;
   ctx.stroke();
 
   // Corner slash accent
   drawRoundRect(ctx, x + 6, y + 6, 8, h - 12, 4);
-  ctx.fillStyle = getTypeColor(enemy.type);
+  ctx.fillStyle = enemy.isJackpot ? '#facc15' : getTypeColor(enemy.type);
   ctx.fill();
 
   // Name & Lv
@@ -1004,6 +1236,20 @@ function drawEnemyHudPanel(ctx, enemy, mode, catchPctPoke, teamRemain, teamTotal
   ctx.textBaseline = 'middle';
   ctx.fillText(tText, chipX + 6, chipY + 8.5);
   chipX += tw + 6;
+
+  if (enemy.isJackpot) {
+    const jpText = 'JACKPOT';
+    const jw = ctx.measureText(jpText).width + 10;
+    drawRoundRect(ctx, chipX, chipY, jw, 17, 5);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.fillText(jpText, chipX + 5, chipY + 8.5);
+    chipX += jw + 6;
+  }
 
   const st = getStatusInfo(enemy.status);
   if (st) {
@@ -1785,6 +2031,36 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       break;
     }
 
+    case 'pokeball_bounce': {
+      const isSuper = anim.ballKey === 'superball';
+      let bx = ENEMY_POS.x;
+      let by = ENEMY_POS.y - 16;
+      let angle = 0;
+
+      if (p < 0.48) {
+        // Straight flying arc to enemy
+        const t = p / 0.48;
+        bx = lerp(PLAYER_POS.x + 28, ENEMY_POS.x - 10, t);
+        by = lerp(PLAYER_POS.y - 26, ENEMY_POS.y - 24, t) - Math.sin(t * Math.PI) * 58;
+        angle = t * Math.PI * 5;
+        drawPokeballGlyph(ctx, bx, by, 14, isSuper, angle);
+      } else {
+        // Bonk impact + rebound sideways/up with tiny stars
+        const t = (p - 0.48) / 0.52;
+        const impactX = ENEMY_POS.x - 10;
+        const impactY = ENEMY_POS.y - 24;
+        if (t < 0.45) {
+          const st = t / 0.45;
+          drawStarBurst(ctx, impactX, impactY, 5, 8 + st * 28, '#fde047', st * 2.5);
+        }
+        bx = impactX - easeOutCubic(t) * 115;
+        by = impactY - Math.sin(t * Math.PI) * 58 + t * t * 38;
+        angle = -t * Math.PI * 6;
+        drawPokeballGlyph(ctx, bx, by, 14, isSuper, angle);
+      }
+      break;
+    }
+
     case 'switch_swap': {
       // Cyan/gold recall beam + bounce spawn-in
       const cx = anim.targetSide === 'enemy' ? ENEMY_POS.x : PLAYER_POS.x;
@@ -1834,11 +2110,15 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   ensureGbaStyles();
   ensurePokemonState(player);
 
-  const mode = options.mode === 'trainer' ? 'trainer' : 'wild';
-  const biome = options.biome || 'park';
-  const biomeLabel = options.biomeLabel || '';
+  const mode = options?.mode === 'gang_battle' ? 'gang_battle' : options?.mode === 'trainer' ? 'trainer' : 'wild';
+  const biome = options?.biome || ARENA_TO_BIOME[options?.arena] || 'park';
+  const biomeLabel = options?.biomeLabel || '';
+  const rawFaction = options?.faction || 'police';
+  const faction = rawFaction === 'polizei' ? 'police' : rawFaction;
+  const hotelBuff = mode === 'gang_battle' ? getHotelGangBuff(player) : null;
   const sound = deps.sound || null;
   const portraits = deps.portraits || null;
+  const weaponsCatalog = deps.weaponsCatalog || null;
   const onHudSync = typeof deps.onHudSync === 'function' ? deps.onHudSync : null;
   const hasHostAbort = Boolean(deps.hasHostAbort);
   const gangCatalogRef = deps.gangCatalog || GANG_CATALOG;
@@ -1846,7 +2126,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   // Build player party
   let rawParty = [];
   try {
-    const built = buildPlayerBattleParty(player, gangCatalogRef);
+    const built = buildPlayerBattleParty(player, gangCatalogRef, hotelBuff);
     if (Array.isArray(built) && built.length > 0) rawParty = built;
   } catch {
     rawParty = [];
@@ -1921,18 +2201,26 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   try {
     rawEncounter = buildEnemyEncounter({
       mode,
-      pokeId: options.pokeId || 'pikachu',
+      pokeId: options?.pokeId || 'pikachu',
       biome,
       biomeLabel,
-      encounterName: options.encounterName || '',
+      encounterName: options?.encounterName || '',
+      faction,
+      severity: options?.severity || 2,
+      enemyCount: options?.enemyCount,
       playerLevel: team[activeIdx]?.level || 1,
+      weaponsCatalog,
+      forceJackpot: Boolean(options?.forceJackpot),
+      title: options?.title || '',
     });
   } catch {
     rawEncounter = null;
   }
 
   let enemyList = [];
-  let encounterTitle = options.encounterName || '';
+  let encounterTitle = options?.title || options?.encounterName || '';
+  const rawJackpots = Array.isArray(rawEncounter?.jackpotEnemies) ? rawEncounter.jackpotEnemies : [];
+  const rawJpUids = new Set(rawJackpots.map((j) => j?.uid).filter(Boolean));
   if (Array.isArray(rawEncounter)) {
     enemyList = rawEncounter;
   } else if (rawEncounter && Array.isArray(rawEncounter.enemies || rawEncounter.team || rawEncounter.fighters || rawEncounter.enemyTeam)) {
@@ -1943,7 +2231,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     encounterTitle = encounterTitle || rawEncounter.name || '';
   }
   if (enemyList.length === 0) {
-    const def = POKEMON_CATALOG[options.pokeId] || POKEMON_CATALOG.pikachu;
+    const def = POKEMON_CATALOG[options?.pokeId] || POKEMON_CATALOG.pikachu;
     enemyList = [
       {
         uid: `wild:${def.id}`,
@@ -1969,6 +2257,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     norm.resolvedPortrait = resolvePortraitUrl(norm, portraits, gangCatalogRef);
     return norm;
   });
+  const jackpotEnemies = enemyTeam.filter((f) => f.isJackpot || rawJpUids.has(f.uid));
   let enemyIdx = 0;
 
   // Image cache for portrait badge overlays
@@ -1979,6 +2268,13 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     img.src = url;
     imgCache.set(url, img);
   }
+  for (const url of Object.values(STREET_GANG_PORTRAITS)) preloadPortrait(url);
+  for (const url of Object.values(GANG_PORTRAITS)) preloadPortrait(url);
+  if (portraits && typeof portraits === 'object') {
+    for (const url of Object.values(portraits)) {
+      if (typeof url === 'string') preloadPortrait(url);
+    }
+  }
   for (const f of [...team, ...enemyTeam]) preloadPortrait(f.resolvedPortrait);
 
   // State
@@ -1987,6 +2283,13 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   let busy = false;
   let finished = false;
   let destroyed = false;
+  let surrenderOpen = false;
+  let negotiateIdx = 0;
+  let surrendered = false;
+  let surrenderChoice = null;
+  let jackpotKills = 0;
+  let bonusCash = 0;
+  let lootedWeapons = [];
   let anim = null;
   let lastAnim = null;
   let paydayCash = 0;
@@ -2014,6 +2317,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   }
   function getEnemy() {
     return enemyTeam[enemyIdx] || enemyTeam[0];
+  }
+  function getPlayerHpSnapshot() {
+    const playerFighter = team.find((f) => f.kind === 'player') || team[0];
+    const playerHpRatio = clamp(playerFighter.hp / Math.max(1, playerFighter.maxHp), 0, 1);
+    const playerHpAfter = Math.max(0, Math.round((player?.maxHp || 100) * playerHpRatio));
+    return { playerHpRatio, playerHpAfter };
   }
   function getCatchChance(ballKey) {
     if (mode !== 'wild') return 0;
@@ -2077,7 +2386,11 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const pCnt = getBallCount('pokeball');
     const sCnt = getBallCount('superball');
     const list = [
-      { icon: mode === 'wild' ? '🌿' : '🏆', label: mode === 'wild' ? 'Wild-Kampf' : 'Trainer-Duell', tone: mode === 'wild' ? 'win' : 'accent' },
+      {
+        icon: mode === 'wild' ? '🌿' : mode === 'gang_battle' ? '🥊' : '🏆',
+        label: mode === 'wild' ? 'Wild-Kampf' : mode === 'gang_battle' ? 'Bandenkampf' : 'Trainer-Duell',
+        tone: mode === 'wild' ? 'win' : mode === 'gang_battle' ? 'loss' : 'accent',
+      },
       { label: `🔴 ${pCnt} · 🔵 ${sCnt}`, tone: 'dark' },
     ];
     if (biomeLabel) list.push({ label: biomeLabel });
@@ -2097,7 +2410,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       callFinishOnce(finalPayload || { won: false, caught: false, fled: true, aborted: true, paydayCash, xpAwards });
       return;
     }
-    const payload = {
+    const basePayload = {
       won: false,
       caught: false,
       fled: true,
@@ -2107,7 +2420,24 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       xpAwards,
       summary: 'Kampf abgebrochen.',
     };
-    callFinishOnce(payload);
+    if (mode === 'gang_battle') {
+      const hpSnap = getPlayerHpSnapshot();
+      callFinishOnce({
+        ...basePayload,
+        wonFight: false,
+        battleStyle: 'gba_pokemon',
+        surrendered: false,
+        surrenderChoice: null,
+        playerHpRatio: hpSnap.playerHpRatio,
+        playerHpAfter: hpSnap.playerHpAfter,
+        faction,
+        jackpotKills: 0,
+        bonusCash: 0,
+        lootedWeapons: [],
+      });
+      return;
+    }
+    callFinishOnce(basePayload);
   }
 
   // Mount shell
@@ -2116,24 +2446,98 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   const shellTitle =
     mode === 'wild'
       ? `⚔️ Wildes ${initialEnemy.name} erscheint!`
-      : `⚔️ ${encounterTitle || 'GBA-Trainer-Duell'}`;
+      : mode === 'gang_battle'
+        ? `⚔️ ${encounterTitle || 'Bandenkampf'}`
+        : `⚔️ ${encounterTitle || 'GBA-Trainer-Duell'}`;
 
   const shell = mountComicStageShell(container, {
     title: shellTitle,
-    subtitle: mode === 'wild' ? 'Schwäche das Ziel für eine höhere Fangchance oder nutze direkt Bälle.' : 'Besiege alle gegnerischen Kämpfer im Team-Duell!',
+    subtitle:
+      mode === 'wild'
+        ? 'Schwäche das Ziel für eine höhere Fangchance oder nutze direkt Bälle.'
+        : mode === 'gang_battle'
+          ? 'Besiege alle gegnerischen Kämpfer im GBA-Bandenkampf oder verhandle den Rückzug [R].'
+          : 'Besiege alle gegnerischen Kämpfer im Team-Duell!',
     badges: getShellBadges(),
-    controlsHint: 'Steuerung: Pfeile/WASD · Enter/Leertaste · 1–4 Attacken · Backspace/ESC Zurück',
-    accent: mode === 'wild' ? '#22c55e' : '#f59e0b',
+    controlsHint:
+      mode === 'gang_battle'
+        ? 'Steuerung: Pfeile/WASD · Enter/Leertaste · 1–4 Attacken · R Aufgeben/Verhandeln · Backspace/ESC Zurück'
+        : 'Steuerung: Pfeile/WASD · Enter/Leertaste · 1–4 Attacken · Backspace/ESC Zurück',
+    accent: mode === 'wild' ? '#22c55e' : mode === 'gang_battle' ? '#ef4444' : '#f59e0b',
     onAbort: abortBattle,
     hasHostAbort,
   });
+
+  // Inject surrender button into header for gang_battle mode
+  let elSurrenderBtn = null;
+  if (mode === 'gang_battle') {
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    if (headerRight) {
+      elSurrenderBtn = document.createElement('button');
+      elSurrenderBtn.type = 'button';
+      elSurrenderBtn.className = 'btn btn-amber';
+      elSurrenderBtn.id = 'gc-surrender-btn';
+      elSurrenderBtn.style.cssText = 'padding:5px 11px; font-size:12.5px; font-weight:800;';
+      elSurrenderBtn.textContent = '🏳️ Aufgeben / Verhandeln [R]';
+      const abortEl = headerRight.querySelector('[data-plf-abort]');
+      if (abortEl) headerRight.insertBefore(elSurrenderBtn, abortEl);
+      else headerRight.appendChild(elSurrenderBtn);
+    }
+  }
+
+  // Banners for gang_battle mode
+  const jackpotBannerHtml =
+    mode === 'gang_battle' && jackpotEnemies.length > 0
+      ? `<div class="plf-jackpot-banner">⚠️ AUSNAHME-GEGNER ENTDECKT: ${jackpotEnemies
+          .map(
+            (j) =>
+              `${escapeHtml(j.jackpotTitle || j.shortName || j.name)} (🧠${j.hirn ?? 50} · Extra-Beute +${j.bonusCash || 0} €)`
+          )
+          .join(' · ')}</div>`
+      : '';
+  const hotelBuffBannerHtml =
+    mode === 'gang_battle' && hotelBuff?.active
+      ? `<div class="gba-hotel-buff-pill">🚑 ${escapeHtml(hotelBuff.label)} aktiv: +${Math.round((hotelBuff.hpMult - 1) * 100)} % HP · +${hotelBuff.accBonus} % Treffer · +${Math.round((hotelBuff.dmgMult - 1) * 100)} % Schaden</div>`
+      : '';
+
+  // Surrender / negotiation overlay HTML for gang_battle mode
+  const isPoliceFight = faction === 'police';
+  const hasAbraParty = Boolean(player?.activePokemon?.includes('abra'));
+  const hasInventoryLoot = Array.isArray(player?.inventory) && player.inventory.length > 0;
+  const hasWeaponToDrop = Boolean(player?.equippedWeapon && player.equippedWeapon !== 'faust');
+  const negotiateOverlayHtml =
+    mode === 'gang_battle'
+      ? `
+      <div class="plf-negotiate-overlay" id="gc-negotiate-overlay" style="display:none; position:absolute; inset:0; z-index:40; background:rgba(9,13,22,0.94); border:3px solid #fbbf24; border-radius:14px; padding:18px; flex-direction:column; justify-content:center; align-items:center; gap:12px; text-align:center;">
+        <h3 style="margin:0; font-size:22px; color:#fde047;">🏳️ Aufgeben / Verhandeln</h3>
+        <p style="margin:0; max-width:480px; font-size:13.5px; color:#e2e8f0;">
+          ${isPoliceFight
+            ? 'Die Polizei bietet eine geordnete Festnahme an — deine HP bleiben gerettet!'
+            : 'Verhandle einen sauberen Rückzug, um weitere Verletzungen zu vermeiden:'}
+        </p>
+        <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:390px;">
+          ${isPoliceFight
+            ? `<button type="button" class="btn btn-amber" data-surrender="police_jail" style="padding:9px 14px; font-size:14px; font-weight:800;">🚔 Ergeben (1 Rd. Revier, HP gerettet!)</button>`
+            : `
+              <button type="button" class="btn btn-amber" data-surrender="cash25" style="padding:9px 14px; font-size:14px; font-weight:800;">💶 Tribut: 25 % Bargeld</button>
+              ${hasInventoryLoot ? `<button type="button" class="btn" data-surrender="loot_item" style="padding:9px 14px; font-size:14px; font-weight:800;">🎁 1 Beute-Item abgeben</button>` : ''}
+              ${hasWeaponToDrop ? `<button type="button" class="btn" data-surrender="weapon" style="padding:9px 14px; font-size:14px; font-weight:800;">🔫 Waffe überlassen</button>` : ''}
+            `}
+          ${hasAbraParty ? `<button type="button" class="btn" data-surrender="abra_teleport" style="padding:9px 14px; font-size:14px; font-weight:900; background:linear-gradient(90deg,#f59e0b,#eab308); color:#090d16; border:2px solid #fef08a;">🔮 Abras Teleport (Gratis-Flucht!)</button>` : ''}
+          <button type="button" class="btn btn-emerald" id="gc-negotiate-cancel" style="padding:8px 14px; font-size:13.5px; font-weight:800;">✕ Weiterkämpfen [ESC]</button>
+        </div>
+        <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">⌨️ ↑/↓ / W/S: Wählen · [1–5]: Direkt · [ENTER / SPACE]: Bestätigen · [ESC]: Zurück</div>
+      </div>`
+      : '';
 
   // Build stage DOM
   const wrap = document.createElement('div');
   wrap.className = 'gba-battle-wrap';
   wrap.innerHTML = `
+    ${jackpotBannerHtml}
+    ${hotelBuffBannerHtml}
     <div class="gba-canvas-frame">
-      <canvas id="gba-battle-canvas"></canvas>
+      <canvas id="${mode === 'gang_battle' ? 'gc-canvas' : 'gba-battle-canvas'}" class="gba-battle-canvas minigame-canvas"></canvas>
     </div>
     <div class="gba-deck">
       <div id="gba-msg-box">
@@ -2142,14 +2546,60 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       </div>
       <div id="gba-menu-box"></div>
     </div>
+    ${negotiateOverlayHtml}
   `;
   shell.stageEl.appendChild(wrap);
 
-  const canvas = wrap.querySelector('#gba-battle-canvas');
+  const canvas = wrap.querySelector('.gba-battle-canvas');
   const ctx = canvas.getContext('2d');
   const msgMainEl = wrap.querySelector('.gba-msg-main');
   const msgSubEl = wrap.querySelector('.gba-msg-sub');
   const menuBoxEl = wrap.querySelector('#gba-menu-box');
+  const elNegotiate = wrap.querySelector('#gc-negotiate-overlay');
+
+  function getNegotiateButtons() {
+    if (!elNegotiate) return [];
+    return Array.from(elNegotiate.querySelectorAll('[data-surrender], #gc-negotiate-cancel')).filter(
+      (btn) => !btn.disabled
+    );
+  }
+  function syncNegotiateFocus() {
+    const btns = getNegotiateButtons();
+    if (btns.length === 0) return;
+    negotiateIdx = ((negotiateIdx % btns.length) + btns.length) % btns.length;
+    btns.forEach((btn, i) => {
+      btn.classList.toggle('kb-focus', i === negotiateIdx);
+    });
+  }
+  function closeSurrender() {
+    surrenderOpen = false;
+    if (elNegotiate) elNegotiate.style.display = 'none';
+    getNegotiateButtons().forEach((btn) => btn.classList.remove('kb-focus'));
+  }
+  function openSurrender() {
+    if (mode !== 'gang_battle' || finished) return;
+    surrenderOpen = true;
+    negotiateIdx = 0;
+    if (elNegotiate) elNegotiate.style.display = 'flex';
+    syncNegotiateFocus();
+  }
+
+  if (elSurrenderBtn) {
+    elSurrenderBtn.addEventListener('click', () => {
+      if (finished) callFinishOnce(finalPayload);
+      else if (surrenderOpen) closeSurrender();
+      else openSurrender();
+    });
+  }
+  if (elNegotiate) {
+    elNegotiate.querySelector('#gc-negotiate-cancel')?.addEventListener('click', () => closeSurrender());
+    elNegotiate.querySelectorAll('[data-surrender]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const choice = btn.dataset.surrender;
+        if (choice) completeSurrender(choice);
+      });
+    });
+  }
 
   // Setup DPR canvas scaling
   function resizeCanvas() {
@@ -2178,7 +2628,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   setMessage(
     mode === 'wild'
       ? `Ein wildes ${initialEnemy.name} (Lv.${initialEnemy.level}) erscheint!`
-      : `${encounterTitle || 'Gegnerischer Trainer'} schickt ${initialEnemy.name} in den Ring!`,
+      : mode === 'gang_battle'
+        ? `${initialEnemy.name} stellt sich deiner Crew in den Weg!`
+        : `${encounterTitle || 'Gegnerischer Trainer'} schickt ${initialEnemy.name} in den Ring!`,
     `Los, ${getActive().shortName}! Was möchtest du tun?`
   );
 
@@ -2212,12 +2664,13 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const enemy = getEnemy();
 
     if (menuView === 'root') {
+      const runLabel = mode === 'gang_battle' ? '🏳️ AUFGEBEN' : '🏃 FLUCHT';
       menuBoxEl.innerHTML = `
         <div class="gba-grid-2x2">
           <button type="button" id="gba-btn-fight" class="gba-btn gba-btn-root gba-btn-fight" data-idx="0">⚔️ KAMPF</button>
           <button type="button" id="gba-btn-bag" class="gba-btn gba-btn-root gba-btn-bag" data-idx="1">🎒 BEUTEL</button>
           <button type="button" id="gba-btn-team" class="gba-btn gba-btn-root gba-btn-team" data-idx="2">👥 TEAM</button>
-          <button type="button" id="gba-btn-run" class="gba-btn gba-btn-root gba-btn-run" data-idx="3">🏃 FLUCHT</button>
+          <button type="button" id="gba-btn-run" class="gba-btn gba-btn-root gba-btn-run" data-idx="3">${runLabel}</button>
         </div>
       `;
       menuBoxEl.querySelector('#gba-btn-fight')?.addEventListener('click', () => openSubMenu('moves'));
@@ -2280,16 +2733,43 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       const pPct = getCatchChance('pokeball');
       const sPct = getCatchChance('superball');
       const isWild = mode === 'wild';
+      const isGang = mode === 'gang_battle';
+      const ballEnabled = isWild || isGang;
+      const pokeLabel = isWild
+        ? `🔴 Pokéball (${pCount}) · ${pPct}%`
+        : isGang
+          ? `🔴 Pokéball (${pCount}) · Gag-Versuch`
+          : `🔴 Pokéball (${pCount}) · Nur Wild`;
+      const superLabel = isWild
+        ? `🔵 Superball (${sCount}) · ${sPct}%`
+        : isGang
+          ? `🔵 Superball (${sCount}) · Gag-Versuch`
+          : `🔵 Superball (${sCount}) · Nur Wild`;
+      const pokeBadge = isWild
+        ? `<span class="gba-bag-pct">${pPct}%</span>`
+        : isGang
+          ? `<span class="gba-bag-pct" style="background:#f59e0b; color:#090d16;">GAG</span>`
+          : '';
+      const superBadge = isWild
+        ? `<span class="gba-bag-pct">${sPct}%</span>`
+        : isGang
+          ? `<span class="gba-bag-pct" style="background:#f59e0b; color:#090d16;">GAG</span>`
+          : '';
+      const bagHint = isGang
+        ? 'Gag-Wurf verbraucht keinen Ball & keinen Zug!'
+        : pCount === 0 && sCount === 0 && isWild
+          ? 'Keine Bälle dabei – kämpfen oder fliehen!'
+          : 'Ball wird sofort geworfen';
 
       menuBoxEl.innerHTML = `
         <div class="gba-bag-list">
-          <button type="button" id="gba-bag-pokeball" class="gba-btn gba-btn-bag-row" ${(!isWild || pCount <= 0) ? 'disabled' : ''}>
-            <span>🔴 Pokéball (${pCount})${isWild ? ` · ${pPct}%` : ' · Nur Wild'}</span>
-            ${isWild ? `<span class="gba-bag-pct">${pPct}%</span>` : ''}
+          <button type="button" id="gba-bag-pokeball" class="gba-btn gba-btn-bag-row" ${(!ballEnabled || pCount <= 0) ? 'disabled' : ''}>
+            <span>${pokeLabel}</span>
+            ${pokeBadge}
           </button>
-          <button type="button" id="gba-bag-superball" class="gba-btn gba-btn-bag-row" ${(!isWild || sCount <= 0) ? 'disabled' : ''}>
-            <span>🔵 Superball (${sCount})${isWild ? ` · ${sPct}%` : ' · Nur Wild'}</span>
-            ${isWild ? `<span class="gba-bag-pct">${sPct}%</span>` : ''}
+          <button type="button" id="gba-bag-superball" class="gba-btn gba-btn-bag-row" ${(!ballEnabled || sCount <= 0) ? 'disabled' : ''}>
+            <span>${superLabel}</span>
+            ${superBadge}
           </button>
           <button type="button" id="gba-bag-medikit" class="gba-btn gba-btn-bag-row" ${mCount <= 0 ? 'disabled' : ''}>
             <span>🩹 Medikit (${mCount}) · +55 KP</span>
@@ -2298,7 +2778,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
         </div>
         <div class="gba-back-row">
           <button type="button" class="gba-btn gba-btn-back" data-gba-back="1">← Zurück</button>
-          <span class="gba-menu-hint">${pCount === 0 && sCount === 0 && isWild ? 'Keine Bälle dabei – kämpfen oder fliehen!' : 'Ball wird sofort geworfen'}</span>
+          <span class="gba-menu-hint">${bagHint}</span>
         </div>
       `;
       menuBoxEl.querySelector('#gba-bag-pokeball')?.addEventListener('click', () => executeThrowBall('pokeball'));
@@ -2690,9 +3170,36 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     renderMenu();
   }
 
+  function resolveGangVictory() {
+    const defeatedJackpots = jackpotEnemies.filter((j) => j.hp <= 0);
+    const loot = resolveJackpotLoot(defeatedJackpots, player, weaponsCatalog);
+    let resolvedBonusCash = loot.bonusCash || 0;
+    const resolvedWeapons = loot.lootedWeapons || [];
+    if (team.some((f) => f.id === 'lara_croft' && f.hp > 0)) {
+      resolvedBonusCash = Math.round(resolvedBonusCash * 1.2) + 80;
+    }
+    xpAwards = awardXpToTeam(55);
+    const wCat = weaponsCatalog || {};
+    const summary = `🏆 SIEG!${resolvedBonusCash > 0 ? ` +${resolvedBonusCash} € Jackpot-Beute!` : ''}${paydayCash > 0 ? ` 💰 +${paydayCash} € Zahltag!` : ''}${resolvedWeapons.length > 0 ? ` 🎁 Abgegriffen: ${resolvedWeapons.map((id) => wCat[id]?.shortName || id).join(', ')}!` : ''}`;
+    finishBattle({
+      won: true,
+      caught: false,
+      defeatedWild: false,
+      paydayCash,
+      paydayBonus: paydayCash,
+      jackpotKills: defeatedJackpots.length,
+      bonusCash: resolvedBonusCash,
+      lootedWeapons: resolvedWeapons,
+      xpAwards,
+      stampText: 'SIEG!',
+      summary,
+      details: formatXpDetails(xpAwards) || 'Alle gegnerischen Kämpfer wurden besiegt.',
+    });
+  }
+
   function handleEnemyDefeated() {
     const enemy = getEnemy();
-    if (mode === 'trainer') {
+    if (mode === 'trainer' || mode === 'gang_battle') {
       const nextEnemy = enemyTeam.findIndex((f, i) => i > enemyIdx && f.hp > 0);
       if (nextEnemy >= 0) {
         enemyIdx = nextEnemy;
@@ -2703,6 +3210,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
           menuView = 'root';
           renderMenu();
         });
+        return;
+      }
+      if (mode === 'gang_battle') {
+        resolveGangVictory();
         return;
       }
       const rewardCash = 120 + enemyTeam.length * 45 + paydayCash;
@@ -2758,10 +3269,33 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   }
 
   function executeThrowBall(ballKey, skipBusyCheck = false) {
-    if (finished || mode !== 'wild' || (!skipBusyCheck && busy)) return;
+    if (finished || (!skipBusyCheck && busy)) return;
+    if (mode !== 'wild' && mode !== 'gang_battle') return;
     const count = getBallCount(ballKey);
     if (count <= 0) {
       setMessage('Kein Ball dieser Sorte mehr übrig!', 'Kaufe neue Bälle im Poké-Shop.');
+      return;
+    }
+
+    const enemy = getEnemy();
+    const ballLabel = ballKey === 'superball' ? 'Superball' : 'Pokéball';
+
+    if (mode === 'gang_battle') {
+      // Gag throw: DOES NOT consume ball and DOES NOT waste player's turn!
+      const gagLine = enemy.pokeballGagLine || 'Der Pokéball prallt einfach ab!';
+      setMessage(`Du wirfst einen ${ballLabel} auf ${enemy.shortName}!`, gagLine);
+      playSfx(sound, 'playJump');
+      startAnimation(
+        'pokeball_bounce',
+        450,
+        { ballKey, src: PLAYER_POS, dst: ENEMY_POS },
+        () => {
+          playSfx(sound, 'playError');
+          setMessage(gagLine, 'Kein Ball verbraucht – du bist weiter am Zug!');
+          busy = false;
+          renderMenu();
+        }
+      );
       return;
     }
 
@@ -2779,10 +3313,8 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     updateShellBadges();
 
     const pct = getCatchChance(ballKey);
-    const enemy = getEnemy();
     const caught = Math.random() * 100 < pct;
     const wobbles = caught ? 3 : 1 + Math.floor(Math.random() * 2);
-    const ballLabel = ballKey === 'superball' ? 'Superball' : 'Pokéball';
 
     setMessage(`Du wirfst einen ${ballLabel}!`, `Fangchance: ${pct} %`);
     playSfx(sound, 'playJump');
@@ -2832,8 +3364,44 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     });
   }
 
+  function completeSurrender(choice) {
+    if (finished || mode !== 'gang_battle') return;
+    closeSurrender();
+    surrendered = true;
+    surrenderChoice = choice;
+    const labelMap = {
+      police_jail: 'Du ergibst dich der Polizei (1 Rd. Revier, HP gerettet!).',
+      cash25: 'Du zahlst 25 % Bargeld als Tribut und ziehst dich geordnet zurück.',
+      loot_item: 'Du überlässt 1 Beute-Item als Tribut und entkommst.',
+      weapon: 'Du gibst deine ausgerüstete Waffe ab und kommst davon.',
+      abra_teleport: '🔮 Abra teleportiert die gesamte Crew gratis in Sicherheit!',
+    };
+    const msg = labelMap[choice] || 'Verhandlung beendet — Rückzug.';
+    if (choice === 'abra_teleport') {
+      if (sound?.shinySparkle) sound.shinySparkle();
+      else playSfx(sound, 'playSuccess');
+    } else if (sound?.tone) {
+      sound.tone(240, 0.14, 'triangle', 0.08);
+    }
+    finishBattle({
+      won: false,
+      caught: false,
+      defeatedWild: false,
+      fled: true,
+      surrendered: true,
+      surrenderChoice: choice,
+      stampText: choice === 'abra_teleport' ? 'TELEPORT!' : 'RÜCKZUG',
+      summary: msg,
+      details: '',
+    });
+  }
+
   function attemptRun() {
     if (finished || busy) return;
+    if (mode === 'gang_battle') {
+      openSurrender();
+      return;
+    }
     if (mode === 'trainer') {
       finishBattle({
         won: false,
@@ -2870,6 +3438,11 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     caught = false,
     defeatedWild = false,
     fled = false,
+    surrendered: didSurrender = surrendered,
+    surrenderChoice: sChoice = surrenderChoice,
+    jackpotKills: jpKills = jackpotKills,
+    bonusCash: bCash = bonusCash,
+    lootedWeapons: lWeapons = lootedWeapons,
     stampText = '',
     summary = '',
     details = '',
@@ -2881,26 +3454,53 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     finished = true;
     busy = false;
     anim = null;
+    surrendered = Boolean(didSurrender);
+    surrenderChoice = sChoice || null;
+    jackpotKills = Number(jpKills || 0);
+    bonusCash = Number(bCash || 0);
+    lootedWeapons = Array.isArray(lWeapons) ? lWeapons : [];
+    closeSurrender();
+    if (elSurrenderBtn) elSurrenderBtn.style.display = 'none';
     persistTeamHp();
     renderMenu();
     updateShellBadges();
 
     if (won) playSfx(sound, 'playSuccess');
-    else if (!fled) playSfx(sound, 'playError');
+    else if (!fled && !surrendered) playSfx(sound, 'playError');
 
-    finalPayload = {
-      caught: Boolean(caught),
-      won: Boolean(won),
-      defeatedWild: Boolean(defeatedWild),
-      fled: Boolean(fled),
-      pokeId: getEnemy().id,
-      paydayCash: Number(pCash || 0),
-      paydayBonus: Number(paydayBonus || pCash || 0),
-      xpAwards: Array.isArray(xps) ? xps : [],
-      summary,
-      playerAlive: team.filter((f) => f.hp > 0).length,
-      enemyAlive: enemyTeam.filter((f) => f.hp > 0).length,
-    };
+    if (mode === 'gang_battle') {
+      const hpSnap = getPlayerHpSnapshot();
+      finalPayload = {
+        wonFight: Boolean(won),
+        won: Boolean(won),
+        battleStyle: 'gba_pokemon',
+        surrendered,
+        surrenderChoice,
+        playerHpRatio: hpSnap.playerHpRatio,
+        playerHpAfter: hpSnap.playerHpAfter,
+        paydayCash: Number(pCash || 0),
+        faction,
+        jackpotKills,
+        bonusCash,
+        lootedWeapons,
+        xpAwards: Array.isArray(xps) ? xps : [],
+        summary,
+      };
+    } else {
+      finalPayload = {
+        caught: Boolean(caught),
+        won: Boolean(won),
+        defeatedWild: Boolean(defeatedWild),
+        fled: Boolean(fled),
+        pokeId: getEnemy().id,
+        paydayCash: Number(pCash || 0),
+        paydayBonus: Number(paydayBonus || pCash || 0),
+        xpAwards: Array.isArray(xps) ? xps : [],
+        summary,
+        playerAlive: team.filter((f) => f.hp > 0).length,
+        enemyAlive: enemyTeam.filter((f) => f.hp > 0).length,
+      };
+    }
 
     shell.showResult({
       won: Boolean(won),
@@ -2910,6 +3510,11 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       exitLabel: '🚪 Weiter [ENTER]',
       onExit: () => callFinishOnce(finalPayload),
     });
+
+    if (mode === 'gang_battle') {
+      const exitBtn = shell.endBarEl?.querySelector('[data-plf-finish-exit="1"]');
+      if (exitBtn) exitBtn.id = 'gc-exit-btn';
+    }
   }
 
   // =========================================================================
@@ -3014,6 +3619,44 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const k = e.key;
     const kl = k.toLowerCase();
 
+    // Surrender / negotiation overlay keyboard navigation (gang_battle)
+    if (surrenderOpen) {
+      const nBtns = getNegotiateButtons();
+      if (k === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSurrender();
+      } else if (k === 'ArrowDown' || kl === 's' || k === 'ArrowRight' || (k === 'Tab' && !e.shiftKey)) {
+        e.preventDefault();
+        if (nBtns.length > 0) {
+          negotiateIdx = (negotiateIdx + 1) % nBtns.length;
+          syncNegotiateFocus();
+        }
+      } else if (k === 'ArrowUp' || kl === 'w' || k === 'ArrowLeft' || (k === 'Tab' && e.shiftKey)) {
+        e.preventDefault();
+        if (nBtns.length > 0) {
+          negotiateIdx = (negotiateIdx - 1 + nBtns.length) % nBtns.length;
+          syncNegotiateFocus();
+        }
+      } else if (kl >= '1' && kl <= '5') {
+        const directIdx = Number(kl) - 1;
+        if (nBtns[directIdx]) {
+          e.preventDefault();
+          nBtns[directIdx].click();
+        }
+      } else if (k === 'Enter' || k === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        if (nBtns[negotiateIdx]) nBtns[negotiateIdx].click();
+      }
+      return;
+    }
+
+    if (mode === 'gang_battle' && kl === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      openSurrender();
+      return;
+    }
+
     if (busy) return;
 
     const btns = Array.from(menuBoxEl.querySelectorAll('button.gba-btn'));
@@ -3037,7 +3680,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     }
     if (k === 'Escape' && menuView === 'root' && !hasHostAbort) {
       e.preventDefault();
-      attemptRun();
+      if (mode === 'gang_battle') {
+        e.stopPropagation();
+        openSurrender();
+      } else {
+        attemptRun();
+      }
       return;
     }
 
@@ -3075,6 +3723,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
 
   const stateHook = () => ({
     mode,
+    battleStyle: 'gba_pokemon',
+    faction,
+    surrenderOpen,
+    openSurrender,
+    closeSurrender,
+    tryPokeballGag: (ballKey = 'pokeball') => executeThrowBall(ballKey, true),
     menuView,
     cursorIdx,
     activeFighter: getActive(),
@@ -3127,6 +3781,28 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       }
     },
     forceFinish: (didWin = true) => {
+      if (mode === 'gang_battle') {
+        if (didWin) {
+          for (const e of enemyTeam) {
+            e.hp = 0;
+            e.displayHp = 0;
+          }
+          for (const j of jackpotEnemies) {
+            j.hp = 0;
+            j.displayHp = 0;
+          }
+          resolveGangVictory();
+        } else {
+          finishBattle({
+            won: false,
+            caught: false,
+            defeatedWild: false,
+            stampText: 'NIEDERLAGE',
+            summary: 'Dein Trupp wurde im Kampf überrannt!',
+          });
+        }
+        return;
+      }
       finishBattle({
         won: Boolean(didWin),
         caught: false,
@@ -3140,10 +3816,21 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     },
   });
 
+  const forceCombatEndHook = (didWin = true) => stateHook().forceFinish(didWin);
+  const combatCheckHook = () => ({
+    ...stateHook(),
+    hasHostAbort,
+    hasSurrenderBtn: Boolean(mode === 'gang_battle'),
+    pokemonUnitsCount: team.filter((f) => f.kind === 'pokemon').length,
+  });
+
   if (typeof window !== 'undefined') {
     window.__PLF_GBA_BATTLE_STATE__ = stateHook;
     if (mode === 'wild') window.__PLF_POKE_CATCH_STATE__ = stateHook;
-    else window.__PLF_POKE_DUEL_STATE__ = stateHook;
+    else if (mode === 'gang_battle') {
+      window.__PLF_FORCE_COMBAT_END__ = forceCombatEndHook;
+      window.__PLF_COMBAT_CHECK__ = combatCheckHook;
+    } else window.__PLF_POKE_DUEL_STATE__ = stateHook;
     window.addEventListener('keydown', onKeyDown);
   }
 
@@ -3158,6 +3845,8 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       if (window.__PLF_GBA_BATTLE_STATE__ === stateHook) delete window.__PLF_GBA_BATTLE_STATE__;
       if (window.__PLF_POKE_CATCH_STATE__ === stateHook) delete window.__PLF_POKE_CATCH_STATE__;
       if (window.__PLF_POKE_DUEL_STATE__ === stateHook) delete window.__PLF_POKE_DUEL_STATE__;
+      if (window.__PLF_FORCE_COMBAT_END__ === forceCombatEndHook) delete window.__PLF_FORCE_COMBAT_END__;
+      if (window.__PLF_COMBAT_CHECK__ === combatCheckHook) delete window.__PLF_COMBAT_CHECK__;
     }
     shell.destroy();
   }

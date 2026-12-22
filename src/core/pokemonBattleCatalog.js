@@ -7,6 +7,7 @@ import {
   ensurePokemonState,
   getEffectivePokemonStats,
 } from './pokemonSystem.js';
+import { FACTION_META, rollEnemyLoadout } from '../features/enemyArsenal.js';
 
 export const BATTLE_TYPES = [
   'Elektro',
@@ -83,6 +84,8 @@ export const ALL_ANIM_KEYS = [
   'brawl_slap',
   'coin_rain',
   'heal_buff',
+  'gun_precision',
+  'pokeball_bounce',
 ];
 
 export const STATUS_META = {
@@ -1786,6 +1789,537 @@ export const GANG_MOVES = {
   ],
 };
 
+// ---------- Bandenkampf Faction Profiles, Moves & Jackpot Weapon Moves ----------
+
+export const FACTION_GBA_PROFILES = {
+  oma: {
+    faction: 'oma',
+    trainerTitle: 'Wütende Spielplatz-Omas',
+    shortLabel: 'Oma',
+    type: 'Psycho',
+    portraitKey: 'omaThea',
+    streetPortraitKey: null,
+    archetype: 'oma',
+    spriteStyle: { shirt: '#a855f7', pants: '#475569', skin: '#f5cba7', hair: '#cbd5e1' },
+    pokeballGagLine: 'Der Ball prallt an der Lederhandtasche ab – die Oma schimpft noch lauter!',
+    mascotPool: ['pummeluff', 'enton', 'mauzi'],
+  },
+  police: {
+    faction: 'police',
+    trainerTitle: 'Polizei & SEK',
+    shortLabel: 'SEK',
+    type: 'Elektro',
+    portraitKey: 'obermeier',
+    streetPortraitKey: null,
+    archetype: 'police',
+    spriteStyle: { shirt: '#1d4ed8', pants: '#0f172a', skin: '#eab676', hair: '#334155' },
+    pokeballGagLine: 'Pokéball prallt ab – dafür liegt sofort ein Bußgeldbescheid im Briefkasten!',
+    mascotPool: ['fukano', 'machollo', 'pikachu'],
+  },
+  shopkeeper: {
+    faction: 'shopkeeper',
+    trainerTitle: 'Ladenbesitzer & Türsteher',
+    shortLabel: 'Wächter',
+    type: 'Kampf',
+    portraitKey: 'viktor',
+    streetPortraitKey: null,
+    archetype: 'guard',
+    spriteStyle: { shirt: '#047857', pants: '#1e293b', skin: '#eab676', hair: '#451a03' },
+    pokeballGagLine: 'Pokéball abgelehnt: Ohne Kassenbon gibt es hier Hausverbot!',
+    mascotPool: ['mauzi', 'machollo', 'relaxo'],
+  },
+  rival_gang: {
+    faction: 'rival_gang',
+    trainerTitle: 'Rivalisierende Bande',
+    shortLabel: 'Gangster',
+    type: 'Street',
+    portraitKey: 'donLuigi',
+    streetPortraitKey: null,
+    archetype: 'guard',
+    spriteStyle: { shirt: '#334155', pants: '#09090b', skin: '#d4a373', hair: '#18181b' },
+    pokeballGagLine: 'Pokéball wird lässig zurückgeschnippt – Kiez-Leute lassen sich nicht fangen!',
+    mascotPool: ['gengar', 'mauzi', 'dratini'],
+  },
+  afd_gang: {
+    faction: 'afd_gang',
+    trainerTitle: 'AfD-Wutbürger-Trupp',
+    shortLabel: 'Wutbürger',
+    type: 'Geist',
+    portraitKey: null,
+    streetPortraitKey: 'afd_gang',
+    archetype: 'afd',
+    spriteStyle: { shirt: '#0284c7', pants: '#1e293b', skin: '#f1c27d', hair: '#64748b' },
+    pokeballGagLine: 'Pokéball abgewehrt – er ruft etwas von Verschwörung und schwenkt sein Plakat!',
+    mascotPool: ['enton', 'pummeluff', 'gengar'],
+  },
+  nazi_gang: {
+    faction: 'nazi_gang',
+    trainerTitle: 'Braune Glatzen-Horde',
+    shortLabel: 'Rowdy',
+    type: 'Kampf',
+    portraitKey: null,
+    streetPortraitKey: 'nazi_gang',
+    archetype: 'skinhead',
+    spriteStyle: { shirt: '#451a03', pants: '#1c1917', skin: '#f5cba7', hair: '#d6d3d1' },
+    pokeballGagLine: 'Pokéball springt angewidert zurück – selbst der Ball will da nicht drin bleiben!',
+    mascotPool: ['machollo', 'glumanda', 'fukano'],
+  },
+  trump_gang: {
+    faction: 'trump_gang',
+    trainerTitle: 'Donald Trump & Entourage',
+    shortLabel: 'Trump-Crew',
+    type: 'Psycho',
+    portraitKey: null,
+    streetPortraitKey: 'trump_gang',
+    archetype: 'trump',
+    spriteStyle: { shirt: '#ea580c', pants: '#0f172a', skin: '#f59e0b', hair: '#fde047' },
+    pokeballGagLine: 'Fake News! Der Ball prallt am goldenen Selbstbewusstsein direkt wieder ab!',
+    mascotPool: ['mauzi', 'relaxo', 'abra'],
+  },
+  bloods_gang: {
+    faction: 'bloods_gang',
+    trainerTitle: 'Bloods Street-Crew',
+    shortLabel: 'Bloods',
+    type: 'Feuer',
+    portraitKey: null,
+    streetPortraitKey: 'bloods_gang',
+    archetype: 'bloods',
+    spriteStyle: { shirt: '#dc2626', pants: '#18181b', skin: '#8d5524', hair: '#09090b' },
+    pokeballGagLine: 'Pokéball abgefangen und direkt zurück über den Block geschmissen!',
+    mascotPool: ['glumanda', 'fukano', 'gengar'],
+  },
+};
+
+export function normalizeFactionId(faction = 'police') {
+  if (faction === 'polizei') return 'police';
+  return FACTION_GBA_PROFILES[faction] ? faction : 'police';
+}
+
+export const FACTION_GBA_MOVES = {
+  oma: [
+    {
+      name: 'Handtaschen-Schwinger',
+      type: 'Street',
+      power: 34,
+      accuracy: 0.78,
+      pp: 14,
+      anim: 'brawl_slap',
+      statusEffect: 'confuse',
+      statusChance: 0.3,
+      desc: 'Schleudert die gefüllte Lederhandtasche in wildem Bogen.',
+    },
+    {
+      name: '„Ordnungsamt!“',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 0.9,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.55,
+      desc: 'Droht mit sofortiger Meldung beim Amt – senkt den Angriff stark.',
+    },
+    {
+      name: 'Rollator-Rammstoß',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.74,
+      pp: 10,
+      anim: 'roundhouse_kick',
+      targetDebuff: { defStage: -1, chance: 0.4 },
+      desc: 'Gibt Vollgas mit dem Gehgestell – unpräzise, aber schmerzhaft.',
+    },
+    {
+      name: 'Pfefferminz-Pause',
+      type: 'Pflanze',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.38,
+      selfBuff: { defStage: 1 },
+      desc: 'Lutscht schnell ein Bonbon und gewinnt neue Kraft.',
+    },
+  ],
+  police: [
+    {
+      name: 'Taser-Schock',
+      type: 'Elektro',
+      power: 36,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'electric',
+      statusEffect: 'par',
+      statusChance: 0.45,
+      desc: 'Präziser Elektroschock – lähmt häufig auf der Stelle.',
+    },
+    {
+      name: 'Dienstpistole',
+      type: 'Street',
+      power: 44,
+      accuracy: 0.9,
+      pp: 10,
+      anim: 'gun_precision',
+      critBonus: 0.2,
+      desc: 'Ausgebildeter Schuss aus sicherer Deckung.',
+    },
+    {
+      name: 'Platzverweis',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -1, defStage: -1 },
+      statusEffect: 'fear',
+      statusChance: 0.4,
+      desc: 'Amtliche Ansage mit Nachdruck – schwächt Angriff und Abwehr.',
+    },
+    {
+      name: 'SEK-Schildwall',
+      type: 'Kampf',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      selfBuff: { defStage: 2, shield: true },
+      desc: 'Zieht den Schutzschild hoch und fängt den nächsten Treffer ab.',
+    },
+  ],
+  shopkeeper: [
+    {
+      name: 'Nudelholz-Treffer',
+      type: 'Kampf',
+      power: 38,
+      accuracy: 0.84,
+      pp: 14,
+      anim: 'dumbbell_hurl',
+      statusEffect: 'confuse',
+      statusChance: 0.28,
+      desc: 'Hinter dem Tresen hervorgezogen und schwungvoll platziert.',
+    },
+    {
+      name: 'Hausverbot!',
+      type: 'Street',
+      power: 0,
+      accuracy: 0.96,
+      pp: 12,
+      anim: 'intimidate',
+      targetDebuff: { atkStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.5,
+      desc: 'Zeigt mit ernstem Blick direkt auf die Ausgangstür.',
+    },
+    {
+      name: 'Kassensturz-Wurf',
+      type: 'Street',
+      power: 32,
+      accuracy: 0.88,
+      pp: 12,
+      anim: 'coin_rain',
+      cashBonus: 20,
+      desc: 'Wirft eine Handvoll Kleingeld aus der Wechselkasse.',
+    },
+    {
+      name: 'Filterkaffee-Schub',
+      type: 'Wasser',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.35,
+      selfBuff: { atkStage: 1 },
+      desc: 'Schwarzer Wachmacher aus der Hinterzimmer-Thermoskanne.',
+    },
+  ],
+  rival_gang: [
+    {
+      name: 'Schlagring-Haken',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 0.88,
+      pp: 12,
+      anim: 'brawl_slap',
+      critBonus: 0.22,
+      desc: 'Fieser Kiez-Treffer mit ordentlicher Volltreffer-Quote.',
+    },
+    {
+      name: 'Tommy-Salve',
+      type: 'Street',
+      power: 44,
+      accuracy: 0.86,
+      pp: 10,
+      anim: 'gun_precision',
+      targetDebuff: { defStage: -1, chance: 0.35 },
+      desc: 'Knappes Feuer aus dem langen Trenchcoat.',
+    },
+    {
+      name: 'Schutzgeld-Druck',
+      type: 'Street',
+      power: 28,
+      accuracy: 0.98,
+      pp: 12,
+      anim: 'coin_rain',
+      targetDebuff: { atkStage: -1 },
+      desc: 'Unfreundliche Erinnerung an die fällige Kiez-Abgabe.',
+    },
+    {
+      name: 'Hafen-Tarnung',
+      type: 'Geist',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'shadow_psy',
+      selfBuff: { defStage: 1, shield: true, accBoost: true },
+      desc: 'Tritt kurz in den Schatten und bereitet den Konter vor.',
+    },
+  ],
+  afd_gang: [
+    {
+      name: 'Stammtisch-Tirade',
+      type: 'Geist',
+      power: 0,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.45,
+      targetDebuff: { atkStage: -1 },
+      desc: 'Langer Monolog ohne Punkt und Komma – macht furchtbar müde.',
+    },
+    {
+      name: 'Megafon-Geheul',
+      type: 'Psycho',
+      power: 32,
+      accuracy: 0.78,
+      pp: 12,
+      anim: 'intimidate',
+      statusEffect: 'confuse',
+      statusChance: 0.42,
+      desc: 'Übertrieben laute Parolen, die selbst Verbündete verwirren.',
+    },
+    {
+      name: 'Klappstuhl-Wackler',
+      type: 'Street',
+      power: 36,
+      accuracy: 0.74,
+      pp: 12,
+      anim: 'frisbee_throw',
+      desc: 'Wirft einen Campingstuhl eher ungeschickt durch die Gegend.',
+    },
+    {
+      name: 'Brotzeit-Ausrede',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.3,
+      selfBuff: { defStage: 1 },
+      desc: 'Macht kurz Pause und schiebt die Schuld auf alle anderen.',
+    },
+  ],
+  nazi_gang: [
+    {
+      name: 'Plumper Rempler',
+      type: 'Kampf',
+      power: 38,
+      accuracy: 0.72,
+      pp: 12,
+      anim: 'headlock',
+      desc: 'Viel Anlauf, wenig Plan und schwaches Zielgefühl.',
+    },
+    {
+      name: 'Holzhammer-Gepolter',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.68,
+      pp: 10,
+      anim: 'dumbbell_hurl',
+      statusEffect: 'par',
+      statusChance: 0.2,
+      desc: 'Schlägt wild um sich und trifft nur mit Glück.',
+    },
+    {
+      name: 'Grölen im Chor',
+      type: 'Street',
+      power: 0,
+      accuracy: 0.88,
+      pp: 12,
+      anim: 'intimidate',
+      selfBuff: { atkStage: 1 },
+      targetDebuff: { defStage: -1 },
+      desc: 'Mehr Lautstärke als Argumente – heizt sich selbst an.',
+    },
+    {
+      name: 'Dosenwurf-Panne',
+      type: 'Street',
+      power: 28,
+      accuracy: 0.74,
+      pp: 14,
+      anim: 'frisbee_throw',
+      statusEffect: 'confuse',
+      statusChance: 0.25,
+      desc: 'Fliegt krumm durch die Luft, scheppert aber unangenehm.',
+    },
+  ],
+  trump_gang: [
+    {
+      name: '„Huge Deal!“',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'coin_rain',
+      selfBuff: { atkStage: 2, accBoost: true },
+      cashBonus: 25,
+      desc: 'Verspricht den größten Deal aller Zeiten und steigert den Angriff.',
+    },
+    {
+      name: 'Gold-Caddy-Drive',
+      type: 'Street',
+      power: 42,
+      accuracy: 0.84,
+      pp: 12,
+      anim: 'freekick',
+      critBonus: 0.25,
+      desc: 'Schwungvoller Golfabschlag direkt vom roten Teppich.',
+    },
+    {
+      name: 'Fake-News-Wirbel',
+      type: 'Psycho',
+      power: 34,
+      accuracy: 0.9,
+      pp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.45,
+      desc: 'Dreht die Tatsachen um, bis keiner mehr durchsieht.',
+    },
+    {
+      name: 'Secret-Service-Salve',
+      type: 'Elektro',
+      power: 44,
+      accuracy: 0.88,
+      pp: 10,
+      anim: 'gun_precision',
+      desc: 'Koordinierter Schutztrupp-Schuss aus dem dunklen SUV.',
+    },
+  ],
+  bloods_gang: [
+    {
+      name: 'Lowrider-Drive-By',
+      type: 'Feuer',
+      power: 46,
+      accuracy: 0.86,
+      pp: 10,
+      anim: 'gun_precision',
+      statusEffect: 'burn',
+      statusChance: 0.25,
+      desc: 'Schnelle Feuersalve aus dem offenen Seitenfenster.',
+    },
+    {
+      name: 'Block-Respekt',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      anim: 'intimidate',
+      selfBuff: { atkStage: 1 },
+      targetDebuff: { atkStage: -1, defStage: -1 },
+      desc: 'Rotes Bandana zurechtgerückt – der ganze Block schaut zu.',
+    },
+    {
+      name: 'Krimson-Kombo',
+      type: 'Kampf',
+      power: 40,
+      accuracy: 0.92,
+      pp: 12,
+      anim: 'brawl_slap',
+      critBonus: 0.22,
+      desc: 'Flotte Schlagserie direkt von der Straßenecke.',
+    },
+    {
+      name: 'Asphalt-Fokus',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 10,
+      anim: 'hyperfocus',
+      selfBuff: { atkStage: 1, accBoost: true },
+      healRatio: 0.2,
+      desc: 'Sammelt sich kurz und bereitet den nächsten Treffer vor.',
+    },
+  ],
+};
+
+export const JACKPOT_WEAPON_MOVES = {
+  minigun: {
+    name: 'Minigun-Hagel',
+    type: 'Feuer',
+    power: 68,
+    accuracy: 0.84,
+    pp: 6,
+    anim: 'gun_precision',
+    targetDebuff: { defStage: -1, chance: 0.55 },
+    desc: 'Sechs rotierende Läufe – verheerend, aber schwer ruhig zu halten!',
+  },
+  rpg: {
+    name: 'RPG-Volltreffer',
+    type: 'Feuer',
+    power: 76,
+    accuracy: 0.78,
+    pp: 4,
+    anim: 'fire',
+    statusEffect: 'burn',
+    statusChance: 0.5,
+    desc: 'Schwere Panzerfaust mit enormer Druckwelle und Brandgefahr.',
+  },
+  railgun: {
+    name: 'Railgun-Impuls',
+    type: 'Elektro',
+    power: 74,
+    accuracy: 0.9,
+    pp: 5,
+    anim: 'electric',
+    statusEffect: 'par',
+    statusChance: 0.45,
+    desc: 'Elektromagnetisches Hochgeschwindigkeitsgeschoss durch jede Deckung.',
+  },
+  flammenwerfer: {
+    name: 'Inferno-Flammenstoß',
+    type: 'Feuer',
+    power: 66,
+    accuracy: 0.86,
+    pp: 6,
+    anim: 'fire',
+    statusEffect: 'burn',
+    statusChance: 0.75,
+    desc: 'Lodernde Feuerwand, die fast sicher einen Brand hinterlässt.',
+  },
+  katana: {
+    name: 'Meister-Katana-Schnitt',
+    type: 'Kampf',
+    power: 64,
+    accuracy: 0.94,
+    pp: 6,
+    anim: 'pole_spear',
+    critBonus: 0.4,
+    desc: 'Blitzsauberer Klingenhieb mit gewaltiger Volltreffer-Quote.',
+  },
+  pump_schrotflinte: {
+    name: 'Pumpgun-Streuung',
+    type: 'Street',
+    power: 62,
+    accuracy: 0.88,
+    pp: 6,
+    anim: 'gun_precision',
+    targetDebuff: { defStage: -1, chance: 0.5 },
+    desc: 'Breite Schrotladung auf kurze Distanz mit hoher Wucht.',
+  },
+};
+
 // ---------- Damage Calculation ----------
 
 function clampStage(val) {
@@ -1895,7 +2429,7 @@ function readPersistentHp(player, uid, maxHp) {
   return Math.max(0, Math.min(maxHp, Math.round(val)));
 }
 
-export function buildPlayerBattleParty(player, gangCatalog = {}) {
+export function buildPlayerBattleParty(player, gangCatalog = {}, hotelBuff = null) {
   ensurePokemonState(player);
   const party = [];
 
@@ -2045,6 +2579,24 @@ export function buildPlayerBattleParty(player, gangCatalog = {}) {
     });
   }
 
+  // Apply active hotel wellness buff (HP & ATK multipliers)
+  if (hotelBuff?.active) {
+    const hpMult = Number(hotelBuff.hpMult) || 1;
+    const dmgMult = Number(hotelBuff.dmgMult) || 1;
+    for (const fighter of party) {
+      const oldMaxHp = Math.max(1, fighter.maxHp);
+      const oldHp = fighter.hp;
+      const wasAlive = oldHp > 0;
+      const newMaxHp = Math.max(1, Math.round(oldMaxHp * hpMult));
+      const ratio = oldHp / oldMaxHp;
+      let newHp = Math.round(newMaxHp * ratio);
+      if (wasAlive && newHp < 1) newHp = 1;
+      fighter.maxHp = newMaxHp;
+      fighter.hp = Math.max(0, Math.min(newMaxHp, newHp));
+      fighter.atk = Math.max(1, Math.round(fighter.atk * dmgMult));
+    }
+  }
+
   // Ensure at least 1 living fighter
   const hasAlive = party.some((f) => f.hp > 0);
   if (!hasAlive && party.length > 0) {
@@ -2091,9 +2643,133 @@ export function buildEnemyEncounter({
   mode = 'wild',
   pokeId = 'pikachu',
   biome = 'park',
+  faction = 'police',
+  severity = 2,
+  enemyCount,
   playerLevel = 3,
+  weaponsCatalog = null,
+  forceJackpot = false,
+  title = '',
 } = {}) {
   const safeLv = Math.max(1, Math.min(15, Math.floor(Number(playerLevel) || 3)));
+
+  if (mode === 'gang_battle') {
+    const normFaction = normalizeFactionId(faction);
+    const profile = FACTION_GBA_PROFILES[normFaction];
+    const meta = FACTION_META[normFaction] || FACTION_META.police;
+    const safeSeverity = Math.max(1, Math.min(5, Math.floor(Number(severity) || 2)));
+    const count = Math.max(
+      2,
+      Math.min(
+        4,
+        Number.isFinite(enemyCount)
+          ? Math.floor(enemyCount)
+          : (2 + Math.floor(safeSeverity * 0.65))
+      )
+    );
+    const baseMoves = FACTION_GBA_MOVES[normFaction] || FACTION_GBA_MOVES.police;
+    const enemies = [];
+
+    for (let i = 0; i < count; i += 1) {
+      // Optional 22% chance for slot 1 to be a trainer-owned faction mascot Pokémon
+      const spawnMascot = count >= 3 && i === 1 && !forceJackpot && Math.random() < 0.22;
+      if (spawnMascot) {
+        const pool = Array.isArray(profile.mascotPool) && profile.mascotPool.length > 0
+          ? profile.mascotPool
+          : ['pikachu'];
+        const mascotId = pool[Math.floor(Math.random() * pool.length)];
+        const mascotLv = Math.max(1, Math.min(15, safeLv + (safeSeverity >= 4 ? 1 : 0)));
+        const mascot = buildEnemyPokemonFighter(mascotId, mascotLv, `_gang_${i}`);
+        mascot.uid = `enemy_gang_${i}`;
+        mascot.faction = normFaction;
+        mascot.isTrainerOwned = true;
+        mascot.roleLabel = `${profile.shortLabel}-Maskottchen`;
+        mascot.pokeballGagLine = 'Gehört einer Bande – Pokéball prallt ab!';
+        mascot.isJackpot = false;
+        mascot.jackpotTitle = null;
+        mascot.weaponId = null;
+        mascot.bonusCash = 0;
+        enemies.push(mascot);
+        continue;
+      }
+
+      const loadout = rollEnemyLoadout(
+        normFaction,
+        safeSeverity,
+        weaponsCatalog,
+        Boolean(forceJackpot && i === count - 1)
+      );
+      const isJackpot = Boolean(loadout.isJackpot);
+      const level = Math.max(
+        1,
+        Math.min(15, safeLv + (isJackpot ? 1 : 0) + (safeSeverity >= 4 ? 1 : 0) - (i === 0 && count >= 3 ? 1 : 0))
+      );
+      const maxHp = Math.round(74 + level * 9 + safeSeverity * 10 + (isJackpot ? 38 : 0) + (i === count - 1 ? 8 : 0));
+      const atk = Math.round(16 + level * 2.4 + safeSeverity * 2.2 + (isJackpot ? 8 : 0));
+      const def = Math.round(12 + level * 1.6 + safeSeverity * 1.5 + (isJackpot ? 5 : 0));
+      const speed = Math.round(19 + (loadout.hirn || 40) * 0.16 + level * 0.6);
+
+      const moves = cloneMoves(baseMoves);
+      if (isJackpot && JACKPOT_WEAPON_MOVES[loadout.weaponId]) {
+        const jpRaw = JACKPOT_WEAPON_MOVES[loadout.weaponId];
+        const hirnVal = Number.isFinite(loadout.hirn) ? loadout.hirn : 50;
+        const hirnFactor = Math.max(0.55, Math.min(1.05, 0.52 + (hirnVal / 100) * 0.58));
+        const scaledAcc = Math.max(0.38, Math.min(0.96, Number(((jpRaw.accuracy ?? 0.85) * hirnFactor).toFixed(2))));
+        const jpClone = cloneMoves([{ ...jpRaw, accuracy: scaledAcc }])[0];
+        if (moves.length >= 4) {
+          moves[3] = jpClone;
+        } else {
+          moves.push(jpClone);
+        }
+      }
+
+      enemies.push({
+        uid: `enemy_gang_${i}`,
+        kind: 'faction_human',
+        id: `${normFaction}_${i}`,
+        faction: normFaction,
+        archetype: profile.archetype,
+        name: loadout.name || meta.shortLabel,
+        roleLabel: isJackpot ? (loadout.jackpotTitle || 'JACKPOT-GEGNER!') : profile.shortLabel,
+        type: profile.type,
+        level,
+        maxHp,
+        hp: maxHp,
+        atk,
+        def,
+        speed,
+        hirn: loadout.hirn,
+        isJackpot,
+        jackpotTitle: loadout.jackpotTitle || null,
+        weaponId: loadout.weaponId || null,
+        bonusCash: loadout.bonusCash || 0,
+        pokeballGagLine: profile.pokeballGagLine,
+        portraitKey: profile.portraitKey,
+        streetPortraitKey: profile.streetPortraitKey,
+        spriteStyle: profile.spriteStyle,
+        atkStage: 0,
+        defStage: 0,
+        status: null,
+        statusTurns: 0,
+        nextMercy1Hp: false,
+        accBoost: false,
+        shield: false,
+        xp: 0,
+        nextXp: 100,
+        moves,
+      });
+    }
+
+    const jackpotEnemies = enemies.filter((e) => e.isJackpot);
+    const trainerTitle = profile.trainerTitle || meta.label;
+    return {
+      encounterName: title || trainerTitle,
+      trainerName: trainerTitle,
+      faction: normFaction,
+      jackpotEnemies,
+      enemies,
+    };
+  }
 
   if (mode === 'trainer') {
     const pool = [...POKEMON_ORDER];
