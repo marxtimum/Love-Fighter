@@ -39,6 +39,10 @@ def dismiss_briefing(page, timeout=220):
             page.wait_for_timeout(240)
         else:
             break
+    rb = page.locator("#plf-ready-start-btn")
+    if rb.count() > 0 and rb.is_visible():
+        rb.click()
+        page.wait_for_timeout(200)
 
 
 def modal_open(page):

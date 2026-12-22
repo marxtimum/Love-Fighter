@@ -1,5 +1,7 @@
 // Project Love Fighter v1.2 – Balcony Rooftop Doodle Jump (Bleriotstraße)
 
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
+
 const CW = 460;
 const CH = 540;
 const GOAL_ALTITUDE = 1500;
@@ -40,6 +42,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     let lastT = performance.now();
     let keys = new Set();
     let mouseTargetX = null;
+    let readyOverlay = null;
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     const player = { x: CW / 2, y: CH - 90, vx: 0, vy: -580, facing: 1, label: options?.playerId === 'mausi' ? 'Mausi' : 'Tobi' };
@@ -82,16 +85,35 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; gap:6px;">
-        <canvas id="dj-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:60vh;"></canvas>
+        <div id="dj-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="dj-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:60vh;"></canvas>
+        </div>
         <div id="dj-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #f472b6;"></div>
         <div style="font-size:12px; color:var(--text-secondary);">A / D oder ◀ / ▶ (bzw. Maus) · LEERTASTE / Klick: Rose werfen!</div>
       </div>
     `;
 
+    const stageEl = container.querySelector('#dj-stage');
     const canvas = container.querySelector('#dj-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#dj-hud');
     const elEndBar = container.querySelector('#dj-end-bar');
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Balkon-Kletter-Sprint',
+      badge: `ZIEL: ${GOAL_ALTITUDE} m`,
+      playerColor: '#facc15',
+      playerLabel: 'DEIN KLETTERER: UNTEN MITTE',
+      accentColor: '#facc15',
+      controls: [
+        'A / D oder ◀ / ▶ (oder Maus): Steuern',
+        'LEERTASTE / Klick: Rose werfen',
+        'Rote Markisen geben Mega-Sprung!',
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     function completeOnce(override = null) {
       if (exitDispatched || destroyed) return;
@@ -104,6 +126,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     function finish(won, msg) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       finishPayload = { won, altitude: maxHeight, roses, summary: msg };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
       if (elEndBar) {
@@ -122,7 +145,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     }
 
     function shootRose() {
-      if (finished) return;
+      if (finished || readyOverlay?.isWaiting()) return;
       shots.push({ x: player.x, y: player.y - 18, vy: -640, alive: true });
       sound?.tone?.(680, 0.05, 'sine', 0.06);
     }
@@ -144,11 +167,13 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
         completeOnce({ won: false, altitude: maxHeight, roses, summary: 'Balkon-Sprung-Sprint abgebrochen.' });
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       keys.add(k);
       if (k === ' ') shootRose();
     };
     const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
     const onPointerMove = (e) => {
+      if (readyOverlay?.isWaiting()) return;
       const r = canvas.getBoundingClientRect();
       mouseTargetX = ((e.clientX - r.left) / r.width) * CW;
     };
@@ -164,7 +189,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
-      if (!finished) {
+      if (!finished && !readyOverlay?.isWaiting()) {
         const moveDir = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
         if (moveDir !== 0) {
           player.vx = moveDir * 320;
@@ -451,6 +476,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -466,6 +492,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
       finished,
       maxHeight,
       roses,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#dj-exit-btn')),
       forceFinish: (w = true) => finish(w, w ? 'Test-Sieg auf der Dachterrasse!' : 'Test-Absturz!'),
     });

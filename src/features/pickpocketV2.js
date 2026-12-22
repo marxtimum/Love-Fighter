@@ -3,6 +3,7 @@
 // 4 tiered loot items, 4 visual/audio traps, and distraction cooldown mechanic.
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const CANVAS_W = 820;
 const CANVAS_H = 440;
@@ -462,15 +463,20 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     <button type="button" id="pp-v2-distract-btn" class="pp-v2-distract-btn">🗣️ Ablenken [SPACE]</button>
   `;
 
+  const stageWrap = document.createElement('div');
+  stageWrap.id = 'pp-v2-stage';
+  stageWrap.style.cssText = 'position:relative; width:100%; display:flex; justify-content:center;';
+
   const canvasFrame = document.createElement('div');
   canvasFrame.className = 'pp-v2-canvas-frame';
 
   const canvas = document.createElement('canvas');
   canvas.id = 'pp-v2-canvas';
   canvasFrame.appendChild(canvas);
+  stageWrap.appendChild(canvasFrame);
 
   wrapEl.appendChild(stripEl);
-  wrapEl.appendChild(canvasFrame);
+  wrapEl.appendChild(stageWrap);
   shell.stageEl.appendChild(wrapEl);
 
   const victimStatusEl = stripEl.querySelector('#pp-v2-victim-status');
@@ -486,6 +492,22 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   if (ctx) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+
+  let readyOverlay = mountReadyOverlay(stageWrap, {
+    title: 'Taschendieb 2.0',
+    badge: meta.badge,
+    playerColor: '#fbbf24',
+    playerLabel: 'DEIN FINGER-CURSOR · RÖNTGENBLICK',
+    accentColor: '#fbbf24',
+    controls: [
+      'WASD / Pfeiltasten oder Maus ziehen',
+      '[SPACE] Opfer ablenken',
+      'Bei ROT sofort stillhalten!',
+    ],
+    onStart: () => {
+      lastFrameMs = performance.now();
+    },
+  });
 
   function syncHud() {
     if (cleanedUp) return;
@@ -555,6 +577,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   function endGame(nextPhase, { forced = false, wonOverride = null } = {}) {
     if (phase !== 'playing' && !forced) return;
     phase = nextPhase;
+    readyOverlay?.destroy();
     dragActive = false;
     pointerTarget = null;
     canvas.classList.remove('is-dragging');
@@ -842,7 +865,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     if (redPulse > 0) redPulse = Math.max(0, redPulse - dt * 2.2);
     if (hand.grabFlash > 0) hand.grabFlash = Math.max(0, hand.grabFlash - dt);
 
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || readyOverlay?.isWaiting()) return;
 
     timeLeft = Math.max(0, timeLeft - dt);
     if (distractionCd > 0) distractionCd = Math.max(0, distractionCd - dt);
@@ -2417,7 +2440,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   }
 
   function onPointerDown(e) {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || readyOverlay?.isWaiting()) return;
     const pt = clientToCanvas(e.clientX, e.clientY);
     // Clicking the circular distraction ring inside left panel triggers distraction too
     if (Math.hypot(pt.x - 214, pt.y - 394) <= 28) {
@@ -2436,7 +2459,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   }
 
   function onPointerMove(e) {
-    if (!dragActive || phase !== 'playing') return;
+    if (!dragActive || phase !== 'playing' || readyOverlay?.isWaiting()) return;
     if (activePointerId !== null && e.pointerId !== activePointerId) return;
     pointerTarget = clientToCanvas(e.clientX, e.clientY);
   }
@@ -2480,16 +2503,6 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
       }
       return;
     }
-    const code = e.code;
-    const isSpace = code === 'Space' || e.key === ' ';
-    const moveCode = keyToCanonicalCode(e);
-    if (moveCode || isSpace) {
-      e.preventDefault();
-    }
-    if (isSpace) {
-      if (!e.repeat) triggerDistraction();
-      return;
-    }
     if (e.key === 'Escape' && !hasHostAbort) {
       e.preventDefault();
       finishOnce({
@@ -2501,6 +2514,17 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
         hpDamage: 0,
         cancelled: true,
       });
+      return;
+    }
+    if (readyOverlay?.isWaiting()) return;
+    const code = e.code;
+    const isSpace = code === 'Space' || e.key === ' ';
+    const moveCode = keyToCanonicalCode(e);
+    if (moveCode || isSpace) {
+      e.preventDefault();
+    }
+    if (isSpace) {
+      if (!e.repeat) triggerDistraction();
       return;
     }
     if (moveCode) {
@@ -2524,6 +2548,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
 
   function onDistractClick(e) {
     e.preventDefault();
+    if (readyOverlay?.isWaiting()) return;
     triggerDistraction();
   }
 
@@ -2551,6 +2576,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     zippersOpen: zippers.filter((z) => z.open).length,
     timeLeft: Number(timeLeft.toFixed(2)),
     finished,
+    readyWaiting: Boolean(readyOverlay?.isWaiting()),
     hasExitBtn: Boolean(container?.querySelector?.('[data-plf-finish-exit="1"]')),
   });
 
@@ -2580,6 +2606,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   function cleanup() {
     if (cleanedUp) return;
     cleanedUp = true;
+    readyOverlay?.destroy();
 
     if (rafId !== null && typeof window !== 'undefined') {
       window.cancelAnimationFrame(rafId);

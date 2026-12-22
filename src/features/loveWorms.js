@@ -5,6 +5,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const WORLD_W = 1280;
 const WORLD_H = 600;
@@ -188,6 +189,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     let pokeCooldownTurns = 0;
     let pokeUseIdx = 0;
     let pokeFlash = null;
+    let readyOverlay = null;
 
     // Camera state
     let camX = (WORLD_W - VIEW_W) / 2;
@@ -548,7 +550,9 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
             </div>
             <div id="wm-weapon-bar" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
           </div>
-          <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H};"></canvas>
+          <div id="wm-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+            <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H};"></canvas>
+          </div>
           <div id="wm-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
@@ -571,11 +575,27 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     }
     renderHtml();
 
+    const stageEl = container.querySelector('#wm-stage');
     const canvas = container.querySelector('#wm-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(VIEW_W * dpr);
     canvas.height = Math.round(VIEW_H * dpr);
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Kaimauer-Krach',
+      badge: twoPlayer ? '2P DUELL' : '1P vs. KI',
+      playerColor: '#facc15',
+      playerLabel: 'DEIN TEAM: GOLDENE HELME',
+      accentColor: '#facc15',
+      controls: [
+        `${formatKeyLabel(bInit.p1.left)}/${formatKeyLabel(bInit.p1.right)} Laufen · ${formatKeyLabel(bInit.p1.aimUp)}/${formatKeyLabel(bInit.p1.aimDown)} Winkel`,
+        `${formatKeyLabel(bInit.p1.jump)} Sprung · ${formatKeyLabel(bInit.p1.backflip)} Salto · ${formatKeyLabel(bInit.p1.fire)} Feuer / Schlag`,
+        'Waffen-Kisten fallen vom Himmel!',
+      ],
+      onStart: () => {
+        lastTime = performance.now();
+      },
+    });
     const elTurn = container.querySelector('#wm-turn');
     const elStepsLbl = container.querySelector('#wm-steps-label');
     const elStepsBar = container.querySelector('#wm-steps-bar');
@@ -936,6 +956,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (finished || phase === 'done') return;
       finished = true;
       phase = 'done';
+      readyOverlay?.destroy();
       sound?.loveFanfare?.();
       const winner = fighters[0].hp >= fighters[1].hp ? 'prollo' : 'mausi';
       const starterWon = winner === starterId;
@@ -1097,6 +1118,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         });
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       if (nk === 'm' && !e.repeat) {
         elMode.click();
         return;
@@ -1573,7 +1595,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       if (destroyed) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-      stepPhysics(dt, now);
+      if (!readyOverlay?.isWaiting()) stepPhysics(dt, now);
       render(now);
       rafId = requestAnimationFrame(loop);
     }
@@ -1584,6 +1606,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (aiTimeout) {
         clearTimeout(aiTimeout);
@@ -1608,6 +1631,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       selectedWpn,
       statusMsg,
       finished,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#wm-exit-btn')),
       hasPokeAssist: activePokeIds.length > 0,
       pokeUsesLeft: pokeUses,

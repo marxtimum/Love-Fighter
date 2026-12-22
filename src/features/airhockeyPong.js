@@ -1,10 +1,11 @@
 // Project Love Fighter v1.4 – MS-DOS Pong Retro CRT Airhockey (Isle of Summer / Festival)
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const CW = 760;
 const CH = 440;
-const WIN_SCORE = 7;
+const WIN_SCORE = 2;
 
 export function launchAirhockeyPong(container, options, deps, onFinish) {
   const { showBriefing, sound } = deps;
@@ -17,9 +18,9 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     container,
     {
       title: '💿 BASS-SCHEIBEN-DUELL AM DJ-PULT DER ISLE OF SUMMER!',
-      subtitle: 'Isle of Summer Chill-Zone · Klassischer CRT-Phosphor-Look!',
+      subtitle: 'Isle of Summer Chill-Zone · Best of 3 Runden · CRT-Phosphor-Look!',
       icon: '💿',
-      goal: `Schieß zuerst <strong>${WIN_SCORE} Tore</strong> im kultigen MS-DOS-Pong-Stil! Mit jedem Abpraller wird der Puck schneller und funkelt über die Scanlines.`,
+      goal: `<strong>Best of 3 Runden (Zuerst ${WIN_SCORE} Siege)!</strong> Im kultigen MS-DOS-Pong-Stil: Mit jedem Abpraller wird der Puck schneller und funkelt über die Scanlines.`,
       controls: [
         `<strong>P1 (Links):</strong> <strong>${formatKeyLabel(kbInit.p1.up)} / ${formatKeyLabel(kbInit.p1.down)}</strong> (im 1P-Modus auch ▲ / ▼ oder Maus)`,
         `<strong>P2 (Rechts, 2P):</strong> <strong>${formatKeyLabel(kbInit.p2.up)} / ${formatKeyLabel(kbInit.p2.down)}</strong>`,
@@ -43,6 +44,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     let lastT = performance.now();
     let keys = new Set();
     let sparks = [];
+    let readyOverlay = null;
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     const padH = 92;
@@ -56,7 +58,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:24px;">💿</span>
           <div>
-            <h2 style="font-size:17px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">BASS-SCHEIBEN-DUELL AM DJ-PULT DER ISLE OF SUMMER!</h2>
+            <h2 style="font-size:17px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">BASS-SCHEIBEN-DUELL · BEST OF 3 RUNDEN!</h2>
             <span id="ah-kb-hint" style="font-size:12px; color:#86efac;"></span>
           </div>
         </div>
@@ -67,20 +69,39 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px; background:#000000; align-items:center; gap:8px;">
-        <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e;"></canvas>
+        <div id="ah-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e;"></canvas>
+        </div>
         <div id="ah-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #4ade80;"></div>
       </div>
     `;
 
+    const stageEl = container.querySelector('#ah-stage');
     const canvas = container.querySelector('#ah-canvas');
     const ctx = canvas.getContext('2d');
     const elKbHint = container.querySelector('#ah-kb-hint');
     const elEndBar = container.querySelector('#ah-end-bar');
     const syncAhLabels = () => {
       const b = getGameBindings('airhockey');
-      if (elKbHint) elKbHint.textContent = `Zuerst ${WIN_SCORE} Tore · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
+      if (elKbHint) elKbHint.textContent = `Best of 3 Runden · Zuerst ${WIN_SCORE} Siege · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
     };
     syncAhLabels();
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Bass-Scheiben-Duell',
+      badge: 'BEST OF 3 RUNDEN',
+      playerColor: '#4ade80',
+      playerLabel: twoPlayer ? 'P1 LINKS (Grün) · P2 RECHTS (Pink)' : 'DU BIST LINKS (Grün)',
+      accentColor: '#4ade80',
+      controls: [
+        `P1: ${formatKeyLabel(kbInit.p1.up)} / ${formatKeyLabel(kbInit.p1.down)} (oder Maus)`,
+        twoPlayer ? `P2: ${formatKeyLabel(kbInit.p2.up)} / ${formatKeyLabel(kbInit.p2.down)}` : 'KI spielt rechts (Pink)',
+        `Zuerst ${WIN_SCORE} Siege (max. 3 Runden)`,
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     function resetPuck(dir = 1) {
       puck.x = CW / 2;
@@ -123,6 +144,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         completeOnce({ won: false, scoreText: `${p1.score}:${p2.score}`, summary: 'Airhockey abgebrochen.' });
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       keys.add(k);
       if (k === 'm') {
         twoPlayer = !twoPlayer;
@@ -131,6 +153,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     };
     const onKeyUp = (e) => keys.delete(normalizeKey(e));
     const onMove = (e) => {
+      if (readyOverlay?.isWaiting()) return;
       const r = canvas.getBoundingClientRect();
       const my = ((e.clientY - r.top) / r.height) * CH;
       p1.y = Math.max(12, Math.min(CH - padH - 12, my - padH / 2));
@@ -151,6 +174,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     function finish(p1Won) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       const summary = p1Won ? `DOS-Pong Airhockey gewonnen (${p1.score}:${p2.score})!` : `Airhockey verloren (${p1.score}:${p2.score})!`;
       finishPayload = {
         won: p1Won,
@@ -178,7 +202,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
-      if (!finished) {
+      if (!finished && !readyOverlay?.isWaiting()) {
         const sp = 420;
         const b = getGameBindings('airhockey');
         if (keys.has(b.p1.up) || (!twoPlayer && keys.has('arrowup'))) p1.y -= sp * dt;
@@ -341,6 +365,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -355,6 +380,9 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       finished,
       p1Score: p1.score,
       p2Score: p2.score,
+      winScore: WIN_SCORE,
+      maxRounds: 3,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#ah-exit-btn')),
       forceFinish: (w = true) => finish(w),
     });

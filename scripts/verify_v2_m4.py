@@ -286,6 +286,9 @@ def run():
             assert page.locator("#pp-v2-canvas").is_visible(), "Missing #pp-v2-canvas"
             pp0 = page.evaluate("() => window.__PLF_PICKPOCKET_STATE__()")
             assert pp0["trapsCount"] == 4 and pp0["locationTheme"] == "oktoberfest", f"Unexpected Pickpocket state: {pp0}"
+            if page.locator("#plf-ready-start-btn").is_visible():
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(180)
             page.keyboard.press("Space")
             page.wait_for_timeout(220)
             pp1 = page.evaluate("() => window.__PLF_PICKPOCKET_STATE__()")

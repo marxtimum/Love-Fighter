@@ -3,18 +3,18 @@
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 
 export const POKEMON_ORDER = [
-  'pikachu',
-  'schiggy',
-  'gengar',
-  'glumanda',
   'bisasam',
-  'evoli',
+  'glumanda',
+  'schiggy',
+  'pikachu',
   'pummeluff',
   'mauzi',
   'enton',
   'fukano',
-  'machollo',
   'abra',
+  'machollo',
+  'gengar',
+  'evoli',
   'relaxo',
   'dratini',
 ];
@@ -22,6 +22,7 @@ export const POKEMON_ORDER = [
 export const POKEMON_CATALOG = {
   pikachu: {
     id: 'pikachu',
+    dexNo: '#025',
     name: 'Pikachu',
     emoji: '⚡',
     type: 'Elektro',
@@ -41,6 +42,7 @@ export const POKEMON_CATALOG = {
   },
   schiggy: {
     id: 'schiggy',
+    dexNo: '#007',
     name: 'Schiggy',
     emoji: '💧',
     type: 'Wasser',
@@ -60,6 +62,7 @@ export const POKEMON_CATALOG = {
   },
   gengar: {
     id: 'gengar',
+    dexNo: '#094',
     name: 'Gengar',
     emoji: '👻',
     type: 'Geist',
@@ -79,6 +82,7 @@ export const POKEMON_CATALOG = {
   },
   glumanda: {
     id: 'glumanda',
+    dexNo: '#004',
     name: 'Glumanda',
     emoji: '🔥',
     type: 'Feuer',
@@ -98,6 +102,7 @@ export const POKEMON_CATALOG = {
   },
   bisasam: {
     id: 'bisasam',
+    dexNo: '#001',
     name: 'Bisasam',
     emoji: '🌿',
     type: 'Pflanze',
@@ -117,6 +122,7 @@ export const POKEMON_CATALOG = {
   },
   evoli: {
     id: 'evoli',
+    dexNo: '#133',
     name: 'Evoli',
     emoji: '🦊',
     type: 'Normal',
@@ -136,6 +142,7 @@ export const POKEMON_CATALOG = {
   },
   pummeluff: {
     id: 'pummeluff',
+    dexNo: '#039',
     name: 'Pummeluff',
     emoji: '🎤',
     type: 'Normal/Fee',
@@ -155,6 +162,7 @@ export const POKEMON_CATALOG = {
   },
   mauzi: {
     id: 'mauzi',
+    dexNo: '#052',
     name: 'Mauzi',
     emoji: '🪙',
     type: 'Normal',
@@ -174,6 +182,7 @@ export const POKEMON_CATALOG = {
   },
   enton: {
     id: 'enton',
+    dexNo: '#054',
     name: 'Enton',
     emoji: '🦆',
     type: 'Wasser/Psycho',
@@ -193,6 +202,7 @@ export const POKEMON_CATALOG = {
   },
   fukano: {
     id: 'fukano',
+    dexNo: '#058',
     name: 'Fukano',
     emoji: '🐕',
     type: 'Feuer',
@@ -212,6 +222,7 @@ export const POKEMON_CATALOG = {
   },
   machollo: {
     id: 'machollo',
+    dexNo: '#066',
     name: 'Machollo',
     emoji: '💪',
     type: 'Kampf',
@@ -231,6 +242,7 @@ export const POKEMON_CATALOG = {
   },
   abra: {
     id: 'abra',
+    dexNo: '#063',
     name: 'Abra',
     emoji: '🔮',
     type: 'Psycho',
@@ -250,6 +262,7 @@ export const POKEMON_CATALOG = {
   },
   relaxo: {
     id: 'relaxo',
+    dexNo: '#143',
     name: 'Relaxo',
     emoji: '😴',
     type: 'Normal',
@@ -269,6 +282,7 @@ export const POKEMON_CATALOG = {
   },
   dratini: {
     id: 'dratini',
+    dexNo: '#147',
     name: 'Dratini',
     emoji: '🐉',
     type: 'Drache',
@@ -1226,12 +1240,705 @@ export function drawPokemonSprite(ctx, pokeId, x, y, size = 34, timeSec = 0) {
   ctx.restore();
 }
 
+// ---------- Top-Down Walking Overworld Pokémon Bodies ----------
+
+function normalizeAngle(a) {
+  let ang = a;
+  while (ang > Math.PI) ang -= Math.PI * 2;
+  while (ang < -Math.PI) ang += Math.PI * 2;
+  return ang;
+}
+
+function lerpAngle(from, to, t) {
+  const diff = normalizeAngle(to - from);
+  return normalizeAngle(from + diff * t);
+}
+
+/**
+ * Draws a true top-down walking Pokémon body matching overworld pedestrians (Tt scale ~0.82).
+ * Facing +X in local coordinates after rotating by `heading`.
+ * Contains zero text calls.
+ */
+export function drawTopDownPokemonBody(ctx, pokeId, x, y, heading = 0, walkPhase = 0, timeSec = 0, scale = 1) {
+  if (!ctx) return;
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const t = Number.isFinite(timeSec) ? timeSec : 0;
+  const wp = Number.isFinite(walkPhase) ? walkPhase : 0;
+  const stride = Math.sin(wp);
+  const wag = Math.sin(wp * 0.9 + t * 4.2);
+  const lw = 1.9;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Ground contact shadow ellipse (unrotated, subtle directional offset matching Tt)
+  ctx.beginPath();
+  ctx.ellipse(2.6 * s, 3.8 * s, (pokeId === 'relaxo' ? 16.5 : pokeId === 'dratini' ? 14 : 12.6) * s, (pokeId === 'relaxo' ? 13.5 : 10.2) * s, 0.16, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.34)';
+  ctx.fill();
+
+  ctx.rotate(Number.isFinite(heading) ? heading : 0);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  switch (pokeId) {
+    case 'bisasam': {
+      // 4 walking teal paws
+      const fl = stride * 2.6;
+      const fr = -stride * 2.6;
+      ctx.beginPath(); ctx.ellipse(4.8 + fl, -7.8, 3.4, 2.5, 0.25, 0, Math.PI * 2); fillStroke(ctx, '#14b8a6', lw);
+      ctx.beginPath(); ctx.ellipse(4.8 + fr, 7.8, 3.4, 2.5, -0.25, 0, Math.PI * 2); fillStroke(ctx, '#14b8a6', lw);
+      ctx.beginPath(); ctx.ellipse(-5.8 + fr, -7.4, 3.5, 2.5, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#14b8a6', lw);
+      ctx.beginPath(); ctx.ellipse(-5.8 + fl, 7.4, 3.5, 2.5, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#14b8a6', lw);
+
+      // Wide teal quadruped body
+      ctx.beginPath();
+      ctx.ellipse(-1.2, 0, 10.4, 8.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#2dd4bf', lw);
+
+      // Layered green dorsal bulb with pointed leaf tip
+      ctx.save();
+      ctx.translate(-3.4, wag * 0.45);
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+      fillStroke(ctx, '#16a34a', lw);
+      ctx.beginPath();
+      ctx.moveTo(4.2, -5.2);
+      ctx.quadraticCurveTo(0, -1.2, -6.8, -0.8);
+      ctx.quadraticCurveTo(0, 1.2, 4.2, 5.2);
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      // Leaf bud tip
+      ctx.beginPath();
+      ctx.moveTo(-2.5, 0);
+      ctx.lineTo(-9.2, -1.4);
+      ctx.lineTo(-6.2, 2.6);
+      ctx.closePath();
+      fillStroke(ctx, '#22c55e', 1.4);
+      ctx.restore();
+
+      // Small triangular ears + teal head peeking forward
+      ctx.beginPath(); ctx.moveTo(5.8, -6.2); ctx.lineTo(3.2, -10.8); ctx.lineTo(8.8, -8.2); ctx.closePath(); fillStroke(ctx, '#2dd4bf', lw);
+      ctx.beginPath(); ctx.moveTo(5.8, 6.2); ctx.lineTo(3.2, 10.8); ctx.lineTo(8.8, 8.2); ctx.closePath(); fillStroke(ctx, '#2dd4bf', lw);
+      ctx.beginPath();
+      ctx.ellipse(7.8, 0, 6.4, 6.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#2dd4bf', lw);
+      // Forehead dark-teal spots
+      ctx.fillStyle = '#0f766e';
+      ctx.beginPath(); ctx.ellipse(7.2, -3.2, 2.0, 1.2, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.4, 2.6, 1.8, 1.1, -0.3, 0, Math.PI * 2); ctx.fill();
+      // Eye hints at front edges
+      ctx.fillStyle = '#991b1b';
+      ctx.beginPath(); ctx.ellipse(12.2, -3.6, 1.2, 1.5, 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(12.2, 3.6, 1.2, 1.5, -0.35, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'glumanda': {
+      // Stepping orange feet
+      ctx.beginPath(); ctx.ellipse(2.5 + stride * 3.0, -7.2, 3.4, 2.2, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+      ctx.beginPath(); ctx.ellipse(2.5 - stride * 3.0, 7.2, 3.4, 2.2, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+
+      // Waving tail + flickering yellow/red flame
+      const tailSway = wag * 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-6.5, -2.5);
+      ctx.quadraticCurveTo(-13.5, tailSway * 0.6 - 1.8, -17.5, tailSway);
+      ctx.quadraticCurveTo(-13.2, tailSway * 0.6 + 2.6, -6.5, 2.8);
+      ctx.closePath();
+      fillStroke(ctx, '#f97316', lw);
+
+      const flicker = 1 + Math.sin(t * 14 + wp) * 0.18;
+      ctx.save();
+      ctx.translate(-19.0, tailSway);
+      ctx.scale(flicker, flicker);
+      ctx.beginPath();
+      ctx.moveTo(-4.8, 0);
+      ctx.quadraticCurveTo(-0.4, -4.6, 3.2, -2.0);
+      ctx.arc(2.6, 0, 2.6, -Math.PI * 0.4, Math.PI * 0.4);
+      ctx.quadraticCurveTo(-0.4, 4.6, -4.8, 0);
+      ctx.closePath();
+      fillStroke(ctx, '#ef4444', 1.4);
+      ctx.beginPath();
+      ctx.arc(1.2, 0, 2.0, 0, Math.PI * 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fill();
+      ctx.restore();
+
+      // Oval orange body
+      ctx.beginPath();
+      ctx.ellipse(-1.0, 0, 8.8, 7.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#f97316', lw);
+      // Shoulder/back highlight
+      ctx.fillStyle = 'rgba(254, 215, 170, 0.45)';
+      ctx.beginPath(); ctx.ellipse(-1.5, -2.2, 4.8, 2.2, 0.1, 0, Math.PI * 2); ctx.fill();
+
+      // Head + snout facing +X
+      ctx.beginPath();
+      ctx.ellipse(6.8, 0, 6.8, 6.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#f97316', lw);
+      ctx.beginPath();
+      ctx.ellipse(11.6, 0, 3.0, 3.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fb923c', 1.5);
+      // Nostrils + eye edges
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(12.8, -1.1, 0.65, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(12.8, 1.1, 0.65, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.6, -4.5, 1.1, 1.4, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.6, 4.5, 1.1, 1.4, -0.4, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'schiggy': {
+      // Paddling flippers (opposite diagonal phase)
+      const pf = stride * 2.8;
+      ctx.beginPath(); ctx.ellipse(3.6 + pf, -8.4, 3.8, 2.3, 0.4, 0, Math.PI * 2); fillStroke(ctx, '#38bdf8', lw);
+      ctx.beginPath(); ctx.ellipse(3.6 - pf, 8.4, 3.8, 2.3, -0.4, 0, Math.PI * 2); fillStroke(ctx, '#38bdf8', lw);
+      ctx.beginPath(); ctx.ellipse(-5.4 - pf, -7.8, 3.6, 2.2, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#38bdf8', lw);
+      ctx.beginPath(); ctx.ellipse(-5.4 + pf, 7.8, 3.6, 2.2, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#38bdf8', lw);
+
+      // Curled blue tail wagging behind
+      ctx.save();
+      ctx.translate(-10.2, wag * 1.4);
+      ctx.beginPath();
+      ctx.arc(-2.6, 0, 4.2, -Math.PI * 0.75, Math.PI * 0.75);
+      ctx.lineTo(1.5, 2.2);
+      ctx.lineTo(1.5, -2.2);
+      ctx.closePath();
+      fillStroke(ctx, '#38bdf8', lw);
+      ctx.beginPath();
+      ctx.arc(-3.0, 0, 1.8, 0, Math.PI * 1.35);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.restore();
+
+      // Cream outer rim + brown hexagonal shell
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 10.6, 9.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+
+      ctx.beginPath();
+      ctx.moveTo(6.6, 0);
+      ctx.lineTo(3.0, -6.8);
+      ctx.lineTo(-5.8, -6.8);
+      ctx.lineTo(-9.4, 0);
+      ctx.lineTo(-5.8, 6.8);
+      ctx.lineTo(3.0, 6.8);
+      ctx.closePath();
+      fillStroke(ctx, '#92400e', lw);
+      // Shell scute lines
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(2.4, -2.8); ctx.lineTo(-4.8, -2.8); ctx.lineTo(-6.6, 0);
+      ctx.lineTo(-4.8, 2.8); ctx.lineTo(2.4, 2.8); ctx.lineTo(4.0, 0); ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2.4, -2.8); ctx.lineTo(3.0, -6.8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2.4, 2.8); ctx.lineTo(3.0, 6.8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-4.8, -2.8); ctx.lineTo(-5.8, -6.8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-4.8, 2.8); ctx.lineTo(-5.8, 6.8); ctx.stroke();
+
+      // Blue dome head poking forward
+      ctx.beginPath();
+      ctx.ellipse(8.8, 0, 6.0, 5.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#38bdf8', lw);
+      ctx.fillStyle = 'rgba(255,255,255,0.52)';
+      ctx.beginPath(); ctx.ellipse(7.5, -2.2, 2.4, 1.1, 0.25, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'pikachu': {
+      // Zig-zag lightning tail wagging behind
+      ctx.save();
+      ctx.translate(-8.2, 0);
+      ctx.rotate(wag * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(0, -1.6);
+      ctx.lineTo(-4.5, -4.0);
+      ctx.lineTo(-3.4, 0.2);
+      ctx.lineTo(-9.5, -2.6);
+      ctx.lineTo(-10.8, 1.8);
+      ctx.lineTo(-4.6, 4.2);
+      ctx.lineTo(-5.4, 0.6);
+      ctx.lineTo(0, 1.6);
+      ctx.closePath();
+      fillStroke(ctx, '#facc15', 1.6);
+      ctx.beginPath();
+      ctx.moveTo(0, -1.6); ctx.lineTo(-3.5, -3.3); ctx.lineTo(-2.7, 1.2); ctx.lineTo(0, 1.6); ctx.closePath();
+      ctx.fillStyle = '#92400e'; ctx.fill();
+      ctx.restore();
+
+      // Stepping paws
+      ctx.beginPath(); ctx.ellipse(2.0 + stride * 2.6, -7.2, 3.0, 2.0, 0.15, 0, Math.PI * 2); fillStroke(ctx, '#facc15', 1.7);
+      ctx.beginPath(); ctx.ellipse(2.0 - stride * 2.6, 7.2, 3.0, 2.0, -0.15, 0, Math.PI * 2); fillStroke(ctx, '#facc15', 1.7);
+
+      // Plump yellow body
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 8.8, 7.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fde047', lw);
+
+      // 2 brown back stripes
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-2.2, -5.2); ctx.quadraticCurveTo(-3.2, 0, -2.2, 5.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6.0, -4.2); ctx.quadraticCurveTo(-6.8, 0, -6.0, 4.2); ctx.stroke();
+
+      // Swept-back ears with black tips
+      const earBob = wag * 0.09;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(4.8, side * 4.8);
+        ctx.rotate(side * (-2.35 + earBob));
+        ctx.beginPath();
+        ctx.ellipse(5.8, 0, 6.2, 2.3, 0, 0, Math.PI * 2);
+        fillStroke(ctx, '#fde047', 1.6);
+        ctx.beginPath();
+        ctx.ellipse(9.4, 0, 3.0, 2.0, 0, 0, Math.PI * 2);
+        ctx.fillStyle = INK;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Round yellow head + red cheeks hint
+      ctx.beginPath();
+      ctx.ellipse(6.0, 0, 6.4, 6.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fde047', lw);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.ellipse(9.4, -4.8, 1.8, 1.1, 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.4, 4.8, 1.8, 1.1, -0.45, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'pummeluff': {
+      // Stubby walking feet
+      ctx.beginPath(); ctx.ellipse(stride * 3.0, -8.2, 3.4, 2.2, 0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.7);
+      ctx.beginPath(); ctx.ellipse(-stride * 3.0, 8.2, 3.4, 2.2, -0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.7);
+
+      // Stubby side arms
+      ctx.beginPath(); ctx.ellipse(3.6 - stride * 1.4, -9.8, 2.2, 3.2, 0.3, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', 1.6);
+      ctx.beginPath(); ctx.ellipse(3.6 + stride * 1.4, 9.8, 2.2, 3.2, -0.3, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', 1.6);
+
+      // Pointed pink ears
+      ctx.beginPath(); ctx.moveTo(-2.5, -6.5); ctx.lineTo(-4.8, -13.6); ctx.lineTo(2.8, -9.2); ctx.closePath(); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.moveTo(-1.8, -8.2); ctx.lineTo(-3.2, -11.8); ctx.lineTo(1.2, -9.2); ctx.closePath(); ctx.fillStyle = '#9d174d'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-2.5, 6.5); ctx.lineTo(-4.8, 13.6); ctx.lineTo(2.8, 9.2); ctx.closePath(); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.moveTo(-1.8, 8.2); ctx.lineTo(-3.2, 11.8); ctx.lineTo(1.2, 9.2); ctx.closePath(); ctx.fillStyle = '#9d174d'; ctx.fill();
+
+      // Round pink body
+      ctx.beginPath();
+      ctx.arc(0, 0, 10.2, 0, Math.PI * 2);
+      fillStroke(ctx, '#f9a8d4', lw);
+
+      // Iconic forehead curl
+      ctx.beginPath();
+      ctx.moveTo(9.2, 0);
+      ctx.quadraticCurveTo(6.2, -6.2, 1.5, -3.5);
+      ctx.quadraticCurveTo(-1.5, -1.2, 1.8, 1.8);
+      ctx.quadraticCurveTo(4.0, 2.8, 4.4, -0.4);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      break;
+    }
+
+    case 'mauzi': {
+      // Sinuous curled tail with dark-brown tip
+      ctx.save();
+      ctx.translate(-8.2, 0);
+      ctx.rotate(wag * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-6.2, 3.8, -9.4, -1.8);
+      ctx.quadraticCurveTo(-11.2, -5.2, -6.8, -5.8);
+      ctx.strokeStyle = INK; ctx.lineWidth = 4.6; ctx.stroke();
+      ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(-6.8, -5.8, 2.2, 0, Math.PI * 2); fillStroke(ctx, '#78350f', 1.3);
+      ctx.restore();
+
+      // Stepping dark-brown paws
+      ctx.beginPath(); ctx.ellipse(2.8 + stride * 2.8, -6.8, 3.0, 1.9, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#78350f', 1.6);
+      ctx.beginPath(); ctx.ellipse(2.8 - stride * 2.8, 6.8, 3.0, 1.9, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#78350f', 1.6);
+
+      // Sleek cream body
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 8.6, 6.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+
+      // Whiskers hint extending forward-side
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      for (const side of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(8.0, side * 5.2); ctx.lineTo(10.8, side * 10.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(9.8, side * 4.4); ctx.lineTo(13.0, side * 8.4); ctx.stroke();
+      }
+
+      // Dark-brown pointed ears
+      ctx.beginPath(); ctx.moveTo(3.8, -4.8); ctx.lineTo(1.2, -11.4); ctx.lineTo(7.4, -7.2); ctx.closePath(); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.moveTo(3.8, 4.8); ctx.lineTo(1.2, 11.4); ctx.lineTo(7.4, 7.2); ctx.closePath(); fillStroke(ctx, '#78350f', lw);
+
+      // Cream cat head + gold Koban coin peek at forehead
+      ctx.beginPath();
+      ctx.ellipse(6.8, 0, 6.2, 6.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+      drawRoundRect(ctx, 8.4, -2.1, 4.2, 4.2, 1.8);
+      fillStroke(ctx, '#facc15', 1.3);
+      break;
+    }
+
+    case 'enton': {
+      // Alternating webbed orange feet
+      ctx.beginPath(); ctx.ellipse(1.2 + stride * 3.4, -7.6, 3.8, 2.5, 0.25, 0, Math.PI * 2); fillStroke(ctx, '#f59e0b', lw);
+      ctx.beginPath(); ctx.ellipse(1.2 - stride * 3.4, 7.6, 3.8, 2.5, -0.25, 0, Math.PI * 2); fillStroke(ctx, '#f59e0b', lw);
+
+      // Little flipper wings
+      ctx.beginPath(); ctx.ellipse(-0.5, -9.2, 4.6, 2.0, -0.25 + wag * 0.12, 0, Math.PI * 2); fillStroke(ctx, '#facc15', 1.6);
+      ctx.beginPath(); ctx.ellipse(-0.5, 9.2, 4.6, 2.0, 0.25 - wag * 0.12, 0, Math.PI * 2); fillStroke(ctx, '#facc15', 1.6);
+
+      // Round yellow duck body
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 9.4, 8.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#facc15', lw);
+
+      // Wide pale cream bill poking straight forward
+      ctx.beginPath();
+      ctx.ellipse(10.6, 0, 4.6, 4.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(11.4, -1.6, 0.75, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(11.4, 1.6, 0.75, 0, Math.PI * 2); ctx.fill();
+
+      // Round head
+      ctx.beginPath();
+      ctx.ellipse(4.8, 0, 6.2, 6.0, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#facc15', lw);
+
+      // 3 black head hairs
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.moveTo(4.0, -1.5); ctx.lineTo(-0.5, -4.6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4.0, 0); ctx.lineTo(-1.2, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4.0, 1.5); ctx.lineTo(-0.5, 4.6); ctx.stroke();
+      break;
+    }
+
+    case 'fukano': {
+      // Stepping orange paws
+      const fl = stride * 2.8;
+      ctx.beginPath(); ctx.ellipse(4.2 + fl, -7.2, 3.2, 2.1, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.7);
+      ctx.beginPath(); ctx.ellipse(4.2 - fl, 7.2, 3.2, 2.1, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.7);
+      ctx.beginPath(); ctx.ellipse(-5.6 - fl, -6.8, 3.2, 2.1, -0.15, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.7);
+      ctx.beginPath(); ctx.ellipse(-5.6 + fl, 6.8, 3.2, 2.1, 0.15, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.7);
+
+      // Bushy cream wagging tail
+      ctx.save();
+      ctx.translate(-9.4, 0);
+      ctx.rotate(wag * 0.28);
+      ctx.beginPath();
+      ctx.ellipse(-4.4, 0, 5.4, 4.0, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+      ctx.restore();
+
+      // Orange pup body with dark tiger stripes
+      ctx.beginPath();
+      ctx.ellipse(-2.0, 0, 8.6, 6.6, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#f97316', lw);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.moveTo(-2.5, -5.2); ctx.lineTo(-4.0, 0); ctx.lineTo(-2.5, 5.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6.2, -4.0); ctx.lineTo(-7.2, 0); ctx.lineTo(-6.2, 4.0); ctx.stroke();
+
+      // Fluffy cream mane collar
+      ctx.beginPath();
+      ctx.ellipse(3.6, 0, 5.4, 8.0, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+
+      // Orange head + ears + cream tuft
+      ctx.beginPath(); ctx.moveTo(5.6, -5.4); ctx.lineTo(2.4, -10.8); ctx.lineTo(8.8, -7.2); ctx.closePath(); fillStroke(ctx, '#f97316', lw);
+      ctx.beginPath(); ctx.moveTo(5.6, 5.4); ctx.lineTo(2.4, 10.8); ctx.lineTo(8.8, 7.2); ctx.closePath(); fillStroke(ctx, '#f97316', lw);
+      ctx.beginPath();
+      ctx.ellipse(8.2, 0, 6.0, 5.6, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#f97316', lw);
+      ctx.beginPath(); ctx.ellipse(7.2, 0, 3.0, 2.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', 1.3);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.ellipse(13.2, 0, 1.3, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'abra': {
+      // Tapering brown-striped tail wagging behind
+      ctx.save();
+      ctx.translate(-7.5, 0);
+      ctx.rotate(wag * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(0, -2.8);
+      ctx.quadraticCurveTo(-8.5, -1.8, -13.0, 0);
+      ctx.quadraticCurveTo(-8.5, 1.8, 0, 2.8);
+      ctx.closePath();
+      fillStroke(ctx, '#eab308', 1.7);
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-6.2, -2.0); ctx.lineTo(-6.2, 2.0); ctx.stroke();
+      ctx.restore();
+
+      // Golden-yellow body + dark-brown armored shoulders
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 7.6, 6.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#facc15', lw);
+      ctx.beginPath();
+      ctx.ellipse(1.6, 0, 4.6, 8.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#78350f', lw);
+
+      // Long swept-back pointed ears
+      ctx.beginPath(); ctx.moveTo(4.2, -5.0); ctx.lineTo(-1.2, -11.4); ctx.lineTo(8.0, -7.2); ctx.closePath(); fillStroke(ctx, '#fde047', lw);
+      ctx.beginPath(); ctx.moveTo(4.2, 5.0); ctx.lineTo(-1.2, 11.4); ctx.lineTo(8.0, 7.2); ctx.closePath(); fillStroke(ctx, '#fde047', lw);
+
+      // Sleek triangular golden head
+      ctx.beginPath();
+      ctx.moveTo(13.2, 0);
+      ctx.quadraticCurveTo(8.2, -6.8, 3.0, -5.6);
+      ctx.quadraticCurveTo(2.0, 0, 3.0, 5.6);
+      ctx.quadraticCurveTo(8.2, 6.8, 13.2, 0);
+      ctx.closePath();
+      fillStroke(ctx, '#fde047', lw);
+      break;
+    }
+
+    case 'machollo': {
+      // Short tail
+      ctx.beginPath(); ctx.ellipse(-10.2, 0, 4.2, 1.9, 0, 0, Math.PI * 2); fillStroke(ctx, '#64748b', 1.6);
+
+      // Broad muscular slate-blue swinging arms
+      ctx.beginPath(); ctx.ellipse(2.8 + stride * 3.8, -10.8, 5.2, 3.2, 0.25, 0, Math.PI * 2); fillStroke(ctx, '#64748b', lw);
+      ctx.beginPath(); ctx.ellipse(2.8 - stride * 3.8, 10.8, 5.2, 3.2, -0.25, 0, Math.PI * 2); fillStroke(ctx, '#64748b', lw);
+      // Fists
+      ctx.beginPath(); ctx.arc(7.4 + stride * 3.8, -10.4, 2.7, 0, Math.PI * 2); fillStroke(ctx, '#94a3b8', 1.6);
+      ctx.beginPath(); ctx.arc(7.4 - stride * 3.8, 10.4, 2.7, 0, Math.PI * 2); fillStroke(ctx, '#94a3b8', 1.6);
+
+      // Broad muscular torso
+      ctx.beginPath();
+      ctx.ellipse(-0.4, 0, 8.6, 9.6, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#64748b', lw);
+      // Waist belt accent
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-6.2, -6.2); ctx.quadraticCurveTo(-7.8, 0, -6.2, 6.2); ctx.stroke();
+
+      // Head + 3 brown head crests
+      ctx.beginPath();
+      ctx.ellipse(4.8, 0, 6.2, 6.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#94a3b8', lw);
+      for (const cy of [-3.4, 0, 3.4]) {
+        drawRoundRect(ctx, 1.4, cy - 1.3, 6.2, 2.6, 1.2);
+        fillStroke(ctx, '#b45309', 1.35);
+      }
+      break;
+    }
+
+    case 'gengar': {
+      // Floating shadow wobble
+      const floatX = Math.sin(t * 5.2 + wp) * 1.4;
+      const floatY = Math.cos(t * 4.4 + wp) * 1.2;
+      ctx.save();
+      ctx.translate(floatX, floatY);
+
+      // Outstretched stubby ghost arms
+      ctx.beginPath(); ctx.ellipse(4.2, -10.4, 3.4, 4.4, 0.4, 0, Math.PI * 2); fillStroke(ctx, '#7e22ce', lw);
+      ctx.beginPath(); ctx.ellipse(4.2, 10.4, 3.4, 4.4, -0.4, 0, Math.PI * 2); fillStroke(ctx, '#7e22ce', lw);
+
+      // Spiky deep-purple ghost body with swept twin ears + dorsal spikes
+      ctx.beginPath();
+      ctx.moveTo(10.8, 0);
+      ctx.quadraticCurveTo(9.4, -7.8, 3.8, -9.2);
+      ctx.lineTo(-4.8, -14.2); // left ear
+      ctx.lineTo(-2.6, -7.4);
+      ctx.lineTo(-8.8, -8.2);
+      ctx.lineTo(-6.4, -3.5);
+      ctx.lineTo(-12.2, -1.6); // dorsal spike
+      ctx.lineTo(-8.2, 0);
+      ctx.lineTo(-12.2, 1.6); // dorsal spike
+      ctx.lineTo(-6.4, 3.5);
+      ctx.lineTo(-8.8, 8.2);
+      ctx.lineTo(-2.6, 7.4);
+      ctx.lineTo(-4.8, 14.2); // right ear
+      ctx.lineTo(3.8, 9.2);
+      ctx.quadraticCurveTo(9.4, 7.8, 10.8, 0);
+      ctx.closePath();
+      fillStroke(ctx, '#7e22ce', lw);
+
+      // Subtle lighter purple crown highlight
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.42)';
+      ctx.beginPath(); ctx.ellipse(3.0, 0, 4.8, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+      // Glowing red eyes peek at very front rim
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.ellipse(8.2, -4.0, 1.4, 2.0, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(8.2, 4.0, 1.4, 2.0, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'evoli': {
+      // Stepping warm-brown paws
+      const fl = stride * 2.4;
+      ctx.beginPath(); ctx.ellipse(3.8 + fl, -6.6, 2.8, 1.8, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#92400e', 1.6);
+      ctx.beginPath(); ctx.ellipse(3.8 - fl, 6.6, 2.8, 1.8, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#92400e', 1.6);
+
+      // Bushy cream-tipped fox tail wagging behind
+      ctx.save();
+      ctx.translate(-8.6, 0);
+      ctx.rotate(wag * 0.28);
+      ctx.beginPath();
+      ctx.ellipse(-4.6, 0, 6.4, 4.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#b45309', lw);
+      ctx.beginPath();
+      ctx.moveTo(-6.0, -3.6);
+      ctx.lineTo(-11.2, 0);
+      ctx.lineTo(-6.0, 3.6);
+      ctx.lineTo(-7.2, 0);
+      ctx.closePath();
+      fillStroke(ctx, '#fef3c7', 1.3);
+      ctx.restore();
+
+      // Warm brown fox body
+      ctx.beginPath();
+      ctx.ellipse(-1.8, 0, 8.2, 6.0, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#b45309', lw);
+
+      // Fluffy cream neck ruff
+      ctx.beginPath();
+      ctx.ellipse(3.4, 0, 5.2, 7.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#fef3c7', lw);
+
+      // Long swept ears
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(4.8, side * 4.4);
+        ctx.rotate(side * (-2.25 + wag * 0.08));
+        ctx.beginPath(); ctx.ellipse(5.6, 0, 6.4, 2.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#b45309', 1.7);
+        ctx.beginPath(); ctx.ellipse(5.4, 0, 3.8, 1.3, 0, 0, Math.PI * 2); ctx.fillStyle = '#451a03'; ctx.fill();
+        ctx.restore();
+      }
+
+      // Fox head
+      ctx.beginPath();
+      ctx.ellipse(7.8, 0, 5.8, 5.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#b45309', lw);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(12.8, 0, 1.0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'relaxo': {
+      // Heavy alternating feet with cream pads
+      ctx.beginPath(); ctx.ellipse(1.5 + stride * 2.4, -12.4, 4.4, 3.0, 0.15, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', lw);
+      ctx.beginPath(); ctx.ellipse(1.5 - stride * 2.4, 12.4, 4.4, 3.0, -0.15, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', lw);
+
+      // Side arms
+      ctx.beginPath(); ctx.ellipse(5.8 - stride * 1.4, -11.4, 4.2, 2.8, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#0f766e', lw);
+      ctx.beginPath(); ctx.ellipse(5.8 + stride * 1.4, 11.4, 4.2, 2.8, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#0f766e', lw);
+
+      // Massive wide round teal body
+      ctx.beginPath();
+      ctx.ellipse(-1.4, 0, 13.6, 12.2, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#0f766e', lw);
+      // Cream belly peeking slightly on top-front edge
+      ctx.beginPath();
+      ctx.ellipse(4.8, 0, 6.8, 8.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fill();
+
+      // Small pointed teal ears + head peeking forward
+      ctx.beginPath(); ctx.moveTo(6.2, -6.2); ctx.lineTo(3.6, -11.2); ctx.lineTo(9.4, -8.2); ctx.closePath(); fillStroke(ctx, '#0f766e', lw);
+      ctx.beginPath(); ctx.moveTo(6.2, 6.2); ctx.lineTo(3.6, 11.2); ctx.lineTo(9.4, 8.2); ctx.closePath(); fillStroke(ctx, '#0f766e', lw);
+      ctx.beginPath();
+      ctx.ellipse(9.2, 0, 6.4, 6.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#0f766e', lw);
+      ctx.beginPath();
+      ctx.ellipse(11.6, 0, 4.0, 4.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fill();
+      break;
+    }
+
+    case 'dratini': {
+      // Sinuous curving sky-blue serpent segments undulating with walkPhase
+      const segments = [
+        { x: -16.8, r: 2.8, ph: -2.6 },
+        { x: -12.6, r: 3.9, ph: -1.9 },
+        { x: -7.6, r: 4.8, ph: -1.2 },
+        { x: -2.2, r: 5.5, ph: -0.5 },
+        { x: 3.2, r: 5.8, ph: 0.2 },
+      ];
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const sy = Math.sin(wp * 0.9 + seg.ph + t * 2.2) * (1.4 + (4 - i) * 0.85);
+        ctx.beginPath();
+        ctx.arc(seg.x, sy, seg.r, 0, Math.PI * 2);
+        fillStroke(ctx, '#3b82f6', lw * 0.9);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.arc(seg.x, sy, seg.r * 0.34, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // White ear-fins fluttering at sides of head
+      const finFlap = wag * 0.14;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(6.6, side * 4.4);
+        ctx.rotate(side * (-2.1 + finFlap));
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(7.4, -side * 2.2);
+        ctx.lineTo(5.0, side * 2.6);
+        ctx.closePath();
+        fillStroke(ctx, '#f8fafc', 1.5);
+        ctx.restore();
+      }
+
+      // Dragon head + white rounded snout + pearl
+      ctx.beginPath();
+      ctx.ellipse(8.2, 0, 6.2, 5.4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#3b82f6', lw);
+      ctx.beginPath();
+      ctx.ellipse(13.2, 0, 3.0, 2.8, 0, 0, Math.PI * 2);
+      fillStroke(ctx, '#f8fafc', 1.45);
+      ctx.beginPath();
+      ctx.arc(10.0, 0, 1.5, 0, Math.PI * 2);
+      fillStroke(ctx, '#e0f2fe', 1.1);
+      break;
+    }
+
+    default: {
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+      fillStroke(ctx, '#facc15', lw);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(5.5, -3.2, 1.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(5.5, 3.2, 1.3, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
 // ---------- Wild Spawn & Map Helpers ----------
+
+function getGridDimensions(mapGrid) {
+  if (!Array.isArray(mapGrid) || mapGrid.length === 0) {
+    return { hasGrid: false, w: 28, h: 18 };
+  }
+  const first = mapGrid[0];
+  const hasGrid = typeof first === 'string' || Array.isArray(first);
+  if (!hasGrid) return { hasGrid: false, w: 28, h: 18 };
+  const w = typeof first === 'string' ? first.length : (Array.isArray(first) ? first.length : 28);
+  return { hasGrid: true, w: Math.max(1, w), h: mapGrid.length };
+}
 
 function getTileRaw(mapGrid, tx, ty) {
   if (!Array.isArray(mapGrid) || mapGrid.length === 0) return null;
   if (ty < 0 || ty >= mapGrid.length) return null;
   const row = mapGrid[ty];
+  if (typeof row === 'string') {
+    if (tx < 0 || tx >= row.length) return null;
+    return row[tx];
+  }
   if (!Array.isArray(row) || tx < 0 || tx >= row.length) return null;
   return row[tx];
 }
@@ -1241,13 +1948,23 @@ function classifyTile(raw) {
   if (typeof raw === 'object') {
     const t = String(raw.type || raw.kind || raw.biome || '').toLowerCase();
     const isWater = Boolean(raw.isWater || /water|river|lake|isar|sea|ocean|pond/.test(t));
-    const isBuilding = Boolean(raw.isBuilding || /building|house|wall|roof|blocked/.test(t));
+    const isBuilding = Boolean(raw.isBuilding || /building|house|wall|roof|blocked|highway|bridge|subway/.test(t));
     const walkable = raw.walkable !== undefined ? Boolean(raw.walkable) : (!isWater && !isBuilding);
     return { walkable, isWater, isBuilding, biome: inferBiomeFromString(t) };
   }
-  const s = String(raw).toLowerCase();
-  if (/water|river|lake|isar|sea|ocean|pond|^w$/.test(s)) return { walkable: false, isWater: true, isBuilding: false, biome: 'water' };
-  if (/building|house|wall|roof|blocked|^b$|^#$/.test(s)) return { walkable: false, isWater: false, isBuilding: true, biome: 'street' };
+  const rawStr = String(raw);
+  if (rawStr === '.') return { walkable: true, isWater: false, isBuilding: false, biome: 'park' };
+  if (rawStr === ',') return { walkable: true, isWater: false, isBuilding: false, biome: 'beach' };
+  if (rawStr === '#') return { walkable: true, isWater: false, isBuilding: false, biome: 'street' };
+  if (rawStr === '~') return { walkable: false, isWater: true, isBuilding: false, biome: 'water' };
+  if (rawStr === 'H' || rawStr === '=' || rawStr === 'U') {
+    return { walkable: false, isWater: false, isBuilding: true, biome: 'street' };
+  }
+  const s = rawStr.toLowerCase();
+  if (/water|river|lake|isar|sea|ocean|pond|^w$|^~$/.test(s)) return { walkable: false, isWater: true, isBuilding: false, biome: 'water' };
+  if (/building|house|wall|roof|blocked|highway|bridge|subway|^b$|^h$|^u$|^=$/.test(s)) {
+    return { walkable: false, isWater: false, isBuilding: true, biome: 'street' };
+  }
   return { walkable: true, isWater: false, isBuilding: false, biome: inferBiomeFromString(s) };
 }
 
@@ -1270,9 +1987,33 @@ function isNearBuilding(wx, wy, buildings) {
     if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
     // If pixel-sized rect from block scenery, skip non-tile coordinates
     if (bx > 200 || by > 200) continue;
-    if (Math.hypot(wx - bx, wy - by) < 1.05) return true;
+    if (Math.hypot(wx - bx, wy - by) < 1.0) return true;
   }
   return false;
+}
+
+function isWorldPosWalkable(wx, wy, mapGrid, buildings, isWalkableFn = null) {
+  if (!Number.isFinite(wx) || !Number.isFinite(wy)) return false;
+  const { hasGrid, w, h } = getGridDimensions(mapGrid);
+  if (hasGrid) {
+    if (wx < 0.5 || wx >= w - 0.5 || wy < 0.5 || wy >= h - 0.5) return false;
+    const cell = classifyTile(getTileRaw(mapGrid, Math.floor(wx), Math.floor(wy)));
+    if (!cell.walkable || cell.isWater || cell.isBuilding) return false;
+  }
+  if (isNearBuilding(wx, wy, buildings)) return false;
+  if (typeof isWalkableFn === 'function' && !isWalkableFn(wx, wy)) return false;
+  return true;
+}
+
+function ensureWanderingFields(spawn) {
+  if (!spawn) return spawn;
+  if (!Number.isFinite(spawn.heading)) spawn.heading = Math.random() * Math.PI * 2 - Math.PI;
+  if (!Number.isFinite(spawn.walkPhase)) spawn.walkPhase = Math.random() * Math.PI * 2;
+  if (!Number.isFinite(spawn.speed) || spawn.speed <= 0) spawn.speed = 0.42 + Math.random() * 0.20;
+  if (!Number.isFinite(spawn.turnTimer)) spawn.turnTimer = 1.6 + Math.random() * 2.6;
+  if (!Number.isFinite(spawn.homeX)) spawn.homeX = spawn.wx;
+  if (!Number.isFinite(spawn.homeY)) spawn.homeY = spawn.wy;
+  return spawn;
 }
 
 function detectTileBiome(mapGrid, tx, ty, w, h) {
@@ -1309,42 +2050,7 @@ function pickPokemonForBiome(biome, existingIds) {
   return chosenPool[Math.floor(Math.random() * chosenPool.length)];
 }
 
-function createSpawnCandidate(mapGrid, buildings, existingSpawns) {
-  const hasGrid = Array.isArray(mapGrid) && mapGrid.length > 0 && Array.isArray(mapGrid[0]);
-  const h = hasGrid ? mapGrid.length : 18;
-  const w = hasGrid ? mapGrid[0].length : 28;
-  const existingIds = new Set((existingSpawns || []).map((s) => s.pokeId));
-
-  for (let attempt = 0; attempt < 90; attempt++) {
-    const tx = 1 + Math.floor(Math.random() * Math.max(1, w - 2));
-    const ty = 1 + Math.floor(Math.random() * Math.max(1, h - 2));
-    const cell = classifyTile(getTileRaw(mapGrid, tx, ty));
-    if (!cell.walkable || cell.isWater || cell.isBuilding) continue;
-
-    const wx = tx + 0.5 + (Math.random() - 0.5) * 0.36;
-    const wy = ty + 0.5 + (Math.random() - 0.5) * 0.36;
-    if (isNearBuilding(wx, wy, buildings)) continue;
-
-    const tooClose = (existingSpawns || []).some((s) => Math.hypot(s.wx - wx, s.wy - wy) < 2.6);
-    if (tooClose && attempt < 70) continue;
-
-    const biome = detectTileBiome(mapGrid, tx, ty, w, h);
-    const pokeId = pickPokemonForBiome(biome, existingIds);
-    return {
-      id: `wp_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
-      wx,
-      wy,
-      pokeId,
-      biome,
-      spawnedAt: Date.now(),
-    };
-  }
-
-  // Fallback safe walkable slot
-  const wx = 2.5 + Math.random() * Math.max(4, w - 5);
-  const wy = 2.5 + Math.random() * Math.max(4, h - 5);
-  const biome = ['park', 'water', 'forest', 'beach', 'night', 'street'][Math.floor(Math.random() * 6)];
-  const pokeId = pickPokemonForBiome(biome, existingIds);
+function makeSpawnObject(wx, wy, pokeId, biome) {
   return {
     id: `wp_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
     wx,
@@ -1352,33 +2058,162 @@ function createSpawnCandidate(mapGrid, buildings, existingSpawns) {
     pokeId,
     biome,
     spawnedAt: Date.now(),
+    heading: Math.random() * Math.PI * 2 - Math.PI,
+    walkPhase: Math.random() * Math.PI * 2,
+    speed: 0.42 + Math.random() * 0.20,
+    turnTimer: 1.6 + Math.random() * 2.6,
+    homeX: wx,
+    homeY: wy,
   };
 }
 
-export function ensureWildPokemonSpawns(gameState, mapGrid, buildings) {
+function createSpawnCandidate(mapGrid, buildings, existingSpawns, isWalkableFn = null) {
+  const { hasGrid, w, h } = getGridDimensions(mapGrid);
+  const existingIds = new Set((existingSpawns || []).map((s) => s.pokeId));
+
+  for (let attempt = 0; attempt < 180; attempt++) {
+    const tx = hasGrid ? 1 + Math.floor(Math.random() * Math.max(1, w - 2)) : 1 + Math.floor(Math.random() * Math.max(1, w - 2));
+    const ty = hasGrid ? 1 + Math.floor(Math.random() * Math.max(1, h - 2)) : 1 + Math.floor(Math.random() * Math.max(1, h - 2));
+    const raw = getTileRaw(mapGrid, tx, ty);
+    const cell = classifyTile(raw);
+    if (!cell.walkable || cell.isWater || cell.isBuilding) continue;
+
+    // Prefer park ('.') and sand (','); allow city road ('#') only if needed
+    if (attempt < 110 && raw === '#') continue;
+
+    const wx = tx + 0.5 + (Math.random() - 0.5) * 0.36;
+    const wy = ty + 0.5 + (Math.random() - 0.5) * 0.36;
+    if (isNearBuilding(wx, wy, buildings)) continue;
+    if (typeof isWalkableFn === 'function' && !isWalkableFn(wx, wy)) continue;
+
+    const tooClose = (existingSpawns || []).some((s) => Math.hypot(s.wx - wx, s.wy - wy) < 2.6);
+    if (tooClose && attempt < 140) continue;
+
+    const biome = detectTileBiome(mapGrid, tx, ty, w, h);
+    const pokeId = pickPokemonForBiome(biome, existingIds);
+    return makeSpawnObject(wx, wy, pokeId, biome);
+  }
+
+  // Deterministic scan fallback so we never spawn on water, highway, bridge, subway, or building
+  if (hasGrid) {
+    for (const allowRoad of [false, true]) {
+      for (let ty = 1; ty < h - 1; ty++) {
+        for (let tx = 1; tx < w - 1; tx++) {
+          const raw = getTileRaw(mapGrid, tx, ty);
+          const cell = classifyTile(raw);
+          if (!cell.walkable || cell.isWater || cell.isBuilding) continue;
+          if (!allowRoad && raw === '#') continue;
+          const wx = tx + 0.5;
+          const wy = ty + 0.5;
+          if (isNearBuilding(wx, wy, buildings)) continue;
+          if (typeof isWalkableFn === 'function' && !isWalkableFn(wx, wy)) continue;
+          const biome = detectTileBiome(mapGrid, tx, ty, w, h);
+          const pokeId = pickPokemonForBiome(biome, existingIds);
+          return makeSpawnObject(wx, wy, pokeId, biome);
+        }
+      }
+    }
+  }
+
+  // Last-resort fallback for empty/no-grid test maps
+  const wx = 2.5 + Math.random() * Math.max(4, w - 5);
+  const wy = 2.5 + Math.random() * Math.max(4, h - 5);
+  const biome = ['park', 'water', 'forest', 'beach', 'night', 'street'][Math.floor(Math.random() * 6)];
+  const pokeId = pickPokemonForBiome(biome, existingIds);
+  return makeSpawnObject(wx, wy, pokeId, biome);
+}
+
+export function ensureWildPokemonSpawns(gameState, mapGrid, buildings, isWalkableFn = null) {
   if (!gameState || typeof gameState !== 'object') return [];
   if (!Array.isArray(gameState.wildPokemonSpawns)) {
     gameState.wildPokemonSpawns = [];
   }
-  gameState.wildPokemonSpawns = gameState.wildPokemonSpawns.filter(
-    (s) => s && POKEMON_CATALOG[s.pokeId] && Number.isFinite(s.wx) && Number.isFinite(s.wy)
-  );
+  gameState.wildPokemonSpawns = gameState.wildPokemonSpawns.filter((s) => {
+    if (!s || !POKEMON_CATALOG[s.pokeId] || !Number.isFinite(s.wx) || !Number.isFinite(s.wy)) return false;
+    if (!isWorldPosWalkable(s.wx, s.wy, mapGrid, buildings, isWalkableFn)) return false;
+    ensureWanderingFields(s);
+    return true;
+  });
   while (gameState.wildPokemonSpawns.length < TARGET_WILD_COUNT) {
     gameState.wildPokemonSpawns.push(
-      createSpawnCandidate(mapGrid, buildings, gameState.wildPokemonSpawns)
+      createSpawnCandidate(mapGrid, buildings, gameState.wildPokemonSpawns, isWalkableFn)
     );
   }
   return gameState.wildPokemonSpawns;
 }
 
-export function respawnWildPokemon(gameState, spawnId, mapGrid, buildings) {
+export function respawnWildPokemon(gameState, spawnId, mapGrid, buildings, isWalkableFn = null) {
   if (!gameState || typeof gameState !== 'object') return null;
   if (!Array.isArray(gameState.wildPokemonSpawns)) gameState.wildPokemonSpawns = [];
   const idx = gameState.wildPokemonSpawns.findIndex((s) => s && s.id === spawnId);
   if (idx >= 0) gameState.wildPokemonSpawns.splice(idx, 1);
-  const fresh = createSpawnCandidate(mapGrid, buildings, gameState.wildPokemonSpawns);
+  const fresh = createSpawnCandidate(mapGrid, buildings, gameState.wildPokemonSpawns, isWalkableFn);
   gameState.wildPokemonSpawns.push(fresh);
   return fresh;
+}
+
+export function stepWildPokemon(gameState, dt, mapGrid, buildings, isWalkableFn = null) {
+  const spawns = gameState?.wildPokemonSpawns;
+  if (!Array.isArray(spawns) || spawns.length === 0) return;
+  const stepDt = Math.min(0.05, Math.max(0, Number(dt) || 0));
+  if (stepDt <= 0) return;
+
+  const pl = gameState.players?.[gameState.activePlayerIndex];
+  const plX = pl ? (Number.isFinite(pl.wx) ? pl.wx : (Number.isFinite(pl.x) ? pl.x + 0.5 : NaN)) : NaN;
+  const plY = pl ? (Number.isFinite(pl.wy) ? pl.wy : (Number.isFinite(pl.y) ? pl.y + 0.5 : NaN)) : NaN;
+  const hasPlayer = Number.isFinite(plX) && Number.isFinite(plY);
+
+  for (let i = 0; i < spawns.length; i++) {
+    const sp = spawns[i];
+    if (!sp || !POKEMON_CATALOG[sp.pokeId] || !Number.isFinite(sp.wx) || !Number.isFinite(sp.wy)) continue;
+    ensureWanderingFields(sp);
+
+    sp.turnTimer -= stepDt;
+    const distToPlayer = hasPlayer ? Math.hypot(sp.wx - plX, sp.wy - plY) : Infinity;
+    const distToHome = Math.hypot(sp.wx - sp.homeX, sp.wy - sp.homeY);
+
+    let speedMult = 1.0;
+    if (distToPlayer < 2.4 && distToPlayer > 0.001) {
+      // Playful slight evasion drift away from player (soft turn, still easily catchable on foot)
+      const awayAngle = Math.atan2(sp.wy - plY, sp.wx - plX);
+      sp.heading = lerpAngle(sp.heading, awayAngle, Math.min(1, stepDt * 3.0));
+      speedMult = 1.18;
+      if (sp.turnTimer < 0.35) sp.turnTimer = 0.55;
+    } else if (distToHome > 7.0) {
+      // Softly pull back toward (homeX, homeY)
+      const homeAngle = Math.atan2(sp.homeY - sp.wy, sp.homeX - sp.wx);
+      sp.heading = lerpAngle(sp.heading, homeAngle, Math.min(1, stepDt * 2.1));
+    } else if (sp.turnTimer <= 0) {
+      // Natural wander direction change
+      sp.heading = normalizeAngle(sp.heading + (Math.random() - 0.5) * 1.9);
+      sp.turnTimer = 1.6 + Math.random() * 2.6;
+    }
+
+    const moveDist = sp.speed * speedMult * stepDt;
+    const nx = sp.wx + Math.cos(sp.heading) * moveDist;
+    const ny = sp.wy + Math.sin(sp.heading) * moveDist;
+
+    if (isWorldPosWalkable(nx, ny, mapGrid, buildings, isWalkableFn)) {
+      sp.wx = nx;
+      sp.wy = ny;
+    } else {
+      // Blocked: steer smoothly away and reset turnTimer briefly
+      const steerDir = i % 2 === 0 ? 1 : -1;
+      const altHeading = normalizeAngle(sp.heading + steerDir * (1.35 + Math.random() * 0.9));
+      const ax = sp.wx + Math.cos(altHeading) * moveDist;
+      const ay = sp.wy + Math.sin(altHeading) * moveDist;
+      if (isWorldPosWalkable(ax, ay, mapGrid, buildings, isWalkableFn)) {
+        sp.heading = altHeading;
+        sp.wx = ax;
+        sp.wy = ay;
+      } else {
+        sp.heading = normalizeAngle(sp.heading + Math.PI * 0.72 * steerDir);
+      }
+      sp.turnTimer = 0.45 + Math.random() * 0.6;
+    }
+
+    sp.walkPhase += sp.speed * stepDt * 10.5;
+  }
 }
 
 export function findNearbyWildPokemon(gameState, player, radius = 1.45) {
@@ -1425,40 +2260,49 @@ export function drawWildPokemonOnMap(ctx, gameState, timeSec, camX, camY, camSca
     }
 
     const meta = getBiomeMeta(sp.biome);
-    const pulse = 20 + Math.sin((timeSec || 0) * 3.8 + i * 1.1) * 3.5;
+    const pulse = 18.5 + Math.sin((timeSec || 0) * 3.8 + i * 1.1) * 2.8;
 
-    // Pulsing biome aura ring
+    // Subtle pulsing biome aura ring underneath
     ctx.beginPath();
-    ctx.arc(px, py + 2, pulse, 0, Math.PI * 2);
+    ctx.arc(px, py, pulse, 0, Math.PI * 2);
     ctx.fillStyle = meta.ring;
     ctx.fill();
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.0;
     ctx.strokeStyle = meta.color;
     ctx.stroke();
 
-    // Pokémon sprite
-    drawPokemonSprite(ctx, sp.pokeId, px, py - 4, 34, timeSec || 0);
+    // True top-down walking Pokémon body
+    drawTopDownPokemonBody(ctx, sp.pokeId, px, py, sp.heading || 0, sp.walkPhase || 0, timeSec || 0, 0.92);
 
-    // Tiny crisp Pokéball indicator badge on top-right
-    const bx = px + 14;
-    const by = py - 18 + Math.sin((timeSec || 0) * 5 + i) * 1.6;
-    ctx.beginPath(); ctx.arc(bx, by, 6.2, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.7);
-    ctx.beginPath(); ctx.arc(bx, by, 5.4, Math.PI, 0); ctx.fillStyle = '#ef4444'; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(bx - 6.0, by); ctx.lineTo(bx + 6.0, by);
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.beginPath(); ctx.arc(bx, by, 2.0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.2);
-
-    // Tiny name pill only when zoomed in enough
+    // Tiny Pokéball indicator pill & #090d16-outlined nametag pill only when zoomed in
     if (scale >= 0.72) {
-      ctx.font = '800 9.5px "Inter", system-ui, sans-serif';
+      const bx = px + 14;
+      const by = py - 15 + Math.sin((timeSec || 0) * 5 + i) * 1.2;
+      ctx.beginPath(); ctx.arc(bx, by, 5.4, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.6);
+      ctx.beginPath(); ctx.arc(bx, by, 4.7, Math.PI, 0); ctx.fillStyle = '#ef4444'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx - 5.2, by); ctx.lineTo(bx + 5.2, by);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(bx, by, 1.7, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.1);
+
+      const fontSize = Math.max(8.5, Math.min(11.0, 9.5 + (scale - 1) * 1.0));
+      ctx.font = `800 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
       const label = def.name;
-      const tw = Math.ceil(ctx.measureText(label).width) + 10;
-      drawRoundRect(ctx, px - tw * 0.5, py + 15, tw, 14, 5);
-      fillStroke(ctx, 'rgba(255,255,255,0.94)', 1.5);
-      ctx.fillStyle = INK;
+      const tw = Math.max(30, ctx.measureText(label).width + 12);
+      const pillH = Math.round(fontSize + 6);
+      const nx = px - tw * 0.5;
+      const ny = py - 27 - pillH * 0.5;
+
+      drawRoundRect(ctx, nx, ny, tw, pillH, 6);
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.90)';
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, px, py + 22.3);
+      ctx.fillText(label, px, ny + pillH * 0.5 + 0.5);
     }
   }
   ctx.restore();
@@ -1474,15 +2318,24 @@ export function drawOverworldBuddyPokemon(ctx, player, timeSec, tileSize = DEFAU
   const heading = Number.isFinite(player.heading) ? player.heading : 0;
   const followDist = 34;
   const bx = px - Math.cos(heading) * followDist;
-  const by = py - Math.sin(heading) * followDist + 4;
+  const by = py - Math.sin(heading) * followDist;
 
   ctx.save();
-  // Soft buddy halo
+  // Soft buddy halo underneath
   ctx.beginPath();
-  ctx.ellipse(bx, by + 9, 13, 6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+  ctx.arc(bx, by, 13.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
   ctx.fill();
-  drawPokemonSprite(ctx, buddyId, bx, by, 26, timeSec || 0);
+  drawTopDownPokemonBody(
+    ctx,
+    buddyId,
+    bx,
+    by,
+    heading,
+    Number.isFinite(player.walkPhase) ? player.walkPhase : (timeSec || 0) * 6,
+    timeSec || 0,
+    0.76
+  );
   ctx.restore();
 }
 
@@ -1567,14 +2420,14 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
 
   const detectGridCols = () => {
     const cards = Array.from(body.querySelectorAll('[data-poke-toggle]'));
-    if (cards.length < 2 || typeof cards[0].getBoundingClientRect !== 'function') return 4;
+    if (cards.length < 2 || typeof cards[0].getBoundingClientRect !== 'function') return 7;
     const firstTop = cards[0].getBoundingClientRect().top;
     let cols = 0;
     for (let i = 0; i < cards.length; i++) {
       if (Math.abs(cards[i].getBoundingClientRect().top - firstTop) <= 8) cols++;
       else break;
     }
-    return cols > 0 ? cols : 4;
+    return cols > 0 ? cols : 7;
   };
 
   const syncCardFocus = (shouldScroll = false) => {
@@ -1665,24 +2518,37 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
         <button type="button" data-poke-toggle="${id}" class="${isFocused ? 'kb-focus' : ''}" ${owned ? '' : 'disabled'}
-          style="display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 6px; border-radius:12px; text-align:center;
+          style="min-height:136px; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:space-between; position:relative; gap:3px; padding:18px 6px 8px; border-radius:12px; text-align:center;
           border:${isActive ? '3px' : '2.5px'} solid ${owned ? INK : '#94a3b8'};
           background:${isActive ? '#fef08a' : owned ? '#ffffff' : '#f1f5f9'};
           outline:${isFocused ? KB_FOCUS_OUTLINE : 'none'};
           box-shadow:${isFocused ? KB_FOCUS_SHADOW : owned ? `2.5px 2.5px 0 ${INK}` : 'none'};
           cursor:${owned ? 'pointer' : 'default'}; color:${INK};">
-          <div style="position:relative; width:62px; height:58px; display:flex; align-items:center; justify-content:center;">
-            <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:58px;"></canvas>
-            ${isActive ? `<span style="position:absolute; top:-2px; right:-4px; background:#16a34a; color:#fff; border:1.5px solid ${INK}; border-radius:999px; font-size:9.5px; font-weight:900; padding:1px 5px;">AKTIV</span>` : ''}
+          <span style="position:absolute; top:5px; left:6px; font-size:9.5px; font-weight:900; color:#475569; line-height:1;">${p.dexNo || ''}</span>
+          ${isActive ? `<span style="position:absolute; top:4px; right:5px; background:#16a34a; color:#fff; border:1.5px solid ${INK}; border-radius:999px; font-size:8.5px; font-weight:900; padding:1px 4px; line-height:1.1;">AKTIV</span>` : ''}
+          <div style="width:62px; height:56px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:56px;"></canvas>
           </div>
-          <div style="font-weight:900; font-size:12.5px; line-height:1.1;">${owned ? `${p.emoji} ${p.name}` : '???'}</div>
-          <div style="font-size:10px; font-weight:800; color:${owned ? '#334155' : '#64748b'};">${owned ? p.type : biomeLabels}</div>
-          ${owned ? `<div style="font-size:9.5px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700;">${p.moveName}</div>` : `<div style="font-size:9.5px; color:#64748b;">${p.rarity}</div>`}
+          <div style="font-weight:900; font-size:12px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${p.name}` : '???'}</div>
+          <div style="font-size:10px; font-weight:800; color:${owned ? '#334155' : '#64748b'}; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${owned ? p.type : biomeLabels}">${owned ? p.type : biomeLabels}</div>
+          ${owned ? `<div style="font-size:9.5px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.moveName}</div>` : `<div style="font-size:9.5px; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.rarity}</div>`}
         </button>
       `;
     }).join('');
 
     body.innerHTML = `
+      <style>
+        .plf-pokedex-grid {
+          display: grid;
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 8px;
+        }
+        @media (max-width: 760px) {
+          .plf-pokedex-grid {
+            grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+          }
+        }
+      </style>
       <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
         <div style="font-weight:900; font-size:13.5px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle · 🍓 ${player.pokeballs.berry} Himmihbeeren</div>
         <div style="font-weight:900; font-size:13px; background:#fde047; border:2px solid ${INK}; border-radius:999px; padding:2px 10px;">Pokédex: ${player.pokemonBox.length} / ${POKEMON_ORDER.length} gefangen</div>
@@ -1691,7 +2557,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         ${teamSlotsHtml}
       </div>
       ${statusMsg ? `<div style="font-size:12.5px; font-weight:900; padding:6px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${statusMsg}</div>` : ''}
-      <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px;">
+      <div class="plf-pokedex-grid" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px;">
         ${gridHtml}
       </div>
       <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:2px;">

@@ -4,6 +4,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const CW = 800;
 const CH = 460;
@@ -72,6 +73,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     let pokeCd = 0;
     let pokeUseIdx = 0;
     let pokeFlash = null;
+    let readyOverlay = null;
 
     const makeFighter = (id, name, x, z, facing, color, shirt, portraitKey, isAi) => ({
       id,
@@ -142,7 +144,9 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px 14px; gap:8px;">
-        <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        <div id="lf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        </div>
         <div id="lf-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fbbf24;"></div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center;">
           <button class="btn" id="lf-btn-atk" style="padding:6px 11px; font-size:12.5px;">🥊 Kombo</button>
@@ -154,6 +158,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       </div>
     `;
 
+    const stageEl = container.querySelector('#lf-stage');
     const canvas = container.querySelector('#lf-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -163,6 +168,22 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
 
     const elTimer = container.querySelector('#lf-timer');
     const elMode = container.querySelector('#lf-mode-btn');
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: isOktoberfest ? 'Wiesn-Keilerei' : 'McFit Arena 2.5D',
+      badge: twoPlayer ? '2P DUELL' : '1P vs. KI',
+      playerColor: '#f59e0b',
+      playerLabel: 'DU BIST LINKS (Dein Kämpfer)',
+      accentColor: '#fb7185',
+      controls: [
+        `P1: ${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)} bewegen`,
+        `Kombo: ${formatKeyLabel(kbInit.p1.attack)} · Sprung: ${formatKeyLabel(kbInit.p1.jump)} · Block: ${formatKeyLabel(kbInit.p1.block)}`,
+        `Spezial (35 MP): ${formatKeyLabel(kbInit.p1.special)}`,
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     const imgP1 = new Image();
     const imgP2 = new Image();
@@ -306,6 +327,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     function finishMatch(p1Won) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       bannerText = p1Won ? `🏆 ${p1.name.toUpperCase()} SIEGT!!` : `💥 ${p2.name.toUpperCase()} SIEGT!!`;
       bannerTimer = 2.0;
       const summary = p1Won ? 'K.O.-Sieg in der Little Fighter 2.5D-Arena!' : 'Niederlage in der Little Fighter 2.5D-Arena!';
@@ -417,6 +439,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         completeOnce();
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       if (e.code === 'F2') {
         e.preventDefault();
         elMode?.click();
@@ -785,7 +808,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
         hitStop -= rawDt;
       } else {
         const dt = rawDt;
-        if (!finished) {
+        if (!finished && !readyOverlay?.isWaiting()) {
           roundTimer -= dt;
           if (roundTimer <= 0) {
             roundTimer = 0;
@@ -1097,6 +1120,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -1108,6 +1132,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
 
     window.__PLF_LF_STATE__ = () => ({
       finished,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#lf-exit-btn')),
       hasPokeAssist: activePokeIds.length > 0,
       pokeUsesLeft: pokeUses,

@@ -1,6 +1,8 @@
 // Project Love Fighter v1.5 – Retro Pop-Art „Loopz / Pipe Dream“ Minigame
 // Placed at Christiane (Heidelberg: Espresso-Rohrpost) & Monika (Hunding: Tee- & Tupper-Rohrpost)
 
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
+
 const COLS = 9;
 const ROWS = 7;
 const CELL = 64;
@@ -113,6 +115,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
     let sparks = [];
     let cursorC = 2;
     let cursorR = 3;
+    let readyOverlay = null;
 
     // Grid cells: { pipe: string|null, blocked: bool, visitedDirs: Set<number>, isStart?:bool, isGoal?:bool }
     const grid = Array.from({ length: ROWS }, () =>
@@ -168,11 +171,14 @@ export function launchPipeDream(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:8px 12px; align-items:center; background:#090d16; gap:8px;">
-        <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        <div id="pd-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
+        </div>
         <div id="pd-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid ${theme.accent};"></div>
       </div>
     `;
 
+    const stageEl = container.querySelector('#pd-stage');
     const canvas = container.querySelector('#pd-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -190,6 +196,22 @@ export function launchPipeDream(container, options, deps, onFinish) {
     const imgHost = new Image();
     if (portraits?.[theme.portraitKey]) imgHost.src = portraits[theme.portraitKey];
 
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: isMonika ? 'Tee-Rohrpost' : 'Espresso-Rohrpost',
+      badge: '16s BAUVORSPRUNG',
+      playerColor: '#38bdf8',
+      playerLabel: 'START-VENTIL: LINKS (Wasser / Espresso)',
+      accentColor: '#38bdf8',
+      controls: [
+        'Klick / SPACE: Rohr aus der Warteschlange setzen',
+        'WASD / Pfeiltasten: Cursor bewegen',
+        '[F] Turbo-Fluss starten',
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
+
     function spawnSparks(x, y, color, count = 14) {
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -199,7 +221,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
     }
 
     function placePipe(c, r) {
-      if (finished) return;
+      if (finished || readyOverlay?.isWaiting()) return;
       if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
       const cell = grid[r][c];
       if (cell.blocked || cell.isStart || cell.isGoal) {
@@ -234,6 +256,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
     function finishGame(won, reason) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       leakMsg = reason;
       finishPayload = {
         won,
@@ -654,6 +677,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
         }
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       if (k === 'arrowleft' || k === 'a') cursorC = Math.max(0, cursorC - 1);
       else if (k === 'arrowright' || k === 'd') cursorC = Math.min(COLS - 1, cursorC + 1);
       else if (k === 'arrowup' || k === 'w') cursorR = Math.max(0, cursorR - 1);
@@ -683,7 +707,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
       if (destroyed) return;
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
-      if (!finished) advanceFlow(dt);
+      if (!finished && !readyOverlay?.isWaiting()) advanceFlow(dt);
       steamPuffs.forEach((s) => { s.y += s.vy * dt; s.r += 5 * dt; s.life -= dt; });
       steamPuffs = steamPuffs.filter((s) => s.life > 0);
       sparks.forEach((s) => { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 170 * dt; s.life -= dt; });
@@ -697,6 +721,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -715,6 +740,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
       cursorC,
       cursorR,
       finished,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#pd-exit-btn')),
       forceFinish: (w = true) => finishGame(w, w ? 'Test-Rohrpost geschafft!' : 'Test-Rohrbruch!'),
     });

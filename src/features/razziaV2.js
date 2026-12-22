@@ -4,6 +4,7 @@
 // Phase 2: SEK-Durchsuchung (ray-clipped flashlight cones, Obermeier distraction)
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const INK = '#090d16';
 const CW = 820;
@@ -498,11 +499,12 @@ export function launchRazziaV2(
       </div>
       <button type="button" id="rz-v2-action-btn" style="padding:6px 13px; border-radius:9px; border:2.5px solid ${INK}; box-shadow:2.5px 2.5px 0 ${INK}; background:#10b981; color:#fff; font-size:12.5px; font-weight:900; cursor:pointer; white-space:nowrap;">🚪 Bereit für SEK [R]</button>
     </div>
-    <div style="position:relative; width:100%; border:3.5px solid ${INK}; border-radius:14px; overflow:hidden; box-shadow:4px 4px 0 ${INK}; background:#182032;">
+    <div id="rz-v2-stage" style="position:relative; width:100%; border:3.5px solid ${INK}; border-radius:14px; overflow:hidden; box-shadow:4px 4px 0 ${INK}; background:#182032;">
       <canvas id="rz-v2-canvas" width="${CW}" height="${CH}" style="display:block; width:100%; height:auto; aspect-ratio:${CW} / ${CH}; cursor:pointer;"></canvas>
     </div>
   `;
 
+  const stageWrapEl = stageEl.querySelector('#rz-v2-stage');
   const phaseEl = stageEl.querySelector('#rz-v2-phase');
   const timerEl = stageEl.querySelector('#rz-v2-timer');
   const countEl = stageEl.querySelector('#rz-v2-count');
@@ -518,6 +520,22 @@ export function launchRazziaV2(
   canvas.width = Math.round(CW * dpr);
   canvas.height = Math.round(CH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  let readyOverlay = mountReadyOverlay(stageWrapEl, {
+    title: 'Dachgeschoss-Razzia 2.0',
+    badge: isPanicRaid ? 'NOTFALL-RAZZIA' : '2 PHASEN · VERSTECKEN',
+    playerColor: '#fbbf24',
+    playerLabel: 'DEINE FIGUR IN DER WOHNUNG',
+    accentColor: '#ef4444',
+    controls: [
+      'WASD / Pfeiltasten oder Klick: Laufen',
+      '[E] / [SPACE]: Verstecken & Kaffee-Tarnung',
+      '[R]: Bereit für SEK-Durchsuchung',
+    ],
+    onStart: () => {
+      lastTs = performance.now();
+    },
+  });
 
   const syncHud = () => {
     if (phase === 'scramble') {
@@ -863,6 +881,7 @@ export function launchRazziaV2(
 
   function endGame(forcedWon = null) {
     if (finished) return;
+    readyOverlay?.destroy();
     if (forcedWon === true) {
       autoStashRemainingSafely();
       detectionMeter = Math.min(detectionMeter, 42);
@@ -931,6 +950,22 @@ export function launchRazziaV2(
       return;
     }
     const k = e.key;
+    if (k === 'Escape' && !hasHostAbort) {
+      e.preventDefault();
+      finishOnce({
+        escapedClean: false,
+        hiddenCount,
+        totalItems,
+        loveBonus: 0,
+        penaltyCash: 0,
+        hpDamage: 0,
+        decoyActive,
+        rollkuecheTipped,
+        cancelled: true,
+      });
+      return;
+    }
+    if (readyOverlay?.isWaiting()) return;
     const lower = k.toLowerCase();
     if (
       lower === 'w' ||
@@ -957,20 +992,6 @@ export function launchRazziaV2(
       if (!e.repeat) enterPhase2();
       return;
     }
-    if (k === 'Escape' && !hasHostAbort) {
-      e.preventDefault();
-      finishOnce({
-        escapedClean: false,
-        hiddenCount,
-        totalItems,
-        loveBonus: 0,
-        penaltyCash: 0,
-        hpDamage: 0,
-        decoyActive,
-        rollkuecheTipped,
-        cancelled: true,
-      });
-    }
   };
 
   const onKeyUp = (e) => {
@@ -988,7 +1009,7 @@ export function launchRazziaV2(
   };
 
   const onCanvasPointerDown = (e) => {
-    if (finished) return;
+    if (finished || readyOverlay?.isWaiting()) return;
     const pt = canvasCoordsFromEvent(e);
 
     // Check click on Coffee station
@@ -1050,7 +1071,7 @@ export function launchRazziaV2(
   };
 
   const onActionBtnClick = () => {
-    if (finished) return;
+    if (finished || readyOverlay?.isWaiting()) return;
     if (phase === 'scramble') {
       enterPhase2();
     } else if (phase === 'search') {
@@ -1075,11 +1096,13 @@ export function launchRazziaV2(
     officersCount: officers.length,
     detectionMeter: Math.round(detectionMeter),
     finished,
+    readyWaiting: Boolean(readyOverlay?.isWaiting()),
     hasExitBtn: Boolean(container.querySelector('[data-plf-finish-exit="1"]')),
   });
 
   const forcePhase2Hook = () => {
     if (finished) return;
+    if (readyOverlay?.isWaiting()) readyOverlay.dismiss();
     autoStashRemainingSafely();
     if (phase === 'scramble') enterPhase2();
     else syncHud();
@@ -1339,7 +1362,7 @@ export function launchRazziaV2(
       if (n.ttl <= 0) notices.splice(i, 1);
     }
 
-    if (finished) return;
+    if (finished || readyOverlay?.isWaiting()) return;
 
     updatePlayer(dt);
 
@@ -2435,6 +2458,7 @@ export function launchRazziaV2(
     if (cleanedUp) return;
     cleanedUp = true;
     finished = true;
+    readyOverlay?.destroy();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;

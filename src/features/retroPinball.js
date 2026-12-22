@@ -3,6 +3,8 @@
 // + coiled steel plunger + glowing slingshots (56px flipper clearance + anti-stuck watchdog!)
 // + Space-Cadet blue dot-matrix LED backglass console!
 
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
+
 const CW = 900;
 const CH = 580;
 const PF_W = 556; // Left playfield width
@@ -15,7 +17,7 @@ const GRAVITY = 690;
 const SCENARIOS = {
   mediamarkt_8bit: {
     id: 'mediamarkt_8bit',
-    title: '🕹️ MEDIAMARKT-RABATT-FLIPPER: KNACK GAMER-CHRIS’ REKORD!',
+    title: '🕹️ MEDIAMARKT-RABATT-FLIPPER: KNACK CHRIS’ REKORD!',
     subtitle: 'Retro Arcade-Cabinet · L-O-V-E Multiball & Cosmic Ramp',
     targetScore: 22000,
     accent: '#22d3ee',
@@ -29,7 +31,7 @@ const SCENARIOS = {
     dropLetters: ['L', 'O', 'V', 'E'],
     jackpotLabel: '8-BIT JACKPOT',
     npcPortrait: 'gamerChris',
-    npcName: 'Gamer-Chris',
+    npcName: 'Chris (Gaming)',
     ledColor: '#38bdf8',
   },
   gleis44_techno: {
@@ -48,7 +50,7 @@ const SCENARIOS = {
     dropLetters: ['D', 'R', 'O', 'P'],
     jackpotLabel: 'BASS JACKPOT',
     npcPortrait: 'jakl',
-    npcName: 'DJ Jakl',
+    npcName: 'Jakl',
     ledColor: '#a78bfa',
   },
   wiesn_spielhalle: {
@@ -130,6 +132,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     let prevFlipR = flipR;
     let slingFlashL = 0;
     let slingFlashR = 0;
+    let readyOverlay = null;
 
     let balls = [];
     let particles = [];
@@ -214,7 +217,9 @@ export function launchRetroPinball(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:8px; background:#020617; align-items:center; gap:6px;">
-        <canvas id="pb-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; aspect-ratio:${CW} / ${CH}; border:3px solid #475569; border-radius:10px;"></canvas>
+        <div id="pb-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="pb-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; aspect-ratio:${CW} / ${CH}; border:3px solid #475569; border-radius:10px;"></canvas>
+        </div>
         <div id="pb-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #fde047;"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
           <button id="pb-btn-l" class="btn" style="padding:5px 14px; font-size:12.5px;">◀ Links [A / ←]</button>
@@ -225,6 +230,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       </div>
     `;
 
+    const stageEl = container.querySelector('#pb-stage');
     const canvas = container.querySelector('#pb-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -236,6 +242,22 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     let endTimerId = 0;
     let finishPayload = null;
     let cleanedUp = false;
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Space Pinball',
+      badge: '3 KUGELN · MULTIBALL',
+      playerColor: '#38bdf8',
+      playerLabel: 'SILBERKUGEL RECHTS IM ABSCHUSS',
+      accentColor: '#38bdf8',
+      controls: [
+        'SPACE / ↓ halten & loslassen: Plunger abschießen',
+        'A / ← & D / →: Flipperfinger · W / ↑: Nudge',
+        `Ziel: ${targetScore.toLocaleString('de-DE')} Punkte`,
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     function addScore(pts, x, y, color = '#fde047', msg = null) {
       const gained = Math.round(pts * multiplier);
@@ -313,6 +335,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     function finishGame() {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       const won = score >= targetScore;
       finishPayload = { won, score, maxCombo, jackpotsHit };
       ledTicker = won ? 'HIGHSCORE BEATEN!!' : 'GAME OVER';
@@ -1072,13 +1095,13 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       if (destroyed) return;
       const dt = Math.min(0.035, (now - lastT) / 1000);
       lastT = now;
-      if (!finished) updatePhysics(dt);
+      if (!finished && !readyOverlay?.isWaiting()) updatePhysics(dt);
       render(now);
       rafId = requestAnimationFrame(loop);
     }
 
     const doNudge = () => {
-      if (tiltTimer > 0) return;
+      if (readyOverlay?.isWaiting() || tiltTimer > 0) return;
       shake = 6;
       nudgeCount++;
       balls.forEach((b) => { if (!b.inLane) { b.vx += (Math.random() - 0.5) * 210; b.vy -= 140; } });
@@ -1097,6 +1120,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
         }
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       if (k === 'a' || k === 'arrowleft' || e.code === 'ShiftLeft') leftHeld = true;
       if (k === 'd' || k === 'arrowright' || e.code === 'ShiftRight') rightHeld = true;
       if (k === ' ' || k === 'arrowdown') plungerHeld = true;
@@ -1107,7 +1131,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       if (k === 'a' || k === 'arrowleft' || e.code === 'ShiftLeft') leftHeld = false;
       if (k === 'd' || k === 'arrowright' || e.code === 'ShiftRight') rightHeld = false;
       if (k === ' ' || k === 'arrowdown') {
-        if (plungerHeld) { plungerHeld = false; launchPlunger(); }
+        if (plungerHeld) { plungerHeld = false; if (!readyOverlay?.isWaiting()) launchPlunger(); }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1133,6 +1157,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -1157,9 +1182,11 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       jackpotsHit,
       missionRing,
       finished,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#pb-exit-btn')),
       forceFinish: () => finishGame(),
       testDropSideBall: (side = 'left') => {
+        if (readyOverlay?.isWaiting()) readyOverlay.dismiss();
         const testBall = {
           x: side === 'left' ? 70 : 460,
           y: 410,

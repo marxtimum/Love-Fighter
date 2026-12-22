@@ -2,6 +2,7 @@
 // Replaces the planned SmackDown vs. Raw entry at McFit / Park-Arena
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const COLS = 15;
 const ROWS = 11;
@@ -49,6 +50,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
     let bombs = [];
     let flames = [];
     let powerups = [];
+    let readyOverlay = null;
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     // 0 = grass, 1 = stone wall, 2 = destructible hedge/crate
@@ -125,14 +127,33 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; gap:6px; background:#0a0f1a;">
-        <canvas id="ds-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
+        <div id="ds-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="ds-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
+        </div>
         <div id="ds-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #22c55e;"></div>
         <div id="ds-kb-hint" style="font-size:12px; color:#bbf7d0;"></div>
       </div>
     `;
+    const stageEl = container.querySelector('#ds-stage');
     const canvas = container.querySelector('#ds-canvas');
     const ctx = canvas.getContext('2d');
     const elStatus = container.querySelector('#ds-status');
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Spind-Chaos im McFit',
+      badge: '1P vs. KI-BOMBER [M]',
+      playerColor: '#fbbf24',
+      playerLabel: 'DU BIST P1 (Oben links)',
+      accentColor: '#fbbf24',
+      controls: [
+        `P1: ${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)} + ${formatKeyLabel(kbInit.p1.bomb)} Bombe`,
+        twoPlayer ? `P2: ${formatKeyLabel(kbInit.p2.up)}${formatKeyLabel(kbInit.p2.left)}${formatKeyLabel(kbInit.p2.down)}${formatKeyLabel(kbInit.p2.right)} + ${formatKeyLabel(kbInit.p2.bomb)}` : 'KI-Bomber Benni startet unten rechts',
+        '[M] 1P vs. KI / 2P Duell wechseln',
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     const tileBlocked = (c, r) => c < 0 || r < 0 || c >= COLS || r >= ROWS || grid[r][c] !== 0;
 
@@ -190,6 +211,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
     function finish(won, msg) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       finishPayload = { won, summary: msg };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
       if (elEndBar) {
@@ -254,6 +276,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
         completeOnce();
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       keys.add(k);
       const kb = getGameBindings('dstroy');
       if (k === kb.p1.bomb) placeBomb(players[0]);
@@ -489,7 +512,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
-      if (!finished) {
+      if (!finished && !readyOverlay?.isWaiting()) {
         if (freezeTimer > 0) freezeTimer -= dt;
         players.forEach((pl) => {
           if (pl.invuln > 0) pl.invuln -= dt;
@@ -754,6 +777,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -768,6 +792,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       twoPlayer,
       playerCount: players.length,
       hasAiBomber: Boolean(aiBomber),
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#ds-exit-btn')),
       forceFinish: (w = true) => finish(w, 'Test-Ende'),
     });

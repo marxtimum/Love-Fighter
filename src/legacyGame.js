@@ -67,6 +67,7 @@ import {
   getPlayerBuddyPerks,
   drawPokemonSprite,
   ensureWildPokemonSpawns,
+  stepWildPokemon,
   respawnWildPokemon,
   findNearbyWildPokemon,
   drawWildPokemonOnMap,
@@ -85,6 +86,8 @@ import {
 } from './features/microChallengeThemes.js';
 import { launchPokemonCatchMini } from './features/pokemonCatchMini.js';
 import { launchPokemonDuelMini } from './features/pokemonDuelMini.js';
+import { launchNeonRaveTripV2 } from './features/neonRaveTripV2.js';
+import { mountReadyOverlay } from './ui/readyOverlay.js';
 import {
   OUTFIT_CATALOG,
   ensureWardrobeState,
@@ -1211,7 +1214,7 @@ var z = [
     },
     {
       id: `autohaus`,
-      name: `Autohaus, Tuning & Schrauberhalle „Schmieriger Siggi“`,
+      name: `Autohaus, Tuning & Schrauberhalle „Siggi“`,
       shortLabel: `Autohaus`,
       emoji: `🏎️`,
       district: `Landsberger Straße`,
@@ -1220,7 +1223,7 @@ var z = [
       tileY: 6,
       roofColor: `#eab308`,
       accentColor: `#0f172a`,
-      npcName: `Schmieriger Siggi`,
+      npcName: `Siggi`,
       npcPortrait: `siggi`,
       bribeCost: 890,
       bribable: !0,
@@ -1472,7 +1475,7 @@ var z = [
       tileY: 6,
       roofColor: `#0891b2`,
       accentColor: `#a5f3fc`,
-      npcName: `Soso, Jakl & Techno-Chris`,
+      npcName: `Soso, Jakl & Chris (Techno)`,
       npcPortrait: `soso`,
       bribeCost: 0,
       bribable: !1,
@@ -1490,7 +1493,7 @@ var z = [
       tileY: 2,
       roofColor: `#9333ea`,
       accentColor: `#f3e8ff`,
-      npcName: `Christiane (Annis Mama)`,
+      npcName: `Christiane`,
       npcPortrait: `christiane`,
       bribeCost: 0,
       bribable: !1,
@@ -2251,7 +2254,7 @@ var de = {
       leverageBonus: 100,
       docCategory: `blackmail`,
       targetBuildingId: `autohaus`,
-      targetNpcName: `Schmieriger Siggi`,
+      targetNpcName: `Siggi`,
       imageKey: `doc_siggi`,
       stampLabel: `WERKSTATT-CAM 02:41`,
       cctvTimestamp: `REC ● 02:41:18`,
@@ -2778,7 +2781,7 @@ var we = [
   },
   {
     templateId: `chris_mcfit_spotten`,
-    sender: `Gamer-Chris`,
+    sender: `Chris (Gaming)`,
     portrait: `gamerChris`,
     targetBuildingId: `mcfit`,
     subject: `🏋️ 23:30 Uhr Bankdrück-Rekord – ich brauch nen Spotter!`,
@@ -2788,7 +2791,7 @@ var we = [
   },
   {
     templateId: `chris_mediamarkt_kabel`,
-    sender: `Gamer-Chris`,
+    sender: `Chris (Gaming)`,
     portrait: `gamerChris`,
     targetBuildingId: `mediamarkt`,
     subject: `🎮 Vergoldetes 240Hz-Monitorkabel im MediaMarkt sichern!`,
@@ -2798,7 +2801,7 @@ var we = [
   },
   {
     templateId: `chris_mcfit_shake`,
-    sender: `Gamer-Chris`,
+    sender: `Chris (Gaming)`,
     portrait: `gamerChris`,
     targetBuildingId: `mcfit`,
     subject: `🥤 Doppel-Schoko-Proteinshake & Nacht-Session am Park!`,
@@ -2808,7 +2811,7 @@ var we = [
   },
   {
     templateId: `chris_mediamarkt_controller`,
-    sender: `Gamer-Chris`,
+    sender: `Chris (Gaming)`,
     portrait: `gamerChris`,
     targetBuildingId: `mediamarkt`,
     subject: `🕹️ Stick-Drift am Pro-Controller – Umtausch-Mission!`,
@@ -2818,7 +2821,7 @@ var we = [
   },
   {
     templateId: `chris_mcfit_schuhe_check`,
-    sender: `Gamer-Chris`,
+    sender: `Chris (Gaming)`,
     portrait: `gamerChris`,
     targetBuildingId: `mcfit`,
     subject: `👟 Spind-Schlüssel klemmt bei McFit – hast du kurz Zeit?`,
@@ -3199,7 +3202,7 @@ function Oe(e) {
     },
     {
       headline: `NACHTSCHICHT BEI MCFIT: UM 23:30 UHR GLÜHEN NOCH DIE HANTELSCHEIBEN!`,
-      subline: `Gamer-Chris schwört auf Mitternachts-Sätze und eiskalte Protein-Shakes im Westpark.`,
+      subline: `Chris (Gaming) schwört auf Mitternachts-Sätze und eiskalte Protein-Shakes im Westpark.`,
     },
     {
       headline: `OSTBAHNHOF-PENSION ERNA LOCKT SPARSAME NACHTSCHWÄRMER MIT 45-EURO-ZIMMERN!`,
@@ -5669,7 +5672,7 @@ function mt(e, t) {
     {
       kind: `excuse`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Hallo ihr Lieben! Ich sitze hier in Heidelberg mit frischem Kaffee am Flügel – erzähl mir doch kurz in EINEM schönen Satz, wie es Tobi und Anni geht und wann ihr wieder vorbeischaut!“`,
       winLove: 125,
@@ -5990,7 +5993,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Hallo mein Schatz! Ich hole für euren nächsten Besuch in Heidelberg gerade Gebäck zum Espresso: Portugiesisches Blätterteig-Törtchen aus Lissabon – Pastéis de …?“`,
       riddleAnswer: `NATA`,
@@ -6007,7 +6010,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Kurze Frage aus meinem Heidelberger Musikzimmer am Klavier: Welches präzise Stahlwerkzeug gibt beim Anschlagen den reinen Kammerton A mit 440 Hertz an?“`,
       riddleAnswer: `STIMMGABEL`,
@@ -6024,7 +6027,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Ich gieße gerade meinen liebsten Earl-Grey-Tee auf! Welche duftende italienische Zitrusfrucht verleiht Earl Grey sein typisches Aroma?“`,
       riddleAnswer: `BERGAMOTTE`,
@@ -6041,7 +6044,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Musik-Rätsel vom Flügel: Wie heißt das Intervall aus genau zwölf Halbtonschritten, bei dem sich die Schwingungsfrequenz eines Tons exakt verdoppelt?“`,
       riddleAnswer: `OKTAVE`,
@@ -6058,7 +6061,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Ich koche heute Risotto Milanese! Welches teuerste Gewürz der Welt wird aus den Stempelfäden einer Krokusblüte gewonnen und färbt alles goldgelb?“`,
       riddleAnswer: `SAFRAN`,
@@ -6075,7 +6078,7 @@ function mt(e, t) {
     {
       kind: `riddle`,
       callerKey: `christiane`,
-      callerDisplayName: `Christiane (Annis Mama)`,
+      callerDisplayName: `Christiane`,
       callerPortrait: `christiane`,
       promptLine: `„Ich lese gerade im Heidelberger Schlossgarten: Welches mechanische Pendelgerät auf dem Klavier tickt gleichmäßig die Schläge pro Minute (BPM)?“`,
       riddleAnswer: `METRONOM`,
@@ -7789,7 +7792,7 @@ function vt(e, t, n, r, i) {
       },
       careteria_impro: {
         icon: `🎭`,
-        npcName: `Bühnen-Host Soso`,
+        npcName: `Soso`,
         portrait: `soso`,
         accent: `#f59e0b`,
         statLabel: `✨ Bühnen-Charme`,
@@ -12153,7 +12156,7 @@ function sn(e, t, n, r = 1) {
       e.restore());
   e.restore();
 }
-var cn = [`KRACH!`, `BAM!`, `ZAP!`];
+var cn = [`ABPRALL!`, `TREFFER!`, `TURBO!`];
 function ln(e, t, n, r, i, a, o = !0, s = 0.28) {
   (e.save(),
     e.beginPath(),
@@ -12197,7 +12200,7 @@ function un(e, t, n, r, i, a, o, s) {
     e.restore());
 }
 function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
-  let s = !0,
+  let s = !1,
     c = `intro`,
     l = 32,
     u = 0,
@@ -12304,14 +12307,14 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
       <h2>🏎️ Wiesn-Autoscooter-Derby (${v.shortName} vs. ${y.shortName})</h2>
       <div style="display:flex; gap:6px; align-items:center;">
         <button id="as-keys-btn" class="btn" style="font-size:13px;">⌨️ Steuerung</button>
-        <button id="as-mode-btn" class="btn btn-amber">👥 2P Live-Derby [M]</button>
+        <button id="as-mode-btn" class="btn">🤖 1P vs. KI-Poser [M]</button>
       </div>
     </div>
     <div class="modal-body">
       <div class="minigame-hud-bar">
         <span id="as-p1" style="color:#fbbf24;">😎 Prollo (WASD): 0</span>
         <span id="as-timer">⏱️ 32.0s</span>
-        <span id="as-p2" style="color:#34d399;">🧢 Mausi (Pfeile): 0</span>
+        <span id="as-p2" style="color:#34d399;">🤖 KI-Poser: 0</span>
       </div>
       <canvas id="as-canvas" class="minigame-canvas" width="800" height="500"></canvas>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -12426,7 +12429,7 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
       ((e.vx += Math.cos(t) * 120),
         (e.vy += Math.sin(t) * 120),
         M(e.x - Math.cos(t) * 22, e.y - Math.sin(t) * 22, 12, t + Math.PI),
-        N(e.x, e.y - 26, `ZAP!`, `#38bdf8`),
+        N(e.x, e.y - 26, `TURBO!`, `#38bdf8`),
         F.tone(420, 0.09, `sawtooth`, 0.09, 760));
     }
     ((e.drifting = g),
@@ -12503,13 +12506,13 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
             n.y > 422 && ((n.y = 422), (n.vy = -Math.abs(n.vy) * 0.84), (c = !0)),
             c &&
               Math.hypot(n.vx, n.vy) > 95 &&
-              (M(n.x, n.y, 7), n.hitCooldown <= 0 && ((n.hitCooldown = 0.22), N(n.x, n.y - 18, `ZAP!`, `#38bdf8`))));
+              (M(n.x, n.y, 7), n.hitCooldown <= 0 && ((n.hitCooldown = 0.22), N(n.x, n.y - 18, `ABPRALL!`, `#38bdf8`))));
           for (let e of T)
             if (e.active && Math.hypot(n.x - e.x, n.y - e.y) < 34) {
               if (((e.active = !1), e.kind === `turbo`))
-                ((n.boostTimer = 3.2), (n.score += 3), F.shinySparkle(), N(n.x, n.y - 24, `ZAP!`, `#fde047`));
+                ((n.boostTimer = 3.2), (n.score += 3), F.shinySparkle(), N(n.x, n.y - 24, `TURBO!`, `#fde047`));
               else if (e.kind === `bass`)
-                (N(n.x, n.y - 22, `BAM!`, `#fb923c`),
+                (N(n.x, n.y - 22, `BASS-WELLE!`, `#fb923c`),
                   F.bump(),
                   w.forEach((e) => {
                     if (e !== n && Math.hypot(e.x - n.x, e.y - n.y) < 165) {
@@ -12521,7 +12524,7 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
                 let e = w.find((e) => e !== n && (e.id === `poser` || e.id === `amt`)) ?? w.find((e) => e !== n);
                 ((e.spinTimer = 1.6),
                   (n.score += 4),
-                  N(e.x, e.y - 22, `KRACH!`, `#38bdf8`),
+                  N(e.x, e.y - 22, `RUTSCH!`, `#38bdf8`),
                   F.tone(480, 0.14, `sine`, 0.11, 190));
               }
             }
@@ -12948,13 +12951,16 @@ function dn(e, t, n, r = 0, i = 0, a = `ford_mustang`, o = `vw_eos`) {
       (E.font = `34px Bangers, sans-serif`),
       (E.textAlign = `center`),
       c === `intro`
-        ? (E.fillText(`⚡ WIESN AUTOSCOOTER DERBY! ⚡`, 398, 194),
+        ? (E.fillText(`⚡ WIESN AUTOSCOOTER DERBY! ⚡`, 398, 190),
+          (E.fillStyle = t === `prollo` ? x : C),
+          (E.font = `bold 16px "Space Grotesk", sans-serif`),
+          E.fillText(`DEIN AUTO: ${t === `prollo` ? `Prollo (${v.shortName})` : `Mausi (${y.shortName})`} · ${s ? `2P Live-Derby` : `1P vs. 3 KI-Autos`}`, 398, 228),
           (E.fillStyle = `#f8fafc`),
-          (E.font = `bold 15px "Space Grotesk", sans-serif`),
-          E.fillText(`Direkte Vogelperspektive: P1 WASD + [SPACE] Boost · P2 Pfeile + [SHIFT/ENTER] Boost!`, 398, 244),
+          (E.font = `bold 14px "Space Grotesk", sans-serif`),
+          E.fillText(s ? `P1 WASD + [SPACE] Boost · P2 Pfeile + [SHIFT/ENTER] Boost` : `WASD / Pfeile lenken · [SPACE / SHIFT] Turbo-Boost!`, 398, 260),
           (E.fillStyle = `#34d399`),
-          (E.font = `13.5px "Space Grotesk", sans-serif`),
-          E.fillText(`[ENTER / LEERTASTE] Start · [M] Solo / 2-Spieler umschalten`, 398, 294))
+          (E.font = `bold 14px "Space Grotesk", sans-serif`),
+          E.fillText(`[ENTER] zum Starten · [M] 1P KI / 2P umschalten`, 398, 298))
         : (E.fillText(`🏁 DERBY ABGEPFIFFEN! 🏁`, 398, 194),
           (E.fillStyle = `#f8fafc`),
           (E.font = `bold 18px "Space Grotesk", sans-serif`),
@@ -22434,7 +22440,9 @@ function Rr(e, t, n) {
         <span id="mh-pan">🗺️ Panorama: ◀ A / D ▶ oder Maus am Bildschirmrand</span>
         <span id="mh-score">🏆 0 Pkt.</span>
       </div>
-      <canvas id="mh-canvas" class="minigame-canvas" width="800" height="500" style="cursor:crosshair;"></canvas>
+      <div id="mh-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="mh-canvas" class="minigame-canvas" width="800" height="500" style="cursor:crosshair;"></canvas>
+      </div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <span style="font-size:12px; color:var(--text-secondary);">
           Hinten klein = <strong>+25</strong> · Mitte = <strong>+10</strong> · Nah-Pop-up = <strong>+5</strong> · ✨ Gold-Rose = <strong>+50</strong> · 👜 Schimpf-Tante = <strong>-25</strong>
@@ -22648,7 +22656,20 @@ function Rr(e, t, n) {
     T.addEventListener(`contextmenu`, K),
     window.addEventListener(`keydown`, ee),
     window.addEventListener(`keyup`, q),
-    N());
+    N(),
+    P());
+  let _mhReady = mountReadyOverlay(e.querySelector(`#mh-stage`), {
+    title: `Wiesn-Moorhuhn: Panorama-Rosenjagd`,
+    badge: `30 SEK. · ROSENJAGD`,
+    playerColor: `#fbbf24`,
+    playerLabel: `🎯 DEIN FADENKREUZ · MAUS / [SPACE]`,
+    controls: [`Maus: Zielen & Schießen`, `[A/D] Panorama schwenken`, `[SPACE / Rechtsklick] Nachladen`],
+    rewardText: `Ab 210 Pkt.: Pracht-Rose!`,
+    accentColor: `#f59e0b`,
+    onStart: () => {
+      i === `intro` && V(`play1`);
+    },
+  });
   function te(e) {
     if ((p > 0 && (p = Math.max(0, p - e)), i === `play1` || i === `play2`)) {
       ((a -= e), f > 0 && (f = Math.max(0, f - e)));
@@ -22817,7 +22838,7 @@ function Rr(e, t, n) {
         ((E.fillStyle = `#fda4af`),
         (E.font = `bold 20px "Space Grotesk", sans-serif`),
         E.fillText(`👜 AUTSCH! Die Schimpf-Tante meckert über die Schießbude! (-25 Pkt.)`, 400, 422)),
-      i === `intro` || i === `handoff` || i === `done`)
+      i === `handoff` || i === `done` || (i === `intro` && !_mhReady?.isWaiting()))
     ) {
       if (
         ((E.fillStyle = `rgba(8, 13, 21, 0.84)`),
@@ -22877,12 +22898,13 @@ function Rr(e, t, n) {
   function ae(e) {
     if (ie) return;
     let t = Math.min(0.05, (e - S) / 1e3);
-    ((S = e), te(t), re(), ie || (x = requestAnimationFrame(ae)));
+    ((S = e), !_mhReady?.isWaiting() && te(t), re(), ie || (x = requestAnimationFrame(ae)));
   }
   return (
     (x = requestAnimationFrame(ae)),
     () => {
       ((ie = !0),
+        _mhReady?.destroy?.(),
         cancelAnimationFrame(x),
         T.removeEventListener(`mousemove`, W),
         T.removeEventListener(`mousedown`, G),
@@ -27752,7 +27774,7 @@ var Ji = {
     sendling_keller: {
       id: `sendling_keller`,
       title: `💣 Operation Sperrmüll-Sprengung`,
-      subtitle: `Sendlinger Keller-Labyrinth mit Danny & Techno-Chris`,
+      subtitle: `Sendlinger Keller-Labyrinth mit Danny & Chris (Techno)`,
       badge: `SENDLING KELLER`,
       accent: `#f59e0b`,
       secondaryAccent: `#ec4899`,
@@ -27766,26 +27788,26 @@ var Ji = {
       crateStripe: `#fef08a`,
       crateIcons: [`📦`, `📺`, `🪑`, `📻`],
       targetIcon: `🎹`,
-      targetName: `Techno-Chris’ Eurorack-Synth`,
+      targetName: `Chris (Techno)’ Eurorack-Synth`,
       enemyNamePatrol: `Amok-Saugroboter`,
       enemyNameHunter: `Turbo-Kabel-Fresser`,
       primaryNpc: `technoChris`,
-      primaryNpcName: `Techno-Chris`,
+      primaryNpcName: `Chris (Techno)`,
       secondaryNpc: `danny`,
       secondaryNpcName: `Danny`,
       introLine: `„Ey Leute, mein Modular-Synth liegt hinter drei Tonnen Sperrmüll begraben – und die gepimpten Saugroboter drehen völlig frei!“`,
       crateLines: [
         `Danny: „BÄM! Weg mit dem alten Röhrenfernseher – Platz für Bass!“`,
-        `Techno-Chris: „Sauber gesprengt! Ich hör das 128-BPM-Netzteil schon summen!“`,
+        `Chris (Techno): „Sauber gesprengt! Ich hör das 128-BPM-Netzteil schon summen!“`,
         `Danny: „Sperrmüll-Konfetti vom Feinsten! Weiter so!“`,
       ],
       powerLines: [
-        `Techno-Chris: „Geil, Keller-Upgrade gefunden! Jetzt knallt der Drop doppelt!“`,
+        `Chris (Techno): „Geil, Keller-Upgrade gefunden! Jetzt knallt der Drop doppelt!“`,
         `Danny: „Power-Up im Karton! Wer lagert sowas bitte neben Einmachgläsern?!“`,
       ],
       killLines: [
         `Danny: „Haha! Ausgesaugt, du kleiner Blechkobold!“`,
-        `Techno-Chris: „Ein Amok-Sauger weniger – meine Patch-Kabel sind gerettet!“`,
+        `Chris (Techno): „Ein Amok-Sauger weniger – meine Patch-Kabel sind gerettet!“`,
       ],
       unlockLine: `🎹 TRESOR-LUKE OFFEN! Alle Saugroboter platt – schnapp dir jetzt den leuchtenden Eurorack-Synth!`,
       winLine: `„JAAA! Der Modular-Synth lebt! Heute Nacht bebt ganz Sendling!“`,
@@ -27814,20 +27836,20 @@ var Ji = {
       primaryNpc: `alex`,
       primaryNpcName: `Hacker-Alex`,
       secondaryNpc: `gamerChris`,
-      secondaryNpcName: `Gamer-Chris`,
+      secondaryNpcName: `Chris (Gaming)`,
       introLine: `„Ich bin in der Bunker-Kamera! Sprengt die Panzer-Archivkisten, grillt die Laser-Drohnen und sichert das Geheim-Dossier!“`,
       crateLines: [
-        `Gamer-Chris: „Classic Bomberman-Strats! Nutzt die Pfeiler als Deckung!“`,
+        `Chris (Gaming): „Classic Bomberman-Strats! Nutzt die Pfeiler als Deckung!“`,
         `Alex: „Stahlkiste geknackt – mein Radar zeigt fette Beute im Sektor!“`,
-        `Gamer-Chris: „Clean Corner-Dodge! Weiter durch den Korridor!“`,
+        `Chris (Gaming): „Clean Corner-Dodge! Weiter durch den Korridor!“`,
       ],
       powerLines: [
         `Alex: „Prototyp-Tech aus der Bunkerkiste geborgen – direkt installieren!“`,
-        `Gamer-Chris: „S-Tier Loot-Drop! Damit dominierst du jede Drohnen-Spur!“`,
+        `Chris (Gaming): „S-Tier Loot-Drop! Damit dominierst du jede Drohnen-Spur!“`,
       ],
       killLines: [
         `Alex: „BINGO! Wachdrohne offline – kein Alarm ausgelöst!“`,
-        `Gamer-Chris: „One-Shot Kettenreaktion! Die KI hat keinen Stich gesehen!“`,
+        `Chris (Gaming): „One-Shot Kettenreaktion! Die KI hat keinen Stich gesehen!“`,
       ],
       unlockLine: `📁 TRESOR ENTSIEGELT! Alle Drohnen ausgeschaltet – schnapp dir das Geheim-Dossier!`,
       winLine: `„Saubere Extraktion! Das Geheim-Dossier gehört uns – null Spuren hinterlassen!“`,
@@ -28020,7 +28042,7 @@ function sa(e, t, n) {
         </div>
       </div>
       <div class="modal-body" style="padding:10px 14px; gap:8px;">
-        <div style="display:flex; justify-content:center; width:100%;">
+        <div id="bm-stage" style="position:relative; display:flex; justify-content:center; width:100%;">
           <canvas id="bm-canvas" class="minigame-canvas" style="width:100%; max-width:${Qi}px; aspect-ratio:${Qi}/${$i}; border:3px solid #090d16; border-radius:14px; box-shadow:5px 5px 0 #090d16; background:#090d16;"></canvas>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; color:#cbd5e1;">
@@ -29102,7 +29124,7 @@ function sa(e, t, n) {
       ((s = s === `1p` ? `2p_coop` : s === `2p_coop` ? `2p_vs` : `1p`), F.click(), ee());
     }
     let ye = (e) => {
-        if (isRebindingOpen()) return;
+        if (isRebindingOpen() || _bmReady?.isWaiting()) return;
         let t = document.activeElement?.tagName;
         let _k = normalizeKey(e);
         let _bmKb = getGameBindings(`bomberman`);
@@ -29145,16 +29167,26 @@ function sa(e, t, n) {
       window.addEventListener(`keyup`, be),
       window.addEventListener(`blur`, xe),
       ee());
-    let Se = performance.now(),
+    let _bmReady = mountReadyOverlay(e.querySelector(`#bm-stage`), {
+        title: i.title,
+        badge: i.badge || `13×11 ARENA`,
+        playerColor: `#facc15`,
+        playerLabel: `🟡 DEIN BOMBER: OBEN LINKS`,
+        controls: [`[WASD / Pfeile] Laufen`, `[SPACE] Bombe legen`, `[E] Fernzünder`],
+        rewardText: `Ziel: ${i.targetIcon} ${i.targetName}`,
+        accentColor: i.accent || `#facc15`,
+      }),
+      Se = performance.now(),
       Ce = (e) => {
         if (c) return;
         let n = Math.min(0.05, Math.max(0.001, (e - Se) / 1e3));
-        ((Se = e), he(n), u || (_e(e), (t = requestAnimationFrame(Ce))));
+        ((Se = e), !_bmReady?.isWaiting() && he(n), u || (_e(e), (t = requestAnimationFrame(Ce))));
       };
     return (
       (t = requestAnimationFrame(Ce)),
       () => {
-        (cancelAnimationFrame(t),
+        (_bmReady?.destroy?.(),
+          cancelAnimationFrame(t),
           de !== null && clearTimeout(de),
           fe !== null && clearTimeout(fe),
           (pe &&= (window.removeEventListener(`keydown`, pe), null)),
@@ -34132,7 +34164,7 @@ function qo(e, t, n) {
 var Jo = {
     mediamarkt_8bit: {
       id: `mediamarkt_8bit`,
-      title: `🕹️ Gamer-Chris’ Highscore-Automat`,
+      title: `🕹️ Chris (Gaming)’ Highscore-Automat`,
       subtitle: `MediaMarkt Vorführ-Kabinett · 8-Bit Synth-Breaker`,
       badge: `MEDIAMARKT VIP-ARCADE`,
       targetScore: 22e3,
@@ -34146,17 +34178,17 @@ var Jo = {
       jackpotLabel: `8-BIT SUPER-JACKPOT`,
       jackpotIcon: `👾`,
       npcPortrait: `gamerChris`,
-      npcName: `Gamer-Chris`,
+      npcName: `Chris (Gaming)`,
       coNpcPortrait: `alex`,
       coNpcName: `Alex`,
       introLine: `„Mein Rekord steht seit drei Monaten auf dem Ausstellungsstück! Knack die 22.000 Punkte und die VIP-Beute gehört euch!“`,
       comboLines: [
-        `Gamer-Chris: „Sicker Flipper-Angle! Der Combo-Multiplier brennt!“`,
+        `Chris (Gaming): „Sicker Flipper-Angle! Der Combo-Multiplier brennt!“`,
         `Alex: „Pixel-perfekter Rückstoß – direkt in die Bumper-Matrix!“`,
-        `Gamer-Chris: „Skill-Shot sitzt! Fast wie auf der Meisterschaft ’98!“`,
+        `Chris (Gaming): „Skill-Shot sitzt! Fast wie auf der Meisterschaft ’98!“`,
       ],
       multiballLine: `🚨 L-O-V-E KOMPLETT! 8-BIT MULTIBALL AKTIVIERT – FEUER FREI!`,
-      jackpotLine: `👾 8-BIT SUPER-JACKPOT! Gamer-Chris klappt die Kinnlade runter!`,
+      jackpotLine: `👾 8-BIT SUPER-JACKPOT! Chris (Gaming) klappt die Kinnlade runter!`,
       winLine: `„Okay, Respekt! Neuer Laden-Highscore – ihr habt den Automaten offiziell rasiert!“`,
       chordFreqs: [523.25, 659.25, 783.99, 1046.5],
     },
@@ -34176,14 +34208,14 @@ var Jo = {
       jackpotLabel: `128-BPM BASS-JACKPOT`,
       jackpotIcon: `🎛️`,
       npcPortrait: `jakl`,
-      npcName: `DJ Jakl`,
+      npcName: `Jakl`,
       coNpcPortrait: `technoChris`,
-      coNpcName: `Techno-Chris`,
+      coNpcName: `Chris (Techno)`,
       introLine: `„Jeder Bumper triggert den Modular-Synth! Ladet das Drop-Meter auf 100% oder räumt D-R-O-P ab für den MULTIBALL BASS-DROP!“`,
       comboLines: [
-        `DJ Jakl: „Hörst du die Filter-Resonanz?! Der Floor kocht!“`,
-        `Techno-Chris: „128 BPM voll auf die Zwölf – halt die Kugel im Groove!“`,
-        `DJ Jakl: „Sauberer Center-Spinner! Gleich droppt die Bassline!“`,
+        `Jakl: „Hörst du die Filter-Resonanz?! Der Floor kocht!“`,
+        `Chris (Techno): „128 BPM voll auf die Zwölf – halt die Kugel im Groove!“`,
+        `Jakl: „Sauberer Center-Spinner! Gleich droppt die Bassline!“`,
       ],
       multiballLine: `🔊 MULTIBALL BASS-DROP! STROBO AN – DREIFACHE SYNTH-ENERGIE!`,
       jackpotLine: `🎛️ EUPHORIC MELODIC-JACKPOT! Der ganze Club hebt die Hände!`,
@@ -34206,7 +34238,7 @@ var Jo = {
       jackpotLabel: `FESTZELT-GLOCKEN-JACKPOT`,
       jackpotIcon: `🔔`,
       npcPortrait: `patrick`,
-      npcName: `Wingman Patrick`,
+      npcName: `Patrick`,
       coNpcPortrait: `prollo`,
       coNpcName: `Tobi`,
       introLine: `„O’zapft is am Kult-Flipper! Triff die Lebkuchenherzen L-O-V-E und läute oben die goldene Festzelt-Glocke!“`,
@@ -38016,7 +38048,7 @@ function Cc(e, t, n, r, i) {
         risk: `Kein stressiger Countdown! Plane ruhig für die ⭐⭐⭐ Par-Wertung. Steckt eine Kiste in einer Ecke fest, warnt dich die ⚠️ Ecken-Warnung sofort.`,
         accentColor: `#f59e0b`,
         extraHtml: o
-          ? `<div style="font-size:12.5px; color:#6ee7b7;">🎧 <strong>Crew-Boost aktiv:</strong> Danny & Techno-Chris liefern entspannten Groove (+20% großzügigere Par-Zugvorgabe für ⭐⭐⭐)!</div>`
+          ? `<div style="font-size:12.5px; color:#6ee7b7;">🎧 <strong>Crew-Boost aktiv:</strong> Danny & Chris (Techno) liefern entspannten Groove (+20% großzügigere Par-Zugvorgabe für ⭐⭐⭐)!</div>`
           : void 0,
       },
       () => {
@@ -39678,7 +39710,9 @@ function Vc(e, t, n) {
           <span id="lh-dash" style="color:#34d399;">🤸 Hechtrolle [SPACE]: BEREIT</span>
           <span id="lh-alarms" style="color:#fca5a5;">🚨 Laser-Alarme: 0 / 3</span>
         </div>
-        <canvas id="lh-canvas" class="minigame-canvas"></canvas>
+        <div id="lh-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="lh-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <span style="font-size:12.5px; color:var(--text-secondary);">Steuerung: <strong>WASD / Pfeiltasten</strong> schleichen · <strong>[LEERTASTE]</strong> Akrobatik-Rolle durch Laser · <strong>[E]</strong> Schalter</span>
           <div style="display:flex; gap:6px;">
@@ -39689,6 +39723,15 @@ function Vc(e, t, n) {
       </div>
     `;
       let k = e.querySelector(`#lh-canvas`),
+        _lhReady = mountReadyOverlay(e.querySelector(`#lh-stage`), {
+          title: `Laser-Tresor & Herz-Diamant`,
+          badge: `35 SEK. · STEALTH`,
+          playerColor: `#facc15`,
+          playerLabel: `🟡 DEIN EINBRECHER · WASD`,
+          controls: [`[WASD / Pfeile] Schleichen`, `[SPACE] Hechtrolle`, `[E] Schalter`],
+          rewardText: `Schalter A+B → Diamant → Luke!`,
+          accentColor: `#38bdf8`,
+        }),
         A = Pc(k, wc, Tc),
         { ctx: j } = A,
         M = e.querySelector(`#lh-timer`),
@@ -39721,6 +39764,7 @@ function Vc(e, t, n) {
             }
         },
         B = (e) => {
+          if (_lhReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([`w`, `a`, `s`, `d`, `arrowup`, `arrowdown`, `arrowleft`, `arrowright`, ` `, `e`, `enter`].includes(t) &&
             e.preventDefault(),
@@ -39750,7 +39794,8 @@ function Vc(e, t, n) {
       let W = 0,
         G = performance.now(),
         K = () => {
-          (cancelAnimationFrame(W),
+          (_lhReady?.destroy?.(),
+            cancelAnimationFrame(W),
             k.removeEventListener(`pointerdown`, U),
             window.removeEventListener(`keydown`, B),
             window.removeEventListener(`keyup`, V));
@@ -40050,7 +40095,7 @@ function Vc(e, t, n) {
         J = (e) => {
           if (r) return;
           let t = Math.min(0.05, Math.max(0.001, (e - G) / 1e3));
-          ((G = e), ie(t), ae(), r || (W = requestAnimationFrame(J)));
+          ((G = e), !_lhReady?.isWaiting() && ie(t), ae(), r || (W = requestAnimationFrame(J)));
         };
       W = requestAnimationFrame(J);
     };
@@ -40158,7 +40203,9 @@ function Uc(e, t, n) {
           <span id="wt-lock" style="color:#fbbf24;">📡 Signal-Deckung: 0%</span>
           <span id="wt-status" style="color:#a7f3d0;">Abgleich läuft… (&gt;80% halten!)</span>
         </div>
-        <canvas id="wt-canvas" class="minigame-canvas"></canvas>
+        <div id="wt-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="wt-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="wt-f-dec" class="btn">◀ Frequenz - [A / ←]</button>
@@ -40171,6 +40218,15 @@ function Uc(e, t, n) {
       </div>
     `));
       let C = e.querySelector(`#wt-canvas`),
+        _wtReady = mountReadyOverlay(e.querySelector(`#wt-stage`), {
+          title: `Richtmikrofon & Wanzen-Decoder`,
+          badge: `3 SNIPPETS · 30 SEK.`,
+          playerColor: `#34d399`,
+          playerLabel: `📡 DEIN FREQUENZ-REGLER`,
+          controls: [`[A/D] Frequenz`, `[W/S] Winkel / Phase`],
+          rewardText: `Halte >80% Signal-Deckung!`,
+          accentColor: `#34d399`,
+        }),
         w = Pc(C, wc, Tc),
         { ctx: T } = w,
         E = e.querySelector(`#wt-timer`),
@@ -40178,6 +40234,7 @@ function Uc(e, t, n) {
         O = e.querySelector(`#wt-status`),
         k = e.querySelector(`#wt-count-tag`),
         A = (e) => {
+          if (_wtReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([`w`, `a`, `s`, `d`, `arrowup`, `arrowdown`, `arrowleft`, `arrowright`].includes(t) &&
             (e.preventDefault(), b.add(t)),
@@ -40223,7 +40280,8 @@ function Uc(e, t, n) {
       let L = 0,
         R = performance.now(),
         z = () => {
-          (cancelAnimationFrame(L),
+          (_wtReady?.destroy?.(),
+            cancelAnimationFrame(L),
             C.removeEventListener(`pointerdown`, N),
             window.removeEventListener(`pointermove`, P),
             window.removeEventListener(`pointerup`, I),
@@ -40434,7 +40492,7 @@ function Uc(e, t, n) {
         U = (e) => {
           if (r) return;
           let t = Math.min(0.05, Math.max(0.001, (e - R) / 1e3));
-          ((R = e), V(t), H(), r || (L = requestAnimationFrame(U)));
+          ((R = e), !_wtReady?.isWaiting() && V(t), H(), r || (L = requestAnimationFrame(U)));
         };
       L = requestAnimationFrame(U);
     };
@@ -40512,7 +40570,9 @@ function Wc(e, t, n) {
           <span id="cp-good" style="color:#34d399;">✅ Saubere Chargen: 0 / 4 nötig</span>
           <span id="cp-err" style="color:#fca5a5;">🚨 Ausschuss-Fehler: 0</span>
         </div>
-        <canvas id="cp-canvas" class="minigame-canvas"></canvas>
+        <div id="cp-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="cp-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="cp-left-btn" class="btn">◀ Platte [A / ←]</button>
@@ -40526,7 +40586,16 @@ function Wc(e, t, n) {
         </div>
       </div>
     `));
-      let T = Pc(e.querySelector(`#cp-canvas`), wc, Tc),
+      let _cpReady = mountReadyOverlay(e.querySelector(`#cp-stage`), {
+          title: `Blüten-Druckerei & UV-Check`,
+          badge: `6 BÖGEN · UV-PRÜFUNG`,
+          playerColor: `#c084fc`,
+          playerLabel: `🔍 PRÜFE JEDEN DRUCKBOGEN`,
+          controls: [`[A/D] Platte zentrieren`, `[SPACE] Pressen`, `[W] Waschen / [S] Schredder`],
+          rewardText: `Mind. 4/6 Bögen sauber sortieren!`,
+          accentColor: `#a855f7`,
+        }),
+        T = Pc(e.querySelector(`#cp-canvas`), wc, Tc),
         { ctx: E } = T,
         D = e.querySelector(`#cp-timer`),
         O = e.querySelector(`#cp-good`),
@@ -40566,6 +40635,7 @@ function Wc(e, t, n) {
               : ((A.textContent = `💵 Bogen: ${t + 1} / 6`), w(t)));
         },
         P = (e) => {
+          if (_cpReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([`a`, `d`, `w`, `s`, `arrowleft`, `arrowright`, `arrowup`, `arrowdown`, ` `, `enter`].includes(t) &&
             e.preventDefault(),
@@ -40595,7 +40665,7 @@ function Wc(e, t, n) {
       let L = 0,
         R = performance.now(),
         z = () => {
-          (cancelAnimationFrame(L), window.removeEventListener(`keydown`, P), window.removeEventListener(`keyup`, I));
+          (_cpReady?.destroy?.(), cancelAnimationFrame(L), window.removeEventListener(`keydown`, P), window.removeEventListener(`keyup`, I));
         };
       i = z;
       let B = () => {
@@ -40789,7 +40859,7 @@ function Wc(e, t, n) {
         U = (e) => {
           if (r) return;
           let t = Math.min(0.05, Math.max(0.001, (e - R) / 1e3));
-          ((R = e), V(t), H(), r || (L = requestAnimationFrame(U)));
+          ((R = e), !_cpReady?.isWaiting() && V(t), H(), r || (L = requestAnimationFrame(U)));
         };
       L = requestAnimationFrame(U);
     };
@@ -40833,9 +40903,6 @@ function Gc(e, t, n) {
         d = 430,
         f = 0,
         p = 0,
-        _mbAiScore = 0,
-        _mbAiTimer = 3.2,
-        _mbAiDoneRound = -1,
         m = !1,
         h = 0,
         g = 1.1,
@@ -40866,7 +40933,9 @@ function Gc(e, t, n) {
           <span id="pt-couple" style="color:#34d399;">🧲 Magnet-Seilwinde: Bereit</span>
           <span id="pt-hp" style="color:#fca5a5;">🛡️ Karosserie: ♥♥♥♥♥</span>
         </div>
-        <canvas id="pt-canvas" class="minigame-canvas"></canvas>
+        <div id="pt-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="pt-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <span style="font-size:12.5px; color:var(--text-secondary);">Direkte Bildschirm-Steuerung: <strong>↑ Hoch (zum Zug) · ↓ Runter (Ausweichspur) · ← Links · → Rechts</strong> (oder WASD)</span>
           <div style="display:flex; gap:5px;">
@@ -40879,6 +40948,15 @@ function Gc(e, t, n) {
       </div>
     `;
       let D = e.querySelector(`#pt-canvas`),
+        _ptReady = mountReadyOverlay(e.querySelector(`#pt-stage`), {
+          title: `Postzug- & Geldtransporter-Coup`,
+          badge: `3 GOLDKISTEN · 38 SEK.`,
+          playerColor: `#fbbf24`,
+          playerLabel: `🚂 DEIN HELFER AM SEIL`,
+          controls: [`[WASD / Pfeile] Spur halten`, `Grüne Magnet-Zone treffen`],
+          rewardText: `Alle 3 Goldkisten verladen!`,
+          accentColor: `#fbbf24`,
+        }),
         O = Pc(D, wc, Tc),
         { ctx: k } = O,
         A = e.querySelector(`#pt-timer`),
@@ -40889,6 +40967,7 @@ function Gc(e, t, n) {
           ((S = e), (C = t), (w = 0.95));
         },
         I = (e) => {
+          if (_ptReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([`w`, `a`, `s`, `d`, `arrowup`, `arrowdown`, `arrowleft`, `arrowright`].includes(t) &&
             (e.preventDefault(), T.add(t), (E = null)),
@@ -40917,7 +40996,8 @@ function Gc(e, t, n) {
       let V = 0,
         H = performance.now(),
         U = () => {
-          (cancelAnimationFrame(V),
+          (_ptReady?.destroy?.(),
+            cancelAnimationFrame(V),
             D.removeEventListener(`pointerdown`, R),
             D.removeEventListener(`pointermove`, z),
             window.removeEventListener(`keydown`, I),
@@ -41149,7 +41229,7 @@ function Gc(e, t, n) {
         ee = (e) => {
           if (r) return;
           let t = Math.min(0.05, Math.max(0.001, (e - H) / 1e3));
-          ((H = e), G(t), K(), r || (V = requestAnimationFrame(ee)));
+          ((H = e), !_ptReady?.isWaiting() && G(t), K(), r || (V = requestAnimationFrame(ee)));
         };
       V = requestAnimationFrame(ee);
     };
@@ -41998,6 +42078,9 @@ function Qc(e, t, n) {
         d = u,
         f = 0,
         p = 0,
+        _mbAiScore = 0,
+        _mbAiTimer = 3.2,
+        _mbAiDoneRound = -1,
         m = !1,
         h = !1,
         g = 0,
@@ -42029,7 +42112,9 @@ function Qc(e, t, n) {
           <span id="mb-clock" style="color:#38bdf8;">⏱️ ${d.toFixed(1)}s</span>
           <span id="mb-p2" style="color:#f472b6;">${a ? `🎓 ${Mc(o)}: 0 Pkt` : `🤖 KI-Kommilitone: 0 Pkt`}</span>
         </div>
-        <canvas id="mb-canvas" class="minigame-canvas"></canvas>
+        <div id="mb-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="mb-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
           <button type="button" id="mb-opt-0" class="btn">[1] Antwort A</button>
           <button type="button" id="mb-opt-1" class="btn">[2] Antwort B</button>
@@ -42039,6 +42124,15 @@ function Qc(e, t, n) {
       </div>
     `;
       let T = e.querySelector(`#mb-canvas`),
+        _mbReady = mountReadyOverlay(e.querySelector(`#mb-stage`), {
+          title: `TUM 1,0-Mathe- & Logik-Blitzduell`,
+          badge: `5 RUNDEN · 1,0-CHECK`,
+          playerColor: `#34d399`,
+          playerLabel: a ? `P1: [1/2/3/4] · P2: [7/8/9/0]` : `DU BIST SPIELER 1 · [1/2/3/4]`,
+          controls: a ? [`[1/2/3/4] P1 Antwort`, `[7/8/9/0 / Pfeile] P2 Antwort`] : [`[1/2/3/4] oder Klick: Antwort A–D`],
+          rewardText: `Mind. 3/5 für die glatte 1,0!`,
+          accentColor: `#34d399`,
+        }),
         E = Pc(T, wc, Tc),
         { ctx: D } = E,
         O = e.querySelector(`#mb-p1`),
@@ -42052,7 +42146,7 @@ function Qc(e, t, n) {
             (h = !1),
             l >= c.length
               ? ((S = `done`), (C = 1.2), a || f >= 3 ? F.shinySparkle() : F.bump())
-              : ((d = u), (_mbAiTimer = 2.6 + Math.random() * 2.2), (j.textContent = `📝 Runde: ${l + 1} / 5`)));
+              : ((d = u), (_mbAiTimer = 2.6 + Math.random() * 2.2), (_mbAiDoneRound = -1), (j.textContent = `📝 Runde: ${l + 1} / 5`)));
         },
         N = (e, n) => {
           if (S !== `playing` || g > 0 || (e && m) || (!e && h)) return;
@@ -42079,6 +42173,7 @@ function Qc(e, t, n) {
                   (x = 0.82)));
         },
         P = (e) => {
+          if (_mbReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([
             `1`,
@@ -42119,6 +42214,7 @@ function Qc(e, t, n) {
                 })());
         },
         I = (e) => {
+          if (_mbReady?.isWaiting()) return;
           if (S === `done`) {
             C < 0.85 && B();
             return;
@@ -42141,7 +42237,7 @@ function Qc(e, t, n) {
       let L = 0,
         R = performance.now(),
         z = () => {
-          (cancelAnimationFrame(L), T.removeEventListener(`pointerdown`, I), window.removeEventListener(`keydown`, P));
+          (_mbReady?.destroy?.(), cancelAnimationFrame(L), T.removeEventListener(`pointerdown`, I), window.removeEventListener(`keydown`, P));
         };
       i = z;
       let B = () => {
@@ -42278,7 +42374,7 @@ function Qc(e, t, n) {
         U = (e) => {
           if (r) return;
           let t = Math.min(0.05, Math.max(0.001, (e - R) / 1e3));
-          ((R = e), V(t), H(), r || (L = requestAnimationFrame(U)));
+          ((R = e), !_mbReady?.isWaiting() && V(t), H(), r || (L = requestAnimationFrame(U)));
         };
       L = requestAnimationFrame(U);
     },
@@ -42753,7 +42849,9 @@ function tl(e, t, n) {
           <span id="wd-heat" style="color:#fbbf24;">🌡️ Brenner-Hitze: 0%</span>
           <span id="wd-tip" style="color:#a7f3d0;">[LEERTASTE] halten zum Schweißen · Kurz loslassen zum Kühlen!</span>
         </div>
-        <canvas id="wd-canvas" class="minigame-canvas"></canvas>
+        <div id="wd-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="wd-canvas" class="minigame-canvas"></canvas>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
           <span style="font-size:12.5px; color:var(--text-secondary);">Steuerung: <strong>WASD / Pfeiltasten</strong> Brenner führen · <strong>[LEERTASTE]</strong> halten = Schweiß-Lichtbogen!</span>
           <button type="button" id="wd-arc-btn" class="btn btn-ocean">🔥 Lichtbogen zünden [LEERTASTE halten]</button>
@@ -42761,12 +42859,22 @@ function tl(e, t, n) {
       </div>
     `;
       let w = e.querySelector(`#wd-canvas`),
+        _wdReady = mountReadyOverlay(e.querySelector(`#wd-stage`), {
+          title: r ? `Turbo-Satellitenschüssel` : `Metall-Einheitskugel`,
+          badge: `DIY-SCHWEISSWERKSTATT`,
+          playerColor: `#38bdf8`,
+          playerLabel: `🔥 DEIN SCHWEISSBRENNER`,
+          controls: [`[WASD / Pfeile / Maus] Führen`, `[SPACE halten] Lichtbogen`],
+          rewardText: `Schließe die komplette Leucht-Naht!`,
+          accentColor: `#38bdf8`,
+        }),
         T = Pc(w, wc, Tc),
         { ctx: E } = T,
         D = e.querySelector(`#wd-timer`),
         O = e.querySelector(`#wd-heat`),
         k = e.querySelector(`#wd-prog-tag`),
         A = (e) => {
+          if (_wdReady?.isWaiting()) return;
           let t = e.key.toLowerCase();
           ([`w`, `a`, `s`, `d`, `arrowup`, `arrowdown`, `arrowleft`, `arrowright`, ` `, `enter`].includes(t) &&
             e.preventDefault(),
@@ -42809,7 +42917,8 @@ function tl(e, t, n) {
       let L = 0,
         R = performance.now(),
         z = () => {
-          (cancelAnimationFrame(L),
+          (_wdReady?.destroy?.(),
+            cancelAnimationFrame(L),
             w.removeEventListener(`pointermove`, M),
             w.removeEventListener(`pointerdown`, N),
             window.removeEventListener(`pointerup`, P),
@@ -43055,7 +43164,7 @@ function tl(e, t, n) {
         U = (e) => {
           if (i) return;
           let t = Math.min(0.05, Math.max(0.001, (e - R) / 1e3));
-          ((R = e), V(t), H(), i || (L = requestAnimationFrame(U)));
+          ((R = e), !_wdReady?.isWaiting() && V(t), H(), i || (L = requestAnimationFrame(U)));
         };
       L = requestAnimationFrame(U);
     };
@@ -44338,7 +44447,7 @@ function fl(e, t, n) {
             icon: `🤸`,
             portrait: `patrick`,
             extraPortrait: `monika`,
-            speaker: `Patrick (Wingman-Crew)`,
+            speaker: `Patrick`,
             accentColor: `#38bdf8`,
             won: t,
             scoreRatio: ol(s / 10 - l * 0.03 + (t ? 0.12 : 0)),
@@ -44346,7 +44455,7 @@ function fl(e, t, n) {
               ? `🙌 High-Five sitzt! Patrick ist als Wingman am Start!`
               : `🤸 Beinahe vom Garagendach gerutscht!`,
             quote: t
-              ? `„Sauberer Salto, ${a}! Mit den Reflexen räumen wir jeden Laden auf – und Mama Monika drückt uns zur Stärkung noch eine warme Tupperdose in die Hand!“`
+              ? `„Sauberer Salto, ${a}! Mit den Reflexen räumen wir jeden Laden auf – und Monika drückt uns zur Stärkung noch eine warme Tupperdose in die Hand!“`
               : `„Fast gehabt (${s}/10 Moves)! Noch kurz dehnen und wir rocken den Dach-Parcours!“`,
             summary: `Patrick-Parcours: ${s}/10 Akrobatik-Kombos gelandet.`,
           },
@@ -47663,7 +47772,7 @@ function nu(e, t) {
       });
 }
 function ru(e, t) {
-  if ((t.tupperwareCount ?? 0) <= 0) return { ok: !1, msg: `Keine Tupperschüssel von Mama Monika mehr im Rucksack!` };
+  if ((t.tupperwareCount ?? 0) <= 0) return { ok: !1, msg: `Keine Tupperschüssel von Monika mehr im Rucksack!` };
   (--t.tupperwareCount,
     (t.stepsLeft = Number((t.stepsLeft + 9).toFixed(1))),
     (t.energy = Math.min(t.maxEnergy, t.energy + 40)),
@@ -47713,7 +47822,7 @@ function au(e, t, n) {
       ((t.jokers.gamerChris = !0),
         (t.stats.hirn = Math.min(100, t.stats.hirn + 8)),
         (t.cleanMoney += 300),
-        (a = `🎮 Gamer-Chris-Support: Dein Gamer-Chris-Joker ist wieder voll aufgeladen, dazu +8 Hirn & +300 € Braves Geld!`));
+        (a = `🎮 Chris (Gaming)-Support: Dein Chris-Joker ist wieder voll aufgeladen, dazu +8 Hirn & +300 € Braves Geld!`));
       break;
     case `alex_joker`:
       ((t.jokers.alex = !0),
@@ -47893,7 +48002,7 @@ function uu(e, t, n = cu()) {
       mailbox: [
         {
           id: `welcome_v09_mausi`,
-          sender: `Mama Monika (Startpaket)`,
+          sender: `Monika (Startpaket)`,
           subject: `🥡 1 Tupperschüssel im Rucksack!`,
           body: `Für den ersten Hunger unterwegs steckt 1 Tupperschüssel bereit – viel Spaß zwischen Sendling, Isar, Heidelberg und Hunding!`,
           read: !1,
@@ -47951,7 +48060,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.2): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v2.3): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47988,7 +48097,7 @@ function _plfEnsureAllV2State(gs) {
     const ap = gs.players[gs.activePlayerIndex] || gs.players[0];
     if (ap) window.__PLF_ACTIVE_POKEMON__ = ap.activePokemon || [];
   }
-  ensureWildPokemonSpawns(gs, H, ee);
+  ensureWildPokemonSpawns(gs, H, ee, ad);
   return gs;
 }
 function _plfBuildPokeShopSubmenu(player, priceScale, placeLabel = 'Flohmarkt') {
@@ -48064,7 +48173,7 @@ function _plfLaunchPokemonCatch(spawnOrId) {
     if (!$) return;
     if (res?.caught) {
       const addRes = addCaughtPokemon(pl, pokeId);
-      if (spawn) respawnWildPokemon($, spawn.id, H, ee);
+      if (spawn) respawnWildPokemon($, spawn.id, H, ee, ad);
       window.__PLF_ACTIVE_POKEMON__ = pl.activePokemon || [];
       du($, `🔴 ${pl.name} fängt ${POKEMON_CATALOG[pokeId]?.name || pokeId}!`);
       gu($); vf();
@@ -48081,7 +48190,7 @@ function _plfLaunchPokemonCatch(spawnOrId) {
             : `Sicher in der Sendlinger Pokémon-Box gelagert.`,
       });
     } else {
-      if (spawn) respawnWildPokemon($, spawn.id, H, ee);
+      if (spawn) respawnWildPokemon($, spawn.id, H, ee, ad);
       gu($); vf();
     }
   });
@@ -48423,9 +48532,9 @@ function wu(e, t, n) {
         }
       : t.gangMembers.includes(`soso`)
         ? {
-            speaker: `Quassel-Queen Soso`,
+            speaker: `Soso`,
             portrait: `soso`,
-            headline: `🗣️ Sosos Quassel-Abwehr!`,
+            headline: `🗣️ Sosos Charme-Abwehr!`,
             text: `Soso redet die Streife komplett schwindelig – freie Weiterfahrt!`,
           }
         : t.wantedLevel >= 2
@@ -48566,9 +48675,9 @@ function Du(e, t) {
         (n.stats.hirn = Math.min(100, n.stats.hirn + 6)),
         F.cashRegister(),
         {
-          speaker: `Gamer-Chris`,
+          speaker: `Chris (Gaming)`,
           portrait: `gamerChris`,
-          headline: `🎮 Gamer-Chris-Joker: +440 € Heißes Geld (2,25×) & +6 Hirn!`,
+          headline: `🎮 Chris-Joker: +440 € Heißes Geld (2,25×) & +6 Hirn!`,
           text: `Geheimer Strategie-Support direkt auf dein Konto!`,
         })
       : null;
@@ -49863,7 +49972,7 @@ function Ru(t, n) {
               { text: `💚 +360 € & 🧠 +8`, tone: `ocean` },
               { text: `❤️ +240`, tone: `emerald` },
             ],
-            cutsceneOneLiner: `„Danny & Techno-Chris stehen bereit – sprengt den Weg zum verschütteten Modular-Synth frei!“`,
+            cutsceneOneLiner: `„Danny & Chris (Techno) stehen bereit – sprengt den Weg zum verschütteten Modular-Synth frei!“`,
             disabled: false && r.energy < 16,
             customChallenge: { type: `bomberman_heist`, scenario: `sendling_keller` },
           },
@@ -50265,7 +50374,7 @@ function Ru(t, n) {
         {
           id: `pinball_mediamarkt`,
           activityId: `cyber_pinball`,
-          title: `🕹️ MediaMarkt-Rabatt-Flipper: Knack Gamer-Chris’ Rekord!`,
+          title: `🕹️ MediaMarkt-Rabatt-Flipper: Knack Chris (Gaming)’ Rekord!`,
           desc: `Triff die L-O-V-E-Targets, zünde den Multiball und brich Chris’ Laden-Rekord!`,
           tag: `-14 En. · 🕹️ PINBALL`,
           badges: [
@@ -50273,7 +50382,7 @@ function Ru(t, n) {
             { text: `💚 +310 € & 🧠 +6`, tone: `ocean` },
             { text: `❤️ +195`, tone: `emerald` },
           ],
-          cutsceneOneLiner: `„Silberkugel in die Abschussrampe – zeig Gamer-Chris deinen Multiball-Skill!“`,
+          cutsceneOneLiner: `„Silberkugel in die Abschussrampe – zeig Chris (Gaming) deinen Multiball-Skill!“`,
           disabled: false && r.energy < 14,
           customChallenge: { type: `cyber_pinball`, scenario: `mediamarkt_8bit` },
         },
@@ -50474,7 +50583,7 @@ function Ru(t, n) {
         {
           id: `calm_monika`,
           activityId: `calm_monika`,
-          title: `💛 Mama Monikas Fürsorge-Gewitter beruhigen`,
+          title: `💛 Monikas Fürsorge-Gewitter beruhigen`,
           desc: `Liebevoll nicken, Kuchen loben und dicke Familien-Herzen kassieren!`,
           tag: `-18 En. · 🎮`,
           badges: [
@@ -50485,7 +50594,7 @@ function Ru(t, n) {
           disabled: false && r.energy < 18,
           microChallenge: {
             kind: `random_dexterity`,
-            title: `💛 Geduldsprobe bei Mama Monika`,
+            title: `💛 Geduldsprobe bei Monika`,
             subtitle: `Ruhig atmen und liebevoll kontern!`,
             statLabel: `Charme`,
             statValue: r.stats.charme + (r.id === `mausi` ? 14 : 0),
@@ -50558,8 +50667,8 @@ function Ru(t, n) {
           id: `quest_patrick_wingman`,
           activityId: `quest_patrick_wingman`,
           title: t
-            ? `🛠️ Bruder Patricks Wingman-Training (+Herzen & Bargeld)`
-            : `🛠️ FAMILIEN-MISSION: Bruder Patrick als Wingman gewinnen!`,
+            ? `🛠️ Bruder Patricks Akrobatik-Training (+Herzen & Bargeld)`
+            : `🛠️ FAMILIEN-MISSION: Bruder Patrick in die Crew holen!`,
           desc: `Gemeinsam schrauben & kontern – holt Patrick (+22 Crew-Power!) an deine Seite!`,
           tag: `-14 En. · 🎮 PATRICK`,
           badges: [
@@ -50685,8 +50794,8 @@ function Ru(t, n) {
         },
         {
           id: `hire_soso`,
-          title: r.gangMembers.includes(`soso`) ? `✅ Quassel-Queen Soso ist an Bord!` : `🗣️ Soso in deine Crew holen`,
-          desc: `Quasselt jede Polizeistreife in Grund und Boden!`,
+          title: r.gangMembers.includes(`soso`) ? `✅ Soso ist an Bord!` : `🗣️ Soso in deine Crew holen`,
+          desc: `Lenkt jede Polizeistreife mit Charme ab!`,
           tag: `${e} €`,
           badges: [
             { text: `-${e} €`, tone: `amber` },
@@ -50698,8 +50807,8 @@ function Ru(t, n) {
         {
           id: `hire_danny_chris`,
           title: r.gangMembers.includes(`danny_chris`)
-            ? `✅ Danny & Techno-Chris sind an Bord!`
-            : `🎧 Danny & Techno-Chris anheuern`,
+            ? `✅ Danny & Chris (Techno) sind an Bord!`
+            : `🎧 Danny & Chris (Techno) anheuern`,
           desc: `Extra-Bonus beim Möbelpacken und stabile Rave-Rückendeckung!`,
           tag: `${t} €`,
           badges: [
@@ -50758,7 +50867,7 @@ function Ru(t, n) {
           id: `festival_neon_trip`,
           activityId: `festival_neon_trip`,
           title: `🍄 Wilder Neon-Rave-Trip vor der Hauptbühne`,
-          desc: `Surfe durch leuchtende Pop-Art-Basswellen und sammle Euphorie-Herzen!`,
+          desc: `26 s · 9 Klarheits-Sterne · Sieg: +8 Charme, +260 € & +235 ❤️`,
           tag: `-15 En. · 🎮 NEON-RAVE`,
           badges: [
             { text: `⚡ -15 En.`, tone: `neutral` },
@@ -50773,7 +50882,7 @@ function Ru(t, n) {
           id: `quest_jakl_gleis44`,
           activityId: `quest_jakl_gleis44`,
           title: `🎛️ FREUNDE-MISSION: Jakls Gleis-44-Turntable-Drop`,
-          desc: `Synchronisiere mit DJ Jakl den Übergang genau zum Mitternachts-Drop!`,
+          desc: `Synchronisiere mit Jakl den Übergang genau zum Mitternachts-Drop!`,
           tag: `-15 En. · 🎮 JAKL`,
           badges: [
             { text: `⚡ -15 En.`, tone: `neutral` },
@@ -50802,7 +50911,7 @@ function Ru(t, n) {
         {
           id: `recharge_joker`,
           title: `🍻 Festival-Runde schmeißen (Joker aufladen)`,
-          desc: `Macht Alex & Gamer-Chris sofort wieder einsatzbereit!`,
+          desc: `Macht Alex & Chris (Gaming) sofort wieder einsatzbereit!`,
           tag: `${n} €`,
           badges: [
             { text: `-${n} €`, tone: `amber` },
@@ -51781,7 +51890,7 @@ function Uu(e, t, n, r = !0) {
       speaker: t.npcName,
       portrait: t.npcPortrait,
       headline: `🚨 WEGFAHRSPERRE & ALARM AM ${o.shortName.toUpperCase()} AUSGELÖST!`,
-      text: `Schmieriger Siggi brüllt über den Platz und schon biegen die Streifenwagen ein!`,
+      text: `Siggi brüllt über den Platz und schon biegen die Streifenwagen ein!`,
       busted: {
         reason: `Autodiebstahl (${o.name})`,
         severity: o.stealDifficulty >= 65 ? 3 : 2,
@@ -52575,7 +52684,7 @@ function Uu(e, t, n, r = !0) {
     case `tune_piano`:
       if (((i.energy = Math.max(0, i.energy - 20)), !r))
         return {
-          speaker: `Christiane (Annis Mama)`,
+          speaker: `Christiane`,
           portrait: `christiane`,
           headline: `❌ Stimmgabel & Stimmkeile unauffindbar!`,
           text: `Die Zeit lief ab – trainiere Hirn an der TUM für mehr Zeit!`,
@@ -52585,7 +52694,7 @@ function Uu(e, t, n, r = !0) {
         return (
           (i.cleanMoney += 120),
           {
-            speaker: `Christiane (Annis Mama)`,
+            speaker: `Christiane`,
             portrait: `christiane`,
             headline: `🎹 Alle Klavierteile gefunden & gestimmt! (+${t} ❤️ & +120 €)`,
             text: `Christiane strahlt am Flügel – die Reise nach Heidelberg hat sich gelohnt!`,
@@ -52862,14 +52971,14 @@ function Uu(e, t, n, r = !0) {
         (i.energy = Math.max(0, i.energy - 18)),
         r
           ? {
-              speaker: `Mama Monika`,
+              speaker: `Monika`,
               portrait: `monika`,
               headline: `💛 Haussegen in Hunding gerettet (+${hu(e, i, i.id === `mausi` ? 320 : 225)} ❤️)!`,
               text: `Monika gibt dir noch warmen Kuchen für die Rückfahrt mit!`,
             }
           : ((i.stepsLeft = Math.max(0, i.stepsLeft - 3)),
             {
-              speaker: `Mama Monika`,
+              speaker: `Monika`,
               portrait: `monika`,
               headline: `❌ Endlose Grundsatzdiskussion (-3 Schritte)!`,
               text: `Monika redet sich erst recht warm!`,
@@ -52992,7 +53101,7 @@ function Uu(e, t, n, r = !0) {
           speaker: `Soso`,
           portrait: `soso`,
           headline: `🗣️ Soso verstärkt deine Crew!`,
-          text: `Quasselt Kontrollen schwindelig!`,
+          text: `Lenkt Kontrollen charmant ab!`,
           instantToast: !0,
           toastBadges: [`🗣️ Soso in der Crew!`, `-${e} €`],
         }
@@ -53004,9 +53113,9 @@ function Uu(e, t, n, r = !0) {
         bu(i, e),
         hireGangMember(i, `danny_chris`),
         {
-          speaker: `Danny & Techno-Chris`,
+          speaker: `Danny & Chris (Techno)`,
           portrait: `danny`,
-          headline: `🎧 Danny & Techno-Chris an Bord!`,
+          headline: `🎧 Danny & Chris (Techno) an Bord!`,
           text: `+20s beim Umzug & +15 Gang!`,
           instantToast: !0,
           toastBadges: [`🎧 +15 Gang!`, `-${e} €`],
@@ -53040,7 +53149,7 @@ function Uu(e, t, n, r = !0) {
         (i.jokers.alex = !0),
         (i.jokers.gamerChris = !0),
         {
-          speaker: `Alex & Gamer-Chris`,
+          speaker: `Alex & Chris (Gaming)`,
           portrait: `alex`,
           headline: `🍻 Beide Joker wieder aufgeladen!`,
           text: `Bereit für den nächsten Einsatz!`,
@@ -53439,14 +53548,14 @@ function Uu(e, t, n, r = !0) {
           ? ((i.cleanMoney += 360),
             (i.stats.hirn = Math.min(100, i.stats.hirn + 8)),
             {
-              speaker: `Danny & Techno-Chris`,
+              speaker: `Danny & Chris (Techno)`,
               portrait: `technoChris`,
               headline: `💣🎹 KELLER-SPERRMÜLL WEGGESPRENGT! (+360 € 💚, +8 Hirn & +${hu(e, i, 240)} ❤️)`,
-              text: `Techno-Chris küsst seinen geretteten Modular-Synth: „Keller frei, Bass läuft wieder!“`,
+              text: `Chris (Techno) küsst seinen geretteten Modular-Synth: „Keller frei, Bass läuft wieder!“`,
             })
           : ((i.cleanMoney += 90),
             {
-              speaker: `Danny & Techno-Chris`,
+              speaker: `Danny & Chris (Techno)`,
               portrait: `danny`,
               headline: `💣 Ruß im Gesicht im Sendlinger Keller (+90 € Trostprämie)`,
               text: `Nutze nächstes Mal die Betonpfeiler als Deckung für Ketten-Explosionen!`,
@@ -53459,7 +53568,7 @@ function Uu(e, t, n, r = !0) {
           ? ((i.cleanMoney += 410),
             (i.stats.kraft = Math.min(100, i.stats.kraft + 8)),
             {
-              speaker: `Gamer-Chris`,
+              speaker: `Chris (Gaming)`,
               portrait: `gamerChris`,
               headline: `💣🛡️ OLYMPIA-BUNKER GEKNACKT! (+410 € 💚, +8 Kraft & +${hu(e, i, 230)} ❤️)`,
               text: `Alle Laser-Drohnen ausgeschaltet und der Tresor-Korridor steht sperrangelweit offen!`,
@@ -53505,14 +53614,14 @@ function Uu(e, t, n, r = !0) {
           ? ((i.cleanMoney += 310),
             (i.stats.hirn = Math.min(100, i.stats.hirn + 6)),
             {
-              speaker: `Gamer-Chris`,
+              speaker: `Chris (Gaming)`,
               portrait: `gamerChris`,
               headline: `🕹️🏆 NEUER MEDIAMARKT-HIGHSCORE! (+310 € 💚, +6 Hirn & +${hu(e, i, 195)} ❤️)`,
-              text: `Gamer-Chris verneigt sich ehrfürchtig vor dem blinkenden Flipper-Kasten!`,
+              text: `Chris (Gaming) verneigt sich ehrfürchtig vor dem blinkenden Flipper-Kasten!`,
             })
           : ((i.cleanMoney += 75),
             {
-              speaker: `Gamer-Chris`,
+              speaker: `Chris (Gaming)`,
               portrait: `gamerChris`,
               headline: `🕹️ Knapp unter Chris’ 8-Bit-Rekord (+75 € Trost-Gutschein)!`,
               text: `Triff alle 4 L-O-V-E-Targets für den großen Multiball-Jackpot!`,
@@ -53525,14 +53634,14 @@ function Uu(e, t, n, r = !0) {
           ? ((i.cleanMoney += 290),
             (i.stats.charme = Math.min(100, i.stats.charme + 8)),
             {
-              speaker: `DJ Jakl`,
+              speaker: `Jakl`,
               portrait: `jakl`,
               headline: `🕹️🔊 MULTIBALL BASS-DROP IM GLEIS 44! (+290 € 💚, +8 Charme & +${hu(e, i, 235)} ❤️)`,
               text: `Der komplette Club jubelt im Stroboskoplicht zu deinem Flipper-Rekord!`,
             })
           : ((i.stats.charme = Math.min(100, i.stats.charme + 3)),
             {
-              speaker: `DJ Jakl`,
+              speaker: `Jakl`,
               portrait: `jakl`,
               headline: `🕹️ Silberkugel kurz vorm Bass-Drop abgerutscht (+3 Charme)!`,
               text: `Mit präzisem Flipper-Schuss auf die Rampe zündet der 3×-Techno-Multiball!`,
@@ -54246,6 +54355,7 @@ var cd = new (class {
     roadDistAccum = 0;
     outOfFuelNotifiedForPlayer = null;
     lastBuildingZoneKey = null;
+    lastWildPokeZoneKey = null;
     friendlyWaveCooldown = 0;
     uidCounter = 1;
     constructor() {
@@ -54802,9 +54912,13 @@ var cd = new (class {
         this.resolveEmergencyProp(l, e, a, i);
         return;
       }
-      let _wp = findNearbyWildPokemon(e, a, 1.45);
-      if (_wp && (e.players[e.activePlayerIndex]?.pokeballs?.pokeball > 0 || e.players[e.activePlayerIndex]?.pokeballs?.superball > 0)) {
-        _plfLaunchPokemonCatch(_wp);
+      let _wp = findNearbyWildPokemon(e, a, 1.65);
+      if (_wp) {
+        if ((a.pokeballs?.pokeball || 0) > 0 || (a.pokeballs?.superball || 0) > 0) {
+          _plfLaunchPokemonCatch(_wp);
+          return;
+        }
+        this.spawnFloatingPopup(o, s, `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`, `#f87171`);
         return;
       }
       let u = this.findNearbyBuilding(a, 1.35);
@@ -55082,6 +55196,25 @@ var cd = new (class {
         let e = `${n.id}:${C.id}`;
         this.lastBuildingZoneKey !== e && S > 5e-4 && ((this.lastBuildingZoneKey = e), i.onEnterBuildingZone?.(C));
       } else this.lastBuildingZoneKey && (this.findNearbyBuilding(n, 1.05) || (this.lastBuildingZoneKey = null));
+      let _wpAuto = findNearbyWildPokemon(t, n, 0.92);
+      if (_wpAuto) {
+        let _wpKey = `${n.id}:${_wpAuto.id}`;
+        if (this.lastWildPokeZoneKey !== _wpKey && S > 5e-4 && !document.querySelector(`#plf-modal-backdrop`)) {
+          this.lastWildPokeZoneKey = _wpKey;
+          if ((n.pokeballs?.pokeball || 0) > 0 || (n.pokeballs?.superball || 0) > 0) {
+            (zd?.pressedKeys?.clear?.(),
+              (this.playerSpeed = 0),
+              (this.velX = 0),
+              (this.velY = 0),
+              (this.isDrifting = !1),
+              _plfLaunchPokemonCatch(_wpAuto));
+          } else {
+            this.spawnFloatingPopup(n.wx, n.wy, `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`, `#f87171`);
+          }
+        }
+      } else if (this.lastWildPokeZoneKey && !findNearbyWildPokemon(t, n, 1.35)) {
+        this.lastWildPokeZoneKey = null;
+      }
       n.stepsLeft <= 0.02 &&
         ((n.stepsLeft = 0),
         (this.playerSpeed = 0),
@@ -55449,6 +55582,7 @@ var cd = new (class {
         this.stepTraffic(i, t, a),
         this.stepRivals(i, t, a, r),
         this.stepPedestrians(i, t, a),
+        !document.querySelector(`#plf-modal-backdrop`) && stepWildPokemon(t, i, H, ee, ad),
         this.stepPopups(i));
     }
   })(),
@@ -62104,6 +62238,20 @@ var Ld = class {
         let t = `${o.emoji} ${o.shortLabel}  ·  [E / Enter] Ort betreten`;
         (this.drawHudPill(e, 16, l, t, `#fde047`, `rgba(15, 20, 29, 0.9)`), (l += 36));
       }
+      let _wpHud = findNearbyWildPokemon(t, r, 1.65);
+      if (_wpHud) {
+        let _hasBall = (r.pokeballs?.pokeball || 0) > 0 || (r.pokeballs?.superball || 0) > 0,
+          _wpName = POKEMON_CATALOG[_wpHud.pokeId]?.name || `Pokémon`;
+        (this.drawHudPill(
+          e,
+          16,
+          l,
+          _hasBall ? `🔴 Wildes ${_wpName}  ·  [E / Enter] Fangen!` : `🔴 Wildes ${_wpName}  ·  Keine Pokébälle!`,
+          _hasBall ? `#4ade80` : `#f87171`,
+          `rgba(15, 20, 29, 0.9)`
+        ),
+          (l += 36));
+      }
       if (r.hijackedVehicleId) {
         let t = oe[r.hijackedVehicleId].name;
         (this.drawHudPill(e, 16, l, `🚕 ${t} gekapert  ·  [F] Aussteigen`, `#cbd5e1`, `rgba(15, 20, 29, 0.86)`),
@@ -63960,6 +64108,7 @@ function hf() {
           <div class="scoreboard-strip" id="top-scoreboard"></div>
 
           <div class="top-utility-btns">
+            <button id="top-poke-hud" class="top-pill-btn" title="Poké-Inventar &amp; Pokédex öffnen">🔴 0 · 🔵 0 · 🍓 0</button>
             <button id="btn-closeup" class="top-pill-btn" title="Bis auf 380 % direkt auf Tobi & Anni auf der Straße heranzoomen [+]">🔍 Nahzoom [+]</button>
             <button id="btn-fullmap" class="top-pill-btn" title="Komplette Weltkarte live ein-/auszoomen [V]">🌍 Karte [V]</button>
             <button id="btn-music" class="top-pill-btn" title="Synthwave/Techno-Groove an/aus [K]">🎵 Musik [K]</button>
@@ -64019,6 +64168,9 @@ function hf() {
     }),
     document.querySelector(`#btn-sound`)?.addEventListener(`click`, () => {
       $ && (($.soundEnabled = !$.soundEnabled), (F.enabled = $.soundEnabled), gu($), vf());
+    }),
+    document.querySelector(`#top-poke-hud`)?.addEventListener(`click`, () => {
+      $ && _plfOpenPokemonBox(fu($));
     }),
     document.querySelector(`#btn-rules`)?.addEventListener(`click`, () => Lf()),
     document.querySelector(`#btn-menu`)?.addEventListener(`click`, () => {
@@ -64095,13 +64247,21 @@ function vf() {
           <img src="${k[e.portrait]}" alt="${e.name}" />
           <strong>${e.id === `prollo` ? `Prollo` : `Mausi`}</strong>
           <span class="mono val-love">${e.lovePoints.toLocaleString(`de-DE`)} ❤️</span>
+          <span class="mono" style="color:#4ade80; font-size:11.5px; font-weight:800;">💚 ${e.cleanMoney.toLocaleString(`de-DE`)} €</span>
+          ${e.hotMoney > 0 ? `<span class="mono" style="color:#fb923c; font-size:11px; font-weight:800;">🔥 ${e.hotMoney.toLocaleString(`de-DE`)} €</span>` : ``}
         </div>
       `
       )
       .join(``));
+  const _tph = document.querySelector(`#top-poke-hud`);
+  if (_tph) {
+    const _pb = e.pokeballs || { pokeball: 0, superball: 0, berry: 0 };
+    _tph.textContent = `🔴 ${_pb.pokeball || 0} · 🔵 ${_pb.superball || 0} · 🍓 ${_pb.berry || 0}`;
+  }
   let p = document.querySelector(`#latest-log-toast`);
   p && (p.textContent = $.logs[0] ?? ``);
   let m = lf(e),
+    _wpCockpit = !m ? findNearbyWildPokemon($, e, 1.65) : null,
     h = q.find(
       (t) =>
         Math.hypot(
@@ -64135,7 +64295,7 @@ function vf() {
       C.push(`<button id="joker-alex-btn" class="cockpit-mini-pill" title="Alex-Joker einsetzen">🦸‍♂️ Alex</button>`),
     e.jokers.gamerChris &&
       C.push(
-        `<button id="joker-chris-btn" class="cockpit-mini-pill" title="Gamer-Chris-Joker einsetzen">🎮 Chris</button>`
+        `<button id="joker-chris-btn" class="cockpit-mini-pill" title="Chris-Joker einsetzen">🎮 Chris</button>`
       ),
     (S.innerHTML = `
     <div class="cockpit-portrait-card">
@@ -64206,14 +64366,14 @@ function vf() {
     <div class="cockpit-quick-strip">${renderCockpitGangStrip(e, de, k)}
       ${(e.medikits || 0) > 0 && (e.hp ?? 100) < (e.maxHp || 100) ? `<button id="hud-medikit-btn" class="cockpit-mini-pill" title="Medikit nutzen (+45 HP)">🩹 Medikit (${e.medikits})</button>` : ''}
       <button id="hud-open-wardrobe" class="cockpit-mini-pill" title="Kleiderschrank &amp; Outfits">👗 Outfit</button>
-      <button id="hud-open-pokebox" class="cockpit-mini-pill pokemon-slot-pill" title="Pokémon-Box &amp; Team (${(e.activePokemon || []).length}/2)">🔴 ${(e.activePokemon || []).length}/2</button>
+      <button id="hud-open-pokebox" class="cockpit-mini-pill pokemon-slot-pill" title="Pokémon-Box &amp; Team (${(e.activePokemon || []).length}/2)">🔴 ${(e.activePokemon || []).length}/2 · ⚪${e.pokeballs?.pokeball || 0} 🔵${e.pokeballs?.superball || 0} 🍓${e.pokeballs?.berry || 0}</button>
     ${C.join(``)}</div>
 
     <div class="cockpit-action-box">
       <div class="cockpit-action-top">
-        <button id="hud-enter-bld" class="cockpit-btn ${m ? `ready-highlight` : ``}" ${m ? `` : `disabled`} title="${m ? `${m.name} betreten [E / ENTER]` : `Fahre an ein Gebäude heran`}">
-          <span class="cockpit-btn-icon">${g ? `📬` : _ ? `📂` : `💬`}</span>
-          <span>${m ? m.shortLabel : `Sprechen`}</span>
+        <button id="hud-enter-bld" class="cockpit-btn ${m || _wpCockpit ? `ready-highlight` : ``}" ${m || _wpCockpit ? `` : `disabled`} title="${m ? `${m.name} betreten [E / ENTER]` : _wpCockpit ? `Wildes ${POKEMON_CATALOG[_wpCockpit.pokeId]?.name || `Pokémon`} fangen [E / ENTER]` : `Fahre an ein Gebäude heran`}">
+          <span class="cockpit-btn-icon">${m ? (g ? `📬` : _ ? `📂` : `💬`) : _wpCockpit ? `🔴` : `💬`}</span>
+          <span>${m ? m.shortLabel : _wpCockpit ? `${POKEMON_CATALOG[_wpCockpit.pokeId]?.name || `Pokémon`} fangen` : `Sprechen`}</span>
           <span class="cockpit-btn-key">[E / ENTER]</span>
         </button>
         <button id="hud-bribe-btn" class="cockpit-btn ${v && _ ? `bribe-highlight` : ``}" ${v ? `` : `disabled`} title="${v ? `VIP vor Ort bestechen oder Akte einsetzen [B]` : `Nur beim korrupten VIP-Kreis verfügbar`}">
@@ -64242,7 +64402,17 @@ function vf() {
     </div>
   `),
     S.querySelector(`#hud-enter-bld`)?.addEventListener(`click`, () => {
-      m && Cf(m);
+      m
+        ? Cf(m)
+        : _wpCockpit &&
+          ((e.pokeballs?.pokeball || 0) > 0 || (e.pokeballs?.superball || 0) > 0
+            ? _plfLaunchPokemonCatch(_wpCockpit)
+            : cd.spawnFloatingPopup(
+                e.wx ?? e.x + 0.5,
+                e.wy ?? e.y + 0.5,
+                `🔴 Keine Pokébälle! (Flohmarkt / Pfandhaus / Strand)`,
+                `#f87171`
+              ));
     }),
     S.querySelector(`#hud-bribe-btn`)?.addEventListener(`click`, () => {
       m && v && _f(m);
@@ -65071,7 +65241,7 @@ function Mf(e, t, n) {
                 vf(),
                 $.winnerId ||
                   Ff({
-                    speaker: `Christiane (Annis Mama)`,
+                    speaker: `Christiane`,
                     portrait: `christiane`,
                     headline:
                       e === 0
@@ -65304,7 +65474,7 @@ function Mf(e, t, n) {
       let t = pu($),
         i = $.mode === `2p` && !t.isAI,
         a = e.id === `christiane` ? `christiane` : i ? t.portrait : e.npcPortrait,
-        c = e.id === `christiane` ? `Christiane (Annis Mama)` : i ? t.name : e.npcName;
+        c = e.id === `christiane` ? `Christiane` : i ? t.name : e.npcName;
       Bd = Fo(
         o,
         {
@@ -65396,9 +65566,12 @@ function Mf(e, t, n) {
       break;
     }
     case `neon_trip`:
-      Bd = el(o, { playerName: r.name, playerId: r.id, difficulty: r.stats.charme >= 70 ? 1 : 2 }, (e) => {
-        s(e.won, e.summary);
-      });
+      Bd = launchNeonRaveTripV2(
+        o,
+        { playerId: r.id, playerName: r.name, difficulty: r.stats.charme >= 70 ? 1 : 2 },
+        { showBriefing: We, sound: F, portraits: k },
+        (res) => s(res.won, res.summary)
+      );
       break;
     case `welding_diy`:
       Bd = tl(o, { playerName: r.name, playerId: r.id, difficulty: r.stats.kraft >= 70 ? 1 : 2 }, (e) => {
@@ -65735,7 +65908,7 @@ function If(e, t, n = 0, r, i) {
           vf(),
           Ff(
             {
-              speaker: `Christiane (Annis Mama)`,
+              speaker: `Christiane`,
               portrait: `christiane`,
               headline:
                 t === 0
@@ -65873,7 +66046,7 @@ function Lf(e) {
   ((n.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.2)</h2>
+        <h2>📖 Kurz-Anleitung & Neuerungen (Version 2.3)</h2>
         <button id="rules-close-btn" class="btn">✕ Schließen [ESC]</button>
       </div>
       <div class="modal-body" style="font-size:16px; line-height:1.52;">
@@ -66079,12 +66252,12 @@ window.__PLF_API__ = {
   },
   launchAirhockeyTest: () => {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
-    Bd = launchAirhockeyPong(card, { twoPlayer: false }, { showBriefing: We, sound: F }, () => af());
+    Bd = launchAirhockeyPong(card, { twoPlayer: false }, { showBriefing: We, sound: F }, (res) => { window.__PLF_LAST_AIRHOCKEY__ = res; af(); });
     return true;
   },
   launchCurveFeverTest: () => {
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
-    Bd = launchCurveFever(card, { twoPlayer: false }, { showBriefing: We, sound: F }, () => af());
+    Bd = launchCurveFever(card, { twoPlayer: false }, { showBriefing: We, sound: F }, (res) => { window.__PLF_LAST_CURVE__ = res; af(); });
     return true;
   },
   launchPinballTest: (scenario = 'mediamarkt_8bit') => {
@@ -66210,6 +66383,12 @@ window.__PLF_API__ = {
     Bd = dn(card, $ ? fu($).id : 'prollo', (res) => { window.__PLF_LAST_SCOOTER__ = res; af(); });
     return true;
   },
+  launchNeonTripTest: () => {
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchNeonRaveTripV2(card, { playerId: $ ? fu($).id : 'prollo', playerName: $ ? fu($).name : 'Prollo', difficulty: 1 }, { showBriefing: We, sound: F, portraits: k }, (res) => { window.__PLF_LAST_NEON_TRIP__ = res; af(); });
+    return true;
+  },
+  getWildPokemonInfo: () => $ ? ({ count: ($.wildPokemonSpawns || []).length, spawns: ($.wildPokemonSpawns || []).map(s => ({ id: s.id, pokeId: s.pokeId, wx: s.wx, wy: s.wy, heading: s.heading, walkPhase: s.walkPhase, tile: H[Math.floor(s.wy)]?.[Math.floor(s.wx)] })) }) : null,
 };
 initGamepadSupport();
 ff();

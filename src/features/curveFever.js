@@ -1,13 +1,15 @@
 // Project Love Fighter v1.4 – Curve Fever (Achtung die Kurve) Neon Laser-Floor (Isle of Summer)
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
 
 const CW = 760;
 const CH = 460;
+const MAX_ROUNDS = 3;
 
 export function launchCurveFever(container, options, deps, onFinish) {
   const { showBriefing, sound } = deps;
-  let twoPlayer = Boolean(options?.twoPlayer);
+  let twoPlayer = Boolean(options?.forceTwoPlayer === true);
   let destroyed = false;
   let innerCleanup = null;
 
@@ -18,9 +20,9 @@ export function launchCurveFever(container, options, deps, onFinish) {
       title: '✨ NEON-TANZFLÄCHEN-DUELL: SCHNEIDE DEN RAVE-POSERN DEN WEG AB!',
       subtitle: 'Isle of Summer & Gleis 44 · Achtung die Kurve im Neon-Look!',
       icon: '✨',
-      goal: 'Lenke deine wachsende Neon-Spur über den Festival-Laser-Floor, schlüpfe durch <strong>zufällige Lücken</strong> und zwinge deine Gegner in die Wand oder deine Spur! <strong>Best of 3 Runden!</strong>',
+      goal: 'Lenke deine wachsende Neon-Spur über den Festival-Laser-Floor, schlüpfe durch <strong>zufällige Lücken</strong> und zwinge deine Gegner in die Wand oder deine Spur! <strong>Strikt 3 Runden · 4 Kurven!</strong>',
       controls: [
-        `<strong>P1 (Gelb):</strong> <strong>${formatKeyLabel(kbInit.p1.left)} / ${formatKeyLabel(kbInit.p1.right)}</strong> (im 1P-Modus auch ◀ / ▶)`,
+        `<strong>P1 (Gelb, oben links):</strong> <strong>${formatKeyLabel(kbInit.p1.left)} / ${formatKeyLabel(kbInit.p1.right)}</strong> (im 1P-Modus auch ◀ / ▶)`,
         `<strong>P2 (Pink, 2P):</strong> <strong>${formatKeyLabel(kbInit.p2.left)} / ${formatKeyLabel(kbInit.p2.right)}</strong>`,
         '<strong>Power-Ups:</strong> ⚡ Speed · 🐢 Slow-Mo · 👻 Ghost-Durchflug · ✂️ Board löschen',
         '<strong>⌨️ Steuerung:</strong> Frei anpassbar · <strong>[M]</strong> 1P/2P · <strong>ESC</strong> = Abbrechen',
@@ -45,6 +47,7 @@ export function launchCurveFever(container, options, deps, onFinish) {
     let scores = { p1: 0, p2: 0, ai1: 0, ai2: 0 };
     let keys = new Set();
     let roundPause = 0;
+    let readyOverlay = null;
     const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
 
     // Offscreen trail buffer for crisp collision detection
@@ -63,10 +66,10 @@ export function launchCurveFever(container, options, deps, onFinish) {
       powerups = [];
       puTimer = 3.5;
       snakes = [
-        { id: 'p1', name: 'Prollo', color: '#f59e0b', x: 160, y: 230, ang: 0, alive: true, gapTimer: 1.5, gapping: 0, ghost: 0, speedMult: 1, isHuman: true },
-        { id: 'p2', name: twoPlayer ? 'Mausi' : 'DJ Laser', color: '#ec4899', x: 600, y: 230, ang: Math.PI, alive: true, gapTimer: 1.8, gapping: 0, ghost: 0, speedMult: 1, isHuman: twoPlayer },
-        { id: 'ai1', name: 'Rave-Bot', color: '#38bdf8', x: 380, y: 110, ang: Math.PI / 2, alive: true, gapTimer: 1.6, gapping: 0, ghost: 0, speedMult: 1, isHuman: false },
-        { id: 'ai2', name: 'Techno-Fox', color: '#4ade80', x: 380, y: 350, ang: -Math.PI / 2, alive: true, gapTimer: 2.0, gapping: 0, ghost: 0, speedMult: 1, isHuman: false },
+        { id: 'p1', name: 'Prollo', color: '#f59e0b', x: 135, y: 115, ang: 0.38, alive: true, gapTimer: 1.5, gapping: 0, ghost: 0, speedMult: 1, isHuman: true, steerBias: 0, biasTimer: 0.6 + Math.random() * 0.9 },
+        { id: 'p2', name: twoPlayer ? 'Mausi' : 'DJ Laser', color: '#ec4899', x: 625, y: 115, ang: Math.PI - 0.38, alive: true, gapTimer: 1.8, gapping: 0, ghost: 0, speedMult: 1, isHuman: twoPlayer, steerBias: 0, biasTimer: 0.6 + Math.random() * 0.9 },
+        { id: 'ai1', name: 'Rave-Bot', color: '#38bdf8', x: 135, y: 345, ang: -0.38, alive: true, gapTimer: 1.6, gapping: 0, ghost: 0, speedMult: 1, isHuman: false, steerBias: 0, biasTimer: 0.6 + Math.random() * 0.9 },
+        { id: 'ai2', name: 'Techno-Fox', color: '#4ade80', x: 625, y: 345, ang: Math.PI + 0.38, alive: true, gapTimer: 2.0, gapping: 0, ghost: 0, speedMult: 1, isHuman: false, steerBias: 0, biasTimer: 0.6 + Math.random() * 0.9 },
       ];
     }
     resetRound();
@@ -77,24 +80,43 @@ export function launchCurveFever(container, options, deps, onFinish) {
           <span style="font-size:24px;">✨</span>
           <div>
             <h2 style="font-size:17px; color:#38bdf8; margin:0;">NEON-TANZFLÄCHEN-DUELL: SCHNEIDE DEN RAVE-POSERN DEN WEG AB!</h2>
-            <span style="font-size:12px; color:#e2e8f0;" id="cf-hud">Runde 1/3 · Prollo: 0 · Rivalen: 0</span>
+            <span style="font-size:12px; color:#e2e8f0;" id="cf-hud">Runde 1/${MAX_ROUNDS} · 🟡 Prollo: 0 · 💗 ${snakes[1].name}: 0 · 🔵 ${scores.ai1} · 🟢 ${scores.ai2}</span>
           </div>
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <button id="cf-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="cf-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
+          <button id="cf-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">${twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI'}</button>
           ${hasHostAbort ? '' : `<button type="button" id="cf-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
         </div>
       </div>
       <div class="modal-body" style="padding:10px; align-items:center; background:#030712; gap:8px;">
-        <canvas id="cf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #38bdf8;"></canvas>
+        <div id="cf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+          <canvas id="cf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #38bdf8;"></canvas>
+        </div>
         <div id="cf-end-bar" style="display:none; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; border-radius:10px; background:rgba(15,23,42,0.95); border:2.5px solid #38bdf8;"></div>
       </div>
     `;
+    const stageEl = container.querySelector('#cf-stage');
     const canvas = container.querySelector('#cf-canvas');
     const ctx = canvas.getContext('2d');
     const elHud = container.querySelector('#cf-hud');
     const elEndBar = container.querySelector('#cf-end-bar');
+
+    readyOverlay = mountReadyOverlay(stageEl, {
+      title: 'Neon-Tanzflächen-Duell',
+      badge: '3 RUNDEN · 4 KURVEN',
+      playerColor: '#f59e0b',
+      playerLabel: 'DU BIST GELB (Oben links)',
+      accentColor: '#38bdf8',
+      controls: [
+        `P1 (Gelb): ${formatKeyLabel(kbInit.p1.left)} / ${formatKeyLabel(kbInit.p1.right)} (oder ◀ / ▶)`,
+        twoPlayer ? `P2 (Pink): ${formatKeyLabel(kbInit.p2.left)} / ${formatKeyLabel(kbInit.p2.right)}` : '3 aktive KI-Rivalen in den anderen Ecken',
+        `Strikt ${MAX_ROUNDS} Runden · [M] Modus wechseln`,
+      ],
+      onStart: () => {
+        lastT = performance.now();
+      },
+    });
 
     function completeOnce(override = null) {
       if (exitDispatched || destroyed) return;
@@ -103,6 +125,18 @@ export function launchCurveFever(container, options, deps, onFinish) {
       cleanup();
       onFinish(p);
     }
+
+    const syncModeUi = () => {
+      if (snakes[1]) {
+        snakes[1].isHuman = twoPlayer;
+        snakes[1].name = twoPlayer ? 'Mausi' : 'DJ Laser';
+      }
+      const modeBtn = container.querySelector('#cf-mode-btn');
+      if (modeBtn) modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI';
+      if (elHud) {
+        elHud.textContent = `Runde ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS} · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1]?.name || 'DJ Laser'}: ${scores.p2} · 🔵 Rave-Bot: ${scores.ai1} · 🟢 Techno-Fox: ${scores.ai2}`;
+      }
+    };
 
     const onKeyDown = (e) => {
       if (isRebindingOpen()) return;
@@ -122,11 +156,11 @@ export function launchCurveFever(container, options, deps, onFinish) {
         completeOnce({ won: false, summary: 'Curve Fever abgebrochen.' });
         return;
       }
+      if (readyOverlay?.isWaiting()) return;
       keys.add(k);
       if (k === 'm') {
         twoPlayer = !twoPlayer;
-        if (snakes[1]) snakes[1].isHuman = twoPlayer;
-        container.querySelector('#cf-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+        syncModeUi();
       }
     };
     const onKeyUp = (e) => keys.delete(normalizeKey(e));
@@ -138,8 +172,7 @@ export function launchCurveFever(container, options, deps, onFinish) {
     });
     container.querySelector('#cf-mode-btn')?.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
-      if (snakes[1]) snakes[1].isHuman = twoPlayer;
-      container.querySelector('#cf-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+      syncModeUi();
     });
     container.querySelector('#cf-abort-btn')?.addEventListener('click', () => completeOnce());
 
@@ -150,9 +183,47 @@ export function launchCurveFever(container, options, deps, onFinish) {
       return d[0] > 30 || d[1] > 30 || d[2] > 42;
     }
 
+    function computeAiSteer(s, dt) {
+      const rayAngles = [-1.0, -0.45, 0, 0.45, 1.0];
+      const rayDists = [22, 46, 74];
+      const scoresByRay = rayAngles.map((offset) => {
+        const a = s.ang + offset;
+        let clearDist = 92;
+        for (const dist of rayDists) {
+          const rx = s.x + Math.cos(a) * dist;
+          const ry = s.y + Math.sin(a) * dist;
+          if (isPixelBlocked(rx, ry)) {
+            clearDist = dist;
+            break;
+          }
+        }
+        return clearDist;
+      });
+
+      const leftScore = scoresByRay[0] * 0.8 + scoresByRay[1] * 1.15;
+      const centerScore = scoresByRay[2];
+      const rightScore = scoresByRay[3] * 1.15 + scoresByRay[4] * 0.8;
+
+      if (centerScore < 74 || scoresByRay[1] < 46 || scoresByRay[3] < 46) {
+        if (Math.abs(leftScore - rightScore) < 6) {
+          return s.steerBias >= 0 ? 1 : -1;
+        }
+        return rightScore > leftScore ? 1 : -1;
+      }
+
+      // Gentle smooth carving jitter when clear so AI stays lively & survives longer
+      s.biasTimer -= dt;
+      if (s.biasTimer <= 0) {
+        s.biasTimer = 0.45 + Math.random() * 0.9;
+        s.steerBias = (Math.random() - 0.5) * 0.9;
+      }
+      return s.steerBias;
+    }
+
     function finishMatch(won) {
       if (finished) return;
       finished = true;
+      readyOverlay?.destroy();
       const summary = won ? `Curve Fever gewonnen (${scores.p1} Punkte)!` : `Curve Fever knapp verloren (${scores.p1} Punkte)!`;
       finishPayload = { won, summary };
       won ? sound?.loveFanfare?.() : sound?.bump?.();
@@ -176,12 +247,13 @@ export function launchCurveFever(container, options, deps, onFinish) {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
 
-      if (!finished) {
+      const waitingReady = Boolean(readyOverlay?.isWaiting());
+      if (!finished && !waitingReady) {
         if (roundPause > 0) {
           roundPause -= dt;
           if (roundPause <= 0) {
             roundNum++;
-            if (roundNum > 3) {
+            if (roundNum > MAX_ROUNDS) {
               const bestOther = Math.max(scores.p2, scores.ai1, scores.ai2);
               finishMatch(scores.p1 >= bestOther);
             } else {
@@ -213,16 +285,8 @@ export function launchCurveFever(container, options, deps, onFinish) {
               const steer = (keys.has(kb.p2.right) ? 1 : 0) - (keys.has(kb.p2.left) ? 1 : 0);
               s.ang += steer * turnSpeed * dt;
             } else {
-              // Smart look-ahead AI
-              const look = 34;
-              const frontBlocked = isPixelBlocked(s.x + Math.cos(s.ang) * look, s.y + Math.sin(s.ang) * look);
-              const leftBlocked = isPixelBlocked(s.x + Math.cos(s.ang - 0.65) * look, s.y + Math.sin(s.ang - 0.65) * look);
-              const rightBlocked = isPixelBlocked(s.x + Math.cos(s.ang + 0.65) * look, s.y + Math.sin(s.ang + 0.65) * look);
-              if (frontBlocked || leftBlocked || rightBlocked) {
-                s.ang += (leftBlocked && !rightBlocked ? 1 : rightBlocked && !leftBlocked ? -1 : Math.random() < 0.5 ? 1 : -1) * turnSpeed * dt;
-              } else if (Math.random() < 0.04) {
-                s.ang += (Math.random() - 0.5) * 1.1 * dt;
-              }
+              const steer = computeAiSteer(s, dt);
+              s.ang += steer * turnSpeed * dt;
             }
 
             const speed = 132 * s.speedMult;
@@ -278,7 +342,7 @@ export function launchCurveFever(container, options, deps, onFinish) {
           if (alive.length <= 1 || !snakes[0].alive) {
             roundPause = 1.1;
           }
-          elHud.textContent = `Runde ${Math.min(3, roundNum)}/3 · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1].name}: ${scores.p2} · 🔵 ${scores.ai1} · 🟢 ${scores.ai2}`;
+          elHud.textContent = `Runde ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS} · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1].name}: ${scores.p2} · 🔵 Rave-Bot: ${scores.ai1} · 🟢 Techno-Fox: ${scores.ai2}`;
         }
       }
 
@@ -310,6 +374,32 @@ export function launchCurveFever(container, options, deps, onFinish) {
         ctx.beginPath(); ctx.arc(pu.x, pu.y, 15, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.2; ctx.stroke();
         ctx.fillText(puEmoji[pu.kind], pu.x, pu.y + 1);
+      }
+
+      // Draw crisp directional start arrows & subtle player ring during Ready state
+      if (waitingReady) {
+        for (const s of snakes) {
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          if (s.id === 'p1') {
+            ctx.strokeStyle = 'rgba(245,158,11,0.75)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 22 + Math.sin(now / 220) * 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.rotate(s.ang);
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(14, 0);
+          ctx.lineTo(44, 0);
+          ctx.moveTo(35, -7);
+          ctx.lineTo(44, 0);
+          ctx.lineTo(35, 7);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       for (const s of snakes) {
@@ -346,6 +436,7 @@ export function launchCurveFever(container, options, deps, onFinish) {
     function cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
+      readyOverlay?.destroy();
       cancelAnimationFrame(rafId);
       if (endTimerId) {
         clearTimeout(endTimerId);
@@ -358,6 +449,11 @@ export function launchCurveFever(container, options, deps, onFinish) {
     window.__PLF_CURVE_STATE__ = () => ({
       finished,
       scores: { ...scores },
+      roundNum: Math.min(MAX_ROUNDS, roundNum),
+      maxRounds: MAX_ROUNDS,
+      twoPlayer,
+      aiActiveCount: snakes.filter((s) => !s.isHuman && s.alive).length,
+      readyWaiting: Boolean(readyOverlay?.isWaiting()),
       hasExitBtn: Boolean(container.querySelector('#cf-exit-btn')),
       forceFinish: (w = true) => finishMatch(w),
     });
