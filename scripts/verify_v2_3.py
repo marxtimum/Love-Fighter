@@ -142,14 +142,14 @@ def run():
                 const txt = document.querySelector('#plf-modal-backdrop')?.innerText || '';
                 return { count: ids.length, first: ids[0], last: ids[ids.length - 1], cols, has001: txt.includes('#001'), has147: txt.includes('#147') };
             }""")
-            assert dex_info["count"] == 14, f"Expected 14 pokemon in Pokédex, got {dex_info}"
-            assert dex_info["first"] == "bisasam" and dex_info["last"] == "dratini", f"Wrong Gen-1 order: {dex_info}"
+            assert dex_info["count"] == 21, f"Expected 21 pokemon in Pokédex, got {dex_info}"
+            assert dex_info["first"] == "bisasam" and dex_info["last"] == "saskia", f"Wrong Pokédex order: {dex_info}"
             assert dex_info["has001"] and dex_info["has147"], f"Missing #001/#147 badges: {dex_info}"
             assert dex_info["cols"] == 7, f"Expected 7-column Pokédex grid, got {dex_info['cols']}"
             page.screenshot(path="/tmp/v23_pokedex.png")
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
-            print(f"OK 2. Pokédex symmetrical 7×2 grid verified ({dex_info})")
+            print(f"OK 2. Pokédex symmetrical 7×3 grid verified ({dex_info})")
 
             # =========================================================
             # 3. WALKING TOP-DOWN WILD POKÉMON + WALK-UP AUTO-ENCOUNTER

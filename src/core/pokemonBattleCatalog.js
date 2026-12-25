@@ -6,8 +6,11 @@ import {
   POKEMON_ORDER,
   ensurePokemonState,
   getEffectivePokemonStats,
+  getGbaPokemonSpriteUrl,
 } from './pokemonSystem.js';
 import { FACTION_META, rollEnemyLoadout } from '../features/enemyArsenal.js';
+
+export { getGbaPokemonSpriteUrl };
 
 export const BATTLE_TYPES = [
   'Elektro',
@@ -29,6 +32,7 @@ export const TYPE_COLORS = {
   Psycho: '#ec4899',
   Kampf: '#dc2626',
   Street: '#64748b',
+  Stahl: '#94a3b8',
 };
 
 export const TYPE_CHART = {
@@ -86,6 +90,13 @@ export const ALL_ANIM_KEYS = [
   'heal_buff',
   'gun_precision',
   'pokeball_bounce',
+  'weapon_shot',
+  'weapon_flame',
+  'weapon_taser',
+  'weapon_railgun',
+  'weapon_rpg',
+  'weapon_katana',
+  'weapon_melee',
 ];
 
 export const STATUS_META = {
@@ -284,7 +295,7 @@ export const PLAYER_MOVES = {
   ],
 };
 
-// ---------- Complete 4-Move Sets for ALL 14 Gen-1 Pokémon ----------
+// ---------- Complete 4-Move Sets for ALL 21 Gen-1 & Kult Pokémon ----------
 
 export const POKEMON_MOVES = {
   bisasam: [
@@ -897,6 +908,376 @@ export const POKEMON_MOVES = {
       statusEffect: 'par',
       statusChance: 0.92,
       desc: 'Statischer Puls lähmt den Gegner zuverlässig.',
+    },
+  ],
+  vulpix: [
+    {
+      id: 'vulpix_glut',
+      name: 'Glut',
+      type: 'Feuer',
+      power: 34,
+      accuracy: 0.98,
+      pp: 15,
+      maxPp: 15,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.3,
+      desc: 'Flinke Flammensalve mit Brand-Chance.',
+    },
+    {
+      id: 'vulpix_irrlicht',
+      name: 'Irrlicht',
+      type: 'Feuer',
+      power: 0,
+      accuracy: 0.88,
+      pp: 12,
+      maxPp: 12,
+      anim: 'fire',
+      statusEffect: 'burn',
+      statusChance: 0.9,
+      desc: 'Tanzt als blaues Flämmchen ums Ziel und entzündet es.',
+    },
+    {
+      id: 'vulpix_ruckzuckhieb',
+      name: 'Ruckzuckhieb',
+      type: 'Street',
+      power: 30,
+      accuracy: 1.0,
+      pp: 14,
+      maxPp: 14,
+      anim: 'freekick',
+      priority: 1,
+      desc: 'Geschmeidiger Fuchssprung mit Erstschlag-Garantie.',
+    },
+    {
+      id: 'vulpix_konfustrahl',
+      name: 'Konfustrahl',
+      type: 'Geist',
+      power: 36,
+      accuracy: 0.96,
+      pp: 12,
+      maxPp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.55,
+      desc: 'Flimmerndes Füchschenlicht verwirrt den Gegner charmant.',
+    },
+  ],
+  flegmon: [
+    {
+      id: 'flegmon_gaehner',
+      name: 'Gähner',
+      type: 'Street',
+      power: 0,
+      accuracy: 0.92,
+      pp: 12,
+      maxPp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.92,
+      desc: 'So langsam gegähnt, dass sogar der Gegner sofort einnickt.',
+    },
+    {
+      id: 'flegmon_aquaknarre',
+      name: 'Aquaknarre',
+      type: 'Wasser',
+      power: 34,
+      accuracy: 0.96,
+      pp: 15,
+      maxPp: 15,
+      anim: 'water',
+      desc: 'Gemütlicher Wasserstrahl direkt vom Isar-Ufer.',
+    },
+    {
+      id: 'flegmon_tagedieb',
+      name: 'Tagedieb',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 8,
+      maxPp: 8,
+      anim: 'heal_buff',
+      healRatio: 0.55,
+      selfBuff: { defStage: 1 },
+      desc: 'Faulenzt einfach weg und heilt sich dabei erstaunlich gut.',
+    },
+    {
+      id: 'flegmon_konfusion',
+      name: 'Konfusion',
+      type: 'Psycho',
+      power: 36,
+      accuracy: 0.95,
+      pp: 12,
+      maxPp: 12,
+      anim: 'shadow_psy',
+      statusEffect: 'confuse',
+      statusChance: 0.4,
+      desc: 'Ein Gedanke von letztem Mittwoch – trifft erstaunlich hart.',
+    },
+  ],
+  tragosso: [
+    {
+      id: 'tragosso_knochenkeule',
+      name: 'Knochenkeule',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 0.9,
+      pp: 12,
+      maxPp: 12,
+      anim: 'dumbbell_hurl',
+      targetDebuff: { defStage: -1, chance: 0.45 },
+      desc: 'Wuchtiger Schwung mit dem Glücksknochen.',
+    },
+    {
+      id: 'tragosso_knochmerang',
+      name: 'Knochmerang',
+      type: 'Kampf',
+      power: 48,
+      accuracy: 0.88,
+      pp: 8,
+      maxPp: 8,
+      anim: 'frisbee_throw',
+      critBonus: 0.25,
+      desc: 'Wirft den Knochen im Bogen hin und direkt wieder zurück.',
+    },
+    {
+      id: 'tragosso_schaedelwumme',
+      name: 'Schädelwumme',
+      type: 'Street',
+      power: 32,
+      accuracy: 0.96,
+      pp: 14,
+      maxPp: 14,
+      anim: 'headlock',
+      selfBuff: { defStage: 1 },
+      mercy1Hp: true,
+      desc: 'Helm voran – stärkt die Abwehr und lässt mind. 1 KP.',
+    },
+    {
+      id: 'tragosso_silberblick',
+      name: 'Silberblick',
+      type: 'Street',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      maxPp: 12,
+      anim: 'intimidate',
+      targetDebuff: { defStage: -2 },
+      statusEffect: 'fear',
+      statusChance: 0.45,
+      desc: 'Ernster Blick aus dem Knochenhelm senkt die Abwehr deutlich.',
+    },
+  ],
+  lapras: [
+    {
+      id: 'lapras_surfer',
+      name: 'Surfer',
+      type: 'Wasser',
+      power: 48,
+      accuracy: 0.95,
+      pp: 10,
+      maxPp: 10,
+      anim: 'water',
+      desc: 'Reitet eine mächtige Welle direkt aufs Ziel.',
+    },
+    {
+      id: 'lapras_eisstrahl',
+      name: 'Eisstrahl',
+      type: 'Wasser',
+      power: 50,
+      accuracy: 0.92,
+      pp: 8,
+      maxPp: 8,
+      anim: 'water',
+      statusEffect: 'par',
+      statusChance: 0.35,
+      desc: 'Klirrend kalter Strahl, der Gegner oft erstarren lässt.',
+    },
+    {
+      id: 'lapras_abgesang',
+      name: 'Abgesang',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 0.88,
+      pp: 10,
+      maxPp: 10,
+      anim: 'sleep_song',
+      statusEffect: 'sleep',
+      statusChance: 0.85,
+      selfBuff: { shield: true },
+      desc: 'Sanfter Meeresgesang schützt Lapras und schläfert ein.',
+    },
+    {
+      id: 'lapras_bodyslam',
+      name: 'Bodyslam',
+      type: 'Street',
+      power: 42,
+      accuracy: 0.92,
+      pp: 12,
+      maxPp: 12,
+      anim: 'headlock',
+      statusEffect: 'par',
+      statusChance: 0.28,
+      desc: 'Gutmütiger, aber erstaunlich schwerer Platscher.',
+    },
+  ],
+  mew: [
+    {
+      id: 'mew_psychokinese',
+      name: 'Psychokinese',
+      type: 'Psycho',
+      power: 52,
+      accuracy: 0.94,
+      pp: 10,
+      maxPp: 10,
+      anim: 'shadow_psy',
+      targetDebuff: { defStage: -1, chance: 0.4 },
+      desc: 'Kosmische Telekinese aus purer Verspieltheit.',
+    },
+    {
+      id: 'mew_teleport',
+      name: 'Teleport',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      maxPp: 12,
+      anim: 'heal_buff',
+      selfBuff: { shield: true, atkStage: 1, defStage: 1 },
+      desc: 'Zwinkert sich kurz weg und erscheint mit Schutzschild neu.',
+    },
+    {
+      id: 'mew_metronom',
+      name: 'Metronom',
+      type: 'Feuer',
+      power: 46,
+      accuracy: 0.95,
+      pp: 10,
+      maxPp: 10,
+      anim: 'coin_rain',
+      statusEffect: 'confuse',
+      statusChance: 0.42,
+      critBonus: 0.25,
+      desc: 'Wackelt mit dem Finger – und entfesselt wildes Glitzer-Chaos.',
+    },
+    {
+      id: 'mew_sternschauer',
+      name: 'Sternschauer',
+      type: 'Elektro',
+      power: 40,
+      accuracy: 1.0,
+      pp: 12,
+      maxPp: 12,
+      anim: 'electric',
+      priority: 1,
+      desc: 'Schnelle Sternenwelle, die niemals verfehlt.',
+    },
+  ],
+  die_maus: [
+    {
+      id: 'maus_augen_klimpern',
+      name: 'Augen-Klimpern',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      maxPp: 12,
+      anim: 'sleep_song',
+      statusEffect: 'confuse',
+      statusChance: 0.85,
+      targetDebuff: { atkStage: -1 },
+      desc: 'Zweimal neugierig klimpern – schon weiß der Gegner nicht mehr weiter.',
+    },
+    {
+      id: 'maus_lach_sachgeschichte',
+      name: 'Lach- & Sachgeschichte',
+      type: 'Street',
+      power: 38,
+      accuracy: 0.98,
+      pp: 12,
+      maxPp: 12,
+      anim: 'coin_rain',
+      selfBuff: { accBoost: true },
+      desc: 'Erklärt erst, wie der Kampf funktioniert, und trifft dann punktgenau.',
+    },
+    {
+      id: 'maus_elefanten_ruf',
+      name: 'Elefanten-Ruf',
+      type: 'Kampf',
+      power: 44,
+      accuracy: 0.92,
+      pp: 10,
+      maxPp: 10,
+      anim: 'intimidate',
+      statusEffect: 'fear',
+      statusChance: 0.45,
+      targetDebuff: { defStage: -1 },
+      desc: 'Der kleine blaue Freund trompetet kräftig durch den Raum.',
+    },
+    {
+      id: 'maus_klappe_klick',
+      name: 'Klappe & Klick',
+      type: 'Elektro',
+      power: 34,
+      accuracy: 1.0,
+      pp: 14,
+      maxPp: 14,
+      anim: 'frisbee_throw',
+      priority: 1,
+      mercy1Hp: true,
+      desc: 'Cleverer Erfinder-Trick mit Erstschlag – lässt mind. 1 KP übrig.',
+    },
+  ],
+  saskia: [
+    {
+      id: 'saskia_kord_knuddler',
+      name: 'Kord-Knuddler',
+      type: 'Street',
+      power: 34,
+      accuracy: 1.0,
+      pp: 14,
+      maxPp: 14,
+      anim: 'headlock',
+      healRatio: 0.25,
+      mercy1Hp: true,
+      desc: 'Flauschige Umarmung in hellblauer Rippenkord-Latzhose – heilt leicht.',
+    },
+    {
+      id: 'saskia_knopf_blinken',
+      name: 'Knopf-Blinken',
+      type: 'Psycho',
+      power: 0,
+      accuracy: 1.0,
+      pp: 12,
+      maxPp: 12,
+      anim: 'heal_buff',
+      selfBuff: { atkStage: 2, shield: true },
+      desc: 'Die zwei weißen Latzhosen-Knöpfe funkeln für volle Team-Moral.',
+    },
+    {
+      id: 'saskia_affen_flanke',
+      name: 'Affen-Flanke',
+      type: 'Kampf',
+      power: 42,
+      accuracy: 0.94,
+      pp: 12,
+      maxPp: 12,
+      anim: 'roundhouse_kick',
+      critBonus: 0.28,
+      desc: 'Süßes Kuschel-Chaos: purzelt seitlich mit viel Schwung ins Ziel.',
+    },
+    {
+      id: 'saskia_holzperlen_wirbel',
+      name: 'Holzperlen-Wirbel',
+      type: 'Street',
+      power: 38,
+      accuracy: 0.96,
+      pp: 12,
+      maxPp: 12,
+      anim: 'coin_rain',
+      statusEffect: 'confuse',
+      statusChance: 0.48,
+      desc: 'Schwingt die Kordelkette mit zwei Holzperlen – schwindelig garantiert.',
     },
   ],
 };
@@ -2388,14 +2769,138 @@ export function computeBattleDamage({ attacker, defender, move, randFn = Math.ra
   };
 }
 
+// ---------- Weapon Battle Moves & Hero Move Builder ----------
+
+const WEAPON_BATTLE_FALLBACKS = {
+  handtasche: { name: 'Handtaschen-Schlag', type: 'Kampf', combatPower: 15, accuracy: 0.92, pp: 12, anim: 'weapon_melee', statusEffect: 'confuse', statusChance: 0.25, desc: 'Schwingt die schwere Leder-Handtasche mit Backstein-Bonus.' },
+  nudelholz: { name: 'Nudelholz-Hieb', type: 'Kampf', combatPower: 19, accuracy: 0.91, pp: 12, anim: 'weapon_melee', statusEffect: 'confuse', statusChance: 0.22, desc: 'Küchen-Justiz aus massivem Eichenholz.' },
+  schlagring: { name: 'Schlagring-Haken', type: 'Kampf', combatPower: 18, accuracy: 0.94, pp: 12, anim: 'weapon_melee', critBonus: 0.22, desc: 'Harter Messing-Haken auf kurze Distanz.' },
+  gehstock: { name: 'Gehstock-Schwung', type: 'Kampf', combatPower: 22, accuracy: 0.9, pp: 11, anim: 'weapon_melee', targetDebuff: { defStage: -1, chance: 0.3 }, desc: 'Weiter Schwungbogen mit Stahl-Griff.' },
+  klappstuhl: { name: 'Klappstuhl-Wucht', type: 'Kampf', combatPower: 29, accuracy: 0.88, pp: 10, anim: 'weapon_melee', statusEffect: 'par', statusChance: 0.24, desc: 'Stahlklappstuhl direkt aus dem Wrestling-Ring.' },
+  paintball: { name: 'Paintball-Salve', type: 'Stahl', combatPower: 26, accuracy: 0.92, pp: 12, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.4 }, desc: 'Neonfarbe verklebt die Sicht und schwächt die Abwehr.' },
+  holzhammer: { name: 'Holzhammer-Hieb', type: 'Kampf', combatPower: 38, accuracy: 0.86, pp: 9, anim: 'weapon_melee', statusEffect: 'par', statusChance: 0.32, desc: 'Riesiger Cartoon-Hammer mit satter Betäubungs-Chance.' },
+  verbogene_schrotflinte: { name: 'Krummlauf-Schuss', type: 'Stahl', combatPower: 34, accuracy: 0.78, pp: 9, anim: 'weapon_shot', desc: 'Feuert im schrägen Bogen um Deckungen herum.' },
+  taser: { name: 'Taser-Schock', type: 'Elektro', combatPower: 36, accuracy: 0.93, pp: 10, anim: 'weapon_taser', statusEffect: 'par', statusChance: 0.55, desc: 'Hochspannungs-Entladung, die Ziele häufig lähmt.' },
+  pistole: { name: '9mm-Schuss', type: 'Stahl', combatPower: 44, accuracy: 0.92, pp: 10, anim: 'weapon_shot', critBonus: 0.16, desc: 'Präziser Schuss aus der halbautomatischen 9mm.' },
+  katana: { name: 'Katana-Hieb', type: 'Stahl', combatPower: 62, accuracy: 0.95, pp: 8, anim: 'weapon_katana', critBonus: 0.38, desc: 'Rasiermesserscharfer Klingenhieb mit hoher Volltreffer-Quote.' },
+  dual_pistols: { name: 'Akimbo-Doppelschuss', type: 'Stahl', combatPower: 60, accuracy: 0.88, pp: 8, anim: 'weapon_shot', critBonus: 0.2, desc: 'Zwei Läufe gleichzeitig im Hollywood-Stil.' },
+  pump_schrotflinte: { name: 'Schrot-Salve', type: 'Stahl', combatPower: 56, accuracy: 0.88, pp: 8, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.45 }, desc: 'Breiter Schrotfächer mit hoher Durchschlagskraft.' },
+  uzi: { name: 'Uzi-Salve', type: 'Stahl', combatPower: 64, accuracy: 0.82, pp: 8, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.35 }, desc: 'Schnelles Dauerfeuer mit kräftigem Rückstoß.' },
+  schalldaempfer_pistol: { name: 'Taktik-Schuss', type: 'Stahl', combatPower: 72, accuracy: 0.96, pp: 8, anim: 'weapon_shot', critBonus: 0.28, desc: 'Flüsterleiser Präzisionstreffer für Profis.' },
+  jagd_schrotflinte: { name: 'Doppellauf-Schuss', type: 'Stahl', combatPower: 68, accuracy: 0.84, pp: 7, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.5 }, desc: 'Beide Läufe gleichzeitig für doppelte Streuung.' },
+  tommy_gun: { name: 'Tommy-Salve', type: 'Stahl', combatPower: 78, accuracy: 0.82, pp: 7, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.4 }, desc: 'Trommelmagazin-Salve im echten Gangster-Look.' },
+  sturmgewehr: { name: '3er-Feuerstoß', type: 'Stahl', combatPower: 82, accuracy: 0.88, pp: 7, anim: 'weapon_shot', critBonus: 0.18, desc: 'Kontrollierte Dreiersalve mit hoher Wucht.' },
+  flammenwerfer: { name: 'Flammenschwall', type: 'Feuer', combatPower: 88, accuracy: 0.87, pp: 6, anim: 'weapon_flame', statusEffect: 'burn', statusChance: 0.72, desc: 'Lodernder Flammenkegel mit hoher Brand-Chance.' },
+  gewehr: { name: 'Scharfschützen-Schuss', type: 'Stahl', combatPower: 96, accuracy: 0.95, pp: 6, anim: 'weapon_shot', critBonus: 0.34, desc: 'Durchschlagender Fernschuss mit Zielfernrohr.' },
+  minigun: { name: 'Minigun-Salve', type: 'Stahl', combatPower: 112, accuracy: 0.8, pp: 6, anim: 'weapon_shot', targetDebuff: { defStage: -1, chance: 0.55 }, desc: 'Sechs rotierende Läufe – verheerend und laut.' },
+  rpg: { name: 'RPG-Schuss', type: 'Feuer', combatPower: 132, accuracy: 0.78, pp: 6, anim: 'weapon_rpg', statusEffect: 'burn', statusChance: 0.48, desc: 'Schwere Panzerfaust mit gewaltiger Druckwelle.' },
+  railgun: { name: 'Railgun-Strahl', type: 'Stahl', combatPower: 124, accuracy: 0.92, pp: 6, anim: 'weapon_railgun', statusEffect: 'par', statusChance: 0.42, desc: 'Elektromagnetisches Geschoss durch jede Deckung.' },
+};
+
+function inferWeaponBattleMeta(weaponId, def) {
+  const id = String(weaponId || '').toLowerCase();
+  const fs = String(def?.fireStyle || '').toLowerCase();
+  const isFlame = id.includes('flamm') || fs === 'flamethrower';
+  const isRpg = id.includes('rpg') || id.includes('raket') || fs === 'rpg';
+  const isRail = id.includes('railgun') || fs === 'railgun';
+  const isTaser = id.includes('taser') || fs === 'taser';
+  const isKatana = id.includes('katana') || fs === 'katana';
+  const isMelee = !isKatana && (fs === 'melee' || fs === 'club' || fs === 'handbag' || fs === 'chair' || fs === 'mallet' || /schlagring|handtasche|nudelholz|gehstock|klappstuhl|holzhammer/.test(id));
+  const type = (isFlame || isRpg) ? 'Feuer' : isTaser ? 'Elektro' : isMelee ? 'Kampf' : 'Stahl';
+  const anim = isRpg ? 'weapon_rpg' : isRail ? 'weapon_railgun' : isFlame ? 'weapon_flame' : isTaser ? 'weapon_taser' : isKatana ? 'weapon_katana' : isMelee ? 'weapon_melee' : 'weapon_shot';
+  return { type, anim, isMelee };
+}
+
+export function buildWeaponBattleMove(weaponId, weaponsCatalog = null, hirn = 64) {
+  if (!weaponId || weaponId === 'faust') return null;
+  const id = String(weaponId);
+  const catalogDef = weaponsCatalog && typeof weaponsCatalog === 'object' ? weaponsCatalog[id] : null;
+  const fallback = WEAPON_BATTLE_FALLBACKS[id] || null;
+  const meta = inferWeaponBattleMeta(id, catalogDef);
+
+  const combatPower = Math.max(8, Number(catalogDef?.combatPower ?? fallback?.combatPower ?? 32));
+  const power = Math.max(32, Math.min(74, Math.round(28 + Math.min(140, combatPower) * 0.36)));
+
+  const safeHirn = Number.isFinite(Number(hirn)) ? Number(hirn) : 64;
+  const baseAcc = fallback?.accuracy ?? (0.86 + (Number(catalogDef?.accuracyBonus) || 0) * 0.004);
+  const hirnDelta = (safeHirn - 60) * 0.0022;
+  const accuracy = Number(Math.max(0.72, Math.min(0.98, baseAcc + hirnDelta)).toFixed(2));
+
+  const pp = fallback?.pp ?? (combatPower >= 85 ? 6 : combatPower >= 50 ? 8 : combatPower >= 28 ? 10 : 12);
+  const rawShort = catalogDef?.shortName || catalogDef?.name || id.replace(/_/g, ' ');
+  const name = fallback?.name || (meta.isMelee ? `${rawShort}-Hieb` : `${rawShort}-Schuss`).slice(0, 22);
+  const type = fallback?.type || meta.type;
+  const anim = fallback?.anim || meta.anim;
+  const desc = fallback?.desc || catalogDef?.desc || `Setzt ${rawShort} direkt im Duell ein.`;
+
+  const move = {
+    id: `weapon_${id}`,
+    name,
+    type,
+    power,
+    accuracy,
+    pp,
+    maxPp: pp,
+    isWeaponMove: true,
+    weaponId: id,
+    anim,
+    desc,
+  };
+  if (fallback?.statusEffect) {
+    move.statusEffect = fallback.statusEffect;
+    move.statusChance = fallback.statusChance ?? 0.3;
+  }
+  if (fallback?.critBonus) move.critBonus = fallback.critBonus;
+  if (fallback?.targetDebuff) move.targetDebuff = { ...fallback.targetDebuff };
+  return move;
+}
+
+export function buildPlayerBattleMoves(playerOrKey, options = {}) {
+  const isObj = Boolean(playerOrKey && typeof playerOrKey === 'object');
+  const playerKey = isObj
+    ? (isAnniPlayer(playerOrKey) ? 'mausi' : 'prollo')
+    : (playerOrKey === 'mausi' || playerOrKey === 'anni' ? 'mausi' : 'prollo');
+
+  const baseMoves = cloneMoves(PLAYER_MOVES[playerKey]);
+  const opts = options && typeof options === 'object' ? options : {};
+  const hasExplicitWeapon = opts.equippedWeapon !== undefined;
+  let equippedWeapon = hasExplicitWeapon
+    ? opts.equippedWeapon
+    : (isObj ? playerOrKey.equippedWeapon : null);
+
+  if (!equippedWeapon || equippedWeapon === 'faust') {
+    return baseMoves;
+  }
+
+  // Respect ownedWeapons list if explicitly passed without a forced override
+  const owned = Array.isArray(opts.ownedWeapons)
+    ? opts.ownedWeapons
+    : (isObj && Array.isArray(playerOrKey.ownedWeapons) ? playerOrKey.ownedWeapons : null);
+  if (owned && owned.length > 0 && !hasExplicitWeapon && !owned.includes(equippedWeapon)) {
+    return baseMoves;
+  }
+
+  const hirn = opts.hirn ?? (isObj ? (playerOrKey.hirn ?? playerOrKey.stats?.hirn) : undefined) ?? 64;
+  const weaponMove = buildWeaponBattleMove(equippedWeapon, opts.weaponsCatalog || null, hirn);
+  if (!weaponMove) return baseMoves;
+
+  // Replace slot 2 (Einschüchtern) for Tobi keeping Schwitzkasten at index 1;
+  // replace slot 3 (Frisbee-Wurf) for Anni keeping Hyperfokus at index 1.
+  const replaceIdx = playerKey === 'mausi' ? 3 : 2;
+  if (replaceIdx >= 0 && replaceIdx < baseMoves.length) {
+    baseMoves[replaceIdx] = weaponMove;
+  }
+  return baseMoves;
+}
+
 // ---------- Party & Encounter Builders ----------
 
 function cloneMoves(moves) {
   return (Array.isArray(moves) ? moves : []).map((m) => ({
     ...m,
-    maxPp: m.pp || 10,
+    maxPp: m.maxPp || m.pp || 10,
     pp: m.pp || 10,
-    type: normalizeBattleType(m.type),
+    type: m.isWeaponMove && m.type ? m.type : normalizeBattleType(m.type),
   }));
 }
 
@@ -2429,7 +2934,7 @@ function readPersistentHp(player, uid, maxHp) {
   return Math.max(0, Math.min(maxHp, Math.round(val)));
 }
 
-export function buildPlayerBattleParty(player, gangCatalog = {}, hotelBuff = null) {
+export function buildPlayerBattleParty(player, gangCatalog = {}, hotelBuff = null, weaponsCatalogOrOpts = null) {
   ensurePokemonState(player);
   const party = [];
 
@@ -2442,6 +2947,15 @@ export function buildPlayerBattleParty(player, gangCatalog = {}, hotelBuff = nul
   const pLevel = Math.max(1, Math.min(20, Math.floor(Number(player?.level) || 1 + Math.floor((pKraft + pHirn - 90) / 25))));
   const pMaxHp = Math.max(95, Math.round(Number(player?.maxHp) || (anni ? 115 : 128)));
   const pUid = `player_${playerKey}`;
+  const moveOpts = (weaponsCatalogOrOpts && typeof weaponsCatalogOrOpts === 'object' && (
+    'weaponsCatalog' in weaponsCatalogOrOpts ||
+    'equippedWeapon' in weaponsCatalogOrOpts ||
+    'ownedWeapons' in weaponsCatalogOrOpts ||
+    'hirn' in weaponsCatalogOrOpts
+  ))
+    ? { hirn: pHirn, ...weaponsCatalogOrOpts }
+    : { weaponsCatalog: weaponsCatalogOrOpts || null, hirn: pHirn };
+
   party.push({
     uid: pUid,
     kind: 'player',
@@ -2468,7 +2982,7 @@ export function buildPlayerBattleParty(player, gangCatalog = {}, hotelBuff = nul
     spriteStyle: anni
       ? { shirt: '#f43f5e', pants: '#1e293b', skin: '#f5cba7', hair: '#451a03' }
       : { shirt: '#f59e0b', pants: '#1e293b', skin: '#eab676', hair: '#451a03' },
-    moves: cloneMoves(PLAYER_MOVES[playerKey]),
+    moves: buildPlayerBattleMoves(player, moveOpts),
   });
 
   // 2. Up to 2 active Pokémon

@@ -1,4 +1,4 @@
-// Project Love Fighter V2 – Gen-1 Pokémon System (14 Pokémon Catalog, Pop-Art Vector Sprites, Spawns, Perks & Box Modal)
+// Project Love Fighter V2 – Gen-1 & Kult Pokémon System (21 Pokémon Catalog, Pop-Art Vector Sprites, Spawns, Perks & Box Modal)
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 
@@ -17,6 +17,13 @@ export const POKEMON_ORDER = [
   'evoli',
   'relaxo',
   'dratini',
+  'vulpix',
+  'flegmon',
+  'tragosso',
+  'lapras',
+  'mew',
+  'die_maus',
+  'saskia',
 ];
 
 export const POKEMON_CATALOG = {
@@ -300,6 +307,202 @@ export const POKEMON_CATALOG = {
     catchDifficulty: 0.78,
     rarity: 'Legendär Selten',
   },
+  vulpix: {
+    id: 'vulpix',
+    dexNo: '#037',
+    name: 'Vulpix',
+    emoji: '🦊',
+    type: 'Feuer',
+    typeColor: '#f97316',
+    accentColor: '#b45309',
+    color: '#f97316',
+    accent: '#fef3c7',
+    hp: 94,
+    baseHp: 94,
+    atk: 26,
+    def: 15,
+    spd: 24,
+    range: 3.3,
+    moveName: 'Irrlicht-Tanz',
+    moveDesc: 'Flotte Flammen-Finte, die Gegner verwirrt und anbrennt.',
+    moveEffect: 'burn',
+    cooldown: 2,
+    buddyPerkDesc: '+15 % Ausweich-Flair & wärmerer Feuer-Krit',
+    biomes: ['park', 'forest'],
+    biome: 'park',
+    catchDifficulty: 0.44,
+    xpReward: 48,
+    rarity: 'Ungewöhnlich',
+    lore: 'Stolz wie ein Sendlinger Hofkater, nur mit sechs perfekt föhnten Feuerschweifen. Wärmt kalte Parkbänke im Handumdrehen auf angenehme Biergarten-Temperatur.',
+  },
+  flegmon: {
+    id: 'flegmon',
+    dexNo: '#079',
+    name: 'Flegmon',
+    emoji: '🦥',
+    type: 'Wasser/Psycho',
+    typeColor: '#f472b6',
+    accentColor: '#38bdf8',
+    color: '#f472b6',
+    accent: '#bae6fd',
+    hp: 128,
+    baseHp: 128,
+    atk: 19,
+    def: 20,
+    spd: 12,
+    range: 2.5,
+    moveName: 'Schlummer-Gähner',
+    moveDesc: 'Ansteckender Mega-Gähner – schläfert Gegner verspätet ein.',
+    moveEffect: 'sleep',
+    cooldown: 4,
+    buddyPerkDesc: '+15 % Entspannungs-Heilung nach verlorenen Runden',
+    biomes: ['water', 'beach'],
+    biome: 'water',
+    catchDifficulty: 0.34,
+    xpReward: 42,
+    rarity: 'Häufig',
+    lore: 'Bemerkt erst am Dienstag, dass ihm am Sonntag jemand in den Schwanz gezwickt hat. Sein Geheimnis für unerschütterliche Gelassenheit an der Isar.',
+  },
+  tragosso: {
+    id: 'tragosso',
+    dexNo: '#104',
+    name: 'Tragosso',
+    emoji: '🦴',
+    type: 'Boden',
+    typeColor: '#d97706',
+    accentColor: '#f5f5f4',
+    color: '#d97706',
+    accent: '#f5f5f4',
+    hp: 112,
+    baseHp: 112,
+    atk: 28,
+    def: 22,
+    spd: 17,
+    range: 2.7,
+    moveName: 'Knochenkeule',
+    moveDesc: 'Wuchtiger Keulenhieb, der jede Deckung sprengt.',
+    moveEffect: 'armor_break',
+    cooldown: 3,
+    buddyPerkDesc: '+15 % Abwehr-Bonus gegen Nahkampf-Treffer',
+    biomes: ['street', 'night'],
+    biome: 'street',
+    catchDifficulty: 0.48,
+    xpReward: 52,
+    rarity: 'Ungewöhnlich',
+    lore: 'Läuft mit seinem Glücksknochen durch dunkle Altbau-Gassen, als wäre jeder Bordstein ein Duellplatz. Hinter dem strengen Helm steckt ein extrem treues Herz.',
+  },
+  lapras: {
+    id: 'lapras',
+    dexNo: '#131',
+    name: 'Lapras',
+    emoji: '🦕',
+    type: 'Wasser/Eis',
+    typeColor: '#0ea5e9',
+    accentColor: '#e0f2fe',
+    color: '#0ea5e9',
+    accent: '#e0f2fe',
+    hp: 140,
+    baseHp: 140,
+    atk: 27,
+    def: 23,
+    spd: 18,
+    range: 3.6,
+    moveName: 'Surfer-Strahl',
+    moveDesc: 'Riesige Welle + kühler Eiswind für den Team-Schutz.',
+    moveEffect: 'shield_push',
+    cooldown: 3,
+    buddyPerkDesc: '+1 Gratis-Wasserfahrt & +10 % KP-Schutzschild im Kampf',
+    biomes: ['water', 'beach'],
+    biome: 'water',
+    catchDifficulty: 0.66,
+    xpReward: 74,
+    rarity: 'Selten',
+    lore: 'Das sanfteste Seemonster von der Isar bis zur Algarve. Trägt die ganze Crew entspannt über jede Strömung und summt dazu leise Meereslieder.',
+  },
+  mew: {
+    id: 'mew',
+    dexNo: '#151',
+    name: 'Mew',
+    emoji: '✨',
+    type: 'Psycho',
+    typeColor: '#f9a8d4',
+    accentColor: '#c084fc',
+    color: '#f9a8d4',
+    accent: '#c084fc',
+    hp: 122,
+    baseHp: 122,
+    atk: 32,
+    def: 22,
+    spd: 28,
+    range: 3.8,
+    moveName: 'Sternen-Teleport',
+    moveDesc: 'Verspielter Psycho-Blitz mit kosmischer Treffgarantie.',
+    moveEffect: 'teleport',
+    cooldown: 2,
+    buddyPerkDesc: '+20 % Extra-EP für das ganze Team & seltener Glücksboost',
+    biomes: ['night', 'park'],
+    biome: 'night',
+    catchDifficulty: 0.84,
+    xpReward: 110,
+    rarity: 'Legendär Selten',
+    lore: 'Schwebt kichernd in einer rosa Seifenblase über den Dächern der Stadt und verschwindet genau dann, wenn jemand die Handykamera scharfstellt.',
+  },
+  die_maus: {
+    id: 'die_maus',
+    dexNo: '#152',
+    name: 'Die Maus',
+    emoji: '🐭',
+    type: 'Normal/Boden',
+    typeColor: '#ea580c',
+    accentColor: '#f59e0b',
+    color: '#ea580c',
+    accent: '#78350f',
+    hp: 108,
+    baseHp: 108,
+    atk: 25,
+    def: 19,
+    spd: 23,
+    range: 3.1,
+    moveName: 'Augen-Klimpern',
+    moveDesc: 'Legendäres Klimpern, das Gegner komplett aus dem Konzept bringt.',
+    moveEffect: 'chaos',
+    cooldown: 2,
+    buddyPerkDesc: '+15 % Hirn-Bonus & clevere Trefferrate in knappen Duellen',
+    biomes: ['street', 'park'],
+    biome: 'park',
+    catchDifficulty: 0.56,
+    xpReward: 68,
+    rarity: 'Selten',
+    lore: 'Orange-braun, riesige runde Ohren und ein neugieriges Augen-Klimpern, das selbst den strengsten Türsteher entwaffnet. Hat immer eine Lach- & Sachgeschichte parat.',
+  },
+  saskia: {
+    id: 'saskia',
+    dexNo: '#153',
+    name: 'Saskia',
+    emoji: '🐒',
+    type: 'Fee/Normal',
+    typeColor: '#7dd3fc',
+    accentColor: '#78350f',
+    color: '#78350f',
+    accent: '#7dd3fc',
+    hp: 116,
+    baseHp: 116,
+    atk: 24,
+    def: 21,
+    spd: 22,
+    range: 2.9,
+    moveName: 'Kord-Knuddler',
+    moveDesc: 'Kuschel-Chaos in hellblauer Kord-Latzhose – stärkt die Moral.',
+    moveEffect: 'morale',
+    cooldown: 2,
+    buddyPerkDesc: '+20 % Crew-Laune & extra Kuschel-Resistenz gegen Stress',
+    biomes: ['park', 'forest'],
+    biome: 'park',
+    catchDifficulty: 0.62,
+    xpReward: 78,
+    rarity: 'Selten',
+    lore: 'Das flauschigste dunkelbraune Plüsch-Äffchen in hellblauer Rippenkord-Latzhose mit zwei weißen Knöpfen und Holzperlen-Kordelkette. Süß, kuschelig und liebenswert chaotisch.',
+  },
 };
 
 export const POKE_ITEMS = {
@@ -369,6 +572,20 @@ export const POKEDEX_SPECIES_LORE = {
     'Verwandelt jeden freien Quadratmeter Wohnzimmerboden augenblicklich in eine geschützte Ruhezone mit maximaler Schwerkraft. Wer es rechtzeitig vor dem Mittagsschlaf motiviert, erhält einen unerschütterlichen Schutzschild für den ganzen Tag.',
   dratini:
     'Zieht elegante Bahnen zwischen Isar-Kiesbänken und verträumten Küstenbuchten, als würde es nur auf den perfekten Sonnenuntergang warten. Trotz seiner Seltenheit wirkt es erstaunlich gelassen und verleiht der Crew sofort legendären Glanz.',
+  vulpix:
+    'Stolziert mit sechs makellos gelockten Feuerschweifen durch den Englischen Garten und verwandelt selbst klammste Biergarten-Bänke sofort in gemütliche Wohlfühlplätze. Sein schelmischer Blick verspricht charmantes Chaos mit genau der richtigen Portion Wärme.',
+  flegmon:
+    'Braucht gefühlt bis nächste Woche, um einen guten Witz zu verstehen, grinst dann aber den ganzen Nachmittag glücklich am Flaucher-Ufer vor sich hin. Seine tiefenentspannte Aura beweist, dass man die meisten Großstadt-Krisen einfach verträumen kann.',
+  tragosso:
+    'Zieht mit seinem kleinen Glücksknochen und dem markanten Helm wie ein Mini-Ritter durch Sendlinger Seitenstraßen. Wirkt nach außen streng und eigenbrötlerisch, teilt seine besten Fundstücke aber ohne Zögern mit der eigenen Crew.',
+  lapras:
+    'Gleitet majestätisch über Isar, See und Urlaubsbucht, als hätte es niemals Eile und immer noch Platz für eine weitere Person auf dem Rücken. Wenn es leise zu summen beginnt, halten selbst laute Gruppen am Ufer kurz inne.',
+  mew:
+    'Schwebt als sagenumwobenes rosa Wunderkind über den Dächern von München und spielt Verstecken mit jedem, der einen Pokéball zu hastig zieht. Wer es tatsächlich erwischt, hat garantiert genug Glück für die nächste Dekade gebucht.',
+  die_maus:
+    'Mit leuchtend orange-braunem Fell, riesigen runden Ohren und ihrem legendären Augen-Klimpern löst sie jedes Rätsel zwischen Sendling und der ganzen Welt. Auf jede noch so absurde Frage folgt garantiert eine kluge Lach- & Sachgeschichte.',
+  saskia:
+    'Das liebenswerteste dunkelbraune Plüsch-Äffchen in hellblauer Rippenkord-Latzhose, komplett mit zwei weißen Knöpfen und Kordelkette mit zwei Holzperlen. Verteilt erst riesige Kuschel-Attacken und stiftet dann mit breitem Grinsen herrlich süßes Chaos.',
 };
 
 const POKEMON_TRAITS = [
@@ -521,6 +738,13 @@ const POKEMON_RANDOM_NICKNAMES = {
   evoli: ['Flausch', 'Wuschel', 'Fuchsi', 'Sunny', 'Flocke', 'Vibes'],
   relaxo: ['Dösi', 'Bauchberg', 'Sofa', 'Kissen', 'Ruhepol', 'Mittag'],
   dratini: ['Drachi', 'Schlange', 'Küste', 'Sterni', 'Saphir', 'Glanz'],
+  vulpix: ['Füchsi', 'Sechsschweif', 'Flocke', 'Gluti', 'Amber', 'Föhn'],
+  flegmon: ['Dödel', 'Montag', 'Gähni', 'Trödel', 'Chillbert', 'Rosa'],
+  tragosso: ['Knöchel', 'Helmi', 'Keuli', 'Ritter', 'Knoche', 'Trotzi'],
+  lapras: ['Fähre', 'Isarboot', 'Frosti', 'Lagune', 'Nessi', 'Welle'],
+  mew: ['Wunder', 'Mewchen', 'Rosa', 'Sternchen', 'Mythos', 'Fünkchen'],
+  die_maus: ['Klimper', 'Sachmaus', 'Tüftel', 'Ohrli', 'Elefant', 'Klappe'],
+  saskia: ['Kordi', 'Knöpfi', 'Äffchen', 'Perli', 'Knuddli', 'Plüschi'],
 };
 
 function pickUniqueFromPool(pool, usedSet, fallbackIndex = 0) {
@@ -893,10 +1117,17 @@ export function getPlayerBuddyPerks(player) {
     pummeluffSurrenderBoost: active.has('pummeluff') ? 0.18 : 0,
     entonLuckBonus: active.has('enton') ? 0.12 : 0,
     dratiniPrestige: active.has('dratini') ? 0.25 : 0,
+    vulpixDodgeFlair: active.has('vulpix') ? 0.15 : 0,
+    flegmonChillHeal: active.has('flegmon') ? 0.15 : 0,
+    tragossoMeleeArmor: active.has('tragosso') ? 0.15 : 0,
+    laprasShieldBoost: active.has('lapras') ? 0.1 : 0,
+    mewXpBonus: active.has('mew') ? 0.2 : 0,
+    mausHirnBonus: active.has('die_maus') ? 0.15 : 0,
+    saskiaMoraleBoost: active.has('saskia') ? 0.2 : 0,
   };
 }
 
-// ---------- Pop-Art Vector Sprites for ALL 14 Gen-1 Pokémon ----------
+// ---------- Pop-Art Vector Sprites for ALL 21 Gen-1 & Kult Pokémon ----------
 
 function drawRoundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w * 0.5, h * 0.5);
@@ -934,7 +1165,13 @@ const POKEMON_IMAGE_CACHE = new Map();
 const POKEMON_SPRITE_IDS = [
   'pikachu', 'schiggy', 'gengar', 'glumanda', 'bisasam', 'evoli', 'pummeluff',
   'mauzi', 'enton', 'fukano', 'machollo', 'abra', 'relaxo', 'dratini',
+  'vulpix', 'flegmon', 'tragosso', 'lapras', 'mew', 'die_maus', 'saskia',
 ];
+
+export function getGbaPokemonSpriteUrl(id) {
+  if (!id || typeof id !== 'string') return '';
+  return `./assets/gba_pokemon/${id}.png`;
+}
 
 export function getPokemonSpriteImage(pokeId) {
   if (!pokeId || typeof Image === 'undefined') return null;
@@ -1705,6 +1942,233 @@ export function drawPokemonSprite(ctx, pokeId, x, y, size = 34, timeSec = 0) {
       break;
     }
 
+    case 'vulpix': {
+      // 6 curled orange-rust tail fans behind
+      for (const ang of [-0.95, -0.5, 0.0, 0.48]) {
+        ctx.save();
+        ctx.translate(6.5, 3.5);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(6.5, -2.5, 4.6, 2.5, -0.4, 0, Math.PI * 2);
+        fillStroke(ctx, '#ea580c', lw * 0.85);
+        ctx.beginPath();
+        ctx.arc(9.8, -4.2, 2.2, 0, Math.PI * 2);
+        fillStroke(ctx, '#fb923c', lw * 0.75);
+        ctx.restore();
+      }
+      // Slender paws
+      ctx.beginPath(); ctx.ellipse(-5.2, 11.0, 2.9, 2.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#7c2d12', lw * 0.9);
+      ctx.beginPath(); ctx.ellipse(4.4, 11.0, 2.9, 2.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#7c2d12', lw * 0.9);
+      // Warm rust fox body + cream belly
+      ctx.beginPath(); ctx.ellipse(-0.6, 4.8, 8.2, 6.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.ellipse(-1.2, 5.8, 4.6, 4.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      // Pointed ears
+      ctx.beginPath(); ctx.moveTo(-8.8, -7.2); ctx.lineTo(-10.5, -15.2); ctx.lineTo(-3.6, -10.5); ctx.closePath(); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.moveTo(6.8, -7.2); ctx.lineTo(8.5, -15.2); ctx.lineTo(1.8, -10.5); ctx.closePath(); fillStroke(ctx, '#c2410c', lw);
+      // Fox head + 3 curly reddish-orange bangs
+      ctx.beginPath(); ctx.ellipse(-0.8, -5.8, 8.8, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#c2410c', lw);
+      for (const bx of [-3.4, 0, 3.2]) {
+        ctx.beginPath(); ctx.arc(bx - 0.6, -12.2, 2.8, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw * 0.8);
+      }
+      drawEye(ctx, -4.2, -5.6, 2.0, 2.3, '#431407');
+      drawEye(ctx, 2.8, -5.6, 2.0, 2.3, '#431407');
+      ctx.beginPath(); ctx.arc(-0.8, -2.8, 0.9, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.arc(-0.8, -1.6, 2.6, 0.15, Math.PI - 0.15); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.8; ctx.stroke();
+      break;
+    }
+
+    case 'flegmon': {
+      // Pink tail with cream dipped tip
+      ctx.beginPath();
+      ctx.moveTo(8, 5);
+      ctx.quadraticCurveTo(16, 4, 15.5, -4);
+      ctx.quadraticCurveTo(12, -3, 9.5, 2.5);
+      ctx.closePath();
+      fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.arc(14.8, -3.5, 2.5, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', lw * 0.8);
+      // Chubby body & cream belly
+      ctx.beginPath(); ctx.ellipse(0, 4.2, 11.4, 8.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.ellipse(-0.5, 6.2, 7.6, 4.8, 0, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      // Stubby legs
+      ctx.beginPath(); ctx.ellipse(-6.8, 11.2, 3.8, 2.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.ellipse(5.8, 11.2, 3.8, 2.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      // Rolled tiny ears + pink head
+      ctx.beginPath(); ctx.arc(-7.6, -10.5, 2.9, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.arc(6.6, -10.5, 2.9, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.ellipse(-0.5, -5.2, 9.6, 8.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      // Big pale cream snout
+      ctx.beginPath(); ctx.ellipse(-0.5, -1.6, 7.6, 4.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', lw * 0.9);
+      // Sleepy blank eyes with tiny dots
+      ctx.beginPath(); ctx.arc(-4.2, -6.8, 2.7, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.8);
+      ctx.beginPath(); ctx.arc(3.2, -6.8, 2.7, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.8);
+      ctx.beginPath(); ctx.arc(-4.2, -6.8, 0.8, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.arc(3.2, -6.8, 0.8, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3.2, -0.5); ctx.lineTo(2.4, -0.5); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.8; ctx.stroke();
+      break;
+    }
+
+    case 'tragosso': {
+      // Little bone club held at right side
+      ctx.save();
+      ctx.translate(10.8, 2.0);
+      ctx.rotate(-0.42);
+      drawRoundRect(ctx, -1.8, -10.5, 3.6, 13.0, 1.5); fillStroke(ctx, '#f5f5f4', lw * 0.85);
+      ctx.beginPath(); ctx.arc(-1.8, -10.2, 2.1, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', lw * 0.75);
+      ctx.beginPath(); ctx.arc(1.8, -10.2, 2.1, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', lw * 0.75);
+      ctx.restore();
+      // Brown body + cream belly
+      ctx.beginPath(); ctx.ellipse(-0.8, 4.8, 8.6, 7.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw);
+      ctx.beginPath(); ctx.ellipse(-0.8, 6.2, 5.2, 4.8, 0, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-5.2, 11.4, 3.6, 2.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw);
+      ctx.beginPath(); ctx.ellipse(4.0, 11.4, 3.6, 2.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw);
+      // Ivory skull helmet + small horns
+      ctx.beginPath(); ctx.moveTo(-7.2, -10.8); ctx.lineTo(-9.8, -15.6); ctx.lineTo(-3.2, -12.6); ctx.closePath(); fillStroke(ctx, '#f5f5f4', lw * 0.85);
+      ctx.beginPath(); ctx.moveTo(5.6, -10.8); ctx.lineTo(8.2, -15.6); ctx.lineTo(1.6, -12.6); ctx.closePath(); fillStroke(ctx, '#f5f5f4', lw * 0.85);
+      ctx.beginPath(); ctx.ellipse(-0.8, -5.6, 9.6, 8.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', lw);
+      ctx.beginPath(); ctx.ellipse(-0.8, -0.6, 6.4, 4.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', lw * 0.9);
+      // Dark eye sockets & tiny shiny eyes
+      ctx.beginPath(); ctx.ellipse(-4.5, -5.4, 2.7, 2.8, -0.2, 0, Math.PI * 2); ctx.fillStyle = '#1c1917'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(2.9, -5.4, 2.7, 2.8, 0.2, 0, Math.PI * 2); ctx.fillStyle = '#1c1917'; ctx.fill();
+      ctx.beginPath(); ctx.arc(-4.2, -5.6, 1.0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(2.6, -5.6, 1.0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+      break;
+    }
+
+    case 'lapras': {
+      // Flippers
+      ctx.beginPath(); ctx.ellipse(-10.8, 8.8, 5.2, 2.6, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(9.8, 8.8, 5.2, 2.6, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      // Gray-blue spired shell
+      ctx.beginPath(); ctx.ellipse(2.5, 4.5, 10.6, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#64748b', lw);
+      for (const [sx, sy] of [[-1.5, 0.5], [3.5, -1.2], [7.8, 1.2]]) {
+        ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); fillStroke(ctx, '#475569', lw * 0.75);
+      }
+      // Sea-blue rounded torso + cream chest
+      ctx.beginPath(); ctx.ellipse(-2.0, 5.2, 9.2, 6.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(-3.6, 6.2, 5.8, 4.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      // Graceful rising neck
+      drawRoundRect(ctx, -8.5, -9.2, 7.4, 15.6, 3.6); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.rect(-7.4, -7.2, 3.2, 12.2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      // Cute curled ears + tiny horn
+      ctx.beginPath(); ctx.arc(-9.2, -10.8, 2.8, 0, Math.PI * 2); fillStroke(ctx, '#e0f2fe', lw * 0.85);
+      ctx.beginPath(); ctx.moveTo(-5.8, -12.6); ctx.lineTo(-4.8, -16.8); ctx.lineTo(-2.8, -12.6); ctx.closePath(); fillStroke(ctx, '#0ea5e9', lw * 0.8);
+      // Friendly head + cream snout
+      ctx.beginPath(); ctx.ellipse(-4.6, -9.4, 6.4, 5.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(-8.6, -8.4, 3.4, 2.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#e0f2fe', lw * 0.8);
+      drawEye(ctx, -5.8, -9.8, 1.8, 2.2, '#0c4a6e');
+      drawEye(ctx, -1.6, -9.8, 1.8, 2.2, '#0c4a6e');
+      break;
+    }
+
+    case 'mew': {
+      // Long graceful swirling mythical tail
+      ctx.beginPath();
+      ctx.moveTo(4, 5);
+      ctx.quadraticCurveTo(16, 4, 15, -6);
+      ctx.quadraticCurveTo(14, -14, 7.5, -13.5);
+      ctx.strokeStyle = INK; ctx.lineWidth = lw + 2.4; ctx.stroke();
+      ctx.strokeStyle = '#f9a8d4'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(7.2, -13.5, 3.2, 2.2, -0.3, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw * 0.8);
+      // Floating feet
+      ctx.beginPath(); ctx.ellipse(-4.6, 10.6, 2.8, 4.8, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw * 0.9);
+      ctx.beginPath(); ctx.ellipse(4.4, 10.2, 2.8, 4.8, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw * 0.9);
+      // Soft pink body & tiny arms
+      ctx.beginPath(); ctx.ellipse(-0.5, 3.5, 6.8, 6.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.ellipse(-7.5, 1.8, 2.0, 3.4, 0.65, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw * 0.85);
+      ctx.beginPath(); ctx.ellipse(6.5, 1.8, 2.0, 3.4, -0.65, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw * 0.85);
+      // Triangular kitten ears + round pink head
+      ctx.beginPath(); ctx.moveTo(-7.8, -7.2); ctx.lineTo(-9.8, -14.8); ctx.lineTo(-2.8, -10.5); ctx.closePath(); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.moveTo(6.8, -7.2); ctx.lineTo(8.8, -14.8); ctx.lineTo(1.8, -10.5); ctx.closePath(); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.ellipse(-0.5, -5.6, 8.6, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw);
+      // Sparkling sky-blue eyes
+      drawEye(ctx, -3.8, -5.6, 2.2, 2.9, '#0284c7');
+      drawEye(ctx, 2.8, -5.6, 2.2, 2.9, '#0284c7');
+      ctx.beginPath(); ctx.arc(-0.5, -2.0, 2.0, 0.15, Math.PI - 0.15); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.75; ctx.stroke();
+      break;
+    }
+
+    case 'die_maus': {
+      // Iconic orange-brown cartoon mouse with HUGE round dark-brown ears & curious blinking eyes
+      const blinkNow = Math.sin((timeSec || 0) * 1.9 + 0.5) > 0.94;
+      // Thin dark-brown tail
+      ctx.beginPath();
+      ctx.moveTo(7.5, 7.2);
+      ctx.quadraticCurveTo(16.5, 7.5, 16.0, -0.5);
+      ctx.strokeStyle = '#5c2d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      // Huge round dark-brown ears
+      ctx.beginPath(); ctx.arc(-9.2, -10.8, 6.2, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.arc(8.4, -10.8, 6.2, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      // Small dark-brown feet & arms
+      ctx.beginPath(); ctx.ellipse(-4.8, 11.4, 3.6, 2.1, -0.1, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.ellipse(4.4, 11.4, 3.6, 2.1, 0.1, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.ellipse(-9.5, 3.2, 2.6, 4.0, 0.5, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.ellipse(9.0, 3.2, 2.6, 4.0, -0.5, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      // Bright orange-brown oval body & head
+      ctx.beginPath(); ctx.ellipse(-0.2, 4.5, 8.8, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+      ctx.beginPath(); ctx.ellipse(-0.4, -4.6, 9.6, 8.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+      // Big curious white eyes (with occasional blink!)
+      if (blinkNow) {
+        ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.1;
+        ctx.beginPath(); ctx.moveTo(-6.2, -5.8); ctx.lineTo(-1.8, -5.8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(1.2, -5.8); ctx.lineTo(5.6, -5.8); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.ellipse(-3.6, -6.2, 3.3, 4.1, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.85);
+        ctx.beginPath(); ctx.ellipse(3.0, -6.2, 3.3, 4.1, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.85);
+        drawEye(ctx, -3.2, -5.8, 1.4, 1.9, INK);
+        drawEye(ctx, 2.6, -5.8, 1.4, 1.9, INK);
+      }
+      // Dark button nose & cheerful smile
+      ctx.beginPath(); ctx.ellipse(-0.3, -2.0, 2.0, 1.5, 0, 0, Math.PI * 2); fillStroke(ctx, '#451a03', lw * 0.8);
+      ctx.beginPath(); ctx.arc(-0.3, 0.2, 3.8, 0.12, Math.PI - 0.12); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.85; ctx.stroke();
+      break;
+    }
+
+    case 'saskia': {
+      // Fluffy dark-brown plush monkey in light-blue ribbed corduroy overall bib with 2 white buttons & wood-bead cord necklace
+      // Curled plush tail
+      ctx.beginPath();
+      ctx.moveTo(7.5, 7.2);
+      ctx.quadraticCurveTo(16.0, 5.8, 14.8, -2.0);
+      ctx.strokeStyle = INK; ctx.lineWidth = lw + 2.8; ctx.stroke();
+      ctx.strokeStyle = '#5c3317'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Round fluffy monkey ears with tan inner ear
+      ctx.beginPath(); ctx.arc(-9.8, -5.6, 4.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.arc(-9.8, -5.6, 2.2, 0, Math.PI * 2); ctx.fillStyle = '#e7c6a5'; ctx.fill();
+      ctx.beginPath(); ctx.arc(9.4, -5.6, 4.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.arc(9.4, -5.6, 2.2, 0, Math.PI * 2); ctx.fillStyle = '#e7c6a5'; ctx.fill();
+      // Plush arms & feet
+      ctx.beginPath(); ctx.ellipse(-9.8, 3.2, 3.0, 4.8, 0.45, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.ellipse(9.4, 3.2, 3.0, 4.8, -0.45, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.ellipse(-4.8, 11.4, 3.8, 2.3, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.ellipse(4.4, 11.4, 3.8, 2.3, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      // Dark-brown fluffy plush body
+      ctx.beginPath(); ctx.ellipse(-0.2, 4.8, 8.8, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      // Light-blue ribbed corduroy overall bib + straps
+      drawRoundRect(ctx, -6.2, 1.8, 12.0, 9.2, 2.4);
+      fillStroke(ctx, '#7dd3fc', lw * 0.9);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 0.9;
+      for (const rx of [-3.6, -1.2, 1.2, 3.6]) {
+        ctx.beginPath(); ctx.moveTo(rx, 2.4); ctx.lineTo(rx, 10.4); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(-4.8, 2.2); ctx.lineTo(-5.8, -1.0); ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4.4, 2.2); ctx.lineTo(5.4, -1.0); ctx.stroke();
+      // 2 white buttons on overall bib
+      ctx.beginPath(); ctx.arc(-4.2, 3.4, 1.55, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.7);
+      ctx.beginPath(); ctx.arc(3.8, 3.4, 1.55, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw * 0.7);
+      // Dark-brown fluffy head + tan monkey heart-face
+      ctx.beginPath(); ctx.ellipse(-0.2, -5.6, 9.2, 8.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.ellipse(-0.2, -3.8, 6.8, 5.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#e7c6a5', lw * 0.75);
+      // Cute cord necklace with 2 wooden beads
+      ctx.beginPath(); ctx.arc(-0.2, -0.5, 4.6, 0.25, Math.PI - 0.25); ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(-1.6, 3.5, 1.5, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw * 0.6);
+      ctx.beginPath(); ctx.arc(1.2, 3.5, 1.5, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw * 0.6);
+      // Sweet shiny eyes & cheerful smile
+      drawEye(ctx, -3.3, -5.4, 1.9, 2.2, '#292524');
+      drawEye(ctx, 2.9, -5.4, 1.9, 2.2, '#292524');
+      ctx.beginPath(); ctx.arc(-0.2, -2.5, 2.8, 0.15, Math.PI - 0.15); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.8; ctx.stroke();
+      break;
+    }
+
     default: {
       ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); fillStroke(ctx, '#facc15', lw);
       drawEye(ctx, -4, -2, 2, 2);
@@ -1748,8 +2212,10 @@ export function drawTopDownPokemonBody(ctx, pokeId, x, y, heading = 0, walkPhase
   ctx.translate(x, y);
 
   // Ground contact shadow ellipse (unrotated, subtle directional offset matching Tt)
+  const shW = pokeId === 'relaxo' ? 16.5 : pokeId === 'lapras' ? 15.8 : pokeId === 'dratini' ? 14 : pokeId === 'flegmon' ? 13.4 : 12.6;
+  const shH = pokeId === 'relaxo' ? 13.5 : pokeId === 'lapras' ? 12.2 : 10.2;
   ctx.beginPath();
-  ctx.ellipse(2.6 * s, 3.8 * s, (pokeId === 'relaxo' ? 16.5 : pokeId === 'dratini' ? 14 : 12.6) * s, (pokeId === 'relaxo' ? 13.5 : 10.2) * s, 0.16, 0, Math.PI * 2);
+  ctx.ellipse(2.6 * s, 3.8 * s, shW * s, shH * s, 0.16, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(8, 12, 22, 0.34)';
   ctx.fill();
 
@@ -2380,6 +2846,188 @@ export function drawTopDownPokemonBody(ctx, pokeId, x, y, heading = 0, walkPhase
       break;
     }
 
+    case 'vulpix': {
+      const fl = stride * 2.5;
+      ctx.beginPath(); ctx.ellipse(4.0 + fl, -6.5, 2.7, 1.8, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#7c2d12', 1.5);
+      ctx.beginPath(); ctx.ellipse(4.0 - fl, 6.5, 2.7, 1.8, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#7c2d12', 1.5);
+      // 6-tail orange-rust fan swaying behind
+      ctx.save();
+      ctx.translate(-8.4, 0);
+      ctx.rotate(wag * 0.24);
+      for (const ang of [-0.55, -0.22, 0.14, 0.48]) {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(-6.2, 0, 5.2, 2.2, 0, 0, Math.PI * 2);
+        fillStroke(ctx, '#ea580c', 1.35);
+        ctx.restore();
+      }
+      ctx.restore();
+      // Rust fox body + ears + head + curly bangs
+      ctx.beginPath(); ctx.ellipse(-1.4, 0, 8.2, 6.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.moveTo(4.8, -5.0); ctx.lineTo(1.8, -10.8); ctx.lineTo(8.2, -6.8); ctx.closePath(); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.moveTo(4.8, 5.0); ctx.lineTo(1.8, 10.8); ctx.lineTo(8.2, 6.8); ctx.closePath(); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.ellipse(6.8, 0, 5.8, 5.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#c2410c', lw);
+      ctx.beginPath(); ctx.arc(9.2, -2.1, 2.0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.2);
+      ctx.beginPath(); ctx.arc(9.6, 0, 2.2, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.2);
+      ctx.beginPath(); ctx.arc(9.2, 2.1, 2.0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', 1.2);
+      break;
+    }
+
+    case 'flegmon': {
+      const fl = stride * 1.5;
+      ctx.beginPath(); ctx.ellipse(3.6 + fl, -7.8, 3.3, 2.3, 0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.6);
+      ctx.beginPath(); ctx.ellipse(3.6 - fl, 7.8, 3.3, 2.3, -0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.6);
+      ctx.beginPath(); ctx.ellipse(-5.4 - fl, -7.6, 3.3, 2.3, -0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.6);
+      ctx.beginPath(); ctx.ellipse(-5.4 + fl, 7.6, 3.3, 2.3, 0.1, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.6);
+      // Lazy cream-tipped tail
+      ctx.save();
+      ctx.translate(-9.8, 0);
+      ctx.rotate(wag * 0.12);
+      ctx.beginPath(); ctx.ellipse(-4.6, 0, 5.2, 2.5, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', 1.5);
+      ctx.beginPath(); ctx.arc(-8.6, 0, 2.3, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', 1.3);
+      ctx.restore();
+      // Plump pink body + wide cream snout
+      ctx.beginPath(); ctx.ellipse(-1.4, 0, 10.6, 8.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.ellipse(8.2, 0, 5.6, 5.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#f472b6', lw);
+      ctx.beginPath(); ctx.ellipse(12.2, 0, 3.4, 4.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#fef3c7', 1.4);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(10.0, -3.6, 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10.0, 3.6, 0.9, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'tragosso': {
+      const fl = stride * 2.4;
+      ctx.beginPath(); ctx.ellipse(2.6 + fl, -7.2, 3.1, 2.1, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#b45309', 1.6);
+      ctx.beginPath(); ctx.ellipse(2.6 - fl, 7.2, 3.1, 2.1, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#b45309', 1.6);
+      // Bone club swinging at right side
+      ctx.save();
+      ctx.translate(4.8, 9.6);
+      ctx.rotate(0.4 + wag * 0.2);
+      drawRoundRect(ctx, -1.6, -2.0, 10.2, 3.4, 1.4); fillStroke(ctx, '#f5f5f4', 1.4);
+      ctx.beginPath(); ctx.arc(8.4, -1.5, 1.8, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', 1.2);
+      ctx.beginPath(); ctx.arc(8.4, 1.2, 1.8, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', 1.2);
+      ctx.restore();
+      // Brown back with ridge
+      ctx.beginPath(); ctx.ellipse(-2.0, 0, 8.2, 6.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#b45309', lw);
+      // Ivory skull helmet facing forward
+      ctx.beginPath(); ctx.ellipse(6.4, 0, 6.8, 6.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', lw);
+      ctx.beginPath(); ctx.ellipse(11.4, 0, 3.2, 3.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#f5f5f4', 1.4);
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath(); ctx.ellipse(8.8, -4.4, 1.6, 1.9, 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(8.8, 4.4, 1.6, 1.9, -0.35, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'lapras': {
+      const pf = stride * 2.2;
+      ctx.beginPath(); ctx.ellipse(4.4 + pf, -10.8, 5.4, 2.8, 0.45, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(4.4 - pf, 10.8, 5.4, 2.8, -0.45, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(-6.8 - pf, -9.8, 4.4, 2.4, -0.4, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(-6.8 + pf, 9.8, 4.4, 2.4, 0.4, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      // Broad slate-blue sea shell with bumps
+      ctx.beginPath(); ctx.ellipse(-2.0, 0, 12.2, 10.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#64748b', lw);
+      for (const [bx, by] of [[-7.2, -3.5], [-7.2, 3.5], [-1.5, -5.2], [-1.5, 5.2], [-3.2, 0]]) {
+        ctx.beginPath(); ctx.arc(bx, by, 2.0, 0, Math.PI * 2); fillStroke(ctx, '#475569', 1.2);
+      }
+      // Sea-blue neck & gentle snout
+      drawRoundRect(ctx, 5.2, -3.6, 6.8, 7.2, 3.2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(12.2, 0, 4.8, 4.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#0ea5e9', lw);
+      ctx.beginPath(); ctx.ellipse(15.6, 0, 2.4, 2.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#e0f2fe', 1.2);
+      break;
+    }
+
+    case 'mew': {
+      const hoverY = Math.sin(t * 5.0 + wp) * 1.4;
+      ctx.save();
+      ctx.translate(0, hoverY);
+      // Long swirling pink tail
+      ctx.save();
+      ctx.translate(-6.2, 0);
+      ctx.rotate(wag * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-7.2, 3.8, -11.4, -1.6);
+      ctx.quadraticCurveTo(-13.8, -4.8, -10.8, -6.2);
+      ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.stroke();
+      ctx.strokeStyle = '#f9a8d4'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-10.8, -6.2, 2.8, 1.9, -0.3, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', 1.2);
+      ctx.restore();
+      // Sleek floating pink body & kitten ears
+      ctx.beginPath(); ctx.ellipse(-0.8, 0, 6.6, 5.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.beginPath(); ctx.moveTo(4.0, -4.6); ctx.lineTo(1.2, -10.4); ctx.lineTo(7.4, -6.2); ctx.closePath(); fillStroke(ctx, '#f9a8d4', 1.6);
+      ctx.beginPath(); ctx.moveTo(4.0, 4.6); ctx.lineTo(1.2, 10.4); ctx.lineTo(7.4, 6.2); ctx.closePath(); fillStroke(ctx, '#f9a8d4', 1.6);
+      ctx.beginPath(); ctx.ellipse(5.8, 0, 5.4, 5.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#f9a8d4', lw);
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath(); ctx.ellipse(9.4, -3.2, 1.2, 1.5, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.4, 3.2, 1.2, 1.5, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'die_maus': {
+      // Stepping dark-brown paws
+      ctx.beginPath(); ctx.ellipse(2.6 + stride * 2.8, -6.8, 3.0, 1.9, 0.15, 0, Math.PI * 2); fillStroke(ctx, '#78350f', 1.5);
+      ctx.beginPath(); ctx.ellipse(2.6 - stride * 2.8, 6.8, 3.0, 1.9, -0.15, 0, Math.PI * 2); fillStroke(ctx, '#78350f', 1.5);
+      // Thin dark-brown wagging tail
+      ctx.save();
+      ctx.translate(-8.2, 0);
+      ctx.rotate(wag * 0.25);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-5.5, 2.2, -10.5, -0.8);
+      ctx.strokeStyle = '#5c2d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.restore();
+      // Orange-brown body
+      ctx.beginPath(); ctx.ellipse(-1.2, 0, 8.8, 7.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+      // Iconic HUGE round dark-brown ears
+      ctx.beginPath(); ctx.arc(4.2, -8.8, 4.9, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      ctx.beginPath(); ctx.arc(4.2, 8.8, 4.9, 0, Math.PI * 2); fillStroke(ctx, '#78350f', lw);
+      // Bright orange-brown head + curious eye rim peeks + dark button nose
+      ctx.beginPath(); ctx.ellipse(6.2, 0, 6.2, 6.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#ea580c', lw);
+      ctx.beginPath(); ctx.ellipse(11.6, 0, 1.8, 2.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#451a03', 1.2);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.ellipse(9.4, -3.4, 1.8, 1.4, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.4, 3.4, 1.8, 1.4, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(10.0, -3.4, 0.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10.0, 3.4, 0.7, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'saskia': {
+      // Stepping dark-brown plush paws
+      const fl = stride * 2.5;
+      ctx.beginPath(); ctx.ellipse(3.0 + fl, -7.8, 2.9, 2.0, 0.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', 1.6);
+      ctx.beginPath(); ctx.ellipse(3.0 - fl, 7.8, 2.9, 2.0, -0.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', 1.6);
+      // Curled monkey plush tail
+      ctx.save();
+      ctx.translate(-8.4, 0);
+      ctx.rotate(wag * 0.24);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-5.8, 3.8, -8.8, -2.0);
+      ctx.strokeStyle = INK; ctx.lineWidth = 4.6; ctx.stroke();
+      ctx.strokeStyle = '#5c3317'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.restore();
+      // Light-blue ribbed corduroy overall back + shoulders
+      ctx.beginPath(); ctx.ellipse(-1.4, 0, 8.6, 7.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      drawRoundRect(ctx, -6.2, -5.8, 9.6, 11.6, 3.0); fillStroke(ctx, '#7dd3fc', 1.6);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.0;
+      for (const ry of [-3.4, -1.1, 1.1, 3.4]) {
+        ctx.beginPath(); ctx.moveTo(-5.6, ry); ctx.lineTo(2.8, ry); ctx.stroke();
+      }
+      // 2 tiny white buttons on the straps
+      ctx.beginPath(); ctx.arc(2.6, -3.2, 1.15, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 0.9);
+      ctx.beginPath(); ctx.arc(2.6, 3.2, 1.15, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 0.9);
+      // Round fluffy monkey ears with tan inner ear
+      ctx.beginPath(); ctx.arc(5.2, -7.8, 3.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', 1.6);
+      ctx.beginPath(); ctx.arc(5.2, 7.8, 3.2, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', 1.6);
+      // Plush head + tan snout edge + tiny wooden bead hint
+      ctx.beginPath(); ctx.ellipse(6.8, 0, 5.8, 5.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#5c3317', lw);
+      ctx.beginPath(); ctx.ellipse(10.8, 0, 2.4, 3.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#e7c6a5', 1.2);
+      ctx.beginPath(); ctx.arc(3.4, -1.3, 1.1, 0, Math.PI * 2); fillStroke(ctx, '#b45309', 0.8);
+      ctx.beginPath(); ctx.arc(3.4, 1.3, 1.1, 0, Math.PI * 2); fillStroke(ctx, '#b45309', 0.8);
+      break;
+    }
+
     default: {
       ctx.beginPath();
       ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
@@ -2518,12 +3166,26 @@ function detectTileBiome(mapGrid, tx, ty, w, h) {
   return 'street';
 }
 
+const RARITY_SPAWN_WEIGHTS = {
+  'Häufig': 1.35,
+  'Ungewöhnlich': 1.0,
+  'Selten': 0.65,
+  'Legendär Selten': 0.35,
+};
+
 function pickPokemonForBiome(biome, existingIds) {
   const pool = POKEMON_ORDER.filter((id) => POKEMON_CATALOG[id].biomes.includes(biome));
   const candidates = pool.length > 0 ? pool : POKEMON_ORDER;
   const fresh = candidates.filter((id) => !existingIds.has(id));
   const chosenPool = fresh.length > 0 ? fresh : candidates;
-  return chosenPool[Math.floor(Math.random() * chosenPool.length)];
+  const weights = chosenPool.map((id) => RARITY_SPAWN_WEIGHTS[POKEMON_CATALOG[id]?.rarity] ?? 1.0);
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  let r = Math.random() * totalWeight;
+  for (let i = 0; i < chosenPool.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return chosenPool[i];
+  }
+  return chosenPool[chosenPool.length - 1];
 }
 
 function makeSpawnObject(wx, wy, pokeId, biome) {
@@ -2893,7 +3555,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
 
   const shell = mountComicStageShell(container, {
     title: 'Pokébox & Pokédex',
-    subtitle: 'Gen-1 Team-Verwaltung · Maximal 2 aktive Begleiter',
+    subtitle: 'Gen-1 & Kult-Roster (7×3) · Maximal 2 aktive Begleiter',
     badges: getBadges(),
     controlsHint: '⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen',
     accent: '#ef4444',
@@ -2902,7 +3564,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
   });
 
   const body = shell.stageEl || shell.bodyEl;
-  body.style.cssText = 'display:flex; flex-direction:column; gap:12px; padding:12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:76vh;';
+  body.style.cssText = 'display:flex; flex-direction:column; gap:8px; padding:10px 12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:88vh;';
 
   const detectGridCols = () => {
     const cards = Array.from(body.querySelectorAll('[data-poke-toggle]'));
@@ -3197,20 +3859,20 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
         <button type="button" data-poke-toggle="${id}" class="${isFocused ? 'kb-focus' : ''}" ${owned ? '' : 'disabled'}
-          style="min-height:136px; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:space-between; position:relative; gap:3px; padding:18px 6px 8px; border-radius:12px; text-align:center;
+          style="min-height:106px; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:space-between; position:relative; gap:2px; padding:15px 5px 6px; border-radius:12px; text-align:center;
           border:${isActive ? '3px' : '2.5px'} solid ${owned ? INK : '#94a3b8'};
           background:${isActive ? '#fef08a' : owned ? '#ffffff' : '#f1f5f9'};
           outline:${isFocused ? KB_FOCUS_OUTLINE : 'none'};
           box-shadow:${isFocused ? KB_FOCUS_SHADOW : owned ? `2.5px 2.5px 0 ${INK}` : 'none'};
           cursor:${owned ? 'pointer' : 'default'}; color:${INK};">
-          <span style="position:absolute; top:5px; left:6px; font-size:9.5px; font-weight:900; color:#475569; line-height:1;">${p.dexNo || ''}</span>
-          ${isActive ? `<span style="position:absolute; top:4px; right:5px; background:#16a34a; color:#fff; border:1.5px solid ${INK}; border-radius:999px; font-size:8.5px; font-weight:900; padding:1px 4px; line-height:1.1;">AKTIV</span>` : ''}
-          <div style="width:62px; height:56px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-            <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:62px; height:56px;"></canvas>
+          <span style="position:absolute; top:4px; left:6px; font-size:9px; font-weight:900; color:#475569; line-height:1;">${p.dexNo || ''}</span>
+          ${isActive ? `<span style="position:absolute; top:3px; right:5px; background:#16a34a; color:#fff; border:1.5px solid ${INK}; border-radius:999px; font-size:8px; font-weight:900; padding:1px 4px; line-height:1.1;">AKTIV</span>` : ''}
+          <div style="width:52px; height:46px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <canvas data-poke-canvas="${id}" data-locked="${owned ? '0' : '1'}" width="68" height="64" style="width:52px; height:46px;"></canvas>
           </div>
-          <div style="font-weight:900; font-size:12px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${escapePokeHtml(dName)}` : '???'}</div>
-          ${owned ? `<div style="font-size:9.5px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; line-height:1.2;">Lv. ${eff.level}</div>` : `<div style="font-size:10px; font-weight:800; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${biomeLabels}">${biomeLabels}</div>`}
-          ${owned ? `<div style="font-size:9.5px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.moveName}</div>` : `<div style="font-size:9.5px; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.rarity}</div>`}
+          <div style="font-weight:900; font-size:11.5px; line-height:1.15; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${owned ? `${p.emoji} ${escapePokeHtml(dName)}` : '???'}</div>
+          ${owned ? `<div style="font-size:9px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047; line-height:1.15;">Lv. ${eff.level}</div>` : `<div style="font-size:9.5px; font-weight:800; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${biomeLabels}">${biomeLabels}</div>`}
+          ${owned ? `<div style="font-size:9px; color:#0f172a; background:${p.typeColor}33; border-radius:6px; padding:1px 5px; font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.moveName}</div>` : `<div style="font-size:9px; color:#64748b; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.rarity}</div>`}
         </button>
       `;
     }).join('');
@@ -3220,7 +3882,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
         .plf-pokedex-grid {
           display: grid;
           grid-template-columns: repeat(7, minmax(0, 1fr));
-          gap: 8px;
+          gap: 6px;
         }
         @media (max-width: 760px) {
           .plf-pokedex-grid {
@@ -3228,21 +3890,20 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
           }
         }
       </style>
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-        <div style="font-weight:900; font-size:13.5px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle</div>
-        <div style="font-weight:900; font-size:13px; background:#fde047; border:2px solid ${INK}; border-radius:999px; padding:2px 10px;">Pokédex: ${player.pokemonBox.length} / ${POKEMON_ORDER.length} gefangen</div>
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+        <div style="font-weight:900; font-size:13px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle</div>
+        <div style="font-weight:900; font-size:12.5px; background:#fde047; border:2px solid ${INK}; border-radius:999px; padding:2px 10px;">Pokédex: ${player.pokemonBox.length} / ${POKEMON_ORDER.length} gefangen</div>
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
         ${teamSlotsHtml}
       </div>
-      ${statusMsg ? `<div style="font-size:12.5px; font-weight:900; padding:6px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${escapePokeHtml(statusMsg)}</div>` : ''}
-      <div class="plf-pokedex-grid" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px;">
+      ${statusMsg ? `<div style="font-size:12px; font-weight:900; padding:5px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${escapePokeHtml(statusMsg)}</div>` : ''}
+      <div class="plf-pokedex-grid" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px;">
         ${gridHtml}
       </div>
       ${buildDossierHtml(selectedDexId)}
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:2px;">
-        <div style="font-size:11.5px; font-weight:800; color:#334155;">⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen</div>
-        <button type="button" id="pokebox-close-btn" data-plf-finish-exit="1" style="padding:8px 18px; font-weight:900; font-size:13.5px; border:2.5px solid ${INK}; border-radius:10px; background:#22c55e; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🚪 Schließen [ESC]</button>
+      <div style="display:flex; align-items:center; justify-content:flex-end; margin-top:2px;">
+        <button type="button" id="pokebox-close-btn" data-plf-finish-exit="1" style="padding:7px 16px; font-weight:900; font-size:13px; border:2.5px solid ${INK}; border-radius:10px; background:#22c55e; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🚪 Schließen [ESC]</button>
       </div>
     `;
 

@@ -1,6 +1,6 @@
 [package]
 name = "project-love-fighter"
-version = "3.1.0"
+version = "3.2.0"
 description = "Project Love Fighter – Neo-Retro Liebes- & Unterwelt-Strategiespiel"
 authors = ["marxtimum"]
 edition = "2021"

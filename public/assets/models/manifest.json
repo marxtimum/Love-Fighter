@@ -1,100 +1,110 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "models": {
     "tobi": {
       "modelId": "tobi",
       "file": "./assets/models/tobi.glb",
-      "sizeBytes": 5152124,
-      "polyTarget": 18000,
+      "sizeBytes": 4837024,
+      "polyTarget": 20000,
       "tripoModel": "P2-20260801",
-      "mode": "multiview_to_model",
+      "mode": "image_to_model_v32_outline_free",
+      "taskId": "99ca5a79-f5aa-45ae-87dd-6c2f7e76b994",
       "creditsConsumed": 110,
       "costUsd": "1.10",
-      "generatedAt": "2026-12-22T19:05:00.608Z"
+      "generatedAt": "2026-12-25T00:03:32.063Z"
     },
     "anni": {
       "modelId": "anni",
       "file": "./assets/models/anni.glb",
-      "sizeBytes": 5400904,
-      "polyTarget": 18000,
+      "sizeBytes": 6841136,
+      "polyTarget": 20000,
       "tripoModel": "P2-20260801",
-      "mode": "multiview_to_model",
+      "mode": "image_to_model_v32_outline_free",
+      "taskId": "98ee493c-f197-4821-a38e-dab5505358c9",
       "creditsConsumed": 110,
       "costUsd": "1.10",
-      "generatedAt": "2026-12-22T19:07:11.075Z"
+      "generatedAt": "2026-12-25T00:03:31.248Z"
     },
     "ford_mustang": {
       "modelId": "ford_mustang",
       "file": "./assets/models/ford_mustang.glb",
-      "sizeBytes": 5259620,
-      "polyTarget": 18000,
-      "tripoModel": "P2-20260801",
-      "mode": "multiview_to_model",
-      "creditsConsumed": 110,
-      "costUsd": "1.10",
-      "generatedAt": "2026-12-22T19:07:41.978Z"
+      "sizeBytes": 1159084,
+      "mode": "blender_4_0_hard_surface",
+      "generator": "Blender 4.0.2 (scripts/build_blender_cars.py)",
+      "creditsConsumed": 0,
+      "costUsd": "0.00",
+      "generatedAt": "2026-12-25T00:08:00.000Z"
     },
     "vw_eos": {
       "modelId": "vw_eos",
       "file": "./assets/models/vw_eos.glb",
-      "sizeBytes": 4640400,
-      "polyTarget": 18000,
-      "tripoModel": "P2-20260801",
-      "mode": "multiview_to_model",
-      "creditsConsumed": 110,
-      "costUsd": "1.10",
-      "generatedAt": "2026-12-22T19:07:57.171Z"
+      "sizeBytes": 554084,
+      "mode": "blender_4_0_hard_surface",
+      "generator": "Blender 4.0.2 (scripts/build_blender_cars.py)",
+      "creditsConsumed": 0,
+      "costUsd": "0.00",
+      "generatedAt": "2026-12-25T00:08:00.000Z"
     }
   },
-  "updatedAt": "2026-12-22T20:30:09.769Z",
+  "updatedAt": "2026-12-25T00:03:32.216Z",
   "animations": {
     "tobi": {
-      "rigTaskId": "ecc8b06e-ac70-408b-9de2-1e4a160655c6",
+      "rigTaskId": "f5572a7d-daa3-452b-a3a1-ae58bbc62a18",
+      "rigModel": "v3.0-20260909",
       "rigCredits": 25,
       "clips": {
         "run": {
           "file": "./assets/models/tobi_run.glb",
-          "sizeBytes": 5321972,
+          "sizeBytes": 5017876,
           "preset": "preset:run",
-          "creditsConsumed": 10
-        },
-        "walk": {
-          "file": "./assets/models/tobi_walk.glb",
-          "sizeBytes": 5334888,
-          "preset": "preset:walk",
           "creditsConsumed": 10
         },
         "idle": {
           "file": "./assets/models/tobi_idle.glb",
-          "sizeBytes": 5697928,
+          "sizeBytes": 5394108,
           "preset": "preset:idle",
+          "creditsConsumed": 10
+        },
+        "walk": {
+          "file": "./assets/models/tobi_walk.glb",
+          "sizeBytes": 5030920,
+          "preset": "preset:walk",
           "creditsConsumed": 10
         }
       }
     },
     "anni": {
-      "rigTaskId": "c29a6393-aef9-4f9b-9494-db607fed1683",
+      "rigTaskId": "39a3a75c-5491-40cf-a2bc-2db819a7b3b6",
+      "rigModel": "v3.0-20260909",
       "rigCredits": 25,
       "clips": {
-        "run": {
-          "file": "./assets/models/anni_run.glb",
-          "sizeBytes": 5577340,
-          "preset": "preset:run",
-          "creditsConsumed": 10
-        },
         "walk": {
           "file": "./assets/models/anni_walk.glb",
-          "sizeBytes": 5590800,
+          "sizeBytes": 7345640,
           "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "run": {
+          "file": "./assets/models/anni_run.glb",
+          "sizeBytes": 7331896,
+          "preset": "preset:run",
           "creditsConsumed": 10
         },
         "idle": {
           "file": "./assets/models/anni_idle.glb",
-          "sizeBytes": 5953572,
+          "sizeBytes": 7708264,
           "preset": "preset:idle",
           "creditsConsumed": 10
         }
       }
     }
+  },
+  "lastTripoLedger": {
+    "startBalance": 1950,
+    "endBalance": 1620,
+    "creditsSpent": 330,
+    "startUsd": "19.50",
+    "endUsd": "16.20",
+    "ranAt": "2026-12-25T00:03:32.216Z"
   }
 }

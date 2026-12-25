@@ -1,3 +1,4 @@
+import base64
 import os
 import sys
 import struct
@@ -10,10 +11,10 @@ FORBIDDEN_ONOMATOPOEIA = ["KLIRR!", "ZACK!", "KRACH!", "BRZZT!", "BING!", "BAM!"
 SHOT_DIR = "/tmp"
 
 
-def count_non_dark_pixels(page, selector):
-    el = page.locator(selector).first
-    png = el.screenshot()
-    im = Image.open(BytesIO(png)).convert("L")
+def count_non_dark_pixels(cdp, page, selector):
+    box = page.locator(selector).first.bounding_box()
+    raw = cdp.send("Page.captureScreenshot", {"format": "png", "clip": {**box, "scale": 1}})["data"]
+    im = Image.open(BytesIO(base64.b64decode(raw))).convert("L")
     return int(sum(im.histogram()[29:]))
 
 
@@ -38,7 +39,7 @@ def start_game(page):
     page.goto(URL, wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(1200)
     title = page.title()
-    assert "3.0.0" in title or "3.1.0" in title, f"Expected 3.0.0 or 3.1.0 in title, got: {title}"
+    assert "3.0.0" in title or "3.1.0" in title or "3.2.0" in title, f"Expected 3.0.0/3.1.0/3.2.0 in title, got: {title}"
     page.locator("#home-open-setup").click()
     page.wait_for_timeout(350)
     page.locator("#start-new-btn").click()
@@ -66,10 +67,18 @@ def main():
                 "--enable-webgl",
                 "--ignore-gpu-blocklist",
                 "--enable-unsafe-swiftshader",
+                "--disable-accelerated-2d-canvas",
             ]
         )
         context = browser.new_context(viewport={"width": 1360, "height": 860})
         page = context.new_page()
+        cdp = context.new_cdp_session(page)
+
+        def snap(path):
+            raw = cdp.send("Page.captureScreenshot", {"format": "png"})["data"]
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(raw))
+
         page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: page_errors.append(str(e)))
 
@@ -97,14 +106,14 @@ def main():
         st3d_tilt = page.evaluate("() => { window._plf3D.setMode('tilt3d'); return window.__PLF_3D_STATE__.mode; }")
         assert st3d_tilt == "tilt3d"
         page.wait_for_timeout(600)
-        assert count_non_dark_pixels(page, "#overworld-3d-canvas") > 5000, "3D tilt canvas looks blank!"
-        page.screenshot(path=f"{SHOT_DIR}/v3_overworld_tilt3d.png")
+        assert count_non_dark_pixels(cdp, page, "#overworld-3d-canvas") > 5000, "3D tilt canvas looks blank!"
+        snap(f"{SHOT_DIR}/v3_overworld_tilt3d.png")
 
         # Chase 3D screenshot
         page.evaluate("() => window._plf3D.setMode('chase3d')")
         page.wait_for_timeout(700)
-        assert count_non_dark_pixels(page, "#overworld-3d-canvas") > 5000, "3D chase canvas looks blank!"
-        page.screenshot(path=f"{SHOT_DIR}/v3_overworld_chase3d.png")
+        assert count_non_dark_pixels(cdp, page, "#overworld-3d-canvas") > 5000, "3D chase canvas looks blank!"
+        snap(f"{SHOT_DIR}/v3_overworld_chase3d.png")
 
         # Top 3D & cycle back via button to classic 2D
         page.evaluate("() => window._plf3D.setMode('top3d')")
@@ -125,16 +134,16 @@ def main():
         page.evaluate("() => window._plfOpen3DShowcase()")
         page.wait_for_timeout(1200)
         assert page.locator("#plf-3d-showcase-canvas").is_visible()
-        page.screenshot(path=f"{SHOT_DIR}/v3_showcase_anni.png")
+        snap(f"{SHOT_DIR}/v3_showcase_anni.png")
         page.locator('[data-model-key="ford_mustang"]').click()
         page.wait_for_timeout(900)
-        page.screenshot(path=f"{SHOT_DIR}/v3_showcase_mustang.png")
+        snap(f"{SHOT_DIR}/v3_showcase_mustang.png")
         page.locator('[data-model-key="tobi"]').click()
         page.wait_for_timeout(900)
-        page.screenshot(path=f"{SHOT_DIR}/v3_showcase_tobi.png")
+        snap(f"{SHOT_DIR}/v3_showcase_tobi.png")
         page.locator('[data-model-key="vw_eos"]').click()
         page.wait_for_timeout(900)
-        page.screenshot(path=f"{SHOT_DIR}/v3_showcase_eos.png")
+        snap(f"{SHOT_DIR}/v3_showcase_eos.png")
         page.locator("#plf-3d-close").click()
         page.wait_for_timeout(300)
         assert page.locator("#plf-3d-showcase-backdrop").count() == 0
@@ -154,7 +163,7 @@ def main():
             return h ? { partnerCalm: h.partnerCalm, readyWaiting: h.readyWaiting, timer: h.timer, score: h.score } : null;
         }""")
         assert t_st and t_st["partnerCalm"] == 100 and t_st["readyWaiting"] is False, f"Bad Therme start state: {t_st}"
-        page.screenshot(path=f"{SHOT_DIR}/v3_therme_360.png")
+        snap(f"{SHOT_DIR}/v3_therme_360.png")
         check_no_onomatopoeia(page, "Therme 360")
         page.evaluate("() => window.__PLF_THERME_STATE__.forceFinish(true)")
         page.wait_for_timeout(350)
@@ -177,7 +186,7 @@ def main():
         page.wait_for_timeout(300)
         dossier_txt_1 = page.locator("#plf-pokedex-dossier").inner_text()
         assert "Blitzi" in dossier_txt_1, f"Nickname not reflected in dossier: {dossier_txt_1[:200]}"
-        page.screenshot(path=f"{SHOT_DIR}/v3_pokedex_dossier.png")
+        snap(f"{SHOT_DIR}/v3_pokedex_dossier.png")
 
         # Switch selection to Schiggy & compare trait/quirk uniqueness
         page.locator('[data-poke-toggle="schiggy"]').first.click()

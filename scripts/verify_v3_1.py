@@ -1,3 +1,4 @@
+import base64
 import os
 from io import BytesIO
 from PIL import Image
@@ -7,10 +8,10 @@ URL = os.environ.get("PLF_URL", "http://127.0.0.1:4173/")
 SHOT_DIR = "/tmp"
 
 
-def count_non_dark_pixels(page, selector):
-    el = page.locator(selector).first
-    png = el.screenshot()
-    im = Image.open(BytesIO(png)).convert("L")
+def count_non_dark_pixels(cdp, page, selector):
+    box = page.locator(selector).first.bounding_box()
+    raw = cdp.send("Page.captureScreenshot", {"format": "png", "clip": {**box, "scale": 1}})["data"]
+    im = Image.open(BytesIO(base64.b64decode(raw))).convert("L")
     return int(sum(im.histogram()[29:]))
 
 
@@ -18,7 +19,7 @@ def start_game(page):
     page.goto(URL, wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(1200)
     title = page.title()
-    assert "3.1.0" in title, f"Expected 3.1.0 in title, got: {title}"
+    assert "3.1.0" in title or "3.2.0" in title, f"Expected 3.1.0 or 3.2.0 in title, got: {title}"
     page.locator("#home-open-setup").click()
     page.wait_for_timeout(350)
     page.locator("#start-new-btn").click()
@@ -76,10 +77,18 @@ def main():
                 "--enable-webgl",
                 "--ignore-gpu-blocklist",
                 "--enable-unsafe-swiftshader",
+                "--disable-accelerated-2d-canvas",
             ]
         )
         context = browser.new_context(viewport={"width": 1360, "height": 860})
         page = context.new_page()
+        cdp = context.new_cdp_session(page)
+
+        def snap(path):
+            raw = cdp.send("Page.captureScreenshot", {"format": "png"})["data"]
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(raw))
+
         page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: page_errors.append(str(e)))
 
@@ -107,8 +116,8 @@ def main():
         # 3a. Munich tilt3d view
         page.evaluate("() => window._plf3D.setMode('tilt3d')")
         page.wait_for_timeout(900)
-        assert count_non_dark_pixels(page, "#overworld-3d-canvas") > 8000
-        page.screenshot(path=f"{SHOT_DIR}/v31_01_tilt3d_munich.png")
+        assert count_non_dark_pixels(cdp, page, "#overworld-3d-canvas") > 8000
+        snap(f"{SHOT_DIR}/v31_01_tilt3d_munich.png")
 
         # 3b. Verify smooth camera-relative input vector transform in chase3d
         page.evaluate("() => window._plf3D.setMode('chase3d')")
@@ -127,7 +136,7 @@ def main():
         page.keyboard.down("w")
         page.wait_for_timeout(950)
         anim_while_walking = page.evaluate("() => window.__PLF_3D_STATE__.heroAnim")
-        page.screenshot(path=f"{SHOT_DIR}/v31_02_chase3d_walk.png")
+        snap(f"{SHOT_DIR}/v31_02_chase3d_walk.png")
         page.keyboard.up("w")
         assert anim_while_walking in ("walk", "run"), f"Expected heroAnim walk/run while holding W, got {anim_while_walking}"
         print(f"OK 4. chase3d smooth controls & animation active: heroAnim={anim_while_walking}, up={vec_check['up']}")
@@ -140,7 +149,7 @@ def main():
             pl.wx = 14.5; pl.wy = 7.5; pl.x = 14; pl.y = 7; pl.heading = 0;
         }""")
         page.wait_for_timeout(1100)
-        page.screenshot(path=f"{SHOT_DIR}/v31_03_chase3d_car.png")
+        snap(f"{SHOT_DIR}/v31_03_chase3d_car.png")
 
         # 3d. Algarve Beach tilt3d view (let tokenVisuals & camera settle completely south)
         page.evaluate("""() => {
@@ -151,19 +160,19 @@ def main():
             window._plf3D.setMode('tilt3d');
         }""")
         page.wait_for_timeout(3200)
-        page.screenshot(path=f"{SHOT_DIR}/v31_04_algarve_beach.png")
+        snap(f"{SHOT_DIR}/v31_04_algarve_beach.png")
         print("OK 5. Captured Munich tilt3d, chase3d walk, chase3d Mustang GT, and Algarve beach screenshots")
 
         # 4. 3D Model Showcase (Anni rigged cel-shaded + VW Eos Pop-Art)
         page.evaluate("() => window._plfOpen3DShowcase()")
         page.wait_for_timeout(1500)
         assert page.locator("#plf-3d-showcase-canvas").is_visible()
-        page.screenshot(path=f"{SHOT_DIR}/v31_05_showcase_anni.png")
+        snap(f"{SHOT_DIR}/v31_05_showcase_anni.png")
         page.locator('[data-anim="walk"]').click()
         page.wait_for_timeout(600)
         page.locator('[data-model-key="vw_eos"]').click()
         page.wait_for_timeout(900)
-        page.screenshot(path=f"{SHOT_DIR}/v31_06_showcase_eos.png")
+        snap(f"{SHOT_DIR}/v31_06_showcase_eos.png")
         page.locator("#plf-3d-close").click()
         page.wait_for_timeout(300)
         assert page.locator("#plf-3d-showcase-backdrop").count() == 0
@@ -182,7 +191,7 @@ def main():
         canvas_count = page.locator(".ws-preview-canvas").count()
         assert card_count >= 5, f"Expected >=5 outfit cards, got {card_count}"
         assert img_count >= 5 and canvas_count == 0, f"Expected Pop-Art <img> outfit cards, got imgs={img_count}, canvases={canvas_count}"
-        page.screenshot(path=f"{SHOT_DIR}/v31_07_wardrobe.png")
+        snap(f"{SHOT_DIR}/v31_07_wardrobe.png")
 
         # Switch outfit to date_sexy and close
         page.locator('.ws-outfit-card[data-outfit-id="date_sexy"]').click()
@@ -195,7 +204,7 @@ def main():
         )
         assert "prollo_date_sexy.jpg" in cockpit_src, f"Main HUD cockpit portrait did not update! src={cockpit_src}"
         assert any("prollo_date_sexy.jpg" in s for s in scoreboard_srcs), f"Top scoreboard portrait did not update! srcs={scoreboard_srcs}"
-        page.screenshot(path=f"{SHOT_DIR}/v31_08_hud_after_outfit.png")
+        snap(f"{SHOT_DIR}/v31_08_hud_after_outfit.png")
         print(f"OK 7. Kleiderschrank real Pop-Art images ({img_count}) & live HUD/scoreboard sync verified ({cockpit_src})")
 
         # 6. HD Pokémon GBA Wild Battle (transparent PNG sprites + rich Pop-Art arena)
@@ -206,8 +215,8 @@ def main():
         }""")
         page.wait_for_timeout(1000)
         assert page.locator(".gba-battle-canvas").is_visible(), "Wild Pokémon GBA battle canvas not visible!"
-        assert count_non_dark_pixels(page, ".gba-battle-canvas") > 8000, "Wild battle canvas looks blank!"
-        page.screenshot(path=f"{SHOT_DIR}/v31_09_pokemon_wild_battle.png")
+        assert count_non_dark_pixels(cdp, page, ".gba-battle-canvas") > 8000, "Wild battle canvas looks blank!"
+        snap(f"{SHOT_DIR}/v31_09_pokemon_wild_battle.png")
         # Close wild battle cleanly
         abort_btn = page.locator("[data-plf-abort]").first
         if abort_btn.count() > 0:
@@ -221,8 +230,8 @@ def main():
         page.evaluate("() => window.__PLF_API__.launchGbaGangCombatTest('bloods')")
         page.wait_for_timeout(1000)
         assert page.locator(".gba-battle-canvas").is_visible(), "GBA Bandenkampf canvas not visible!"
-        assert count_non_dark_pixels(page, ".gba-battle-canvas") > 8000, "GBA Bandenkampf canvas looks blank!"
-        page.screenshot(path=f"{SHOT_DIR}/v31_10_pokemon_gang_battle.png")
+        assert count_non_dark_pixels(cdp, page, ".gba-battle-canvas") > 8000, "GBA Bandenkampf canvas looks blank!"
+        snap(f"{SHOT_DIR}/v31_10_pokemon_gang_battle.png")
         abort_btn = page.locator("[data-plf-abort]").first
         if abort_btn.count() > 0:
             abort_btn.click()

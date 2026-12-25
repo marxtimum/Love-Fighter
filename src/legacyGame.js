@@ -124,6 +124,9 @@ import {
 } from './features/popArtBackdrops.js';
 import { showCenteredResultOverlay } from './ui/centeredResultOverlay.js';
 import { createOverworld3DController, openV3ModelShowcaseModal } from './world/overworld3D.js';
+import { drawWorldProps2D } from './world/worldPropsLayout.js';
+import { createStylizedNpc3D } from './world/npcCharacters3D.js';
+import { openDeveloperModeModal, closeDeveloperModeModal, isDeveloperModeOpen } from './features/developerMode.js';
 import { mountReadyOverlay } from './ui/readyOverlay.js';
 import {
   OUTFIT_CATALOG,
@@ -3519,7 +3522,7 @@ function Le(e, t, n) {
 var Re = {
   car_heist: {
     id: `car_heist`,
-    badge: `撬 2-STUFEN-AUTOKLAU-DEMO`,
+    badge: `🔑 2-STUFEN-AUTOKLAU-DEMO`,
     keys: [`← / →`, `↑ / W`, `↓ / S`, `1–4`, `LEERTASTE`],
     phases: [
       `1. Türzylinder: Stift wählen [←/→], zur Scherlinie heben [↑/W] & einrasten [LEERTASTE]`,
@@ -47769,7 +47772,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v2.9): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v3.2): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47867,13 +47870,13 @@ function _plfLaunchHouseBurglary(house, modeOverride = null) {
   const card = document.createElement('div');
   card.className = 'modal-card minigame-modal';
   backdrop.appendChild(card);
-  const cleanup = launchHouseBurglary(card, house, pl, activeMode, { showBriefing: We, sound: F, portraits: k }, (res) => {
+  const cleanup = launchHouseBurglary(card, house, pl, activeMode, { showBriefing: We, sound: F, portraits: k, hasHostAbort: true }, (res) => {
     af();
     if (!$ || res?.cancelled) { uf(); return; }
     if (!pl.burgledHouses || typeof pl.burgledHouses !== 'object') pl.burgledHouses = {};
     pl.burgledHouses[house.houseId] = month;
     if (res.won) {
-      const cash = Math.max(house.lootMin || 240, Number(res.cashLoot) || house.lootMin || 240);
+      const cash = Math.max(house.lootMin || 130, Number(res.cashLoot) || house.lootMin || 130);
       mu(pl, cash, 1.35);
       pl.wantedLevel = Math.min(5, (pl.wantedLevel || 0) + (house.tier >= 3 ? 1 : 0));
       let eggText = '';
@@ -47903,12 +47906,12 @@ function _plfLaunchHouseBurglary(house, modeOverride = null) {
           eggText = `\n\n${egg.emoji || '🎁'} EASTER-EGG: ${egg.headline}\n${egg.text}`;
         }
       }
-      du($, `撬 Haus-Coup in „${house.name}“ geglückt (+${cash} € 🔥)!`);
+      du($, `🏠 Haus-Coup in „${house.name}“ geglückt (+${cash} € 🔥)!`);
       gu($); vf();
       Ff({
         speaker: pl.name,
         portrait: pl.portrait,
-        headline: `撬 ${house.shortLabel} ausgeräumt! (+${cash} € 🔥)`,
+        headline: `🏠 ${house.shortLabel} ausgeräumt! (+${cash} € 🔥)`,
         text: `${res.summary || 'Sauber durchs Fenster entkommen!'}${eggText}`,
       });
     } else {
@@ -47970,7 +47973,7 @@ function _plfLaunchPokemonCatch(spawnOrId) {
   const card = document.createElement('div');
   card.className = 'modal-card minigame-modal';
   el.appendChild(card);
-  const _pc = launchPokemonGbaBattle(card, pl, { mode: 'wild', pokeId, biome: biomeLabel, biomeLabel }, { sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
+  const _pc = launchPokemonGbaBattle(card, pl, { mode: 'wild', pokeId, biome: biomeLabel, biomeLabel }, { sound: F, portraits: k, weaponsCatalog: de, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
     window.__PLF_LAST_POKE_CATCH__ = res;
     af();
     if (!$) return;
@@ -48029,7 +48032,7 @@ function _plfLaunchPokemonDuel(pl) {
   const card = document.createElement('div');
   card.className = 'modal-card minigame-modal';
   el.appendChild(card);
-  const _pd = launchPokemonGbaBattle(card, pl, { mode: 'trainer', encounterName: 'Team-Rocket-Duo' }, { sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
+  const _pd = launchPokemonGbaBattle(card, pl, { mode: 'trainer', encounterName: 'Team-Rocket-Duo' }, { sound: F, portraits: k, weaponsCatalog: de, onHudSync: () => { if ($) { gu($); vf(); } } }, (res) => {
     window.__PLF_LAST_POKE_DUEL__ = res;
     af();
     if (!$) return;
@@ -49015,7 +49018,7 @@ function Ru(t, n) {
             activityId: `autohaus_steal`,
             title: n.name,
             desc: `Dietrich + Zündkabel knacken (Alarmstufe ${n.stealDifficulty})!`,
-            tag: i ? `AKTIV` : `撬 PROFI-KLAU`,
+            tag: i ? `AKTIV` : `🔑 PROFI-KLAU`,
             badges: [
               { text: `⚡ -15 En.`, tone: `neutral` },
               { text: `⛽ ${n.steps}`, tone: `emerald` },
@@ -49044,14 +49047,14 @@ function Ru(t, n) {
           },
           {
             id: `submenu_steal_cars`,
-            title: `撬 Auto vom Hof knacken & kurzschließen`,
+            title: `🔑 Auto vom Hof knacken & kurzschließen`,
             desc: `Gratis Traumwagen – aber bei Fehlgriff heult Siggis Hof-Sirene!`,
             tag: `BILD-WAHL ▸`,
             badges: [
               { text: `⚡ -15 En.`, tone: `neutral` },
               { text: `🚨 Alarm-Risiko`, tone: `coral` },
             ],
-            submenuTitle: `撬 Autohaus – Fahrzeug knacken & kurzschließen`,
+            submenuTitle: `🔑 Autohaus – Fahrzeug knacken & kurzschließen`,
             submenuVisualGrid: !0,
             submenuChoices: i,
           },
@@ -50731,27 +50734,6 @@ function Ru(t, n) {
         t = 560 + o * 3;
       ((u = [
         {
-          id: `pursuit_quest`,
-          activityId: `pursuit_quest`,
-          title: `🏁 Autobahn-Verfolgungsjagd (${a.shortName})`,
-          desc: `Brich mit heulendem Motor durch Obermeiers Nagelsperren!`,
-          tag: `-22 En. · 🎮`,
-          badges: [
-            { text: `⚡ -22 En.`, tone: `neutral` },
-            { text: `🔥 +${e} € & ❤️`, tone: `amber` },
-          ],
-          cutsceneOneLiner: `„Alle Einheiten auf den Mittleren Ring – der ${a.shortName} gibt Vollgas!“`,
-          disabled: false && r.energy < 22,
-          microChallenge: {
-            kind: `highway_chase`,
-            title: `🏁 Autobahn-Verfolgungsjagd im ${a.shortName}!`,
-            subtitle: `Dein Auto bestimmt Tempo & Panzerung!`,
-            statLabel: `Fahrzeug-Power`,
-            statValue: 35 + a.chaseBonus,
-            bonusEase: c,
-          },
-        },
-        {
           id: `police_duel_quest`,
           activityId: `police_duel_quest`,
           title: `🔫 Asservatenkammer stürmen (${de[r.equippedWeapon].shortName})`,
@@ -51053,7 +51035,7 @@ function Ru(t, n) {
         {
           id: `steal_bike_flohmarkt`,
           activityId: `steal_bike_flohmarkt`,
-          title: `撬 Sport-Stadtrad vom Ständer knacken`,
+          title: `🔑 Sport-Stadtrad vom Ständer knacken`,
           desc: `Ein Klick am Bügelschloss und du radelst gratis davon!`,
           tag: i ? `AKTIV` : `-10 En. · 🎮 DIETRICH`,
           badges: [
@@ -51657,11 +51639,11 @@ function Uu(e, t, n, r = !0) {
       return (
         (i.stepsLeft += Math.max(0, n - t)),
         (i.wantedLevel = Math.min(5, i.wantedLevel + 1)),
-        du(e, `撬 AUTO GESTOHLEN! ${i.name} jagt im ${o.name} vom Hof!`),
+        du(e, `🔑 AUTO GESTOHLEN! ${i.name} jagt im ${o.name} vom Hof!`),
         {
           speaker: i.name,
           portrait: i.portrait,
-          headline: `撬 SCHLOSS & ZÜNDKABEL GEKNACKT! ${o.name} erbeutet!`,
+          headline: `🔑 SCHLOSS & ZÜNDKABEL GEKNACKT! ${o.name} erbeutet!`,
           text: `Meisterleistung unter Alarmdruck! Du rast mit ${n} Schritten Reichweite davon (+1 ⭐ Fahndung)!`,
         }
       );
@@ -56579,6 +56561,7 @@ var Ld = class {
       for (let t of ee) this.drawLandmarkPlazaAndDriveway(e, t);
       (this.renderCoastalPiersAndBeachLife(e),
         this.renderLivingParksAndUrbanBlocks(e),
+        drawWorldProps2D(e, H, ee),
         drawCoastalBungalows(e, H, ee),
         this.renderCurvedWorldBordersLandmarks(e),
         this.drawRegionalScenicLandmarks(e));
@@ -63017,7 +63000,7 @@ function ff() {
             ? `
         <div>
           <div style="display:inline-block; padding:5px 12px; background:var(--accent-amber); color:var(--ink-dark); font-weight:800; font-size:14px; border:2px solid var(--ink-dark); border-radius:999px; box-shadow:2px 2px 0 var(--ink-dark); margin-bottom:8px;">
-            ✨ NEO-RETRO POP-ART EDITION · VERSION 1.0 (STUFE 1–3 KOMPLETT)
+            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.2.0 (GOLD EDITION)
           </div>
           <h2 style="font-size:36px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
             HAUPTMENÜ · DIREKT LOSLEGEN
@@ -63058,11 +63041,22 @@ function ff() {
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="pop-nav-card-icon">📖</div>
               <div>
-                <span class="pop-nav-card-title">[${t.exists || n ? `3` : `2`}] Kurz-Anleitung & Neuerungen (v1.0)</span>
-                <span class="pop-nav-card-sub">380%-Straßen-Zoom, 29 individuelle Orte, ESC-Abbruch, Live-Vorschau [V], Einspruch-Gericht, Schach, Bomberman, Pinball & Billard</span>
+                <span class="pop-nav-card-title">[${t.exists || n ? `3` : `2`}] Kurz-Anleitung & Neuerungen (v3.2)</span>
+                <span class="pop-nav-card-sub">GTA-Pop-Art 3D-Welt, Option-D-Modelle, GBA-Pixel-Kampf, 21 Pokémon, Sendling-Einbrüche & Entwickler-Modus</span>
               </div>
             </div>
             <span class="pop-count-badge">INFO</span>
+          </button>
+
+          <button id="home-open-devmode" class="pop-nav-card" data-hotkey="d" style="border-color:#38bdf8;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="pop-nav-card-icon" style="background:#38bdf8; color:var(--ink-dark);">🛠️</div>
+              <div>
+                <span class="pop-nav-card-title">[D / F9] Entwickler-Modus &amp; Test-Labor</span>
+                <span class="pop-nav-card-sub">Alle 35+ Minispiele, 3D-Modelle (Tobi, Anni, Mustang, Eos), Eingabefenster, Orte &amp; Cheats sofort testen</span>
+              </div>
+            </div>
+            <span class="pop-count-badge" style="background:#38bdf8; color:var(--ink-dark);">DEV</span>
           </button>
         </div>
 
@@ -63184,6 +63178,16 @@ function ff() {
     }),
     Rd.querySelector(`#home-open-rules`)?.addEventListener(`click`, () => {
       Lf(() => ff());
+    }),
+    Rd.querySelector(`#home-open-devmode`)?.addEventListener(`click`, () => {
+      (Vd &&= (Vd(), null));
+      if (!$) {
+        $ = uu('2p', 9000, qd);
+        $.requireFinale = false;
+        $.priceScale = 1.0;
+        hf();
+      }
+      setTimeout(() => window._plfOpenDevMode?.(), 60);
     }),
     Rd.querySelectorAll(`[data-mode]`).forEach((e) => {
       e.addEventListener(`click`, () => {
@@ -64110,6 +64114,7 @@ function hf() {
           <div class="top-utility-btns">
             <button id="top-poke-hud" class="top-pill-btn" title="Poké-Inventar &amp; Pokédex öffnen">🔴 0 · 🔵 0</button>
             <button id="btn-3d-cam" class="top-pill-btn" title="Kamerawinkel wechseln: 3D-Schrägblick / Verfolger / Vogelblick / 2D [B]">🧊 3D-Schräg [B]</button>
+            <button id="btn-dev-mode" class="top-pill-btn" title="Entwickler-Modus &amp; Test-Labor öffnen [F9]">🛠️ Dev [F9]</button>
             <button id="btn-closeup" class="top-pill-btn" title="Bis auf 380 % direkt auf Tobi & Anni auf der Straße heranzoomen [+]">🔍 Nahzoom [+]</button>
             <button id="btn-fullmap" class="top-pill-btn" title="Komplette Weltkarte live ein-/auszoomen [V]">🌍 Karte [V]</button>
             <button id="btn-music" class="top-pill-btn" title="Synthwave/Techno-Groove an/aus [K]">🎵 Musik [K]</button>
@@ -64159,6 +64164,41 @@ function hf() {
     })),
     zd.start(),
     (window._plfOpen3DShowcase = openV3ModelShowcaseModal),
+    (window._plfOpenDevMode = (tab) => {
+      if (!$) {
+        $ = uu('2p', 9000, qd);
+        $.requireFinale = false;
+        $.priceScale = 1.0;
+        hf();
+      }
+      return openDeveloperModeModal({
+        getGameState: () => $,
+        getState: () => $,
+        getActivePlayer: () => ($ ? fu($) : null),
+        getBuildings: () => ee,
+        getVehicles: () => oe,
+        getWeapons: () => de,
+        getHouses: () => _plfGetResidentialHouses(),
+        openBuilding: (id) => {
+          const b = ee.find((x) => x.id === id);
+          if (b && $) Cf(b);
+        },
+        teleport: (p) => window._plf3D?.teleport?.(p.wx, p.wy, p.heading, p.cameraMode, p.vehicleId),
+        setCameraMode: (m) => window._plf3D?.setMode?.(m),
+        getOverworld3D: () => window._plf3D,
+        setActivePlayerIndex: (idx) => { if ($) { $.activePlayerIndex = idx; gu($); vf(); } },
+        onHudSync: () => { if ($) { gu($); vf(); } },
+        createStylizedNpc3D,
+        initialTab: tab || undefined,
+      });
+    }),
+    (!window.__PLF_DEV_KEY_BOUND__ && ((window.__PLF_DEV_KEY_BOUND__ = true), window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'F9' || (ev.ctrlKey && ev.shiftKey && (ev.key === 'D' || ev.key === 'd'))) {
+        ev.preventDefault();
+        if (isDeveloperModeOpen()) closeDeveloperModeModal();
+        else window._plfOpenDevMode?.();
+      }
+    }))),
     (window._plf3D?.destroy?.(),
     window._plf3D = createOverworld3DController(document.querySelector(`#overworld-canvas`), () => zd, {
       getState: () => $,
@@ -64182,6 +64222,9 @@ function hf() {
     window._plf3D?.start?.()),
     document.querySelector(`#btn-3d-cam`)?.addEventListener(`click`, () => {
       (window._plf3D?.cycleMode?.(), $?.soundEnabled && F.click());
+    }),
+    document.querySelector(`#btn-dev-mode`)?.addEventListener(`click`, () => {
+      (window._plfOpenDevMode?.(), $?.soundEnabled && F.click());
     }),
     document.querySelector(`#btn-closeup`)?.addEventListener(`click`, () => {
       (zd?.zoomIn(), $?.soundEnabled && F.click());
@@ -64399,7 +64442,7 @@ function vf() {
     <div class="cockpit-action-box">
       <div class="cockpit-action-top">
         <button id="hud-enter-bld" class="cockpit-btn ${m || _wpCockpit || _houseCockpit ? `ready-highlight` : ``}" ${m || _wpCockpit || _houseCockpit ? `` : `disabled`} title="${m ? `${m.name} betreten [E / ENTER]` : _wpCockpit ? `Wildes ${POKEMON_CATALOG[_wpCockpit.pokeId]?.name || `Pokémon`} fangen [E / ENTER]` : _houseCockpit ? `${_houseCockpit.name} ausräumen [E / ENTER]` : `Fahre an ein Gebäude heran`}">
-          <span class="cockpit-btn-icon">${m ? (g ? `📬` : _ ? `📂` : `💬`) : _wpCockpit ? `🔴` : _houseCockpit ? `撬` : `💬`}</span>
+          <span class="cockpit-btn-icon">${m ? (g ? `📬` : _ ? `📂` : `💬`) : _wpCockpit ? `🔴` : _houseCockpit ? `🏠` : `💬`}</span>
           <span>${m ? m.shortLabel : _wpCockpit ? `${POKEMON_CATALOG[_wpCockpit.pokeId]?.name || `Pokémon`} fangen` : _houseCockpit ? _houseCockpit.shortLabel : `Sprechen`}</span>
           <span class="cockpit-btn-key">[E / ENTER]</span>
         </button>
@@ -66358,6 +66401,8 @@ window.__PLF_API__ = {
     Bd = Al(card, fu($).id, $.players[0], $.players[1], true, (res) => { window.__PLF_LAST_WORMS__ = res; af(); });
     return true;
   },
+  openDevModeTest: (tab) => { if (!window._plfOpenDevMode) return null; window._plfOpenDevMode(tab); return true; },
+  openBuilding: (id) => { const b = ee.find((x) => x.id === id); if (!b || !$) return false; Cf(b); return true; },
   openWardrobeTest: () => { if (!$) return null; _plfOpenWardrobe(fu($)); return true; },
   openPokemonBoxTest: () => { if (!$) return null; _plfOpenPokemonBox(fu($)); return true; },
   launchPokemonCatchTest: (pokeId = 'pikachu') => { if (!$) return null; _plfLaunchPokemonCatch(pokeId); return true; },

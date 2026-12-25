@@ -911,12 +911,12 @@ function makeHouseObject({ x, y, adjacentRoad, region, tier, profileIndex, seed 
   const baseMode = HOUSE_BURGLARY_MODES[Math.floor(seed * 997 + x * 3 + y * 5) % 3];
 
   const lootTable = {
-    1: { min: 220, max: 460 },
-    2: { min: 420, max: 780 },
-    3: { min: 720, max: 1280 },
+    1: { min: 140, max: 260 },
+    2: { min: 240, max: 420 },
+    3: { min: 380, max: 620 },
   };
   const loot = lootTable[tier] || lootTable[1];
-  const jitter = Math.round((hashOd(x, y, 71) - 0.5) * 80);
+  const jitter = Math.round((hashOd(x, y, 71) - 0.5) * 36);
 
   return {
     houseId: `house_${x}_${y}`,
@@ -933,8 +933,8 @@ function makeHouseObject({ x, y, adjacentRoad, region, tier, profileIndex, seed 
     layoutId: layout.id,
     layoutName: layout.name,
     baseMode,
-    lootMin: Math.max(180, loot.min + jitter),
-    lootMax: Math.max(360, loot.max + jitter),
+    lootMin: Math.max(120, loot.min + jitter),
+    lootMax: Math.max(loot.min + 80, loot.max + jitter),
     easterEggRumor: profile.easterEggRumor,
     emoji: profile.emoji,
     color: profile.color,
@@ -1361,7 +1361,7 @@ export function renderHouseEntryBadges(ctx, houses, player, month = 1, camScale 
   if (!nearest) return;
 
   const cooldownLeft = getHouseCooldownLeft(nearest, player, month);
-  const label = cooldownLeft > 0 ? `🔒 ${cooldownLeft} M.` : '撬 [E] Haus-Coup';
+  const label = cooldownLeft > 0 ? `🔒 ${cooldownLeft} M.` : '🏠 [E] Haus-Coup';
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
   const bob = cooldownLeft > 0 ? 0 : Math.sin(now * 0.0055) * 3;
 
@@ -1664,7 +1664,7 @@ export function openResidentialHouseModal(house, player, month = 1, deps = {}) {
 
         <div class="plf-house-actions">
           <button type="button" class="plf-house-btn plf-house-btn-primary" data-house-action="start" ${isLocked ? 'disabled' : ''}>
-            [1] 撬 Wohnung knacken &amp; ausräumen!
+            [1] 🔓 Wohnung knacken &amp; ausräumen!
           </button>
           <button type="button" class="plf-house-btn plf-house-btn-cancel" data-house-action="cancel">
             [ESC] Unauffällig weiterziehen

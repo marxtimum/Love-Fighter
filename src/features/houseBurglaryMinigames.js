@@ -7,11 +7,52 @@
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
+import {
+  roundRectPath,
+  drawInkRect,
+  drawFittedPillLabel,
+  drawBlueprintBackdrop,
+  drawWoodParquet,
+  drawRug,
+  drawDoorwayMat,
+  drawLampPool,
+  drawApartmentFloor,
+  drawSunlightShafts,
+  getDefaultOuterWindows,
+  drawApartmentWallsAndWindows,
+  drawDetailedFurniture,
+} from './apartmentArtRenderer.js';
 
 const INK = '#090d16';
 const CW = 820;
 const CH = 470;
 const PLAYER_R = 13;
+
+// Balanced payout table strictly matching residentialBurglary.js preview ranges
+const BURGLARY_TIER_PAYOUT = {
+  1: { min: 140, max: 260, cap: 290, mult: 1.0, eggBonus: 30 },
+  2: { min: 240, max: 420, cap: 460, mult: 1.25, eggBonus: 40 },
+  3: { min: 380, max: 620, cap: 680, mult: 1.55, eggBonus: 60 },
+};
+
+function computeBurglaryPayout({
+  tier = 1,
+  rawCash = 0,
+  lootCollected = 1,
+  lootGoal = 3,
+  gotEasterEgg = false,
+  parBonus = 0,
+  partial = false,
+}) {
+  const cfg = BURGLARY_TIER_PAYOUT[tier] || BURGLARY_TIER_PAYOUT[1];
+  const scaled = Math.round(rawCash * cfg.mult) + parBonus;
+  const ratio = lootGoal > 0 ? clamp(lootCollected / lootGoal, 0.25, 1) : 1;
+  const effectiveMin = partial ? Math.round(cfg.min * ratio) : cfg.min;
+  const baseCash = clamp(Math.max(effectiveMin, scaled), effectiveMin, cfg.max);
+  const eggBonus = gotEasterEgg ? cfg.eggBonus : 0;
+  const total = Math.min(cfg.cap, baseCash + eggBonus);
+  return { baseCash, eggBonus, total, cap: cfg.cap };
+}
 
 // Helper to build standard outer boundary walls
 function makeOuterWalls(color = '#334155') {
@@ -24,29 +65,29 @@ function makeOuterWalls(color = '#334155') {
 }
 
 // =============================================================================
-// 1. HOUSE_LOOT_POOL (20 humorous household valuables)
+// 1. HOUSE_LOOT_POOL (20 humorous household valuables, balanced 35–95 €)
 // =============================================================================
 export const HOUSE_LOOT_POOL = [
-  { id: 'siebtraeger', name: 'Siebträger-Maschine', emoji: '☕', value: 420, weight: 1.5, color: '#f59e0b', rarity: 'rare' },
-  { id: 'gold_rolex', name: 'Gold-Rolex', emoji: '⌚', value: 980, weight: 0.4, color: '#facc15', rarity: 'epic' },
-  { id: 'krypto_ledger', name: 'Krypto-Ledger', emoji: '🔐', value: 1150, weight: 0.3, color: '#38bdf8', rarity: 'epic' },
-  { id: 'erbschmuck', name: 'Erbschmuck', emoji: '💎', value: 840, weight: 0.5, color: '#60a5fa', rarity: 'rare' },
-  { id: 'ps5_pro', name: 'PS5 Pro', emoji: '🎮', value: 620, weight: 1.2, color: '#818cf8', rarity: 'rare' },
-  { id: 'sparschwein', name: 'Porzellan-Sparschwein', emoji: '🐷', value: 310, weight: 0.9, color: '#f472b6', rarity: 'common' },
-  { id: 'sammler_vinyl', name: 'Sammler-Vinyl', emoji: '📀', value: 390, weight: 0.6, color: '#a855f7', rarity: 'common' },
-  { id: 'nerzmantel', name: 'Nerzmantel', emoji: '🧥', value: 780, weight: 1.3, color: '#fb923c', rarity: 'rare' },
-  { id: 'bonsai', name: 'Bonsaibaum', emoji: '🌳', value: 460, weight: 1.4, color: '#4ade80', rarity: 'common' },
-  { id: 'rennrad_laufrad', name: 'Rennrad-Laufrad', emoji: '🚲', value: 690, weight: 1.5, color: '#22d3ee', rarity: 'rare' },
-  { id: 'thermomix', name: 'Thermomix', emoji: '🍲', value: 760, weight: 1.8, color: '#34d399', rarity: 'rare' },
-  { id: 'kaffee_vollautomat', name: 'Kaffee-Vollautomat', emoji: '🫘', value: 540, weight: 1.9, color: '#d97706', rarity: 'rare' },
-  { id: 'designer_handtasche', name: 'Designer-Handtasche', emoji: '👜', value: 890, weight: 0.7, color: '#ec4899', rarity: 'epic' },
-  { id: 'vintage_kamera', name: 'Vintage-Kamera', emoji: '📷', value: 520, weight: 0.8, color: '#94a3b8', rarity: 'common' },
-  { id: 'goldbarren_bp', name: 'Goldbarren-Briefbeschwerer', emoji: '🧱', value: 1320, weight: 2.0, color: '#eab308', rarity: 'epic' },
-  { id: 'silberbesteck', name: 'Silberbesteck-Koffer', emoji: '🥄', value: 590, weight: 1.6, color: '#cbd5e1', rarity: 'rare' },
-  { id: 'sneaker_box', name: 'Limited-Sneaker-Box', emoji: '👟', value: 480, weight: 0.7, color: '#fb7185', rarity: 'common' },
-  { id: 'ebass_vintage', name: 'Vintage E-Bass', emoji: '🎸', value: 740, weight: 1.7, color: '#f97316', rarity: 'rare' },
-  { id: 'gartenzwerg', name: 'Swarovski-Gartenzwerg', emoji: '🧙', value: 640, weight: 1.1, color: '#c084fc', rarity: 'rare' },
-  { id: 'sparbuch', name: 'Familien-Sparbuch', emoji: '📕', value: 410, weight: 0.3, color: '#ef4444', rarity: 'common' },
+  { id: 'siebtraeger', name: 'Siebträger-Maschine', emoji: '☕', value: 55, weight: 1.5, color: '#f59e0b', rarity: 'rare' },
+  { id: 'gold_rolex', name: 'Gold-Rolex', emoji: '⌚', value: 88, weight: 0.4, color: '#facc15', rarity: 'epic' },
+  { id: 'krypto_ledger', name: 'Krypto-Ledger', emoji: '🔐', value: 92, weight: 0.3, color: '#38bdf8', rarity: 'epic' },
+  { id: 'erbschmuck', name: 'Erbschmuck', emoji: '💎', value: 75, weight: 0.5, color: '#60a5fa', rarity: 'rare' },
+  { id: 'ps5_pro', name: 'PS5 Pro', emoji: '🎮', value: 62, weight: 1.2, color: '#818cf8', rarity: 'rare' },
+  { id: 'sparschwein', name: 'Porzellan-Sparschwein', emoji: '🐷', value: 35, weight: 0.9, color: '#f472b6', rarity: 'common' },
+  { id: 'sammler_vinyl', name: 'Sammler-Vinyl', emoji: '📀', value: 45, weight: 0.6, color: '#a855f7', rarity: 'common' },
+  { id: 'nerzmantel', name: 'Nerzmantel', emoji: '🧥', value: 72, weight: 1.3, color: '#fb923c', rarity: 'rare' },
+  { id: 'bonsai', name: 'Bonsaibaum', emoji: '🌳', value: 45, weight: 1.4, color: '#4ade80', rarity: 'common' },
+  { id: 'rennrad_laufrad', name: 'Rennrad-Laufrad', emoji: '🚲', value: 66, weight: 1.5, color: '#22d3ee', rarity: 'rare' },
+  { id: 'thermomix', name: 'Thermomix', emoji: '🍲', value: 70, weight: 1.8, color: '#34d399', rarity: 'rare' },
+  { id: 'kaffee_vollautomat', name: 'Kaffee-Vollautomat', emoji: '🫘', value: 58, weight: 1.9, color: '#d97706', rarity: 'rare' },
+  { id: 'designer_handtasche', name: 'Designer-Handtasche', emoji: '👜', value: 82, weight: 0.7, color: '#ec4899', rarity: 'epic' },
+  { id: 'vintage_kamera', name: 'Vintage-Kamera', emoji: '📷', value: 50, weight: 0.8, color: '#94a3b8', rarity: 'common' },
+  { id: 'goldbarren_bp', name: 'Goldbarren-Briefbeschwerer', emoji: '🧱', value: 95, weight: 2.0, color: '#eab308', rarity: 'epic' },
+  { id: 'silberbesteck', name: 'Silberbesteck-Koffer', emoji: '🥄', value: 60, weight: 1.6, color: '#cbd5e1', rarity: 'rare' },
+  { id: 'sneaker_box', name: 'Limited-Sneaker-Box', emoji: '👟', value: 48, weight: 0.7, color: '#fb7185', rarity: 'common' },
+  { id: 'ebass_vintage', name: 'Vintage E-Bass', emoji: '🎸', value: 68, weight: 1.7, color: '#f97316', rarity: 'rare' },
+  { id: 'gartenzwerg', name: 'Swarovski-Gartenzwerg', emoji: '🧙', value: 64, weight: 1.1, color: '#c084fc', rarity: 'rare' },
+  { id: 'sparbuch', name: 'Familien-Sparbuch', emoji: '📕', value: 40, weight: 0.3, color: '#ef4444', rarity: 'common' },
 ];
 
 const DECOY_FINDS = [
@@ -1041,209 +1082,17 @@ function isPointInVisionCone(px, py, enemy, blockers) {
   return d <= hit + 5;
 }
 
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-
-function drawInkRect(ctx, x, y, w, h, r, fill, stroke = INK, lw = 2.2) {
-  roundRectPath(ctx, x, y, w, h, r);
-  if (fill) {
-    ctx.fillStyle = fill;
-    ctx.fill();
-  }
-  if (stroke && lw > 0) {
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
-}
-
-const patternCache = new Map();
-function getHalftonePattern(ctx, color = 'rgba(9,13,22,0.12)', spacing = 10, radius = 1.6) {
-  if (typeof document === 'undefined') return null;
-  const key = `${color}|${spacing}|${radius}`;
-  if (patternCache.has(key)) return patternCache.get(key);
-  const off = document.createElement('canvas');
-  off.width = spacing;
-  off.height = spacing;
-  const octx = off.getContext('2d');
-  if (!octx) return null;
-  octx.fillStyle = color;
-  octx.beginPath();
-  octx.arc(spacing * 0.25, spacing * 0.25, radius, 0, Math.PI * 2);
-  octx.arc(spacing * 0.75, spacing * 0.75, radius, 0, Math.PI * 2);
-  octx.fill();
-  const pat = ctx.createPattern(off, 'repeat');
-  patternCache.set(key, pat);
-  return pat;
-}
-
 function drawRooms(ctx, rooms) {
   for (const r of rooms) {
-    ctx.save();
-    ctx.fillStyle = r.floor;
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-
-    ctx.beginPath();
-    ctx.rect(r.x, r.y, r.w, r.h);
-    ctx.clip();
-
-    if (r.style === 'parquet') {
-      ctx.strokeStyle = 'rgba(92,58,33,0.16)';
-      ctx.lineWidth = 1;
-      for (let py = r.y; py < r.y + r.h; py += 16) {
-        ctx.beginPath();
-        ctx.moveTo(r.x, py);
-        ctx.lineTo(r.x + r.w, py);
-        ctx.stroke();
-      }
-      for (let py = r.y, row = 0; py < r.y + r.h; py += 16, row++) {
-        const off = (row % 2) * 28;
-        for (let px = r.x + off; px < r.x + r.w; px += 56) {
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px, py + 16);
-          ctx.stroke();
-        }
-      }
-    } else if (r.style === 'tile') {
-      ctx.strokeStyle = 'rgba(15,23,42,0.11)';
-      ctx.lineWidth = 1;
-      for (let py = r.y; py < r.y + r.h; py += 24) {
-        ctx.beginPath();
-        ctx.moveTo(r.x, py);
-        ctx.lineTo(r.x + r.w, py);
-        ctx.stroke();
-      }
-      for (let px = r.x; px < r.x + r.w; px += 24) {
-        ctx.beginPath();
-        ctx.moveTo(px, r.y);
-        ctx.lineTo(px, r.y + r.h);
-        ctx.stroke();
-      }
-    } else {
-      const pat = getHalftonePattern(ctx, 'rgba(9,13,22,0.09)', 14, 1.5);
-      if (pat) {
-        ctx.fillStyle = pat;
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-      }
-    }
-
-    if (r.rug) {
-      const rg = r.rug;
-      drawInkRect(ctx, rg.x, rg.y, rg.w, rg.h, 8, rg.color, INK, 2.2);
-      const rgPat = getHalftonePattern(ctx, 'rgba(255,255,255,0.11)', 11, 1.6);
-      if (rgPat) {
-        ctx.save();
-        roundRectPath(ctx, rg.x + 2, rg.y + 2, rg.w - 4, rg.h - 4, 6);
-        ctx.clip();
-        ctx.fillStyle = rgPat;
-        ctx.fillRect(rg.x, rg.y, rg.w, rg.h);
-        ctx.restore();
-      }
-      if (rg.border) {
-        ctx.strokeStyle = rg.border;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.strokeRect(rg.x + 7, rg.y + 7, rg.w - 14, rg.h - 14);
-        ctx.setLineDash([]);
-      }
-    }
-
-    // Room floor watermark label
-    ctx.font = '900 10px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(9,13,22,0.34)';
-    ctx.fillText(r.label, r.x + 10, r.y + 18);
-    ctx.restore();
+    drawApartmentFloor(ctx, r);
   }
 }
 
-function drawWallsAndFurniture(ctx, walls) {
+function drawWallsAndFurniture(ctx, walls, windows = []) {
+  drawApartmentWallsAndWindows(ctx, walls, { windows, showBaseboard: true });
   for (const w of walls) {
-    // Ground drop shadow
-    ctx.fillStyle = 'rgba(9,13,22,0.22)';
-    ctx.fillRect(w.x + 4, w.y + 4, w.w, w.h);
-
-    if (w.kind === 'wall' || !w.kind) {
-      ctx.fillStyle = w.color || '#334155';
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(w.x, w.y, w.w, w.h);
-    } else if (w.kind === 'sofa') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 8, w.color || '#0284c7', INK, 2.2);
-      drawInkRect(ctx, w.x + 6, w.y + 6, w.w - 12, Math.max(10, w.h * 0.34), 4, 'rgba(255,255,255,0.22)', INK, 1.4);
-      const mid = w.x + w.w / 2;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(mid, w.y + w.h * 0.42);
-      ctx.lineTo(mid, w.y + w.h - 4);
-      ctx.stroke();
-    } else if (w.kind === 'bed') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 7, '#f8fafc', INK, 2.2);
-      drawInkRect(ctx, w.x + 6, w.y + 6, w.w / 2 - 10, 16, 4, '#e2e8f0', INK, 1.5);
-      drawInkRect(ctx, w.x + w.w / 2 + 4, w.y + 6, w.w / 2 - 10, 16, 4, '#e2e8f0', INK, 1.5);
-      drawInkRect(ctx, w.x + 2, w.y + 26, w.w - 4, w.h - 28, 5, w.color || '#be185d', INK, 1.8);
-    } else if (w.kind === 'table') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 6, w.color || '#92400e', INK, 2.2);
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(w.x + 6, w.y + 6, w.w - 12, w.h - 12);
-    } else if (w.kind === 'wardrobe' || w.kind === 'shelf') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 4, w.color || '#6b4226', INK, 2.2);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(w.x + w.w / 2 - 6, w.y + w.h - 8, 4, 4);
-      ctx.fillRect(w.x + w.w / 2 + 2, w.y + w.h - 8, 4, 4);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(w.x + w.w / 2, w.y + 3);
-      ctx.lineTo(w.x + w.w / 2, w.y + w.h - 3);
-      ctx.stroke();
-    } else if (w.kind === 'kitchen') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 5, w.color || '#334155', INK, 2.2);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(w.x + 22, w.y + w.h / 2, 7, 0, Math.PI * 2);
-      ctx.arc(w.x + 42, w.y + w.h / 2, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    } else if (w.kind === 'piano') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 10, '#0f172a', INK, 2.4);
-      drawInkRect(ctx, w.x + 12, w.y + w.h - 14, w.w - 24, 10, 2, '#f8fafc', INK, 1.4);
-      ctx.fillStyle = INK;
-      for (let kx = w.x + 18; kx < w.x + w.w - 20; kx += 9) {
-        ctx.fillRect(kx, w.y + w.h - 14, 4, 6);
-      }
-    } else if (w.kind === 'pool') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 10, '#0ea5e9', INK, 2.4);
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 2;
-      for (let py = w.y + 24; py < w.y + w.h - 18; py += 34) {
-        ctx.beginPath();
-        ctx.moveTo(w.x + 12, py);
-        ctx.quadraticCurveTo(w.x + w.w / 2, py - 8, w.x + w.w - 12, py);
-        ctx.stroke();
-      }
-    } else if (w.kind === 'hearth') {
-      drawInkRect(ctx, w.x, w.y, w.w, w.h, 6, w.color || '#475569', INK, 2.4);
-      drawInkRect(ctx, w.x + 7, w.y + 7, w.w - 14, w.h - 14, 3, 'rgba(255,255,255,0.14)', INK, 1.5);
-    }
+    if (!w.kind || w.kind === 'wall') continue;
+    drawDetailedFurniture(ctx, w);
   }
 }
 
@@ -1408,14 +1257,16 @@ function drawIllustratedEnemy(ctx, e, elapsed) {
   }
   ctx.restore();
 
-  // Crisp compact name tag
+  // Crisp compact auto-fitted cream name tag
   if (e.name && e.type !== 'camera') {
-    ctx.font = '900 8.5px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    const tw = ctx.measureText(e.name).width + 8;
-    drawInkRect(ctx, e.x - tw / 2, e.y - 29, tw, 12.5, 4, e.seeing ? '#fecaca' : '#fef9c3', INK, 1.4);
-    ctx.fillStyle = INK;
-    ctx.fillText(e.name, e.x, e.y - 20);
+    drawFittedPillLabel(ctx, e.name, e.x, e.y - 23, {
+      bg: e.seeing ? '#fecaca' : '#f8f5ec',
+      fontSize: 8.5,
+      height: 12.5,
+      padX: 5,
+      lineWidth: 1.4,
+      clampBounds: { minX: 16, maxX: CW - 16, minY: 16, maxY: CH - 16 },
+    });
   }
 }
 
@@ -1537,15 +1388,20 @@ function drawEscapeZone(ctx, esc, unlocked, elapsed, alarmState = null) {
     }
   }
 
-  // Crisp icon + label tag
+  // Crisp auto-fitted icon + label tag
   const cx = esc.x < 120 ? esc.x + esc.w + 46 : esc.x - 46;
   const cy = esc.y + esc.h / 2;
-  ctx.font = '900 10px "Space Grotesk", system-ui, sans-serif';
-  ctx.textAlign = 'center';
   const lbl = unlocked ? `${esc.icon || '🪟'} FLUCHT!` : `${esc.icon || '🪟'} ZU`;
-  drawInkRect(ctx, cx - 36, cy - 11, 72, 22, 6, unlocked ? '#d1fae5' : '#fef3c7', INK, 1.8);
-  ctx.fillStyle = INK;
-  ctx.fillText(lbl, cx, cy + 3.5);
+  drawFittedPillLabel(ctx, lbl, cx, cy, {
+    bg: unlocked ? '#d1fae5' : '#fef3c7',
+    fontSize: 9.5,
+    height: 21,
+    padX: 9,
+    radius: 6,
+    lineWidth: 1.8,
+    shadow: true,
+    clampBounds: { minX: 16, maxX: CW - 16, minY: 16, maxY: CH - 16 },
+  });
   ctx.restore();
 }
 
@@ -1644,7 +1500,10 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
   const houseName = String(house?.name || (activeMode === 'sokoban_heist' ? 'Tresor-Raum' : 'Ziel-Wohnung'));
   const playerMeta = getPlayerMeta(player);
   const sound = deps?.sound || null;
-  const hasHostAbort = Boolean(container.closest?.('.modal-card')?.querySelector?.('.minigame-abort-bar'));
+  const hasHostAbort = Boolean(
+    deps?.hasHostAbort ||
+      container.closest?.('.modal-card')?.querySelector?.('.minigame-abort-bar')
+  );
 
   let destroyed = false;
   let finished = false;
@@ -1963,13 +1822,24 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
     gotEasterEgg = Boolean(egg);
     reasonIfCaught = won ? '' : String(reason || 'Erwischt!');
 
+    let eggBonusPaid = 0;
     if (won) {
-      const tierMult = tier === 3 ? 1.45 : tier === 2 ? 1.2 : 1.0;
-      const baseCash = customCash != null
-        ? customCash
-        : Math.max(tier * 450, Math.round(cashLoot * tierMult));
-      const eggBonus = gotEasterEgg ? tier * 250 : 0;
-      cashLoot = baseCash + eggBonus;
+      const cfg = BURGLARY_TIER_PAYOUT[tier] || BURGLARY_TIER_PAYOUT[1];
+      if (customCash != null) {
+        const baseCash = Math.min(cfg.max, Math.max(0, Math.round(customCash)));
+        eggBonusPaid = gotEasterEgg ? cfg.eggBonus : 0;
+        cashLoot = Math.min(cfg.cap, baseCash + eggBonusPaid);
+      } else {
+        const payout = computeBurglaryPayout({
+          tier,
+          rawCash: cashLoot,
+          lootCollected: Math.max(1, lootCollected),
+          lootGoal,
+          gotEasterEgg,
+        });
+        eggBonusPaid = payout.eggBonus;
+        cashLoot = payout.total;
+      }
       if (lootCollected < 1 && activeMode === 'sokoban_heist') {
         lootCollected = lootGoal;
       }
@@ -2003,7 +1873,7 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
     };
 
     const itemsLine = lootNames.length ? `<div style="margin-top:6px;font-size:13px;color:#cbd5e1;">Beute: ${escapeHtmlInline(lootNames.join(', '))}</div>` : '';
-    const eggLine = gotEasterEgg ? `<div style="margin-top:4px;font-size:13px;color:#f472b6;font-weight:900;">🎁 Geheimes Easter Egg gefunden (+${tier * 250} €)!</div>` : '';
+    const eggLine = gotEasterEgg ? `<div style="margin-top:4px;font-size:13px;color:#f472b6;font-weight:900;">🎁 Geheimes Easter Egg gefunden (+${eggBonusPaid} €)!</div>` : '';
     const summaryHtml = won
       ? `<div style="color:#fde047;font-size:19px;font-weight:900;">+${cashLoot} € Beute!</div><div style="margin-top:4px;">${escapeHtmlInline(summaryText)}</div>${itemsLine}${eggLine}`
       : `<div style="color:#fca5a5;font-size:17px;font-weight:900;">${escapeHtmlInline(reasonIfCaught || 'Erwischt!')}</div><div style="margin-top:4px;color:#cbd5e1;font-size:13.5px;">Beute verloren. Beim nächsten Mal leiser und cleverer vorgehen!</div>`;
@@ -2463,10 +2333,19 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
     if (inEsc && (phase === 'search_phase2' || lootCollected >= lootGoal)) {
       if (lootCollected >= 1) {
         const partial = lootCollected < lootGoal;
+        const payout = computeBurglaryPayout({
+          tier,
+          rawCash: cashLoot,
+          lootCollected,
+          lootGoal,
+          gotEasterEgg,
+          partial,
+        });
         finalizeGame({
           won: true,
+          customCash: partial ? payout.baseCash : null,
           customSummary: partial
-            ? `Teilerfolg! ${lootCollected}/${lootGoal} Wertsachen über den Balkon gerettet (+${Math.round(cashLoot * (tier === 3 ? 1.45 : tier === 2 ? 1.2 : 1)) + (gotEasterEgg ? tier * 250 : 0)} €)!`
+            ? `Teilerfolg! ${lootCollected}/${lootGoal} Wertsachen über den Balkon gerettet (+${payout.total} €)!`
             : `Volltreffer! Alle ${lootCollected}/${lootGoal} Wertsachen über den Balkon gerettet!`,
         });
       } else {
@@ -2588,10 +2467,18 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       lootNames = chosenLoot.map((i) => i.name);
       lootCollected = lootGoal;
       const rawCash = chosenLoot.reduce((sum, i) => sum + i.value, 0);
-      const parBonus = skState.moves <= sokoLevel.par + 4 ? 220 : 0;
+      const parBonus = skState.moves <= sokoLevel.par + 4 ? 40 : 0;
+      const payout = computeBurglaryPayout({
+        tier,
+        rawCash,
+        lootCollected,
+        lootGoal,
+        gotEasterEgg,
+        parBonus,
+      });
       finalizeGame({
         won: true,
-        customCash: Math.round(rawCash * (tier === 3 ? 1.45 : tier === 2 ? 1.2 : 1.0)) + parBonus,
+        customCash: payout.baseCash,
         customSummary: `Wandsafe geknackt in ${skState.moves} Zügen (Par ${sokoLevel.par})${parBonus ? ' · Effizienz-Bonus!' : ''}!`,
       });
     }
@@ -2646,17 +2533,43 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
   // Rendering
   // ---------------------------------------------------------------------------
   function renderStealth() {
-    ctx.fillStyle = stealthLayout.theme.bg;
-    ctx.fillRect(0, 0, CW, CH);
+    const windows = getDefaultOuterWindows(CW, CH);
+    drawBlueprintBackdrop(ctx, CW, CH, '#1b2435', 'rgba(148, 163, 184, 0.08)');
 
     drawRooms(ctx, stealthLayout.rooms);
+    drawSunlightShafts(ctx, windows);
+
+    // Subtle warm ambient lamp pools inside living/main rooms
+    for (const r of stealthLayout.rooms) {
+      if (r.rug) {
+        drawLampPool(ctx, r.rug.x + r.rug.w / 2, r.rug.y + r.rug.h / 2, Math.max(70, r.rug.w * 0.45), 'rgba(254, 240, 138, 0.16)');
+      }
+    }
 
     // Vision cones (below characters & walls' outlines feel crisp)
     for (const e of scState.enemies) {
       drawVisionCone(ctx, e, stealthLayout.walls, scState.detection / 100);
     }
 
-    drawWallsAndFurniture(ctx, stealthLayout.walls);
+    drawWallsAndFurniture(ctx, stealthLayout.walls, windows);
+
+    // Welcome mat beside escape window/door
+    const esc = stealthLayout.escape;
+    drawDoorwayMat(ctx, esc.x < 120 ? esc.x + esc.w + 2 : esc.x - 18, esc.y + esc.h / 2 - 18, 16, 36, true);
+
+    // Subtle fitted cream labels under key stealth furniture (never truncated)
+    for (const w of stealthLayout.walls) {
+      if (!w.label || w.kind === 'wall' || w.kind === 'pool') continue;
+      drawFittedPillLabel(ctx, w.label, w.x + w.w / 2, w.y + w.h + 8, {
+        fontSize: 7.5,
+        height: 11.5,
+        padX: 5,
+        lineWidth: 1.3,
+        bg: 'rgba(248, 245, 236, 0.9)',
+        clampBounds: { minX: 34, maxX: CW - 34, minY: 34, maxY: CH - 40 },
+      });
+    }
+
     drawEscapeZone(ctx, stealthLayout.escape, lootCollected >= lootGoal, elapsed, getAlarmState());
     drawEasterEgg(ctx, scState.easterEggSpot, gotEasterEgg, elapsed);
 
@@ -2666,11 +2579,17 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       const bob = Math.sin(elapsed * 4.5 + item.x * 0.05) * 2.5;
       ctx.save();
       ctx.translate(item.x, item.y + bob);
-      ctx.fillStyle = 'rgba(250,204,21,0.28)';
+      ctx.fillStyle = 'rgba(250,204,21,0.32)';
       ctx.beginPath();
       ctx.arc(0, 0, 16 + Math.sin(elapsed * 6) * 2.5, 0, Math.PI * 2);
       ctx.fill();
-      drawInkRect(ctx, -13, -13, 26, 26, 7, item.color || '#facc15', INK, 2.1);
+      ctx.fillStyle = '#fffbeb';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.font = '15px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -2697,10 +2616,18 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
   }
 
   function renderSearch() {
-    ctx.fillStyle = searchLayout.theme.bg;
-    ctx.fillRect(0, 0, CW, CH);
+    const windows = getDefaultOuterWindows(CW, CH);
+    drawBlueprintBackdrop(ctx, CW, CH, '#1b2435', 'rgba(148, 163, 184, 0.08)');
 
     drawRooms(ctx, searchLayout.rooms);
+    drawSunlightShafts(ctx, windows);
+
+    // Subtle warm ambient lamp pools in main rooms
+    for (const r of searchLayout.rooms) {
+      if (r.rug) {
+        drawLampPool(ctx, r.rug.x + r.rug.w / 2, r.rug.y + r.rug.h / 2, Math.max(70, r.rug.w * 0.45), 'rgba(254, 240, 138, 0.16)');
+      }
+    }
 
     // Phase 2 flashlight cones occluded by walls AND rolling desks
     if (phase === 'search_phase2') {
@@ -2710,10 +2637,19 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       }
     }
 
-    drawWallsAndFurniture(ctx, searchLayout.walls);
+    drawWallsAndFurniture(ctx, searchLayout.walls, windows);
 
-    // Front door indicator
+    // Front door with welcome mat & crisp fitted label
     const fd = searchLayout.frontDoor;
+    const fdVert = fd.h > fd.w;
+    drawDoorwayMat(
+      ctx,
+      fdVert ? fd.x + fd.w + 3 : fd.x + 8,
+      fdVert ? fd.y + 8 : fd.y + fd.h + 3,
+      fdVert ? 16 : Math.max(24, fd.w - 16),
+      fdVert ? Math.max(24, fd.h - 16) : 16,
+      fdVert
+    );
     drawInkRect(
       ctx,
       fd.x,
@@ -2721,41 +2657,69 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       fd.w,
       fd.h,
       4,
-      asState.doorOpen ? '#ef4444' : '#64748b',
+      asState.doorOpen ? '#991b1b' : '#7c2d12',
       INK,
-      2
+      2.2
     );
-    ctx.font = '900 8.5px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(asState.doorOpen ? 'OFFEN!' : fd.label, fd.x + fd.w / 2, fd.y + fd.h / 2 + 3);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(fd.x + fd.w - 8, fd.y + fd.h / 2, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    drawFittedPillLabel(ctx, asState.doorOpen ? 'OFFEN!' : fd.label, fd.x + fd.w / 2, fd.y + fd.h / 2, {
+      bg: asState.doorOpen ? '#fecaca' : '#f8f5ec',
+      fontSize: 7.5,
+      height: 12,
+      padX: 5,
+      lineWidth: 1.4,
+      clampBounds: { minX: 16, maxX: CW - 16, minY: 16, maxY: CH - 16 },
+    });
 
     // Escape balcony
     drawEscapeZone(ctx, { ...searchLayout.escape, icon: '🪟' }, phase === 'search_phase2' || lootCollected >= lootGoal, elapsed);
 
-    // Searchable furniture spots
+    // Searchable furniture spots — detailed top-down furniture + auto-fitted cream pills (ZERO truncation!)
     for (const sp of asState.spots) {
       const cx = sp.x + sp.w / 2;
       const cy = sp.y + sp.h / 2;
       const near = !sp.searched && dist(asState.player.x, asState.player.y, cx, cy) - Math.max(sp.w, sp.h) * 0.35 < 54;
       ctx.save();
-      if (!sp.searched) {
-        ctx.fillStyle = sp.isEasterEgg
-          ? `rgba(244,114,182,${0.25 + 0.2 * Math.sin(elapsed * 7)})`
-          : near
-          ? 'rgba(250,204,21,0.34)'
-          : 'rgba(250,204,21,0.14)';
-        roundRectPath(ctx, sp.x - 4, sp.y - 4, sp.w + 8, sp.h + 8, 9);
+      const highlightColor = sp.searched
+        ? null
+        : sp.isEasterEgg
+        ? `rgba(244,114,182,${0.26 + 0.18 * Math.sin(elapsed * 7)})`
+        : near
+        ? 'rgba(250,204,21,0.36)'
+        : 'rgba(250,204,21,0.16)';
+
+      if (sp.searched) ctx.globalAlpha = 0.68;
+      drawDetailedFurniture(ctx, sp, {
+        color: sp.searched ? '#94a3b8' : sp.color,
+        strokeColor: sp.isEasterEgg && !sp.searched ? '#ec4899' : INK,
+        strokeWidth: near ? 2.7 : 2.1,
+        highlightColor,
+      });
+      ctx.globalAlpha = 1;
+
+      // Compact center status badge (checkmark when searched, subtle sparkle for active spot)
+      if (sp.searched) {
+        ctx.fillStyle = '#d1fae5';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#065f46';
+        ctx.fillText('✓', cx, cy + 0.5);
+      } else if (sp.isEasterEgg || near) {
+        ctx.font = '13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sp.isEasterEgg ? '🎁' : sp.emoji, cx, cy);
       }
-      drawInkRect(ctx, sp.x, sp.y, sp.w, sp.h, 7, sp.searched ? '#94a3b8' : sp.color, sp.isEasterEgg && !sp.searched ? '#ec4899' : INK, near ? 2.8 : 2.1);
-      ctx.font = '15px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(sp.searched ? '✓' : sp.isEasterEgg ? '🎁' : sp.emoji, cx, cy - 4);
-      ctx.font = '900 8px "Space Grotesk", system-ui, sans-serif';
-      ctx.fillStyle = sp.searched ? '#334155' : '#f8fafc';
-      ctx.fillText(sp.label.slice(0, 14), cx, cy + 12);
 
       // Rummaging circular progress indicator
       if (sp.rummaging) {
@@ -2765,26 +2729,39 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
         ctx.arc(cx, cy, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sp.progress);
         ctx.stroke();
       }
+
+      // Auto-measured cream pill label (NEVER sliced or truncated!)
+      const pillY = sp.y + sp.h + 9 > CH - 38 ? sp.y - 8 : sp.y + sp.h + 9;
+      drawFittedPillLabel(ctx, sp.searched ? `✓ ${sp.label}` : `${sp.emoji} ${sp.label}`, cx, pillY, {
+        bg: sp.searched ? 'rgba(226, 232, 240, 0.9)' : sp.isEasterEgg ? '#fce7f3' : near ? '#fef08a' : 'rgba(248, 245, 236, 0.94)',
+        fontSize: 8,
+        minFontSize: 6.5,
+        height: 12.5,
+        padX: 5,
+        lineWidth: 1.4,
+        maxWidth: Math.max(sp.w + 36, 112),
+        clampBounds: { minX: 28, maxX: CW - 28, minY: 28, maxY: CH - 38 },
+      });
       ctx.restore();
     }
 
-    // Pushable rolling desks / wardrobe carts
+    // Pushable rolling desks / wardrobe carts (modeled after razziaV2.js rolling desks)
     for (const d of asState.desks) {
-      ctx.fillStyle = 'rgba(9,13,22,0.28)';
-      ctx.fillRect(d.x + 4, d.y + 4, d.w, d.h);
-      drawInkRect(ctx, d.x, d.y, d.w, d.h, 5, d.color, INK, 2.3);
-      // Caster wheels
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(d.x + 7, d.y + 6, 3, 0, Math.PI * 2);
-      ctx.arc(d.x + d.w - 7, d.y + 6, 3, 0, Math.PI * 2);
-      ctx.arc(d.x + 7, d.y + d.h - 6, 3, 0, Math.PI * 2);
-      ctx.arc(d.x + d.w - 7, d.y + d.h - 6, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = '900 8px "Space Grotesk", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(d.label, d.x + d.w / 2, d.y + d.h / 2 + 3);
+      drawDetailedFurniture(ctx, d, {
+        kind: 'desk',
+        color: d.color,
+        isRolling: true,
+        isMoving: d.moving,
+        strokeWidth: 2.4,
+      });
+      drawFittedPillLabel(ctx, d.label, d.x + d.w / 2, d.y + d.h + 9, {
+        bg: '#fef08a',
+        fontSize: 7.5,
+        height: 11.5,
+        padX: 5,
+        lineWidth: 1.4,
+        clampBounds: { minX: 28, maxX: CW - 28, minY: 28, maxY: CH - 38 },
+      });
     }
 
     if (phase === 'search_phase2') {
@@ -2819,73 +2796,124 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       );
     }
 
-    // Center phase transition banner
+    // Center phase transition banner (auto-fitted pill)
     if (asState.bannerTimer > 0 && asState.bannerText) {
-      drawInkRect(ctx, CW / 2 - 205, 36, 410, 32, 9, '#fef08a', INK, 2.6);
-      ctx.font = '900 13px "Space Grotesk", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = INK;
-      ctx.fillText(asState.bannerText, CW / 2, 56);
+      drawFittedPillLabel(ctx, asState.bannerText, CW / 2, 52, {
+        bg: '#fef08a',
+        fontSize: 12.5,
+        height: 30,
+        padX: 16,
+        radius: 9,
+        lineWidth: 2.5,
+        shadow: true,
+        clampBounds: { minX: 20, maxX: CW - 20, minY: 16, maxY: CH - 16 },
+      });
     }
   }
 
   function renderSokoban() {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, CW, CH);
-    const pat = getHalftonePattern(ctx, 'rgba(255,255,255,0.06)', 16, 1.8);
-    if (pat) {
-      ctx.fillStyle = pat;
-      ctx.fillRect(0, 0, CW, CH);
-    }
+    drawBlueprintBackdrop(ctx, CW, CH, '#1b2435', 'rgba(148, 163, 184, 0.08)');
 
     const { tile, ox, oy } = getSokobanLayoutMetrics();
-    // Outer frame card
-    drawInkRect(ctx, ox - 10, oy - 10, skState.cols * tile + 20, skState.rows * tile + 20, 12, '#1e293b', INK, 3);
+    const gridW = skState.cols * tile;
+    const gridH = skState.rows * tile;
 
+    // Grounded outer architectural floorplan frame shadow
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.42)';
+    roundRectPath(ctx, ox - 6, oy - 5, gridW + 20, gridH + 20, 14);
+    ctx.fill();
+    drawInkRect(ctx, ox - 10, oy - 10, gridW + 20, gridH + 20, 12, '#2d2624', INK, 3.2);
+
+    // Rich warm herringbone wood parquet vault floor underneath all tiles
+    drawWoodParquet(ctx, ox + tile * 0.5, oy + tile * 0.5, gridW - tile, gridH - tile, {
+      baseColor: '#d9b086',
+      lineColor: 'rgba(84, 48, 22, 0.22)',
+      plankH: 16,
+      plankW: 54,
+    });
+
+    // Subtle sunlit window shafts across the vault room
+    const vaultWindows = [
+      { side: 'top', x: ox + tile * 2, y: oy + tile, w: tile * 2, h: 8, shaftLen: tile * 2.1, skew: 22 },
+      { side: 'top', x: ox + tile * 6, y: oy + tile, w: tile * 2, h: 8, shaftLen: tile * 2.1, skew: 22 },
+    ];
+    drawSunlightShafts(ctx, vaultWindows);
+
+    // Render walls, recessed floor baseboards, framed carpet markers & Wandsafe
     for (let y = 0; y < skState.rows; y++) {
       for (let x = 0; x < skState.cols; x++) {
         const tx = ox + x * tile;
         const ty = oy + y * tile;
         const k = sokoKey(x, y);
         if (skState.walls.has(k)) {
-          drawInkRect(ctx, tx + 1, ty + 1, tile - 2, tile - 2, 5, '#475569', INK, 2);
-          ctx.fillStyle = 'rgba(255,255,255,0.1)';
-          ctx.fillRect(tx + 5, ty + 5, tile - 10, 6);
-        } else {
-          ctx.fillStyle = (x + y) % 2 === 0 ? '#e7d5bc' : '#dcc3a1';
+          // Warm dark plaster wall with crisp ink border & inner top bevel
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.24)';
+          ctx.fillRect(tx + 3, ty + 3, tile, tile);
+          ctx.fillStyle = '#1e1b24';
           ctx.fillRect(tx, ty, tile, tile);
-          ctx.strokeStyle = 'rgba(9,13,22,0.08)';
-          ctx.lineWidth = 1;
+          ctx.fillStyle = '#403735';
+          ctx.fillRect(tx + 3, ty + 3, tile - 6, tile - 6);
+          ctx.fillStyle = 'rgba(248, 240, 224, 0.14)';
+          ctx.fillRect(tx + 3, ty + 3, tile - 6, 4);
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2;
           ctx.strokeRect(tx, ty, tile, tile);
-
+        } else {
           if (skState.goals.has(k)) {
-            drawInkRect(ctx, tx + 7, ty + 7, tile - 14, tile - 14, 8, 'rgba(236,72,153,0.28)', '#ec4899', 2.4);
-            ctx.fillStyle = '#ec4899';
-            ctx.beginPath();
-            ctx.arc(tx + tile / 2, ty + tile / 2, 5, 0, Math.PI * 2);
-            ctx.fill();
+            // Framed woven carpet marker (Läufer pad)
+            drawRug(
+              ctx,
+              {
+                x: tx + 5,
+                y: ty + 5,
+                w: tile - 10,
+                h: tile - 10,
+                color: '#be123c',
+                border: '#fde047',
+                innerColor: '#881337',
+              },
+              { fringes: false }
+            );
           }
 
           if (x === skState.vault.x && y === skState.vault.y) {
-            const pulse = 0.7 + 0.3 * Math.sin(elapsed * 6);
-            drawInkRect(
+            const pulse = 0.6 + 0.4 * Math.sin(elapsed * 6);
+            drawLampPool(
               ctx,
-              tx + 4,
-              ty + 4,
-              tile - 8,
-              tile - 8,
-              9,
-              skState.vaultUnlocked ? `rgba(16,185,129,${0.65 + pulse * 0.25})` : '#64748b',
-              skState.vaultUnlocked ? '#fde047' : INK,
-              2.6
+              tx + tile / 2,
+              ty + tile / 2,
+              tile * 0.85,
+              skState.vaultUnlocked ? `rgba(16,185,129,${0.32 + pulse * 0.2})` : 'rgba(250,204,21,0.18)'
             );
-            ctx.font = `${Math.round(tile * 0.44)}px system-ui, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(skState.vaultUnlocked ? '🔓' : '🔒', tx + tile / 2, ty + tile / 2 + 1);
+            drawDetailedFurniture(
+              ctx,
+              { x: tx + 5, y: ty + 5, w: tile - 10, h: tile - 10 },
+              {
+                kind: 'safe',
+                unlocked: skState.vaultUnlocked,
+                strokeColor: skState.vaultUnlocked ? '#fde047' : INK,
+                strokeWidth: 2.6,
+              }
+            );
+            drawFittedPillLabel(ctx, skState.vaultUnlocked ? 'OFFEN!' : 'SAFE', tx + tile / 2, ty - 6, {
+              bg: skState.vaultUnlocked ? '#bbf7d0' : '#f8f5ec',
+              fontSize: 7.5,
+              height: 11.5,
+              padX: 5,
+              lineWidth: 1.4,
+            });
           }
         }
       }
+    }
+
+    // Exterior window panes mounted along top wall row
+    for (const vw of vaultWindows) {
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(vw.x, oy + tile - 9, vw.w, 8);
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(vw.x, oy + tile - 9, vw.w, 8);
     }
 
     // Easter Egg
@@ -2898,20 +2926,22 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       );
     }
 
-    // Heavy wardrobes / safes (B)
+    // Heavy pushable safes / armored cabinets (B)
     for (const b of skState.boxes) {
       const tx = ox + b.x * tile;
       const ty = oy + b.y * tile;
       const onGoal = skState.goals.has(sokoKey(b.x, b.y));
-      drawInkRect(ctx, tx + 5, ty + 5, tile - 10, tile - 10, 8, onGoal ? '#10b981' : '#b45309', INK, 2.5);
-      // Brass handles / cross bracing
-      ctx.strokeStyle = onGoal ? '#d1fae5' : '#fde68a';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(tx + 12, ty + 12, tile - 24, tile - 24);
-      ctx.font = `${Math.round(tile * 0.34)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(onGoal ? '✅' : '🗄️', tx + tile / 2, ty + tile / 2 + 1);
+      drawDetailedFurniture(
+        ctx,
+        { x: tx + 5, y: ty + 5, w: tile - 10, h: tile - 10 },
+        {
+          kind: 'safe',
+          unlocked: onGoal,
+          strokeColor: onGoal ? '#fde047' : INK,
+          strokeWidth: 2.4,
+          highlightColor: onGoal ? 'rgba(16,185,129,0.28)' : null,
+        }
+      );
     }
 
     // Player
@@ -2926,15 +2956,20 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       false
     );
 
-    // Compact bottom status strip
+    // Auto-measured bottom status strip
     const statusMsg = skState.vaultUnlocked
-      ? 'Wandsafe OFFEN! Lauf auf das grüne 🔓-Feld!'
-      : 'Alle 🗄️ Tresore auf die pinken Teppich-Marker schieben!';
-    drawInkRect(ctx, CW / 2 - 220, CH - 34, 440, 24, 7, 'rgba(9,13,22,0.88)', INK, 2);
-    ctx.font = '900 11px "Space Grotesk", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = skState.vaultUnlocked ? '#34d399' : '#fde047';
-    ctx.fillText(statusMsg, CW / 2, CH - 18);
+      ? 'Wandsafe offen! Lauf jetzt auf den grünen Safe!'
+      : 'Alle Tresore auf die roten Teppich-Marker schieben!';
+    drawFittedPillLabel(ctx, statusMsg, CW / 2, CH - 20, {
+      bg: skState.vaultUnlocked ? '#d1fae5' : '#fef08a',
+      fontSize: 10.5,
+      height: 22,
+      padX: 14,
+      radius: 7,
+      lineWidth: 2,
+      shadow: true,
+      clampBounds: { minX: 20, maxX: CW - 20, minY: 20, maxY: CH - 6 },
+    });
   }
 
   function renderFloatingNotes(dt) {
@@ -2948,12 +2983,17 @@ export function launchHouseBurglary(container, house, player, mode = 'stealth_co
       }
       ctx.save();
       ctx.globalAlpha = Math.min(1, n.life * 1.4);
-      ctx.font = '900 11px "Space Grotesk", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      const tw = ctx.measureText(n.text).width + 12;
-      drawInkRect(ctx, n.x - tw / 2, n.y - 10, tw, 19, 5, '#0f172a', INK, 1.8);
-      ctx.fillStyle = n.color;
-      ctx.fillText(n.text, n.x, n.y + 3);
+      drawFittedPillLabel(ctx, n.text, n.x, n.y, {
+        bg: '#0f172a',
+        color: n.color,
+        borderColor: INK,
+        fontSize: 10.5,
+        height: 18,
+        padX: 8,
+        radius: 5,
+        lineWidth: 1.8,
+        clampBounds: { minX: 10, maxX: CW - 10, minY: 10, maxY: CH - 10 },
+      });
       ctx.restore();
     }
   }
