@@ -105,6 +105,32 @@ import {
 } from './features/retreatAndNewMinigames.js';
 import { launchNeonRaveTripV2 } from './features/neonRaveTripV2.js';
 // bankRobberyV2.js removed in v3.3.0 — unified into Di() (Polizei / Schauplatz-Schlägerei)
+function _plfSyncLegacyBuildingsWithBlueprint() {
+  if (typeof window === 'undefined' || !window._plfWorld?.blueprint?.specialBuildings) return;
+  const map = new Map(window._plfWorld.blueprint.specialBuildings.map((b) => [b.id, b]));
+  if (Array.isArray(ee)) {
+    for (const b of ee) {
+      const bp = map.get(b.id);
+      if (!bp) continue;
+      b.wx = bp.wx;
+      b.wy = bp.wy;
+      b.yaw = bp.yaw;
+      b.doorX = bp.doorX;
+      b.doorY = bp.doorY;
+      b.doorYaw = bp.doorYaw;
+      b.tileX = bp.tileX;
+      b.tileY = bp.tileY;
+      b.footprintW = bp.footprintW;
+      b.footprintD = bp.footprintD;
+      b.entranceRadius = bp.entranceRadius || 1.65;
+      if (b.id === 'bleriot') {
+        b.name = BLERIOT_NEW_NAME;
+        b.shortName = BLERIOT_NEW_NAME;
+        b.shortLabel = BLERIOT_NEW_NAME;
+      }
+    }
+  }
+}
 function _plfResolveBrawlVenue(buildingId = '', title = '') {
   const b = String(buildingId || '').toLowerCase();
   const t = String(title || '').toLowerCase();
@@ -519,6 +545,8 @@ import {
 } from './features/popArtBackdrops.js';
 import { showCenteredResultOverlay } from './ui/centeredResultOverlay.js';
 import { createOverworld3DController, openV3ModelShowcaseModal } from './world/overworld3D.js';
+import { getPlfWorld, BLERIOT_NEW_NAME } from './world/index.js';
+const _plfV35World = getPlfWorld();
 import { drawWorldProps2D } from './world/worldPropsLayout.js';
 import { createStylizedNpc3D } from './world/npcCharacters3D.js';
 import { openDeveloperModeModal, closeDeveloperModeModal, isDeveloperModeOpen } from './features/developerMode.js';
@@ -1711,8 +1739,8 @@ var z = [
     },
     {
       id: `bleriot`,
-      name: `Rooftop-Balkon & Date-Lounge Bleriotstraße`,
-      shortLabel: `Bleriot Rooftop`,
+      name: `Bleriotstr. 45 (Kuschelheim)`,
+      shortLabel: `Bleriotstr. 45 (Kuschelheim)`,
       emoji: `🍹`,
       district: `München-Nord`,
       archRegion: `munich`,
@@ -2247,6 +2275,9 @@ function ne(e, t) {
 }
 function re(e, t) {
   if (!Number.isFinite(e) || !Number.isFinite(t)) return !1;
+  if (typeof window !== 'undefined' && window._plfWorld?.isOnRoad) {
+    return window._plfWorld.isOnRoad(e, t) || window._plfWorld.isOnBridge(e, t);
+  }
   let n = Math.floor(e),
     r = Math.floor(t);
   if (n < 0 || r < 0 || n >= W || r >= U) return !1;
@@ -48174,7 +48205,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v3.3): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v3.5): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -54612,6 +54643,9 @@ function ed(e, t) {
   return e < 0 || t < 0 || e >= W || t >= U ? `~` : (H[t]?.[e] ?? `~`);
 }
 function td(e, t) {
+  if (typeof window !== 'undefined' && window._plfWorld?.isOnRoad) {
+    return window._plfWorld.isOnRoad(e + 0.5, t + 0.5) || window._plfWorld.isOnBridge(e + 0.5, t + 0.5);
+  }
   if (e <= 0 || t <= 0 || e >= W - 1 || t >= U - 1) return !1;
   let n = ed(e, t);
   return n === `#` || n === `H` || n === `=`;
@@ -54642,6 +54676,9 @@ function id(e, t) {
   );
 }
 function ad(e, t) {
+  if (typeof window !== 'undefined' && window._plfWorld?.isPositionValid) {
+    return window._plfWorld.isPositionValid(e, t, 0.085);
+  }
   if (e < 0.45 || t < 0.45 || e > W - 0.45 || t > U - 0.45) return !1;
   let n = Math.floor(e),
     r = Math.floor(t),
@@ -55064,10 +55101,19 @@ var cd = new (class {
       return e.hijackedVehicleId || e.vehicleId || `foot`;
     }
     ensurePlayerSynced(e) {
+      _plfSyncLegacyBuildingsWithBlueprint();
       (this.initializeWorldEntities(), (e.worldMarks ??= []), (e.cityKarma ??= 20), ensureStreetGangsInState(e));
+      if (!e._v35SplineMigrated && typeof window !== 'undefined' && window._plfWorld?.migrateSaveToSplineWorld) {
+        e._v35SplineMigrated = true;
+        window._plfWorld.migrateSaveToSplineWorld(e);
+        for (const _p of e.players || []) {
+          if (Number.isFinite(_p.wx)) _p.x = Math.max(0, Math.min(W - 1, Math.floor(_p.wx)));
+          if (Number.isFinite(_p.wy)) _p.y = Math.max(0, Math.min(U - 1, Math.floor(_p.wy)));
+        }
+      }
       for (let t = 0; t < e.players.length; t++) {
         let n = e.players[t];
-        ((n.wx === void 0 || n.wy === void 0 || Math.hypot(n.wx - 0.5 - n.x, n.wy - 0.5 - n.y) > 1.6) &&
+        ((n.wx === void 0 || n.wy === void 0 || !Number.isFinite(n.wx) || !Number.isFinite(n.wy)) &&
           ((n.wx = Math.max(0.65, Math.min(W - 0.65, n.x + 0.5))),
           (n.wy = Math.max(0.65, Math.min(U - 0.65, n.y + 0.5))),
           t === e.activePlayerIndex &&
@@ -55153,15 +55199,18 @@ var cd = new (class {
       };
       (e.worldMarks.push(l), e.worldMarks.length > 64 && e.worldMarks.shift());
     }
-    findNearbyBuilding(e, t = 1.45) {
+    findNearbyBuilding(e, t = 1.65) {
+      _plfSyncLegacyBuildingsWithBlueprint();
       let n = e.wx ?? e.x + 0.5,
         r = e.wy ?? e.y + 0.5,
         i,
-        a = t;
+        a = Math.max(t, 1.55);
       for (let e = 0; e < ee.length; e++) {
-        let t = ee[e],
-          o = Math.hypot(n - (t.tileX + 0.5), r - (t.tileY + 0.5));
-        o <= a && ((a = o), (i = t));
+        let b = ee[e],
+          bx = Number.isFinite(b.doorX) ? b.doorX : b.tileX + 0.5,
+          by = Number.isFinite(b.doorY) ? b.doorY : b.tileY + 0.5,
+          o = Math.hypot(n - bx, r - by);
+        o <= a && ((a = o), (i = b));
       }
       return i;
     }
@@ -55179,7 +55228,7 @@ var cd = new (class {
       return i;
     }
     tryHijackNearbyTraffic(e, t) {
-      this.ensurePlayerSynced(e);
+      _plfSyncLegacyBuildingsWithBlueprint(); this.ensurePlayerSynced(e);
       let n = e.players[e.activePlayerIndex],
         r = this.findNearbyTrafficToHijack(n, 1.85);
       if (!r) return !1;
@@ -55329,6 +55378,11 @@ var cd = new (class {
       return a;
     }
     tryMoveWithSlide(e, t, n, r, i, a) {
+      if (typeof window !== 'undefined' && window._plfWorld?.resolveMovementWithSlide) {
+        const rad = sd(a ? this.getEffectiveVehicleId(a) : 'foot');
+        const res = window._plfWorld.resolveMovementWithSlide(e, t, n, r, rad);
+        return { wx: res.x, wy: res.y };
+      }
       let o = (e) => Math.max(0.65, Math.min(W - 0.65, e)),
         s = (e) => Math.max(0.65, Math.min(U - 0.65, e)),
         c = sd(a ? this.getEffectiveVehicleId(a) : `foot`),
@@ -55424,8 +55478,10 @@ var cd = new (class {
           !g && Math.hypot(this.velX, this.velY) < 0.04 && ((this.velX = 0), (this.velY = 0)),
           Math.hypot(this.velX, this.velY) > 0.06)
         ) {
-          let t = Math.atan2(this.velY, this.velX);
-          n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-12.5 * e));
+          if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
+            let t = Math.atan2(this.velY, this.velX);
+            n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-12.5 * e));
+          }
         }
         this.isDrifting = !1;
       } else if (s === `fahrrad`) {
@@ -55439,8 +55495,10 @@ var cd = new (class {
           !g && Math.hypot(this.velX, this.velY) < 0.04 && ((this.velX = 0), (this.velY = 0)),
           Math.hypot(this.velX, this.velY) > 0.06)
         ) {
-          let t = Math.atan2(this.velY, this.velX);
-          n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-11.8 * e));
+          if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
+            let t = Math.atan2(this.velY, this.velX);
+            n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-11.8 * e));
+          }
         }
         this.isDrifting = !1;
       } else if (s === `go_kart`) {
@@ -55453,8 +55511,10 @@ var cd = new (class {
           !g && Math.hypot(this.velX, this.velY) < 0.04 && ((this.velX = 0), (this.velY = 0)));
         let o = Math.hypot(this.velX, this.velY);
         if (o > 0.06) {
-          let t = Math.atan2(this.velY, this.velX);
-          n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-13.8 * e));
+          if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
+            let t = Math.atan2(this.velY, this.velX);
+            n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-13.8 * e));
+          }
         }
         this.isDrifting = f && o > 2 && g;
       } else {
@@ -55472,7 +55532,9 @@ var cd = new (class {
             r = f && g ? this.velY * 0.65 + o * 0.35 : this.velY,
             i = Math.atan2(r, t),
             s = f ? 10.2 : 9.4;
-          n.heading = $u(n.heading ?? 0, i, 1 - Math.exp(-s * e));
+          if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
+            n.heading = $u(n.heading ?? 0, i, 1 - Math.exp(-s * e));
+          }
         }
         let u = l > 0.2 ? Math.atan2(this.velY, this.velX) : (n.heading ?? 0),
           d = Math.abs(Qu((n.heading ?? 0) - u));
@@ -55490,8 +55552,10 @@ var cd = new (class {
         x = y.wy - o,
         S = Math.hypot(b, x);
       if (e > 1e-4 && Math.hypot(_, v) > 0.002 && ((this.velX = b / e), (this.velY = x / e), S > 0.002)) {
-        let t = Math.atan2(x, b);
-        n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-10 * e));
+        if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
+          let t = Math.atan2(x, b);
+          n.heading = $u(n.heading ?? 0, t, 1 - Math.exp(-10 * e));
+        }
       }
       if (
         ((this.playerSpeed = Math.hypot(this.velX, this.velY)),
@@ -55575,6 +55639,15 @@ var cd = new (class {
     stepTraffic(e, t, n) {
       let r = n.wx ?? n.x + 0.5,
         i = n.wy ?? n.y + 0.5;
+      if (typeof window !== 'undefined' && window._plfWorld?.trafficCtrl) {
+        if (!this._v35TrafficReady) {
+          this._v35TrafficReady = true;
+          const _initCars = window._plfWorld.trafficCtrl.init(14);
+          if (Array.isArray(_initCars) && _initCars.length > 0) this.traffic = _initCars;
+        }
+        window._plfWorld.trafficCtrl.step(e, r, i, this.playerSpeed || 0, this.traffic);
+        return;
+      }
       for (let n = 0; n < this.traffic.length; n++) {
         let a = this.traffic[n],
           o = this.trafficMeta.get(a.id);
@@ -55707,6 +55780,17 @@ var cd = new (class {
       if (!t.rivals || t.rivals.length === 0) return;
       let i = n.wx ?? n.x + 0.5,
         a = n.wy ?? n.y + 0.5;
+      if (typeof window !== 'undefined' && window._plfWorld?.pedCtrl?.stepRivals) {
+        window._plfWorld.pedCtrl.stepRivals(e, t.rivals, this.rivalMeta, i, a);
+        for (let _o = 0; _o < t.rivals.length; _o++) {
+          const _s = t.rivals[_o];
+          if (_s && typeof _s.wx === 'number' && typeof _s.wy === 'number') {
+            _s.x = Math.max(0, Math.min(W - 1, Math.floor(_s.wx)));
+            _s.y = Math.max(0, Math.min(U - 1, Math.floor(_s.wy)));
+          }
+        }
+        return;
+      }
       for (let o = 0; o < t.rivals.length; o++) {
         let s = t.rivals[o],
           c = this.rivalMeta.get(s.id);
@@ -55876,6 +55960,10 @@ var cd = new (class {
       let r = n.wx ?? n.x + 0.5,
         i = n.wy ?? n.y + 0.5,
         a = this.getEffectiveVehicleId(n) !== `foot`;
+      if (typeof window !== 'undefined' && window._plfWorld?.pedCtrl?.stepPedestrians) {
+        window._plfWorld.pedCtrl.stepPedestrians(e, this.pedestrians, r, i, a, this.playerSpeed || 0);
+        return;
+      }
       for (let n = 0; n < this.pedestrians.length; n++) {
         let o = this.pedestrians[n],
           s = this.pedestrianMeta.get(o.id);
@@ -56918,6 +57006,15 @@ var Ld = class {
       ((this.isPanning = !1), this.hoveredTile && ((this.hoveredTile = null), this.callbacks.onHoverChange?.(null)));
     }
     renderStaticWorldBuffer() {
+      _plfSyncLegacyBuildingsWithBlueprint();
+      if (typeof window !== 'undefined' && window._plfWorld?.renderVectorWorldStaticBuffer) {
+        this.placedSmokeEmbers = [];
+        const _mips = window._plfWorld.renderVectorWorldStaticBuffer(this.staticWorldCanvas, { tilePx: 140 });
+        this.staticWorldHalfCanvas = _mips?.halfCanvas || this.staticWorldCanvas;
+        this.staticWorldQuarterCanvas = _mips?.quarterCanvas || this.staticWorldHalfCanvas;
+        this._pillWidthCache = new Map();
+        return;
+      }
       let e = this.staticWorldCtx;
       ((this.placedSmokeEmbers = []), e.clearRect(0, 0, ud, dd), (e.fillStyle = `#529e49`), e.fillRect(0, 0, ud, dd));
       for (let t = 0; t < U; t++)
@@ -61507,6 +61604,10 @@ var Ld = class {
         i.restore());
     }
     drawLiveWorldAmbience(e, t) {
+      if (typeof window !== 'undefined' && window._plfWorld?.drawVectorSBahn2D) {
+        window._plfWorld.drawVectorSBahn2D(e, t, 140);
+        return;
+      }
       e.save();
       {
         let n = Cd.x * 140,
@@ -61848,6 +61949,14 @@ var Ld = class {
     }
     drawGpsRouteRibbon(e, t, n) {
       if (!this.gpsEnabled || !this.gpsTargetId) return;
+      if (typeof window !== 'undefined' && window._plfWorld?.getCachedGpsRoute && window._plfWorld?.drawVectorGpsRoute2D) {
+        const _p = t.players[t.activePlayerIndex];
+        const _rt = _p ? window._plfWorld.getCachedGpsRoute(_p.wx ?? _p.x + 0.5, _p.wy ?? _p.y + 0.5, this.gpsTargetId) : null;
+        if (_rt?.points?.length > 1) {
+          window._plfWorld.drawVectorGpsRoute2D(e, _rt.points, n, 140);
+          return;
+        }
+      }
       let r = hd(this.gpsTargetId);
       if (!r) return;
       let i = t.players[t.activePlayerIndex],
@@ -62385,6 +62494,13 @@ var Ld = class {
         e.restore());
     }
     drawPlayerTokens(e, t, n) {
+      if (typeof window !== 'undefined' && window._plfWorld?.stepCompanionFollower && window._plfWorld?.drawCompanionPokemon2D) {
+        const _ap = t.players[t.activePlayerIndex];
+        if (_ap) {
+          window._plfWorld.stepCompanionFollower(_ap, 1 / 60, n);
+          window._plfWorld.drawCompanionPokemon2D(e, t, n, 140);
+        }
+      }
       let r = t.activePlayerIndex === 0 ? [1, 0] : [0, 1],
         i = kd(1 - (this.camScale - 1.25) / 0.62, 0.08, 1);
       for (let a of r) {
@@ -62487,6 +62603,7 @@ var Ld = class {
       e.restore();
     }
     drawCrispScreenBuildingPills(e, t, n) {
+      _plfSyncLegacyBuildingsWithBlueprint();
       let r = t.players[t.activePlayerIndex],
         i = cd.findNearbyBuilding(r, 1.48),
         a = [],
@@ -62522,14 +62639,14 @@ var Ld = class {
         a.push({ x: 936, y: 496, w: 224, h: 224 }),
         this.camScale >= 1.8 && a.push({ x: Math.round(ld * 0.5 - 95), y: 265, w: 190, h: 190 }));
       for (let t of c) {
-        let n = (t.tileX + 0.5) * 140,
-          r = (t.tileY + 0.92) * 140,
+        let n = (t.wx ?? t.tileX + 0.5) * 140,
+          r = ((t.wy ?? t.tileY + 0.5) + Math.max(0.42, (t.footprintD ?? 0.84) * 0.56)) * 140,
           { sx: s, sy: c } = this.worldToScreen(n, r);
         if (s < -80 || s > 1240 || c < -40 || c > 760) continue;
         let l = i?.id === t.id,
           u = this.hoveredTile?.x === t.tileX && this.hoveredTile?.y === t.tileY,
           d = this.gpsEnabled && this.gpsTargetId === t.id,
-          f = isEndbossBuilding(t.id) ? getEndbossPillLabel(t.id, r) : t.id === `bleriot` ? `Bleriot Rooftop` : t.id === `sendling` ? `Sendling` : t.shortLabel,
+          f = isEndbossBuilding(t.id) ? getEndbossPillLabel(t.id, r) : t.id === `bleriot` ? `Bleriotstr. 45 (Kuschelheim)` : t.id === `sendling` ? `Sendling` : t.shortLabel,
           _wk = (o ? 'S:' : 'N:') + f,
           _cw = this._pillWidthCache?.get(_wk),
           p = (_cw !== void 0 ? _cw : ((_cw = Math.ceil(e.measureText(f).width)), this._pillWidthCache?.set(_wk, _cw), _cw)) + (o ? 14 : 20),
@@ -63402,7 +63519,7 @@ function ff() {
             ? `
         <div>
           <div style="display:inline-block; padding:5px 12px; background:var(--accent-amber); color:var(--ink-dark); font-weight:800; font-size:14px; border:2px solid var(--ink-dark); border-radius:999px; box-shadow:2px 2px 0 var(--ink-dark); margin-bottom:8px;">
-            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.3.0 (PALWORLD 3D EDITION)
+            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.5.0 (SPLINE WORLD & PALWORLD 3D)
           </div>
           <h2 style="font-size:36px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
             HAUPTMENÜ · DIREKT LOSLEGEN

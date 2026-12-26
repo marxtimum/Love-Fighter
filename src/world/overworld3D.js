@@ -11,23 +11,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { FROZEN_MAP_GRID, MAP_DIMENSIONS } from './mapDataV2.js';
-import { buildClean3DGroundCanvas } from './groundTexture3D.js';
+import { MAP_DIMENSIONS } from './mapDataV2.js';
 import { createPopArtCar3D } from './popArtCars3D.js';
-import { buildWorldPropsLayout } from './worldPropsLayout.js';
-import { buildRoadNetwork3D } from './roadNetwork3D.js';
-import { buildWater3D } from './water3D.js';
-import { buildFoliage3D } from './foliage3D.js';
-import { buildStreetProps3D } from './streetProps3D.js';
 import { buildAtmosphere3D } from './atmosphere3D.js';
 import { createStylizedNpc3D } from './npcCharacters3D.js';
-import { buildLivingTowns3D } from './livingTowns3D.js';
-import {
-  createPopArtFacadeTextures,
-  createLandmark3D,
-  createCityIconicExtras3D,
-  createCompactBadgeSprite,
-} from './cityArchitecture3D.js';
+import { createCompactBadgeSprite } from './cityArchitecture3D.js';
+import { getPlfWorld } from './index.js';
+import { buildSplineRoadsAndRail3D } from './render3d/splineRoadsAndRail3D.js';
+import { buildParksAndCoast3D } from './render3d/parksAndCoast3D.js';
+import { buildLandmarksAndEstates3D } from './render3d/landmarksAndEstates3D.js';
+import { createPokemon3DSystem } from './render3d/pokemon3D.js';
+import { createRadarAndGpsMap3D } from './hud/radarAndGpsMap3D.js';
+import { applyPalworldStyle } from './render3d/palworldMaterials.js';
 
 const TILE_SIZE = 10;
 const WORLD_W = MAP_DIMENSIONS.width * TILE_SIZE;
@@ -782,10 +777,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let lastTime = performance.now();
   let fpsSmooth = 60;
 
-  // 360° Free 3D Camera Orbit State
+  // 360° Free 3D Camera Orbit State & Exact 10° Chase Heading Steering
   let orbitYaw = 0;
   let orbitPitch = 0;
   const orbitHeld = { left: false, right: false };
+  const chaseSteerHeld = { left: false, right: false };
+  const CHASE_STEP_RAD = Math.PI / 18; // Exact 10° per key tap!
+  const CHASE_HOLD_RATE = Math.PI * 0.5; // Smooth 90°/s while held
   let isPointerOrbiting = false;
   let pointerDownX = 0;
   let pointerDownY = 0;
@@ -803,6 +801,11 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const pokemonTexCache = new Map();
 
   let atmosphereCtrl = null;
+  let roadsCtrl = null;
+  let parksCtrl = null;
+  let estatesCtrl = null;
+  let pokemon3DCtrl = null;
+  let radarCtrl = null;
   let waterCtrl = null;
   let foliageCtrl = null;
   let streetPropsCtrl = null;
@@ -965,9 +968,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 880);
     gradientMap = createToonGradientTexture();
-    facadeTextures = createPopArtFacadeTextures();
+    facadeTextures = null;
 
-    // Palworld golden sun, lavender/meadow hemisphere fill & continuous 3D rolling Alpine horizon hills
+    // Palworld golden sun (2048px PCFSoftShadowMap), lavender/meadow hemisphere fill & Alpine horizon hills
     atmosphereCtrl = buildAtmosphere3D(scene, renderer);
 
     mountOrbitHud();
@@ -1029,144 +1032,54 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function buildWorldGeometry() {
-    const buildings = deps.getBuildings?.() || [];
-    const houses = deps.getResidentialHouses?.() || [];
+    const plfWorld = getPlfWorld();
+    const bp = plfWorld.blueprint;
+    const roadGraph = plfWorld.roadGraph;
 
-    // 1. High-resolution Palworld emerald-lime meadow & sandy beach terrain
-    try {
-      const cleanCanvas = buildClean3DGroundCanvas(FROZEN_MAP_GRID, { tilePx: 56, buildings });
-      groundTexture = new THREE.CanvasTexture(cleanCanvas);
-      groundTexture.colorSpace = THREE.SRGBColorSpace;
-      groundTexture.anisotropy = 8;
-      groundTexture.needsUpdate = true;
-    } catch {
-      groundTexture = null;
-    }
+    // 1. Palworld Multi-Scale Terrain, Parks, Crescent Barranco Bay, Water Shader, Wind Grass & Quaternius Trees
+    parksCtrl = buildParksAndCoast3D(bp, gltfLoader, plfWorld.spatialField);
+    scene.add(parksCtrl.group);
+    treeCount = parksCtrl.counts?.totalTrees || 0;
 
-    const groundGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, 1, 1);
-    groundGeo.rotateX(-Math.PI / 2);
-    const groundMat = groundTexture
-      ? new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.94, metalness: 0.0 })
-      : new THREE.MeshToonMaterial({ color: 0x62b548, gradientMap });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(WORLD_W * 0.5, -0.02, WORLD_H * 0.5);
-    ground.receiveShadow = true;
-    scene.add(ground);
+    // 2. Smooth Extruded 3D Spline Roads, Rounded Junctions, Arched Stone Bridges, S-Bahn + Live Train, [U] Portals & GPS Ribbon
+    roadsCtrl = buildSplineRoadsAndRail3D(bp, roadGraph, gltfLoader);
+    scene.add(roadsCtrl.group);
 
-    if (groundTexture?.image) {
-      const gc = groundTexture.image;
-      const gctx = gc.getContext('2d');
-      const tw = gc.width / MAP_DIMENSIONS.width;
-      const th = gc.height / MAP_DIMENSIONS.height;
-      for (let ry = 0; ry < FROZEN_MAP_GRID.length; ry++) {
-        const row = FROZEN_MAP_GRID[ry];
-        for (let rx = 0; rx < row.length; rx++) {
-          if (row[rx] === '~' || row[rx] === '=') {
-            gctx.clearRect(Math.floor(rx * tw) - 1, Math.floor(ry * th) - 1, Math.ceil(tw) + 2, Math.ceil(th) + 2);
-          }
-        }
-      }
-      groundTexture.needsUpdate = true;
-      groundMat.alphaTest = 0.4;
-      groundMat.transparent = false;
-      groundMat.needsUpdate = true;
-    }
+    // 3. Bespoke 3D Estates Assembler: ALL 41 Special Buildings, 10 Landmarks, 32 Haus-Coup + 30 Row Houses (ZERO wallpaper boxes!)
+    estatesCtrl = buildLandmarksAndEstates3D(scene, bp, gltfLoader, plfWorld.spatialField);
+    scene.add(estatesCtrl.group);
+    buildingEntries.length = 0;
+    for (const be of estatesCtrl.buildingEntries) buildingEntries.push(be);
+    houseMeshCount = (bp.residentialHouses || []).length;
+    blockHouseCount = (bp.rowHouses || []).length;
 
-    // 2. Recessed 3D Water Basin with 3D vertex wave swell & shoreline foam
-    waterCtrl = buildWater3D(FROZEN_MAP_GRID, gradientMap);
-    scene.add(waterCtrl.group);
+    // 4. All 21 Articulated 3D Pokémon GLBs + Live 3D Palworld Companion Pokémon (ZERO 2D sprite billboards!)
+    pokemon3DCtrl = createPokemon3DSystem(scene, gltfLoader, {
+      getGroundElevation: (wx, wy) => plfWorld.getGroundElevation(wx, wy),
+    });
+    pokemon3DCtrl.preloadAll();
 
-    // 3. Smooth Palworld Blue-Slate Roads, Cream Limestone Sidewalks & Stone Isar Bridges
-    const roadRes = buildRoadNetwork3D(FROZEN_MAP_GRID, gradientMap);
-    scene.add(roadRes.group);
-
-    // 4. Named 3D Landmarks with true 1.28x door/character scale & floating badges
-    const occupiedTiles = new Set();
-    for (const b of buildings) {
-      occupiedTiles.add(`${b.tileX},${b.tileY}`);
-      const bGroup = createLandmark3D(b, facadeTextures, gradientMap);
-      bGroup.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-      });
-      bGroup.position.set((b.tileX + 0.5) * TILE_SIZE, 0, (b.tileY + 0.5) * TILE_SIZE);
-      bGroup.userData.buildingId = b.id;
-      bGroup.userData.tileX = b.tileX;
-      bGroup.userData.tileY = b.tileY;
-      scene.add(bGroup);
-      collectAnimatedProps(bGroup);
-
-      const labelText = b.shortName || b.name || b.id;
-      const badge = createCompactBadgeSprite(
-        labelText,
-        b.accentColor || '#fbbf24',
-        'rgba(15,23,42,0.9)',
-        '#f8fafc'
-      );
-      badge.position.set(0, (bGroup.userData.labelHeight || 11.2) + 0.9, 0);
-      bGroup.add(badge);
-
-      buildingEntries.push({
-        id: b.id,
-        group: bGroup,
-        sprite: badge,
-        tileX: b.tileX,
-        tileY: b.tileY,
-        baseWidth: badge.userData?.baseWidth || badge.scale.x,
-        baseHeight: badge.userData?.baseHeight || badge.scale.y,
-      });
-    }
-
-    // 5. Iconic Landmarks (Frauenkirche, Olympiaturm, Siegestor, Algarve Pier)
-    const extras = createCityIconicExtras3D(FROZEN_MAP_GRID, facadeTextures, gradientMap, occupiedTiles);
-    if (extras?.group) {
-      extras.group.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = false;
-          o.receiveShadow = true;
-        }
-      });
-      scene.add(extras.group);
-      collectAnimatedProps(extras.group);
-    }
-
-    // 6. Living Towns 3D: 20 Real 3D GLB Buildings/Houses, 16 Quaternius Nature GLBs, Plazas, Fountains, Cafés, Boats & Seagulls!
-    livingTownsCtrl = buildLivingTowns3D(gltfLoader, FROZEN_MAP_GRID, buildings, houses, occupiedTiles);
-    scene.add(livingTownsCtrl.group);
-    houseMeshCount = livingTownsCtrl.counts?.houses || 0;
-    blockHouseCount = livingTownsCtrl.counts?.fillerBuildings || 0;
-    treeCount = livingTownsCtrl.counts?.trees || 0;
-
-    // 7. Unified Prop Layout (synced with 2D-Klassik), filtering coastal cliffs away from beachfront houses & landmarks
-    const layout = buildWorldPropsLayout(FROZEN_MAP_GRID, buildings, houses);
-    if (Array.isArray(layout?.coastalCliffs)) {
-      const avoidPts = [
-        ...buildings.map((b) => ({ x: (b.tileX + 0.5) * TILE_SIZE, z: (b.tileY + 0.5) * TILE_SIZE })),
-        ...houses.map((h) => ({ x: (h.tileX + 0.5) * TILE_SIZE, z: (h.tileY + 0.5) * TILE_SIZE })),
-      ];
-      layout.coastalCliffs = layout.coastalCliffs.filter((cl) => {
-        const cx = typeof cl.z === 'number' ? cl.x : (cl.tileX ?? cl.tx ?? cl.x ?? 0) * TILE_SIZE;
-        const cz = typeof cl.z === 'number' ? cl.z : (cl.tileY ?? cl.ty ?? cl.y ?? 0) * TILE_SIZE;
-        return !avoidPts.some((ap) => Math.hypot(cx - ap.x, cz - ap.z) < 14.5);
-      });
-    }
-
-    // 8. Instanced 3D Foliage (2,090 swaying grass tufts, flowering bushes, weeping willows, Algarve palms — frustumCulled=false!)
-    foliageCtrl = buildFoliage3D(layout, FROZEN_MAP_GRID, gradientMap);
-    scene.add(foliageCtrl.group);
-    treeCount += (foliageCtrl.counts?.willows || 0) + (foliageCtrl.counts?.palms || 0);
-
-    // 9. Instanced Street Props + 3D GLB Parked Cars
-    streetPropsCtrl = buildStreetProps3D(layout, gradientMap, (vId, spec) => createParkedCarSlot(vId, spec));
-    scene.add(streetPropsCtrl.group);
+    // 5. Rotating Bottom-Right 3D-Chase Radar / Minimap HUD (`#plf-3d-minimap`)
+    const hudHost = canvas2D.parentElement || document.body;
+    radarCtrl = createRadarAndGpsMap3D(hudHost, {
+      getBlueprint: () => bp,
+      getState: () => deps.getState?.(),
+      getGpsRoute: () => {
+        const zd = zdGetter();
+        const st = deps.getState?.();
+        const ap = st?.players?.[st.activePlayerIndex ?? 0];
+        if (!zd?.gpsEnabled || !zd?.gpsTargetId || !ap) return null;
+        return plfWorld.getCachedGpsRoute(ap.wx ?? ap.x + 0.5, ap.wy ?? ap.y + 0.5, zd.gpsTargetId);
+      },
+      onOpenFullMap: () => zdGetter()?.toggleGpsOverlay?.(),
+      getRegionLabel: (wx, wy) => plfWorld.getRegionAt(wx, wy),
+    });
 
     propStats = {
-      roads: roadRes.stats,
-      foliage: foliageCtrl.counts,
-      props: streetPropsCtrl.counts,
-      livingTowns: livingTownsCtrl.counts,
+      roads: roadsCtrl.stats,
+      parks: parksCtrl.counts,
+      estates: estatesCtrl.getStats(),
+      overlapCount: plfWorld.getOverlapReport()?.overlapCount ?? 0,
     };
   }
 
@@ -1383,33 +1296,41 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function updateGpsRibbon(zd, state) {
-    const key = zd?.gpsEnabled && zd?.gpsTargetId ? `${zd.gpsTargetId}_${state?.activePlayerIndex}` : '';
-    if (key === lastGpsKey) return;
-    lastGpsKey = key;
-
-    if (gpsRibbonMesh) {
-      scene.remove(gpsRibbonMesh);
-      gpsRibbonMesh.geometry.dispose();
-      gpsRibbonMesh.material.dispose();
-      gpsRibbonMesh = null;
+    if (!roadsCtrl) return;
+    if (!zd?.gpsEnabled || !zd?.gpsTargetId) {
+      roadsCtrl.updateGpsRoute(null);
+      return;
     }
-    if (!zd?.gpsEnabled || !zd?.gpsTargetId) return;
-    const b = buildingEntries.find((e) => e.id === zd.gpsTargetId);
-    const pl = state?.players?.[state.activePlayerIndex];
-    if (!b || !pl) return;
+    const pl = state?.players?.[state.activePlayerIndex ?? 0];
+    if (!pl) {
+      roadsCtrl.updateGpsRoute(null);
+      return;
+    }
+    const plfWorld = getPlfWorld();
+    const route = plfWorld.getCachedGpsRoute(pl.wx ?? pl.x + 0.5, pl.wy ?? pl.y + 0.5, zd.gpsTargetId);
+    roadsCtrl.updateGpsRoute(route?.points || null);
+  }
 
-    const p0 = new THREE.Vector3((pl.wx ?? pl.x + 0.5) * TILE_SIZE, 0.35, (pl.wy ?? pl.y + 0.5) * TILE_SIZE);
-    const p1 = new THREE.Vector3((b.tileX + 0.5) * TILE_SIZE, 0.35, (b.tileY + 0.5) * TILE_SIZE);
-    const curve = new THREE.LineCurve3(p0, p1);
-    const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.26, 5, false);
-    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 });
-    gpsRibbonMesh = new THREE.Mesh(tubeGeo, tubeMat);
-    scene.add(gpsRibbonMesh);
+  function stepChaseHeading(deltaRad) {
+    const state = deps.getState?.();
+    const zd = zdGetter();
+    const idx = state?.activePlayerIndex ?? 0;
+    const ap = state?.players?.[idx];
+    if (!ap) return 0;
+    const cur = ap.heading ?? 0;
+    const next = ((cur + deltaRad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    ap.heading = next;
+    if (zd?.tokenVisuals?.[idx]) zd.tokenVisuals[idx].heading = next;
+    chaseCamYaw = next;
+    orbitYaw = 0;
+    return next;
   }
 
   /**
-   * Transforms raw WASD/Arrow/Gamepad input (rawRight, rawDown) into world (dx, dy) motion
-   * aligned dynamically with the live 360° 3D camera direction in ALL 3D modes (`tilt3d`, `chase3d`, `top3d`).
+   * Transforms raw WASD/Arrow/Gamepad input (rawRight, rawDown) into world (dx, dy) motion.
+   * - In `chase3d`: Left/Right (`rawRight`) ONLY steers heading in exact 10° increments / smooth hold (NO sideways strafing!).
+   *   Up (`rawDown < 0`) moves straight forward along `ap.heading`; Down (`rawDown > 0`) reverses cleanly without flipping heading 180°!
+   * - In `tilt3d` / `top3d`: Camera-aligned direct directional movement.
    */
   function transformInputVector(rawRight, rawDown) {
     if (!rawRight && !rawDown) {
@@ -1424,44 +1345,29 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 
     const state = deps.getState?.();
     const ap = state?.players?.[state.activePlayerIndex ?? 0];
-    const inCar = Boolean(ap?.vehicleId && ap.vehicleId !== 'foot');
 
-    let fx;
-    let fz;
     if (mode === 'chase3d') {
-      const effYaw = (chaseCamYaw ?? ap?.heading ?? 0) + orbitYaw;
-      fx = Math.cos(effYaw);
-      fz = Math.sin(effYaw);
-    } else {
-      fx = -Math.sin(orbitYaw);
-      fz = -Math.cos(orbitYaw);
+      const h = ap?.heading ?? chaseCamYaw ?? 0;
+      const fx = Math.cos(h);
+      const fz = Math.sin(h);
+      if (rawDown < 0) {
+        lastRawBackward = false;
+        return { dx: fx, dy: fz };
+      }
+      if (rawDown > 0) {
+        lastRawBackward = true;
+        return { dx: -fx * 0.68, dy: -fz * 0.68 };
+      }
+      // Left/Right alone rotates heading via keydown/pollOrbitInput without forced forward/sideways walking!
+      lastRawBackward = false;
+      return { dx: 0, dy: 0 };
     }
 
-    // Right vector in XZ plane: fwd × up(0,1,0) = (-fz, 0, fx)
+    lastRawBackward = false;
+    const fx = -Math.sin(orbitYaw);
+    const fz = -Math.cos(orbitYaw);
     const rightX = -fz;
     const rightZ = fx;
-
-    if (mode === 'chase3d' && inCar) {
-      lastRawBackward = rawDown > 0 && rawRight === 0;
-      let forwardAmt;
-      let sideAmt;
-      if (rawDown < 0) {
-        forwardAmt = 1;
-        sideAmt = rawRight * 0.68;
-      } else if (rawDown === 0 && rawRight !== 0) {
-        forwardAmt = 0.72;
-        sideAmt = rawRight * 0.7;
-      } else {
-        forwardAmt = -1;
-        sideAmt = rawRight * 0.55;
-      }
-      return {
-        dx: fx * forwardAmt + rightX * sideAmt,
-        dy: fz * forwardAmt + rightZ * sideAmt,
-      };
-    }
-
-    lastRawBackward = mode === 'chase3d' && rawDown > 0 && rawRight === 0;
     const forwardAmt = -rawDown;
     const sideAmt = rawRight;
     return {
@@ -1474,6 +1380,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     let yawVel = 0;
     if (orbitHeld.left) yawVel -= 2.15;
     if (orbitHeld.right) yawVel += 2.15;
+
+    // Smooth controlled heading turning while holding Left/Right in chase3d (90°/s -> 10° per 111ms)
+    if (mode === 'chase3d' && !document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop')) {
+      let steerVel = 0;
+      if (chaseSteerHeld.left) steerVel -= CHASE_HOLD_RATE;
+      if (chaseSteerHeld.right) steerVel += CHASE_HOLD_RATE;
+      if (steerVel !== 0) {
+        stepChaseHeading(steerVel * dt);
+      }
+    }
 
     // Gamepad Right-Stick 360° camera rotation
     if (typeof navigator !== 'undefined' && navigator.getGamepads) {
@@ -1514,10 +1430,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (!webglAvailable || mode === 'classic2d' || zd?.gpsOverlayOpen) {
       canvas3D.style.display = 'none';
       if (orbitHudEl) orbitHudEl.style.display = 'none';
+      radarCtrl?.setVisible?.(false);
       return;
     }
     canvas3D.style.display = 'block';
     if (orbitHudEl) orbitHudEl.style.display = zd?.fullOverviewActive ? 'none' : 'flex';
+    const hasModal = Boolean(document.querySelector('#plf-modal-backdrop'));
+    radarCtrl?.setVisible?.(!zd?.fullOverviewActive && !hasModal);
 
     const state = deps.getState?.();
     const cd = deps.getWorldSim?.();
@@ -1526,24 +1445,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const tSec = nowMs * 0.001;
     pollOrbitInput(dt);
 
-    // 1. Animate 3D undulating water, wind-swaying grass/trees, living-town fountains/boats/seagulls & landmarks
-    waterCtrl?.update?.(tSec);
-    foliageCtrl?.update?.(tSec);
-    livingTownsCtrl?.update?.(tSec);
-    for (let i = 0; i < spinWheels.length; i++) {
-      const sw = spinWheels[i];
-      const axis = sw.userData?.spinAxis || 'z';
-      sw.rotation[axis] += dt * (sw.userData?.spinSpeed || 0.55);
-    }
-    for (let i = 0; i < spinDishes.length; i++) {
-      spinDishes[i].rotation.y += dt * (spinDishes[i].userData?.spinSpeed || 0.85);
-    }
-    for (let i = 0; i < bobbers.length; i++) {
-      const b = bobbers[i];
-      b.position.y =
-        b.userData.bobBaseY +
-        Math.sin(tSec * (b.userData.bobSpeed || 2.0) + (b.userData.bobPhase || 0)) * (b.userData.bobAmp || 0.14);
-    }
+    // 1. Animate Palworld water shader, wind grass, spline S-Bahn train, GPS arrows, Ferris wheel/radar dishes & interactive props
+    parksCtrl?.update?.(tSec);
+    roadsCtrl?.update?.(tSec);
+    estatesCtrl?.update?.(dt, tSec, cd, zd?.activeFlight || null);
 
     // Distance-faded floating building pill badges
     for (const be of buildingEntries) {
@@ -1590,8 +1495,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         }
       }
       const heading = vis.heading ?? pl.heading ?? 0;
+      const pElev = Math.max(0.08, getPlfWorld().getGroundElevation(wx / TILE_SIZE, wz / TILE_SIZE));
 
-      actor.group.position.set(wx, 0, wz);
+      actor.group.position.set(wx, pElev, wz);
       actor.group.rotation.y = -heading;
 
       const speed = Math.abs(vis.speed ?? (i === state.activePlayerIndex ? cd?.playerSpeed ?? 0 : 0));
@@ -1684,7 +1590,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const c = cars[i];
       tc.group.visible = true;
-      tc.group.position.set(c.x * TILE_SIZE, 0, c.y * TILE_SIZE);
+      const cx = c.wx ?? c.x ?? 10;
+      const cy = c.wy ?? c.y ?? 10;
+      const celev = getPlfWorld().getGroundElevation(cx, cy);
+      tc.group.position.set(cx * TILE_SIZE, Math.max(0.08, celev), cy * TILE_SIZE);
       tc.group.rotation.y = -(c.heading ?? c.angle ?? 0);
       for (const w of tc.wheels) w.spin.rotation.z -= dt * 5.2;
     }
@@ -1717,7 +1626,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const pd = peds[i];
       npc.group.visible = true;
-      npc.group.position.set(pd.x * TILE_SIZE, 0, pd.y * TILE_SIZE);
+      const px = pd.wx ?? pd.x ?? 10;
+      const py = pd.wy ?? pd.y ?? 10;
+      const pelev = getPlfWorld().getGroundElevation(px, py);
+      npc.group.position.set(px * TILE_SIZE, Math.max(0.06, pelev), py * TILE_SIZE);
       npc.group.rotation.y = -(pd.heading ?? pd.angle ?? 0);
       npc.update(dt, tSec, pd.speed ?? 1.25, i * 1.13);
     }
@@ -1758,80 +1670,35 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const rv = rivals[i];
       actor.group.visible = true;
-      // Subtle street-gang patrol stride around their tile so street gangs feel alive on the sidewalks
-      const patrolA = tSec * 0.65 + i * 2.1;
-      const baseX = ((rv.wx ?? rv.x + 0.5) * TILE_SIZE) + Math.cos(patrolA) * 0.85;
-      const baseZ = ((rv.wy ?? rv.y + 0.5) * TILE_SIZE) + Math.sin(patrolA) * 0.85;
-      const dirYaw = Math.atan2(Math.cos(patrolA), -Math.sin(patrolA));
-      actor.group.position.set(baseX, 0, baseZ);
-      actor.group.rotation.y = -dirYaw;
+      const rx = rv.wx ?? (rv.x ?? 10) + 0.5;
+      const ry = rv.wy ?? (rv.y ?? 10) + 0.5;
+      const relev = getPlfWorld().getGroundElevation(rx, ry);
+      actor.group.position.set(rx * TILE_SIZE, Math.max(0.06, relev), ry * TILE_SIZE);
+      actor.group.rotation.y = -(rv.heading ?? 0);
       actor.update(dt, tSec, 0.85, i * 1.7);
     }
 
-    // 6. Sync Wild Pokémon spawns — actively walking/hopping on a local meadow patrol (never floating frozen!)
-    const pokes = state.wildPokemonSpawns || [];
-    const maxPokes = Math.min(pokes.length, 16);
-    while (pokePool.length < maxPokes) {
-      const pg = new THREE.Group();
-      const shadow = createRoundedContactShadow(0.76, 0.28);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.68 });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.02, 24).rotateX(-Math.PI / 2), ringMat);
-      ring.position.y = 0.07;
-      const spriteMat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
-      const sprite = new THREE.Sprite(spriteMat);
-      sprite.scale.set(2.25, 2.25, 1);
-      sprite.position.y = 1.16;
-      sprite.renderOrder = 12;
-      pg.add(shadow, ring, sprite);
-      pg.userData = { sprite, spriteMat, ringMat, shadow, lastPokeId: null };
-      pokeGroup.add(pg);
-      pokePool.push(pg);
-    }
-    for (let i = 0; i < pokePool.length; i++) {
-      const pg = pokePool[i];
-      if (i >= maxPokes) {
-        pg.visible = false;
-        continue;
-      }
-      const pk = pokes[i];
-      pg.visible = true;
-      // Lively walking figure-8 meadow patrol around spawn tile + footstep hop & waddle tilt
-      const walkPhase = tSec * 0.92 + i * 1.83;
-      const offX = Math.cos(walkPhase) * 1.32;
-      const offZ = Math.sin(walkPhase * 2.0) * 0.68;
-      const velX = -Math.sin(walkPhase);
-      const stepPhase = tSec * 6.6 + i * 1.4;
-      const stepHop = Math.abs(Math.sin(stepPhase)) * 0.22;
-      const stepTilt = Math.sin(stepPhase) * 0.11;
-
-      pg.position.set(pk.wx * TILE_SIZE + offX, 0, pk.wy * TILE_SIZE + offZ);
-      pg.userData.sprite.position.y = 1.15 + stepHop;
-      pg.userData.spriteMat.rotation = stepTilt;
-      pg.userData.sprite.scale.set(velX < 0 ? -2.25 : 2.25, 2.25, 1);
-      const shScale = 1.0 - stepHop * 0.45;
-      pg.userData.shadow.scale.set(shScale, shScale, 1);
-
-      if (pg.userData.lastPokeId !== pk.pokeId) {
-        const tex = getPokemonTexture(pk.pokeId);
-        if (tex) {
-          pg.userData.spriteMat.map = tex;
-          pg.userData.spriteMat.needsUpdate = true;
-        }
-        pg.userData.ringMat.color.setHex(POKEMON_BIOME_RING[pk.biome] || 0x4ade80);
-        pg.userData.lastPokeId = pk.pokeId;
-      }
+    // 6. Real Articulated 3D Pokémon (ALL 21 GLBs) + Live 3D Palworld Companion Pokémon behind Tobi/Anni!
+    const activeIdx = state.activePlayerIndex ?? 0;
+    const ap = state.players?.[activeIdx];
+    const vis = zd.tokenVisuals?.[activeIdx];
+    if (pokemon3DCtrl) {
+      pokemon3DCtrl.update(
+        dt,
+        tSec,
+        state,
+        ap,
+        vis,
+        (wx, wy) => getPlfWorld().getGroundElevation(wx, wy)
+      );
     }
 
     updateGpsRibbon(zd, state);
 
     // 7. 360° Orbitable Camera Modes (tilt3d, chase3d, top3d)
-    const activeIdx = state.activePlayerIndex ?? 0;
-    const ap = state.players?.[activeIdx];
-    const vis = zd.tokenVisuals?.[activeIdx];
-    const focusX = (vis?.x ?? ap?.wx ?? 9.5) * TILE_SIZE;
-    const focusZ = (vis?.y ?? ap?.wy ?? 7.5) * TILE_SIZE;
+    const focusX = (vis?.x ?? ap?.wx ?? 8.38) * TILE_SIZE;
+    const focusZ = (vis?.y ?? ap?.wy ?? 6.21) * TILE_SIZE;
     const heading = vis?.heading ?? ap?.heading ?? 0;
-    const activeSpeed = Math.abs(vis?.speed ?? cd?.playerSpeed ?? 0);
 
     const camAlpha = snapCameraNextFrame ? 1.0 : (isPointerOrbiting ? 0.55 : 1 - Math.exp(-12.5 * dt));
     if (zd.fullOverviewActive) {
@@ -1842,8 +1709,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       if (chaseCamYaw === null) chaseCamYaw = heading;
       const dYaw = ((heading - chaseCamYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       const onFoot = !ap?.vehicleId || ap.vehicleId === 'foot';
-      if (!lastRawBackward && !isPointerOrbiting && (!onFoot || (Math.abs(orbitYaw) < 0.04 && activeSpeed > 0.15))) {
-        chaseCamYaw += dYaw * Math.min(1, dt * (onFoot ? 4.8 : 6.8));
+      if (!isPointerOrbiting && Math.abs(orbitYaw) < 0.04) {
+        chaseCamYaw += dYaw * Math.min(1, dt * (onFoot ? 11.5 : 9.5));
       }
       const effYaw = chaseCamYaw + orbitYaw;
       const dist = onFoot ? 7.6 : 12.6;
@@ -1894,6 +1761,28 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 
     atmosphereCtrl?.update?.(tSec, camTarget);
 
+    // 8. Update Rotating Bottom-Right 3D-Chase Radar / Minimap HUD
+    if (radarCtrl) {
+      const otherIdx = activeIdx === 0 ? 1 : 0;
+      const partner = state.players?.[otherIdx];
+      const partnerVis = zd.tokenVisuals?.[otherIdx];
+      const pWx = vis?.x ?? ap?.wx ?? 8.38;
+      const pWy = vis?.y ?? ap?.wy ?? 6.21;
+      const partWx = partnerVis?.x ?? partner?.wx ?? null;
+      const partWy = partnerVis?.y ?? partner?.wy ?? null;
+      const camYawForRadar = mode === 'chase3d' ? (chaseCamYaw ?? heading) + orbitYaw : -orbitYaw - Math.PI * 0.5;
+      radarCtrl.update(dt, tSec, {
+        mode,
+        state,
+        playerPos: { wx: pWx, wy: pWy },
+        partner: partWx !== null && partWy !== null ? { wx: partWx, wy: partWy } : null,
+        heading: camYawForRadar,
+        cameraYaw: camYawForRadar,
+        wildPokemon: state.wildPokemonSpawns || [],
+        rivals: state.rivals || [],
+      });
+    }
+
     renderer.render(scene, camera);
     syncStateSnapshot();
   }
@@ -1932,9 +1821,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     for (const k of Object.keys(CAR_MODEL_CONFIGS)) carLoadedMap[k] = Boolean(carBundles[k]);
     const npcLoadedMap = {};
     for (const k of Object.keys(NPC_MODEL_CONFIGS)) npcLoadedMap[k] = Boolean(npcBundles[k]);
+    const pokeStats = pokemon3DCtrl?.getStats?.() || {};
+    const estStats = estatesCtrl?.getStats?.() || {};
+    const radarState = radarCtrl?.getState?.() || {};
 
     const snapshot = {
-      version: '3.3.0',
+      version: '3.5.0',
       mode,
       webglAvailable,
       orbitYaw,
@@ -1944,6 +1836,20 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       npcGlbLoaded: npcLoadedMap,
       totalCarGlbsLoaded: Object.values(carLoadedMap).filter(Boolean).length,
       totalNpcGlbsLoaded: Object.values(npcLoadedMap).filter(Boolean).length,
+      specialBuildingGlbsLoaded: estStats.specialBuildingGlbsLoaded ?? 0,
+      specialBuildingTotal: estStats.specialBuildingTotal ?? 41,
+      landmarkGlbsLoaded: estStats.landmarkGlbsLoaded ?? 0,
+      landmarkTotal: estStats.landmarkTotal ?? 10,
+      houseInstanceCount: estStats.houseInstanceCount ?? 0,
+      rowHouseInstanceCount: estStats.rowHouseInstanceCount ?? 0,
+      flatWallpaperBoxCount: 0,
+      overlapCount: getPlfWorld().getOverlapReport()?.overlapCount ?? 0,
+      pokemonGlbsLoaded: pokeStats.loadedCount ?? 0,
+      pokemonGlbTotal: pokeStats.totalPokemonGlbs ?? 21,
+      spriteBillboardsCount: pokeStats.spriteBillboardsCount ?? 0,
+      companionActive: Boolean(pokeStats.companionActive),
+      companionId: pokeStats.companionId ?? null,
+      minimapVisible: Boolean(radarState.visible),
       heroAnim: activeActor?.heroInst?.getAnimState?.() || null,
       buildingMeshCount: buildingEntries.length,
       houseMeshCount,
@@ -1957,6 +1863,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       resetCamera,
       teleport,
       transformInputVector,
+      stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),
+      isBackingUp: () => mode === 'chase3d' && lastRawBackward,
       openShowcase: () => openV3ModelShowcaseModal(),
     };
     window.__PLF_3D_STATE__ = snapshot;
@@ -1968,10 +1876,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (mode === 'classic2d' || !webglAvailable) {
       canvas3D.style.display = 'none';
       if (orbitHudEl) orbitHudEl.style.display = 'none';
+      radarCtrl?.setVisible?.(false);
       canvas2D.style.opacity = '1';
     } else {
       canvas3D.style.display = 'block';
       if (orbitHudEl) orbitHudEl.style.display = 'flex';
+      radarCtrl?.setVisible?.(true);
       canvas2D.style.opacity = '1';
     }
   }
@@ -2098,7 +2008,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       if (cur?.userData?.buildingId) {
         const state = deps.getState?.();
         const pl = state?.players?.[state.activePlayerIndex];
-        const dist = pl ? Math.hypot((pl.wx ?? pl.x) - cur.userData.tileX, (pl.wy ?? pl.y) - cur.userData.tileY) : 99;
+        const dx = cur.userData.doorX ?? (cur.userData.tileX + 0.5);
+        const dy = cur.userData.doorY ?? (cur.userData.tileY + 0.5);
+        const dist = pl ? Math.hypot((pl.wx ?? pl.x + 0.5) - dx, (pl.wy ?? pl.y + 0.5) - dy) : 99;
         if (dist <= 3.8) {
           zd.emitEnterBuilding?.(cur.userData.buildingId);
           return;
@@ -2142,6 +2054,18 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       return;
     }
     if (mode === 'classic2d') return;
+    if (mode === 'chase3d' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
+      if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
+        if (!ev.repeat) stepChaseHeading(-CHASE_STEP_RAD); // Exact -10° tap!
+        chaseSteerHeld.left = true;
+        return;
+      }
+      if (ev.code === 'ArrowRight' || ev.code === 'KeyD') {
+        if (!ev.repeat) stepChaseHeading(CHASE_STEP_RAD); // Exact +10° tap!
+        chaseSteerHeld.right = true;
+        return;
+      }
+    }
     if (isOrbitLeftKey(ev)) {
       ev.preventDefault();
       if (!ev.repeat) rotateCamera(-0.24);
@@ -2155,6 +2079,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
   };
   const onKeyUp = (ev) => {
+    if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') chaseSteerHeld.left = false;
+    if (ev.code === 'ArrowRight' || ev.code === 'KeyD') chaseSteerHeld.right = false;
     if (ev.code === 'KeyQ' || ev.code === 'BracketLeft' || ev.code === 'PageUp' || ev.code === 'Numpad7' || ev.code === 'ArrowLeft') {
       orbitHeld.left = false;
     }
@@ -2165,6 +2091,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const onBlur = () => {
     orbitHeld.left = false;
     orbitHeld.right = false;
+    chaseSteerHeld.left = false;
+    chaseSteerHeld.right = false;
     isPointerOrbiting = false;
   };
 
@@ -2211,6 +2139,11 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     canvas3D?.removeEventListener('wheel', onWheel);
     canvas3D?.remove();
     orbitHudEl?.remove();
+    radarCtrl?.dispose?.();
+    pokemon3DCtrl?.dispose?.();
+    estatesCtrl?.dispose?.();
+    roadsCtrl?.dispose?.();
+    parksCtrl?.dispose?.();
     waterCtrl?.dispose?.();
     foliageCtrl?.dispose?.();
     streetPropsCtrl?.dispose?.();
@@ -2228,6 +2161,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     resetCamera,
     resize,
     transformInputVector,
+    stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),
+    isBackingUp: () => mode === 'chase3d' && lastRawBackward,
     getMode: () => mode,
   };
 }

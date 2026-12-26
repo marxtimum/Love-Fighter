@@ -942,6 +942,40 @@ function makeHouseObject({ x, y, adjacentRoad, region, tier, profileIndex, seed 
 }
 
 export function buildResidentialHouseRegistry(mapGrid, namedBuildings, idClearFn) {
+  const bpHouses =
+    typeof window !== 'undefined' && Array.isArray(window._plfWorld?.blueprint?.residentialHouses)
+      ? window._plfWorld.blueprint.residentialHouses
+      : null;
+  if (bpHouses && bpHouses.length > 0) {
+    const counters = { munich_t1: 0, munich_t2: 0, munich_t3: 0, heidelberg: 0, deggendorf_wald: 0, algarve: 0 };
+    return bpHouses.map((bph, idx) => {
+      const region = bph.region || 'munich';
+      const tier = Number(bph.tier) || (region === 'algarve' ? 2 : 1);
+      const poolKey = region === 'munich' ? (tier === 3 ? 'munich_t3' : tier === 2 ? 'munich_t2' : 'munich_t1') : region;
+      const profileIndex = counters[poolKey]++;
+      const tx = Number.isFinite(bph.tileX) ? bph.tileX : Math.floor(bph.doorX ?? bph.wx ?? 10);
+      const ty = Number.isFinite(bph.tileY) ? bph.tileY : Math.floor(bph.doorY ?? bph.wy ?? 10);
+      const seed = hashOd(tx, ty, 53 + idx);
+      const base = makeHouseObject({ x: tx, y: ty, adjacentRoad: 'south', region, tier, profileIndex, seed });
+      return {
+        ...base,
+        houseId: bph.houseId || bph.id || base.houseId,
+        id: bph.id || bph.houseId || base.houseId,
+        name: bph.name || base.name,
+        shortLabel: bph.shortLabel || base.shortLabel,
+        wx: bph.wx,
+        wy: bph.wy,
+        yaw: bph.yaw,
+        doorX: bph.doorX,
+        doorY: bph.doorY,
+        tileX: tx,
+        tileY: ty,
+        modelKey: bph.modelKey,
+        footprintW: bph.footprintW,
+        footprintD: bph.footprintD,
+      };
+    });
+  }
   if (!Array.isArray(mapGrid) || mapGrid.length === 0) return [];
   const height = mapGrid.length;
   const width = mapGrid[0]?.length || 0;
@@ -1073,15 +1107,17 @@ export function getHouseCooldownLeft(house, player, month = 1) {
 
 export function findNearbyResidentialHouse(houses, player, maxDist = 1.65) {
   if (!Array.isArray(houses) || !player) return null;
-  const px = Number(player.x);
-  const py = Number(player.y);
+  const px = Number.isFinite(Number(player.wx)) ? Number(player.wx) : Number(player.x) + 0.5;
+  const py = Number.isFinite(Number(player.wy)) ? Number(player.wy) : Number(player.y) + 0.5;
   if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
 
   let best = null;
   let bestDist = maxDist;
   for (const house of houses) {
     if (!house) continue;
-    const dist = Math.hypot(px - (house.tileX + 0.5), py - (house.tileY + 0.5));
+    const hx = Number.isFinite(house.doorX) ? house.doorX : Number.isFinite(house.wx) ? house.wx : house.tileX + 0.5;
+    const hy = Number.isFinite(house.doorY) ? house.doorY : Number.isFinite(house.wy) ? house.wy : house.tileY + 0.5;
+    const dist = Math.hypot(px - hx, py - hy);
     if (dist <= bestDist) {
       bestDist = dist;
       best = house;
@@ -1365,8 +1401,8 @@ export function renderHouseEntryBadges(ctx, houses, player, month = 1, camScale 
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
   const bob = cooldownLeft > 0 ? 0 : Math.sin(now * 0.0055) * 3;
 
-  const cx = (nearest.tileX + 0.5) * TILE;
-  const cy = nearest.tileY * TILE + 18 + bob;
+  const cx = (Number.isFinite(nearest.doorX) ? nearest.doorX : Number.isFinite(nearest.wx) ? nearest.wx : nearest.tileX + 0.5) * TILE;
+  const cy = (Number.isFinite(nearest.doorY) ? nearest.doorY : Number.isFinite(nearest.wy) ? nearest.wy : nearest.tileY) * TILE - 18 + bob;
 
   ctx.save();
   ctx.font = '900 13px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';

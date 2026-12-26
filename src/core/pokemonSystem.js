@@ -3209,6 +3209,40 @@ function createSpawnCandidate(mapGrid, buildings, existingSpawns, isWalkableFn =
   const { hasGrid, w, h } = getGridDimensions(mapGrid);
   const existingIds = new Set((existingSpawns || []).map((s) => s.pokeId));
 
+  // Prefer off-road natural habitat spawns (parks, meadows, riverbanks, forest clearings, beaches)
+  // provided by the v3.5+ world engine when available.
+  const habitatPicker =
+    typeof window !== 'undefined' && typeof window._plfWorld?.pickPokemonHabitatSpawn === 'function'
+      ? window._plfWorld.pickPokemonHabitatSpawn
+      : null;
+  if (habitatPicker) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      let pick = null;
+      try {
+        pick = habitatPicker({ existingSpawns: existingSpawns || [], attempt });
+      } catch {
+        break;
+      }
+      if (!pick) continue;
+      const wx = Number(pick.wx ?? pick.x);
+      const wy = Number(pick.wy ?? pick.y);
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      if (hasGrid && (wx < 0.5 || wx >= w - 0.5 || wy < 0.5 || wy >= h - 0.5)) continue;
+      if (isNearBuilding(wx, wy, buildings)) continue;
+      if (typeof isWalkableFn === 'function' && !isWalkableFn(wx, wy)) continue;
+      const tooClose = (existingSpawns || []).some((s) => Math.hypot(s.wx - wx, s.wy - wy) < 2.6);
+      if (tooClose && attempt < 18) continue;
+      const rawBiome = typeof pick.biome === 'string' && pick.biome.trim()
+        ? inferBiomeFromString(pick.biome.toLowerCase())
+        : null;
+      const biome = rawBiome && rawBiome !== 'water'
+        ? rawBiome
+        : detectTileBiome(mapGrid, Math.floor(wx), Math.floor(wy), w, h);
+      const pokeId = pickPokemonForBiome(biome, existingIds);
+      return makeSpawnObject(wx, wy, pokeId, biome);
+    }
+  }
+
   for (let attempt = 0; attempt < 180; attempt++) {
     const tx = hasGrid ? 1 + Math.floor(Math.random() * Math.max(1, w - 2)) : 1 + Math.floor(Math.random() * Math.max(1, w - 2));
     const ty = hasGrid ? 1 + Math.floor(Math.random() * Math.max(1, h - 2)) : 1 + Math.floor(Math.random() * Math.max(1, h - 2));
@@ -3541,11 +3575,33 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     { text: `🔵 ${player.pokeballs.superball}`, tone: 'ocean' },
   ];
 
+  const modalCard = container.closest?.('.modal-card') || null;
+  const savedModalStyles = modalCard
+    ? {
+        maxWidth: modalCard.style.maxWidth,
+        width: modalCard.style.width,
+        maxHeight: modalCard.style.maxHeight,
+        overflowY: modalCard.style.overflowY,
+      }
+    : null;
+  if (modalCard) {
+    modalCard.style.width = 'min(96vw, 1260px)';
+    modalCard.style.maxWidth = 'min(96vw, 1260px)';
+    modalCard.style.maxHeight = '92vh';
+    modalCard.style.overflowY = 'auto';
+  }
+
   const closeModal = () => {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(rafId);
     window.removeEventListener('keydown', onKeyDown);
+    if (modalCard && savedModalStyles) {
+      modalCard.style.maxWidth = savedModalStyles.maxWidth;
+      modalCard.style.width = savedModalStyles.width;
+      modalCard.style.maxHeight = savedModalStyles.maxHeight;
+      modalCard.style.overflowY = savedModalStyles.overflowY;
+    }
     if (typeof window !== 'undefined' && window.__PLF_POKEBOX_KB__ === kbHook) {
       delete window.__PLF_POKEBOX_KB__;
     }
@@ -3557,14 +3613,14 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     title: 'Pokébox & Pokédex',
     subtitle: 'Gen-1 & Kult-Roster (7×3) · Maximal 2 aktive Begleiter',
     badges: getBadges(),
-    controlsHint: '⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [ESC]: Schließen',
+    controlsHint: '⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [Bild↑/↓]: Scrollen · [ESC]: Schließen',
     accent: '#ef4444',
     onAbort: closeModal,
-    hasHostAbort: Boolean(container.closest?.('.modal-card')?.querySelector?.('.minigame-abort-bar')),
+    hasHostAbort: Boolean(modalCard?.querySelector?.('.minigame-abort-bar')),
   });
 
   const body = shell.stageEl || shell.bodyEl;
-  body.style.cssText = 'display:flex; flex-direction:column; gap:8px; padding:10px 12px; background:#fffbeb; color:#090d16; overflow:auto; max-height:88vh;';
+  body.style.cssText = 'display:flex; flex-direction:column; gap:8px; padding:10px 12px 14px; background:#fffbeb; color:#090d16; overflow-y:auto; overflow-x:hidden; max-height:calc(92vh - 110px); box-sizing:border-box;';
 
   const detectGridCols = () => {
     const cards = Array.from(body.querySelectorAll('[data-poke-toggle]'));
@@ -3584,7 +3640,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     if (!owned) {
       const biomeLabels = p.biomes.map((b) => getBiomeMeta(b).label).join(' · ');
       return `
-        <div id="plf-pokedex-dossier" style="border:3px solid ${INK}; border-radius:14px; background:#f1f5f9; box-shadow:3px 3px 0 ${INK}; padding:12px 14px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+        <div id="plf-pokedex-dossier" style="flex-shrink:0; box-sizing:border-box; border:3px solid ${INK}; border-radius:14px; background:#f1f5f9; box-shadow:3px 3px 0 ${INK}; padding:14px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
           <div style="width:76px; height:76px; border:2.5px dashed #94a3b8; border-radius:12px; background:#e2e8f0; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
             <canvas data-dossier-canvas="${p.id}" data-locked="1" width="76" height="76" style="width:68px; height:68px;"></canvas>
           </div>
@@ -3612,66 +3668,66 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     const caughtLoc = profile?.caughtLocation || '';
 
     return `
-      <div id="plf-pokedex-dossier" style="border:3px solid ${INK}; border-radius:14px; background:#ffffff; box-shadow:4px 4px 0 ${INK}; overflow:hidden;">
-        <div style="background:linear-gradient(90deg, ${p.typeColor}33 0%, #fef08a88 100%); border-bottom:2.5px solid ${INK}; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-            <div style="width:74px; height:74px; border:2.5px solid ${INK}; border-radius:12px; background:#fffbeb; box-shadow:2px 2px 0 ${INK}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-              <canvas data-dossier-canvas="${p.id}" data-locked="0" width="76" height="76" style="width:68px; height:68px;"></canvas>
+      <div id="plf-pokedex-dossier" style="flex-shrink:0; box-sizing:border-box; border:3px solid ${INK}; border-radius:14px; background:#ffffff; box-shadow:4px 4px 0 ${INK};">
+        <div style="border-radius:11px 11px 0 0; background:linear-gradient(90deg, ${p.typeColor}33 0%, #fef08a88 100%); border-bottom:2.5px solid ${INK}; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+            <div style="width:68px; height:68px; border:2.5px solid ${INK}; border-radius:12px; background:#fffbeb; box-shadow:2px 2px 0 ${INK}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <canvas data-dossier-canvas="${p.id}" data-locked="0" width="76" height="76" style="width:62px; height:62px;"></canvas>
             </div>
             <div style="min-width:0; flex:1;">
-              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; color:#475569;">📖 Individueller Pokédex-Eintrag &amp; Spitzname</div>
-              <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:2px;">
-                <span style="font-size:11px; font-weight:900; padding:1px 6px; border-radius:999px; background:#090d16; color:#f8fafc;">${p.dexNo || ''}</span>
-                <span style="font-size:17px; font-weight:900; color:${INK};">${p.emoji} ${escapePokeHtml(displayName)}</span>
-                <span style="font-size:10.5px; font-weight:900; padding:1px 7px; border-radius:999px; background:#0f172a; color:#fde047;">Lv. ${eff.level}</span>
-                <span style="font-size:10.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:${p.typeColor}; border:1.5px solid ${INK}; color:${INK};">${escapePokeHtml(p.type)}</span>
-                ${caughtLoc ? `<span style="font-size:10.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:#e0f2fe; border:1.5px solid ${INK}; color:#0c4a6e;">📍 ${escapePokeHtml(caughtLoc)}</span>` : ''}
+              <div style="font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; color:#475569;">📖 Individueller Pokédex-Eintrag &amp; Spitzname</div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                <span style="font-size:10.5px; font-weight:900; padding:1px 6px; border-radius:999px; background:#090d16; color:#f8fafc;">${p.dexNo || ''}</span>
+                <span style="font-size:16px; font-weight:900; color:${INK};">${p.emoji} ${escapePokeHtml(displayName)}</span>
+                <span style="font-size:10px; font-weight:900; padding:1px 6px; border-radius:999px; background:#0f172a; color:#fde047;">Lv. ${eff.level}</span>
+                <span style="font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px; background:${p.typeColor}; border:1.5px solid ${INK}; color:${INK};">${escapePokeHtml(p.type)}</span>
+                ${caughtLoc ? `<span style="font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px; background:#e0f2fe; border:1.5px solid ${INK}; color:#0c4a6e;">📍 ${escapePokeHtml(caughtLoc)}</span>` : ''}
               </div>
-              <div style="font-size:11.5px; font-weight:800; color:#334155; margin-top:3px;">${eff.hp} KP · ${eff.atk} ATK · ${eff.spd} INIT · Signatur: ${escapePokeHtml(p.moveName)}</div>
+              <div style="font-size:11px; font-weight:800; color:#334155; margin-top:2px;">${eff.hp} KP · ${eff.atk} ATK · ${eff.spd} INIT · Signatur: ${escapePokeHtml(p.moveName)}</div>
             </div>
           </div>
-          <button type="button" id="plf-poke-personality-reroll" style="padding:6px 10px; font-size:11.5px; font-weight:900; border:2px solid ${INK}; border-radius:9px; background:#f8fafc; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer; flex-shrink:0;">🎲 Charakter neu würfeln</button>
+          <button type="button" id="plf-poke-personality-reroll" style="padding:5px 9px; font-size:11px; font-weight:900; border:2px solid ${INK}; border-radius:9px; background:#f8fafc; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer; flex-shrink:0;">🎲 Charakter neu</button>
         </div>
 
-        <div style="padding:11px 14px; display:flex; flex-direction:column; gap:10px;">
-          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; background:#fefce8; border:2px solid ${INK}; border-radius:10px; padding:8px 10px;">
-            <label for="plf-poke-nickname-input" style="font-size:12px; font-weight:900; white-space:nowrap;">✏️ Spitzname:</label>
-            <input id="plf-poke-nickname-input" type="text" maxlength="18" value="${escapePokeHtml(profile?.nickname || '')}" placeholder="Spitzname vergeben..." style="flex:1; min-width:150px; padding:6px 10px; font-size:13px; font-weight:800; border:2.5px solid ${INK}; border-radius:8px; background:#ffffff; color:${INK}; outline:none;" />
-            <button type="button" id="plf-poke-nickname-save" style="padding:6px 11px; font-size:12px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#22c55e; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">💾 Speichern</button>
-            <button type="button" id="plf-poke-nickname-random" style="padding:6px 11px; font-size:12px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#fde047; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">🎲 Zufallsname</button>
+        <div style="padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; border-radius:0 0 11px 11px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:#fefce8; border:2px solid ${INK}; border-radius:10px; padding:7px 9px;">
+            <label for="plf-poke-nickname-input" style="font-size:11.5px; font-weight:900; white-space:nowrap;">✏️ Spitzname:</label>
+            <input id="plf-poke-nickname-input" type="text" maxlength="18" value="${escapePokeHtml(profile?.nickname || '')}" placeholder="Spitzname vergeben..." style="flex:1; min-width:130px; padding:5px 9px; font-size:12.5px; font-weight:800; border:2.5px solid ${INK}; border-radius:8px; background:#ffffff; color:${INK}; outline:none;" />
+            <button type="button" id="plf-poke-nickname-save" style="padding:5px 10px; font-size:11.5px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#22c55e; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">💾 Speichern</button>
+            <button type="button" id="plf-poke-nickname-random" style="padding:5px 10px; font-size:11.5px; font-weight:900; border:2.5px solid ${INK}; border-radius:8px; background:#fde047; color:${INK}; box-shadow:2px 2px 0 ${INK}; cursor:pointer;">🎲 Zufallsname</button>
           </div>
 
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px;">
-            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
-              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Wesen / Charakter</div>
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <span style="font-size:13px; font-weight:900;">${escapePokeHtml(traitEmoji)} ${escapePokeHtml(traitName)}</span>
-                ${bonusText ? `<span style="font-size:10px; font-weight:900; padding:1px 6px; border-radius:999px; background:#bbf7d0; border:1.5px solid ${INK}; color:#14532d;">${escapePokeHtml(bonusText)}</span>` : ''}
+          <div class="plf-dossier-traits-grid">
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:7px 9px;">
+              <div style="font-size:10px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Wesen / Charakter</div>
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <span style="font-size:12.5px; font-weight:900;">${escapePokeHtml(traitEmoji)} ${escapePokeHtml(traitName)}</span>
+                ${bonusText ? `<span style="font-size:9.5px; font-weight:900; padding:1px 6px; border-radius:999px; background:#bbf7d0; border:1.5px solid ${INK}; color:#14532d;">${escapePokeHtml(bonusText)}</span>` : ''}
               </div>
-              ${traitDesc ? `<div style="font-size:11.5px; color:#334155; margin-top:3px;">${escapePokeHtml(traitDesc)}</div>` : ''}
+              ${traitDesc ? `<div style="font-size:11px; color:#334155; margin-top:2px; line-height:1.3;">${escapePokeHtml(traitDesc)}</div>` : ''}
             </div>
 
-            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
-              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Persönliche Eigenart</div>
-              <div style="font-size:12px; font-weight:700; color:${INK}; line-height:1.35;">${escapePokeHtml(profile?.personalQuirk || '')}</div>
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:7px 9px;">
+              <div style="font-size:10px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Persönliche Eigenart</div>
+              <div style="font-size:11.5px; font-weight:700; color:${INK}; line-height:1.32;">${escapePokeHtml(profile?.personalQuirk || '')}</div>
             </div>
 
-            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
-              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Liebt / Mag gar nicht</div>
-              <div style="font-size:11.5px; color:#15803d; font-weight:800; line-height:1.35;">❤️ ${escapePokeHtml(profile?.favoriteSnack || '')}</div>
-              <div style="font-size:11.5px; color:#b91c1c; font-weight:800; line-height:1.35; margin-top:2px;">🚫 ${escapePokeHtml(profile?.petPeeve || '')}</div>
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:7px 9px;">
+              <div style="font-size:10px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Liebt / Mag gar nicht</div>
+              <div style="font-size:11px; color:#15803d; font-weight:800; line-height:1.32;">❤️ ${escapePokeHtml(profile?.favoriteSnack || '')}</div>
+              <div style="font-size:11px; color:#b91c1c; font-weight:800; line-height:1.32; margin-top:2px;">🚫 ${escapePokeHtml(profile?.petPeeve || '')}</div>
             </div>
 
-            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:8px 10px;">
-              <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Dynamik mit Tobi &amp; Anni</div>
-              <div style="font-size:12px; font-weight:700; color:${INK}; line-height:1.35;">${escapePokeHtml(profile?.coupleBond || '')}</div>
+            <div style="border:2px solid ${INK}; border-radius:10px; background:#f8fafc; padding:7px 9px;">
+              <div style="font-size:10px; font-weight:900; text-transform:uppercase; color:#475569; margin-bottom:2px;">Dynamik mit Tobi &amp; Anni</div>
+              <div style="font-size:11.5px; font-weight:700; color:${INK}; line-height:1.32;">${escapePokeHtml(profile?.coupleBond || '')}</div>
             </div>
           </div>
 
-          <div style="border:2px solid ${INK}; border-radius:10px; background:#fffbeb; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
-            <div style="font-size:10.5px; font-weight:900; text-transform:uppercase; color:#92400e;">Pokédex-Eintrag (${escapePokeHtml(p.name)})</div>
-            <div style="font-size:12px; color:#334155; font-style:italic; line-height:1.4;">${escapePokeHtml(speciesLore)}</div>
-            <div style="font-size:12.5px; color:${INK}; font-weight:700; line-height:1.45; border-top:1.5px dashed rgba(9,13,22,0.22); padding-top:5px;">${escapePokeHtml(profile?.pokedexBio || '')}</div>
+          <div style="border:2px solid ${INK}; border-radius:10px; background:#fffbeb; padding:8px 10px; display:flex; flex-direction:column; gap:4px;">
+            <div style="font-size:10px; font-weight:900; text-transform:uppercase; color:#92400e;">Pokédex-Eintrag (${escapePokeHtml(p.name)})</div>
+            <div style="font-size:11.5px; color:#334155; font-style:italic; line-height:1.38;">${escapePokeHtml(speciesLore)}</div>
+            <div style="font-size:12px; color:${INK}; font-weight:700; line-height:1.42; border-top:1.5px dashed rgba(9,13,22,0.22); padding-top:4px;">${escapePokeHtml(profile?.pokedexBio || '')}</div>
           </div>
         </div>
       </div>
@@ -3879,10 +3935,50 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
 
     body.innerHTML = `
       <style>
+        .plf-pokebox-layout {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          flex-shrink: 0;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .plf-pokebox-left,
+        .plf-pokebox-right {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          min-width: 0;
+          flex-shrink: 0;
+        }
         .plf-pokedex-grid {
           display: grid;
           grid-template-columns: repeat(7, minmax(0, 1fr));
           gap: 6px;
+        }
+        .plf-dossier-traits-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+          gap: 7px;
+        }
+        @media (min-width: 860px) {
+          .plf-pokebox-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.18fr) minmax(355px, 1fr);
+            gap: 12px;
+            align-items: start;
+          }
+          .plf-pokedex-grid {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+          }
+          .plf-dossier-traits-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (min-width: 1120px) {
+          .plf-pokedex-grid {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+          }
         }
         @media (max-width: 760px) {
           .plf-pokedex-grid {
@@ -3890,19 +3986,25 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
           }
         }
       </style>
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+      <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
         <div style="font-weight:900; font-size:13px;">🎒 Inventar: 🔴 ${player.pokeballs.pokeball} Pokébälle · 🔵 ${player.pokeballs.superball} Superbälle</div>
         <div style="font-weight:900; font-size:12.5px; background:#fde047; border:2px solid ${INK}; border-radius:999px; padding:2px 10px;">Pokédex: ${player.pokemonBox.length} / ${POKEMON_ORDER.length} gefangen</div>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        ${teamSlotsHtml}
+      ${statusMsg ? `<div style="flex-shrink:0; font-size:12px; font-weight:900; padding:5px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${escapePokeHtml(statusMsg)}</div>` : ''}
+      <div class="plf-pokebox-layout">
+        <div class="plf-pokebox-left">
+          <div style="flex-shrink:0; display:flex; gap:8px; flex-wrap:wrap;">
+            ${teamSlotsHtml}
+          </div>
+          <div class="plf-pokedex-grid" style="flex-shrink:0;">
+            ${gridHtml}
+          </div>
+        </div>
+        <div class="plf-pokebox-right">
+          ${buildDossierHtml(selectedDexId)}
+        </div>
       </div>
-      ${statusMsg ? `<div style="font-size:12px; font-weight:900; padding:5px 10px; border:2px solid ${INK}; border-radius:9px; background:#ffffff; color:${statusTone};">${escapePokeHtml(statusMsg)}</div>` : ''}
-      <div class="plf-pokedex-grid" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px;">
-        ${gridHtml}
-      </div>
-      ${buildDossierHtml(selectedDexId)}
-      <div style="display:flex; align-items:center; justify-content:flex-end; margin-top:2px;">
+      <div style="flex-shrink:0; display:flex; align-items:center; justify-content:flex-end; margin-top:2px;">
         <button type="button" id="pokebox-close-btn" data-plf-finish-exit="1" style="padding:7px 16px; font-weight:900; font-size:13px; border:2.5px solid ${INK}; border-radius:10px; background:#22c55e; color:${INK}; box-shadow:3px 3px 0 ${INK}; cursor:pointer;">🚪 Schließen [ESC]</button>
       </div>
     `;
@@ -3971,6 +4073,17 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
     if (e.key === 'Escape' || e.key === 'Backspace') {
       e.preventDefault();
       closeModal();
+      return;
+    }
+    if (e.key === 'PageDown' || e.key === 'PageUp') {
+      e.preventDefault();
+      const scrollStep = (e.key === 'PageDown' ? 1 : -1) * Math.max(220, Math.round((body.clientHeight || 400) * 0.72));
+      const scroller = body.scrollHeight > body.clientHeight + 2 ? body : (modalCard || body);
+      if (typeof scroller.scrollBy === 'function') {
+        scroller.scrollBy({ top: scrollStep, behavior: 'smooth' });
+      } else {
+        scroller.scrollTop += scrollStep;
+      }
       return;
     }
     if (e.key === 'ArrowRight' || k === 'd') {

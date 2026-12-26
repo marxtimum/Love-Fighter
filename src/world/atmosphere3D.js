@@ -7,8 +7,8 @@ import * as THREE from 'three';
 
 const WORLD_W = 380;
 const WORLD_H = 240;
-const SHADOW_HALF_EXTENT = 58;
-const SHADOW_MAP_SIZE = 1024;
+const SHADOW_HALF_EXTENT = 52;
+const SHADOW_MAP_SIZE = 2048;
 const SUN_DISTANCE = 140;
 
 const SUN_DIR = new THREE.Vector3(0.54, 0.56, 0.42).normalize();
@@ -280,12 +280,12 @@ function buildPalworldHorizonHills() {
 export function buildAtmosphere3D(scene, renderer) {
   if (renderer?.shadowMap) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   // Airy Palworld daylight horizon haze
   scene.background = new THREE.Color(0x8fd2fa);
-  scene.fog = new THREE.Fog(0xdcf0ff, 145, 390);
+  scene.fog = new THREE.Fog(0xdcf0ff, 150, 410);
 
   // 1. Sky Dome
   const skyGeo = new THREE.SphereGeometry(520, 32, 20);
@@ -305,19 +305,20 @@ export function buildAtmosphere3D(scene, renderer) {
   const horizon = buildPalworldHorizonHills();
   scene.add(horizon.horizonGroup);
 
-  // 4. Warm Daylight Sun with texel-snapped soft shadows
-  const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.92);
+  // 4. Warm Daylight Sun with texel-snapped 2048px PCFSoft shadows
+  const sunLight = new THREE.DirectionalLight(0xfff7e2, 2.02);
   sunLight.name = 'PalworldSunLight';
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  sunLight.shadow.radius = 2.6;
   sunLight.shadow.camera.near = 20;
   sunLight.shadow.camera.far = 290;
   sunLight.shadow.camera.left = -SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.right = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.top = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.bottom = -SHADOW_HALF_EXTENT;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.04;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.03;
 
   const initTarget = new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   sunLight.target.position.copy(initTarget);

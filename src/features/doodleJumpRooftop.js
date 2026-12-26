@@ -1052,7 +1052,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
     container.innerHTML = '';
     const shell = mountComicStageShell(container, {
       title: LOVE_FIGHTER_TITLE,
-      subtitle: `München · Bleriotstraße · ${player.label} klettert zur Rooftop-Date-Lounge`,
+      subtitle: `München · Bleriotstr. 45 (Kuschelheim) · ${player.label} klettert zur Rooftop-Date-Lounge`,
       badges: buildBadges(),
       controlsHint: 'A / D oder ◀ / ▶ (bzw. Maus) · LEERTASTE / Klick: Rose werfen · Champagner-Jetpack & Herz-Feder = +280 m!',
       accent: '#f472b6',
@@ -2209,7 +2209,7 @@ export function launchDoodleJumpRooftop(container, options, deps, onFinish) {
         syncBadges();
 
         if (maxHeight >= GOAL_ALTITUDE) {
-          finish(true, `Rooftop Bleriotstraße erreicht (${GOAL_ALTITUDE} m, ${roses} 🌹)!`);
+          finish(true, `Bleriotstr. 45 (Kuschelheim) erreicht (${GOAL_ALTITUDE} m, ${roses} 🌹)!`);
         } else if (player.y - cameraY > CH + 64) {
           finish(false, `Bei ${maxHeight} m abgestürzt – knapp an der Dachterrasse vorbei!`);
         }
