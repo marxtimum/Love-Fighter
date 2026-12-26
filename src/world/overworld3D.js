@@ -1,13 +1,12 @@
-// Project Love Fighter v3.2.0 — GTA-San-Andreas × Neo-Retro Pop-Art 3D Overworld Engine
-// - Sharp 3D asphalt roads, beveled concrete sidewalks & ornate stone Isar bridges (roadNetwork3D.js)
-// - Recessed 3D emerald river & turquoise ocean with animated GLSL waves & foam (water3D.js)
-// - Unified prop layout synced with 2D-Klassik (worldPropsLayout.js)
-// - Instanced wind-swaying 3D grass tufts, willows, palms, utility poles + wires & cliffs (foliage3D.js, streetProps3D.js)
-// - Golden-afternoon sky dome, drifting cel clouds & texel-snapped PCFSoftShadowMap sun (atmosphere3D.js)
-// - Option D Hybrid 3D Models:
-//     * Blender 4.0 hard-surface ford_mustang.glb & vw_eos.glb (spinning/steering Wheel_FL/FR/RL/RR)
-//     * Tripo3D V3.2 outline-free rigged heroes (muscular Tobi, shorter-bob Anni: idle/walk/run)
-// - Articulated stylized 3D pedestrians & roaming street gangs (npcCharacters3D.js)
+// Project Love Fighter v3.3.0 — Palworld Stylized 3D Overworld Engine
+// - Smooth painterly blue-slate roads, cream limestone sidewalks & stone Isar bridges (roadNetwork3D.js)
+// - Recessed 3D emerald river & undulating turquoise ocean with 3D vertex waves & shoreline foam (water3D.js)
+// - Continuous 3D rolling green hills & snow-tipped Bavarian Alps horizon ring + golden daylight (atmosphere3D.js)
+// - Living Towns: 20 real 3D .glb buildings/houses, 16 Quaternius 3D nature assets, fountains, cafés, markets, boats & seagulls (livingTowns3D.js)
+// - Wind-swaying 3D grass tufts, flowering bushes, willows, palms & street props (foliage3D.js, streetProps3D.js)
+// - All 19 Vehicles as real 3D .glb models with spinning & steering Wheel_FL/FR/RL/RR (ford_mustang, vw_eos + 17 fleet cars)
+// - All 9 Human Character Archetypes (Tobi, Anni + 7 NPCs/Street Gangs) as outline-free rigged & animated Palworld 3D .glb rigs
+// - Walk-only smooth on-foot locomotion, actively walking wild 3D Pokémon, and full 360° 3D camera rotation + camera-relative controls
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -22,18 +21,18 @@ import { buildFoliage3D } from './foliage3D.js';
 import { buildStreetProps3D } from './streetProps3D.js';
 import { buildAtmosphere3D } from './atmosphere3D.js';
 import { createStylizedNpc3D } from './npcCharacters3D.js';
+import { buildLivingTowns3D } from './livingTowns3D.js';
 import {
   createPopArtFacadeTextures,
   createLandmark3D,
   createCityIconicExtras3D,
-  createResidentialHouse3D,
   createCompactBadgeSprite,
 } from './cityArchitecture3D.js';
 
 const TILE_SIZE = 10;
 const WORLD_W = MAP_DIMENSIONS.width * TILE_SIZE;
 const WORLD_H = MAP_DIMENSIONS.height * TILE_SIZE;
-const INK_HEX = 0x090d16;
+const SHADOW_HEX = 0x1e293b;
 
 export const CAMERA_MODES = ['tilt3d', 'chase3d', 'top3d', 'classic2d'];
 
@@ -44,12 +43,126 @@ export const CAMERA_MODE_META = {
   classic2d: { label: '🎨 2D-Klassik [B]', short: '2D-Pop-Art' },
 };
 
-const CAR_MODEL_CONFIGS = {
-  ford_mustang: { url: './assets/models/ford_mustang.glb', targetLength: 4.15 },
-  vw_eos: { url: './assets/models/vw_eos.glb', targetLength: 3.92 },
+// All 19 playable, traffic & special vehicles as real 3D .glb models (+X forward, y=0 grounded, Wheel_FL/FR/RL/RR)
+export const CAR_MODEL_CONFIGS = {
+  ford_mustang: {
+    url: './assets/models/ford_mustang.glb',
+    targetLength: 4.78,
+    label: 'Ford Mustang Shelby GT',
+    subtitle: 'Jet-Black S550 Fastback · Rote Splitter-Lippe · „URLAUB“-Decal · 10-Speichen-Felgen',
+  },
+  vw_eos: {
+    url: './assets/models/vw_eos.glb',
+    targetLength: 4.42,
+    label: 'VW Eos Cabrio',
+    subtitle: 'Eisblau-Metallic Open-Top Cabrio · Gelbes Strandhandtuch · Chrom-Grill',
+  },
+  opel_corsa_b: {
+    url: './assets/models/cars/opel_corsa_b.glb',
+    targetLength: 4.05,
+    label: 'Opel Corsa B',
+    subtitle: 'Kompakter 90s City-Flitzer (3D GLB)',
+  },
+  vw_golf_3: {
+    url: './assets/models/cars/vw_golf_3.glb',
+    targetLength: 4.22,
+    label: 'VW Golf III',
+    subtitle: 'Klassischer Hatchback (3D GLB)',
+  },
+  fiat_panda: {
+    url: './assets/models/cars/fiat_panda.glb',
+    targetLength: 3.88,
+    label: 'Fiat Panda 1000',
+    subtitle: 'Kantiger Kult-Kleinwagen (3D GLB)',
+  },
+  mazda_mx5: {
+    url: './assets/models/cars/mazda_mx5.glb',
+    targetLength: 4.16,
+    label: 'Mazda MX-5 Roadster',
+    subtitle: 'Offener Sport-Roadster (3D GLB)',
+  },
+  jaguar_xe: {
+    url: './assets/models/cars/jaguar_xe.glb',
+    targetLength: 4.68,
+    label: 'Jaguar XE',
+    subtitle: 'Britische Sport-Limousine (3D GLB)',
+  },
+  bmw_e36: {
+    url: './assets/models/cars/bmw_e36.glb',
+    targetLength: 4.52,
+    label: 'BMW 3er E36 Coupé',
+    subtitle: 'Münchner Kult-Coupé (3D GLB)',
+  },
+  dodge_challenger: {
+    url: './assets/models/cars/dodge_challenger.glb',
+    targetLength: 4.86,
+    label: 'Dodge Challenger R/T',
+    subtitle: 'Breites US-Muscle-Car (3D GLB)',
+  },
+  porsche_911: {
+    url: './assets/models/cars/porsche_911.glb',
+    targetLength: 4.48,
+    label: 'Porsche 911 Carrera',
+    subtitle: 'Sportwagen-Ikone mit Heckspoiler (3D GLB)',
+  },
+  lotus_esprit_v8: {
+    url: './assets/models/cars/lotus_esprit_v8.glb',
+    targetLength: 4.52,
+    label: 'Lotus Esprit V8',
+    subtitle: 'Keilförmiger V8-Supersportler (3D GLB)',
+  },
+  audi_etron_gt_rs: {
+    url: './assets/models/cars/audi_etron_gt_rs.glb',
+    targetLength: 4.88,
+    label: 'Audi e-tron GT RS',
+    subtitle: 'Elektro-Gran-Turismo (3D GLB)',
+  },
+  jaguar_ftype: {
+    url: './assets/models/cars/jaguar_ftype.glb',
+    targetLength: 4.56,
+    label: 'Jaguar F-Type R',
+    subtitle: 'Flaches Performance-Coupé (3D GLB)',
+  },
+  ferrari_testarossa: {
+    url: './assets/models/cars/ferrari_testarossa.glb',
+    targetLength: 4.66,
+    label: 'Ferrari Testarossa',
+    subtitle: '80s Miami-Supercar in Rosso Corsa (3D GLB)',
+  },
+  lamborghini_diablo: {
+    url: './assets/models/cars/lamborghini_diablo.glb',
+    targetLength: 4.68,
+    label: 'Lamborghini Diablo VT',
+    subtitle: 'V12-Keil-Supersportwagen (3D GLB)',
+  },
+  ferrari_f40: {
+    url: './assets/models/cars/ferrari_f40.glb',
+    targetLength: 4.62,
+    label: 'Ferrari F40',
+    subtitle: 'Legende mit Hochheck-Flügel (3D GLB)',
+  },
+  police: {
+    url: './assets/models/cars/police.glb',
+    targetLength: 4.72,
+    label: 'Polizei-Streifenwagen',
+    subtitle: 'Einsatzfahrzeug mit Blaulicht-Balken (3D GLB)',
+  },
+  go_kart: {
+    url: './assets/models/cars/go_kart.glb',
+    targetLength: 2.38,
+    label: 'Renn-Go-Kart',
+    subtitle: 'Wendiges Rohrrahmen-Kart (3D GLB)',
+  },
+  fahrrad: {
+    url: './assets/models/cars/fahrrad.glb',
+    targetLength: 1.84,
+    label: 'Münchner City-Bike',
+    subtitle: '3D-Stadtrad mit rotierenden Speichenrädern (3D GLB)',
+  },
 };
 
-const HERO_MODEL_CONFIGS = {
+// True 1:1 human meter heights preserving Tobi : Anni proportion (~1.84 m vs ~1.76 m) relative to 4.4–4.9 m cars & 2.35 m doors
+export const HERO_MODEL_CONFIGS = {
   tobi: {
     baseUrl: './assets/models/tobi_idle.glb',
     staticFallback: './assets/models/tobi.glb',
@@ -58,13 +171,11 @@ const HERO_MODEL_CONFIGS = {
       walk: './assets/models/tobi_walk.glb',
       run: './assets/models/tobi_run.glb',
     },
-    label: 'Tobi (3D V3.2 Animiert)',
-    subtitle: 'Muskulös · Schnauzer · Unterarm- & Handrücken-Tattoo · Idle / Walk / Run',
+    label: 'Tobi (3D V3.3 Palworld)',
+    subtitle: 'Athletisch-muskulös · Schnauzer · Fade-Undercut · Unterarm- & Handrücken-Tattoo',
     accent: '#f59e0b',
-    targetHeight: 2.38,
-    // V3.2 Tripo3D rig faces pure +X (0.000 rad); measureSkeletonYawToPlusX averages both feet
+    targetHeight: 1.84,
     forwardOffsetY: 0,
-    outlineThickness: 0.011,
   },
   anni: {
     baseUrl: './assets/models/anni_idle.glb',
@@ -74,35 +185,135 @@ const HERO_MODEL_CONFIGS = {
       walk: './assets/models/anni_walk.glb',
       run: './assets/models/anni_run.glb',
     },
-    label: 'Anni (3D V3.2 Animiert)',
-    subtitle: 'Kurzer Bob · Pink-Cap · Sport-BH & Cargo-Jeansrock (1,75 m / 58 kg)',
+    label: 'Anni (3D V3.3 Palworld)',
+    subtitle: 'Schulterlanger Bob · Pink-Cap · Schwarzer Sport-BH & Cargo-Jeansrock',
     accent: '#ec4899',
-    targetHeight: 2.26,
-    // V3.2 Tripo3D rig faces pure +X (0.000 rad); measureSkeletonYawToPlusX averages both feet
+    targetHeight: 1.76,
     forwardOffsetY: 0,
-    outlineThickness: 0.010,
   },
 };
 
+export const NPC_MODEL_CONFIGS = {
+  npc_trump: {
+    baseUrl: './assets/models/npcs/npc_trump_idle.glb',
+    staticFallback: './assets/models/npcs/npc_trump_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_trump_idle.glb',
+      walk: './assets/models/npcs/npc_trump_walk.glb',
+    },
+    label: 'Donald Trump (3D V3.3 Palworld)',
+    subtitle: 'Blonde Tolle · Navy-Anzug & lange rote Krawatte · Geriggt (Idle / Walk)',
+    accent: '#f97316',
+    targetHeight: 1.86,
+    forwardOffsetY: 0,
+  },
+  npc_polizei: {
+    baseUrl: './assets/models/npcs/npc_polizei_idle.glb',
+    staticFallback: './assets/models/npcs/npc_polizei_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_polizei_idle.glb',
+      walk: './assets/models/npcs/npc_polizei_walk.glb',
+    },
+    label: 'Münchner Polizist (3D V3.3 Palworld)',
+    subtitle: 'Dienstmütze · Taktische Polizei-Weste · Geriggt (Idle / Walk)',
+    accent: '#38bdf8',
+    targetHeight: 1.82,
+    forwardOffsetY: 0,
+  },
+  npc_oma: {
+    baseUrl: './assets/models/npcs/npc_oma_idle.glb',
+    staticFallback: './assets/models/npcs/npc_oma_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_oma_idle.glb',
+      walk: './assets/models/npcs/npc_oma_walk.glb',
+    },
+    label: 'Wütende Spielplatz-Oma (3D V3.3 Palworld)',
+    subtitle: 'Silberner Dutt · Brille · Flieder-Strickjacke & Handtasche · Geriggt (Idle / Walk)',
+    accent: '#c084fc',
+    targetHeight: 1.66,
+    forwardOffsetY: 0,
+  },
+  npc_bloods: {
+    baseUrl: './assets/models/npcs/npc_bloods_idle.glb',
+    staticFallback: './assets/models/npcs/npc_bloods_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_bloods_idle.glb',
+      walk: './assets/models/npcs/npc_bloods_walk.glb',
+    },
+    label: 'Bloods Street-Brawler (3D V3.3 Palworld)',
+    subtitle: 'Rotes Bandana · Varsity-Jacke & Goldkette · Geriggt (Idle / Walk)',
+    accent: '#ef4444',
+    targetHeight: 1.83,
+    forwardOffsetY: 0,
+  },
+  npc_afd: {
+    baseUrl: './assets/models/npcs/npc_afd_idle.glb',
+    staticFallback: './assets/models/npcs/npc_afd_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_afd_idle.glb',
+      walk: './assets/models/npcs/npc_afd_walk.glb',
+    },
+    label: 'Wutbürger-Trupp (3D V3.3 Palworld)',
+    subtitle: 'Hellblaues Sakko · Rot-Weißes Megafon · Geriggt (Idle / Walk)',
+    accent: '#0284c7',
+    targetHeight: 1.79,
+    forwardOffsetY: 0,
+  },
+  npc_skinhead: {
+    baseUrl: './assets/models/npcs/npc_skinhead_idle.glb',
+    staticFallback: './assets/models/npcs/npc_skinhead_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_skinhead_idle.glb',
+      walk: './assets/models/npcs/npc_skinhead_walk.glb',
+    },
+    label: 'Glatzen-Rowdy (3D V3.3 Palworld)',
+    subtitle: 'Olivgrüne Bomberjacke · Schwere Stiefel · Geriggt (Idle / Walk)',
+    accent: '#b45309',
+    targetHeight: 1.84,
+    forwardOffsetY: 0,
+  },
+  npc_citizen: {
+    baseUrl: './assets/models/npcs/npc_citizen_idle.glb',
+    staticFallback: './assets/models/npcs/npc_citizen_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_citizen_idle.glb',
+      walk: './assets/models/npcs/npc_citizen_walk.glb',
+    },
+    label: 'Stadt-Passant (3D V3.3 Palworld)',
+    subtitle: 'Freundlicher Fußgänger im Palworld-Look · Geriggt (Idle / Walk)',
+    accent: '#10b981',
+    targetHeight: 1.77,
+    forwardOffsetY: 0,
+  },
+};
+
+const ALL_CHARACTER_CONFIGS = {
+  ...HERO_MODEL_CONFIGS,
+  ...NPC_MODEL_CONFIGS,
+};
+
 const SHOWCASE_ITEMS = {
-  tobi: { kind: 'hero', key: 'tobi', label: 'Tobi (3D V3.2)', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
-  anni: { kind: 'hero', key: 'anni', label: 'Anni (3D V3.2)', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
+  tobi: { kind: 'hero', key: 'tobi', label: 'Tobi (3D)', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
+  anni: { kind: 'hero', key: 'anni', label: 'Anni (3D)', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
   ford_mustang: {
     kind: 'car',
     key: 'ford_mustang',
-    label: 'Ford Mustang GT (Blender)',
-    subtitle: 'Blender 4.0 Hard-Surface Fastback · Amber-Stripes, Quad-Exhaust & 10-Speichen-Felgen',
+    label: 'Ford Mustang GT',
+    subtitle: CAR_MODEL_CONFIGS.ford_mustang.subtitle,
     accent: '#38bdf8',
-    spec: { bodyColor: '#111827', accentColor: '#f59e0b' },
+    spec: { bodyColor: '#111827', accentColor: '#dc2626' },
   },
   vw_eos: {
     kind: 'car',
     key: 'vw_eos',
-    label: 'VW Eos Cabrio (Blender)',
-    subtitle: 'Blender 4.0 Open-Top Cabrio · Chrom-A-Säulen, Tan-Leder & Rosa Schaltknauf',
+    label: 'VW Eos Cabrio',
+    subtitle: CAR_MODEL_CONFIGS.vw_eos.subtitle,
     accent: '#a78bfa',
-    spec: { bodyColor: '#6f88a3', accentColor: '#ec4899' },
+    spec: { bodyColor: '#6f88a3', accentColor: '#facc15' },
   },
+  npc_trump: { kind: 'hero', key: 'npc_trump', label: 'Donald Trump (3D)', subtitle: NPC_MODEL_CONFIGS.npc_trump.subtitle, accent: '#f97316' },
+  npc_polizei: { kind: 'hero', key: 'npc_polizei', label: 'Polizei (3D)', subtitle: NPC_MODEL_CONFIGS.npc_polizei.subtitle, accent: '#38bdf8' },
+  npc_oma: { kind: 'hero', key: 'npc_oma', label: 'Oma (3D)', subtitle: NPC_MODEL_CONFIGS.npc_oma.subtitle, accent: '#c084fc' },
 };
 
 const POKEMON_BIOME_RING = {
@@ -114,13 +325,13 @@ const POKEMON_BIOME_RING = {
   park: 0x4ade80,
 };
 
-function createToonGradientTexture() {
-  // Smooth warm 4-band GTA/Pop-Art cel ramp (prevents harsh muddy shadows on skin!)
+export function createToonGradientTexture() {
+  // Bright, airy 4-band Palworld daylight ramp (soft lavender-sky shadow floor, zero muddy darks)
   const data = new Uint8Array([
-    146, 146, 158, 255,
-    188, 188, 198, 255,
-    226, 226, 232, 255,
-    255, 255, 255, 255,
+    194, 202, 222, 255,
+    222, 226, 238, 255,
+    244, 245, 250, 255,
+    255, 253, 248, 255,
   ]);
   const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.LinearFilter;
@@ -130,10 +341,14 @@ function createToonGradientTexture() {
   return tex;
 }
 
+const enhancedTexCache = new WeakMap();
+
 /**
- * Clean vibrance & gentle warm brightness lift (NO harsh levels=7 RGB rounding / skin blotches!).
+ * Gentle Palworld vibrance & warm brightness polish (preserves crisp painted eyes, skin gradients & fabric details).
  */
-function enhanceTextureToCleanPopArt(srcTex) {
+function enhanceTextureToPalworld(srcTex) {
+  if (!srcTex) return srcTex;
+  if (enhancedTexCache.has(srcTex)) return enhancedTexCache.get(srcTex);
   try {
     const img = srcTex?.image;
     if (!img || typeof document === 'undefined') return srcTex;
@@ -154,13 +369,12 @@ function enhanceTextureToCleanPopArt(srcTex) {
       let g = d[i + 1] / 255;
       let b = d[i + 2] / 255;
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const sat = 1.18;
+      const sat = 1.14;
       r = Math.max(0, Math.min(1, lum + (r - lum) * sat));
       g = Math.max(0, Math.min(1, lum + (g - lum) * sat));
       b = Math.max(0, Math.min(1, lum + (b - lum) * sat));
-      // Gentle bright sRGB lift
-      r = Math.pow(r, 0.96);
-      g = Math.pow(g, 0.96);
+      r = Math.pow(r, 0.94);
+      g = Math.pow(g, 0.95);
       b = Math.pow(b, 0.96);
       d[i] = Math.round(r * 255);
       d[i + 1] = Math.round(g * 255);
@@ -175,6 +389,7 @@ function enhanceTextureToCleanPopArt(srcTex) {
     out.wrapT = srcTex.wrapT;
     out.anisotropy = 4;
     out.needsUpdate = true;
+    enhancedTexCache.set(srcTex, out);
     return out;
   } catch {
     return srcTex;
@@ -182,74 +397,47 @@ function enhanceTextureToCleanPopArt(srcTex) {
 }
 
 /**
- * Creates a crisp inverted-hull comic ink outline material compatible with SkinnedMesh bones.
+ * Palworld Stylized 3D Character Shader:
+ * - ZERO THREE.BackSide black inverted-hull meshes (completely eliminates black eye-socket & upper-lip artifacts!)
+ * - Disables self-shadow acne (`receiveShadow = false`) while keeping crisp ground shadows (`castShadow = true`)
+ * - Combines soft matte 3D surface shading with a warm self-illuminated albedo floor so faces stay bright & crystal-clear
  */
-function createInvertedHullOutlineMaterial(thickness = 0.025) {
-  const mat = new THREE.MeshBasicMaterial({
-    color: INK_HEX,
-    side: THREE.BackSide,
-  });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uOutlineThickness = { value: thickness };
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      '#include <common>\nuniform float uOutlineThickness;'
-    );
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uOutlineThickness;'
-    );
-  };
-  mat.customProgramCacheKey = () => `plf_ink_hull_${thickness.toFixed(4)}`;
-  return mat;
-}
-
-/**
- * Converts a loaded hero GLTF scene into clean vibrant cel-shaded Pop-Art MeshToonMaterial + subtle comic ink hull.
- */
-function stylizeHeroRigAsPopArt(root, gradientMap, outlineThickness = 0.011) {
-  const outlineMat = createInvertedHullOutlineMaterial(outlineThickness);
-  const hullPairs = [];
-
+export function applyPalworldCharacterShader(root, tintHex = null) {
+  const tintColor = tintHex ? new THREE.Color(tintHex) : null;
   root.traverse((obj) => {
-    if (!obj.isMesh || obj.userData?.isInkHull) return;
+    if (obj.userData?.isInkHull) {
+      obj.visible = false;
+      return;
+    }
+    if (!obj.isMesh) return;
+
+    if (obj.geometry && !obj.geometry.attributes.normal) {
+      obj.geometry.computeVertexNormals();
+    }
+
     obj.castShadow = true;
-    obj.receiveShadow = true;
+    obj.receiveShadow = false;
 
     const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
     const rawTex = srcMat?.map || null;
-    const popTex = rawTex ? enhanceTextureToCleanPopArt(rawTex) : null;
-    if (popTex) popTex.colorSpace = THREE.SRGBColorSpace;
+    const palTex = rawTex ? enhanceTextureToPalworld(rawTex) : null;
+    if (palTex) palTex.colorSpace = THREE.SRGBColorSpace;
 
-    obj.material = new THREE.MeshToonMaterial({
-      color: popTex ? 0xffffff : (srcMat?.color?.clone?.() || new THREE.Color(0xf8fafc)),
-      map: popTex || undefined,
-      gradientMap,
+    const baseCol = palTex
+      ? new THREE.Color(0x9ca6b8)
+      : (srcMat?.color?.clone?.() || new THREE.Color(0xf8fafc));
+    if (tintColor && !palTex) baseCol.lerp(tintColor, 0.35);
+
+    obj.material = new THREE.MeshStandardMaterial({
+      color: baseCol,
+      map: palTex || undefined,
+      emissive: palTex ? new THREE.Color(0xfffcf5) : baseCol.clone().multiplyScalar(0.32),
+      emissiveMap: palTex || undefined,
+      emissiveIntensity: palTex ? 0.54 : 1.0,
+      roughness: 0.88,
+      metalness: 0.02,
     });
-
-    hullPairs.push(obj);
   });
-
-  for (const mesh of hullPairs) {
-    try {
-      let hull;
-      if (mesh.isSkinnedMesh && mesh.skeleton) {
-        hull = new THREE.SkinnedMesh(mesh.geometry, outlineMat);
-        hull.bind(mesh.skeleton, mesh.bindMatrix);
-      } else {
-        hull = new THREE.Mesh(mesh.geometry, outlineMat);
-      }
-      hull.position.copy(mesh.position);
-      hull.quaternion.copy(mesh.quaternion);
-      hull.scale.copy(mesh.scale);
-      hull.frustumCulled = false;
-      hull.userData.isInkHull = true;
-      hull.renderOrder = -1;
-      mesh.parent?.add(hull);
-    } catch {
-      // Ignore outline failure on degenerate geometries
-    }
-  }
 }
 
 /**
@@ -286,8 +474,6 @@ function measureSkeletonYawToPlusX(root, fallbackYaw = 0) {
     const fx = samples.reduce((s, v) => s + v[0], 0) / samples.length;
     const fz = samples.reduce((s, v) => s + v[1], 0) / samples.length;
     if (Math.hypot(fx, fz) < 0.005) return fallbackYaw;
-    // Rotation around Y by +theta transforms (x, z) -> (x*cos + z*sin, -x*sin + z*cos).
-    // Setting -fx*sin + fz*cos = 0 yields theta = atan2(fz, fx).
     return Math.atan2(fz, fx);
   } catch {
     return fallbackYaw;
@@ -298,11 +484,11 @@ const heroBundlePromiseCache = new Map();
 const carBundlePromiseCache = new Map();
 
 /**
- * Loads a Blender 4.0 sculpted car GLB and prepares it for instant cloning with spinning/steering wheels.
+ * Loads any 3D vehicle GLB (Mustang, Eos, or any of the 17 fleet vehicles) for cloning with spinning/steering wheels.
  */
-function loadBlenderCarBundle(loader, carId) {
+export function loadBlenderCarBundle(loader, carId) {
   const cfg = CAR_MODEL_CONFIGS[carId];
-  if (!cfg) return Promise.reject(new Error(`Unknown Blender car ${carId}`));
+  if (!cfg) return Promise.reject(new Error(`Unknown 3D car ${carId}`));
   if (carBundlePromiseCache.has(carId)) return carBundlePromiseCache.get(carId);
   const p = new Promise((resolve, reject) => {
     loader.load(
@@ -319,37 +505,49 @@ function loadBlenderCarBundle(loader, carId) {
   return p;
 }
 
-function instantiateBlenderCar(bundle, { withHeadlights = true } = {}) {
-  const { baseScene, cfg } = bundle;
+export function instantiateBlenderCar(bundle, { withHeadlights = true } = {}) {
+  const { baseScene, cfg, carId } = bundle;
   const wrapper = new THREE.Group();
   const root = baseScene.clone(true);
 
   root.traverse((obj) => {
     if (!obj.isMesh) return;
+    if (obj.geometry && !obj.geometry.attributes.normal) {
+      obj.geometry.computeVertexNormals();
+    }
     obj.castShadow = true;
     obj.receiveShadow = true;
-    // Keep sleek metallic PBR car materials crisp & glossy under golden-afternoon lighting!
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     mats.forEach((m) => {
-      if (m && m.isMeshStandardMaterial) {
-        m.envMapIntensity = 1.15;
+      if (!m) return;
+      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+      if (m.isMeshStandardMaterial) {
+        m.envMapIntensity = 1.2;
       }
     });
   });
 
-  // Scale uniformly to exact world length & sit tires precisely at y = 0
   root.updateMatrixWorld(true);
   const box0 = new THREE.Box3().setFromObject(root);
   const size0 = new THREE.Vector3();
   const center0 = new THREE.Vector3();
   box0.getSize(size0);
   box0.getCenter(center0);
-  const scale = cfg.targetLength / Math.max(0.5, size0.x);
+  const scale = cfg.targetLength / Math.max(0.4, size0.x);
   root.scale.setScalar(scale);
   root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
   wrapper.add(root);
 
-  // Bind named wheel axle nodes (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) for real spin & front steer!
+  // Soft ground ambient contact shadow beneath vehicle chassis
+  const isSmall = carId === 'fahrrad' || carId === 'go_kart';
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(cfg.targetLength * 0.92, isSmall ? (carId === 'fahrrad' ? 0.55 : 1.35) : 1.92).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: SHADOW_HEX, transparent: true, opacity: 0.24, depthWrite: false })
+  );
+  contactShadow.position.y = 0.03;
+  wrapper.add(contactShadow);
+
+  // Bind named wheel axle nodes (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) for real spin & front steer
   const wheels = [];
   for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
     const node = root.getObjectByName(wName);
@@ -368,19 +566,20 @@ function instantiateBlenderCar(bundle, { withHeadlights = true } = {}) {
   }
 
   let headlightGroup = null;
-  if (withHeadlights) {
+  if (withHeadlights && carId !== 'fahrrad') {
     headlightGroup = new THREE.Group();
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.13,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    for (const side of [-0.55, 0.55]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.6, 12, 1, true), beamMat);
+    const spread = isSmall ? 0.35 : 0.62;
+    for (const side of [-spread, spread]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.5, 12, 1, true), beamMat);
       cone.rotation.z = Math.PI / 2;
-      cone.position.set(cfg.targetLength * 0.5 + 1.75, 0.45, side);
+      cone.position.set(cfg.targetLength * 0.5 + 1.7, 0.48, side);
       headlightGroup.add(cone);
     }
     wrapper.add(headlightGroup);
@@ -400,56 +599,42 @@ function buildProceduralCharacterMesh(colorHex, capHex, tallSlim = false, gradie
   const addBox = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
-    try {
-      const edges = new THREE.EdgesGeometry(m.geometry, 30);
-      m.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: INK_HEX, opacity: 0.72, transparent: true })));
-    } catch {
-      // Ignore
-    }
     g.add(m);
     return m;
   };
 
-  // True human scale (~2.1 units tall with TILE_SIZE=10)
-  const legH = tallSlim ? 0.92 : 0.84;
-  const legW = tallSlim ? 0.19 : 0.24;
-  const torsoH = tallSlim ? 0.68 : 0.76;
-  const torsoW = tallSlim ? 0.48 : 0.62;
+  const legH = tallSlim ? 0.78 : 0.74;
+  const legW = tallSlim ? 0.16 : 0.20;
+  const torsoH = tallSlim ? 0.58 : 0.64;
+  const torsoW = tallSlim ? 0.42 : 0.52;
 
-  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, -0.15);
-  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, 0.15);
+  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, -0.13);
+  addBox(legW, legH, legW, tallSlim ? skinMat : bottomMat, 0, legH * 0.5, 0.13);
+  addBox(0.28, torsoH, torsoW, topMat, 0, legH + torsoH * 0.5, 0);
 
-  if (tallSlim) {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.34, 10), bottomMat);
-    skirt.position.y = legH + 0.04;
-    g.add(skirt);
-  }
-
-  addBox(0.32, torsoH, torsoW, topMat, 0, legH + torsoH * 0.5 + (tallSlim ? 0.08 : 0), 0);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), skinMat);
-  head.position.y = legH + torsoH + 0.34 + (tallSlim ? 0.06 : 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat);
+  head.position.y = legH + torsoH + 0.26;
   g.add(head);
 
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.235, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
   hair.position.copy(head.position);
   g.add(hair);
 
   if (tallSlim) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.12, 10), capMat);
-    cap.position.set(0, head.position.y + 0.18, 0);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.1, 10), capMat);
+    cap.position.set(0, head.position.y + 0.14, 0);
     g.add(cap);
   }
   return g;
 }
 
 /**
- * Loads a rigged hero with idle/walk/run AnimationClips and normalizes its height/floor/forward orientation.
+ * Loads any rigged hero or Palworld NPC bundle (`tobi`, `anni`, `npc_*`) with idle/walk(/run) AnimationClips.
  */
-function loadHeroRigBundle(loader, heroKey) {
-  const cfg = HERO_MODEL_CONFIGS[heroKey];
-  if (!cfg) return Promise.reject(new Error(`Unknown hero ${heroKey}`));
-  if (heroBundlePromiseCache.has(heroKey)) return heroBundlePromiseCache.get(heroKey);
+export function loadHeroRigBundle(loader, charKey) {
+  const cfg = ALL_CHARACTER_CONFIGS[charKey];
+  if (!cfg) return Promise.reject(new Error(`Unknown character ${charKey}`));
+  if (heroBundlePromiseCache.has(charKey)) return heroBundlePromiseCache.get(charKey);
 
   const loadOne = (url) =>
     new Promise((resolve, reject) => {
@@ -458,8 +643,8 @@ function loadHeroRigBundle(loader, heroKey) {
 
   const p = Promise.all([
     loadOne(cfg.clips.idle),
-    loadOne(cfg.clips.walk).catch(() => null),
-    loadOne(cfg.clips.run).catch(() => null),
+    cfg.clips.walk ? loadOne(cfg.clips.walk).catch(() => null) : Promise.resolve(null),
+    cfg.clips.run ? loadOne(cfg.clips.run).catch(() => null) : Promise.resolve(null),
   ])
     .then(([idleGltf, walkGltf, runGltf]) => {
       const clips = {};
@@ -477,6 +662,8 @@ function loadHeroRigBundle(loader, heroKey) {
         const c = runGltf.animations[0].clone();
         c.name = 'run';
         clips.run = c;
+      } else if (clips.walk) {
+        clips.run = clips.walk;
       }
       return { baseScene: idleGltf.scene, clips, cfg, rigged: true };
     })
@@ -489,18 +676,18 @@ function loadHeroRigBundle(loader, heroKey) {
       }))
     )
     .catch((err) => {
-      heroBundlePromiseCache.delete(heroKey);
+      heroBundlePromiseCache.delete(charKey);
       throw err;
     });
 
-  heroBundlePromiseCache.set(heroKey, p);
+  heroBundlePromiseCache.set(charKey, p);
   return p;
 }
 
 /**
- * Instantiates a fresh animated hero instance from a loaded rig bundle using SkeletonUtils.clone.
+ * Instantiates a fresh animated character instance from a loaded rig bundle using SkeletonUtils.clone.
  */
-function instantiateHeroInstance(bundle, gradientMap, heightOverride = null) {
+export function instantiateHeroInstance(bundle, _gradientMap, heightOverride = null) {
   const { baseScene, clips, cfg, rigged } = bundle;
   const wrapper = new THREE.Group();
   const root = rigged ? SkeletonUtils.clone(baseScene) : baseScene.clone(true);
@@ -522,9 +709,7 @@ function instantiateHeroInstance(bundle, gradientMap, heightOverride = null) {
   root.scale.setScalar(scale);
   root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
 
-  // Compute outline thickness in local unscaled space so ink stroke matches world proportions
-  const localThickness = Math.max(0.008, (cfg.outlineThickness || 0.025) / scale);
-  stylizeHeroRigAsPopArt(root, gradientMap, localThickness);
+  applyPalworldCharacterShader(root);
   wrapper.add(root);
 
   let mixer = null;
@@ -544,30 +729,31 @@ function instantiateHeroInstance(bundle, gradientMap, heightOverride = null) {
 
   let activeAnim = 'idle';
   const setAnimState = (nextName, speedScale = 1) => {
-    if (!mixer || !actions[nextName]) return;
-    if (nextName === activeAnim) {
-      actions[nextName].timeScale = speedScale;
+    const resolved = actions[nextName] ? nextName : (actions.walk && nextName === 'run' ? 'walk' : 'idle');
+    if (!mixer || !actions[resolved]) return;
+    if (resolved === activeAnim) {
+      actions[resolved].timeScale = speedScale;
       return;
     }
     const prev = actions[activeAnim];
-    const next = actions[nextName];
+    const next = actions[resolved];
     next.reset();
     next.setEffectiveTimeScale(speedScale);
     next.setEffectiveWeight(1);
     next.play();
-    if (prev) prev.crossFadeTo(next, 0.2, false);
-    activeAnim = nextName;
+    if (prev) prev.crossFadeTo(next, 0.22, false);
+    activeAnim = resolved;
   };
 
   return { wrapper, root, mixer, actions, setAnimState, getAnimState: () => activeAnim, rigged };
 }
 
-function createRoundedContactShadow(radius = 0.9, opacity = 0.34) {
+function createRoundedContactShadow(radius = 0.65, opacity = 0.28) {
   const m = new THREE.Mesh(
     new THREE.CircleGeometry(radius, 20).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: INK_HEX, transparent: true, opacity, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: SHADOW_HEX, transparent: true, opacity, depthWrite: false })
   );
-  m.position.y = 0.08;
+  m.position.y = 0.06;
   return m;
 }
 
@@ -585,6 +771,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let buildTimerId = null;
   let webglAvailable = true;
   let canvas3D = null;
+  let orbitHudEl = null;
   let renderer = null;
   let scene = null;
   let camera = null;
@@ -595,10 +782,23 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let lastTime = performance.now();
   let fpsSmooth = 60;
 
+  // 360° Free 3D Camera Orbit State
+  let orbitYaw = 0;
+  let orbitPitch = 0;
+  const orbitHeld = { left: false, right: false };
+  let isPointerOrbiting = false;
+  let pointerDownX = 0;
+  let pointerDownY = 0;
+  let pointerLastX = 0;
+  let pointerLastY = 0;
+  let pointerDragDist = 0;
+  let suppressNextClickUntil = 0;
+
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
   const heroBundles = { tobi: null, anni: null };
-  const carBundles = { ford_mustang: null, vw_eos: null };
+  const npcBundles = {};
+  const carBundles = {};
   const glbLoaded = { tobi: false, anni: false, ford_mustang: false, vw_eos: false };
   const pokemonTexCache = new Map();
 
@@ -606,10 +806,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let waterCtrl = null;
   let foliageCtrl = null;
   let streetPropsCtrl = null;
+  let livingTownsCtrl = null;
   let propStats = {};
 
   const playerActors = [null, null];
   const buildingEntries = [];
+  const parkedCarSlots = [];
   const spinWheels = [];
   const spinDishes = [];
   const bobbers = [];
@@ -621,10 +823,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 
   const trafficGroup = new THREE.Group();
   const pedGroup = new THREE.Group();
+  const rivalGroup = new THREE.Group();
   const pokeGroup = new THREE.Group();
   const driftGroup = new THREE.Group();
   const trafficPool = [];
   const pedPool = [];
+  const rivalPool = [];
   const pokePool = [];
   const driftPuffs = [];
   const skidMarks = [];
@@ -645,8 +849,77 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   canvas3D = document.createElement('canvas');
   canvas3D.id = 'overworld-3d-canvas';
   canvas3D.style.cssText =
-    'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;border-radius:inherit;cursor:pointer;';
+    'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;border-radius:inherit;cursor:grab;touch-action:none;';
   wrap.appendChild(canvas3D);
+
+  function mountOrbitHud() {
+    if (orbitHudEl) return;
+    orbitHudEl = document.createElement('div');
+    orbitHudEl.id = 'plf-3d-orbit-hud';
+    orbitHudEl.style.cssText =
+      'position:absolute;right:12px;bottom:10px;z-index:4;display:flex;align-items:center;gap:5px;padding:4px 8px;' +
+      'background:rgba(15,23,42,0.82);backdrop-filter:blur(6px);border:1.5px solid rgba(148,163,184,0.45);' +
+      'border-radius:999px;color:#f8fafc;font-family:"Space Grotesk",sans-serif;font-size:11.5px;font-weight:800;' +
+      'box-shadow:0 4px 12px rgba(9,13,22,0.42);user-select:none;';
+    orbitHudEl.innerHTML = `
+      <button type="button" data-orbit="left" title="Kamera links drehen [Q / Bild↑]" style="background:#1e293b;color:#fde047;border:1px solid rgba(253,224,71,0.45);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:900;cursor:pointer;">⟲ Q</button>
+      <button type="button" data-orbit="reset" title="360° Kamera per Maus ziehen · Blickwinkel zurücksetzen [C]" style="background:transparent;color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;cursor:pointer;">🎥 360° · Reset [C]</button>
+      <button type="button" data-orbit="right" title="Kamera rechts drehen [R / Bild↓]" style="background:#1e293b;color:#fde047;border:1px solid rgba(253,224,71,0.45);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:900;cursor:pointer;">R ⟳</button>
+    `;
+    const leftBtn = orbitHudEl.querySelector('[data-orbit="left"]');
+    const rightBtn = orbitHudEl.querySelector('[data-orbit="right"]');
+    const resetBtn = orbitHudEl.querySelector('[data-orbit="reset"]');
+
+    const bindHold = (btn, dirKey, stepSign) => {
+      if (!btn) return;
+      let holdStart = 0;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        holdStart = performance.now();
+        orbitHeld[dirKey] = true;
+      });
+      const stop = (e) => {
+        if (!orbitHeld[dirKey]) return;
+        orbitHeld[dirKey] = false;
+        if (performance.now() - holdStart < 170) {
+          rotateCamera(stepSign * (Math.PI / 4));
+        }
+        e?.stopPropagation?.();
+      };
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointerleave', stop);
+      btn.addEventListener('pointercancel', stop);
+    };
+    bindHold(leftBtn, 'left', -1);
+    bindHold(rightBtn, 'right', 1);
+    resetBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetCamera();
+    });
+    wrap.appendChild(orbitHudEl);
+  }
+
+  let snapCameraNextFrame = true;
+
+  function rotateCamera(deltaYaw = 0, deltaPitch = 0) {
+    orbitYaw = ((orbitYaw + Number(deltaYaw || 0) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    orbitPitch = Math.max(-0.32, Math.min(0.42, orbitPitch + Number(deltaPitch || 0)));
+    snapCameraNextFrame = true;
+    syncStateSnapshot();
+    return orbitYaw;
+  }
+
+  function resetCamera() {
+    orbitYaw = 0;
+    orbitPitch = 0;
+    const state = deps.getState?.();
+    const ap = state?.players?.[state.activePlayerIndex ?? 0];
+    if (mode === 'chase3d' && ap) {
+      chaseCamYaw = ap.heading ?? 0;
+    }
+    snapCameraNextFrame = true;
+    syncStateSnapshot();
+  }
 
   function collectAnimatedProps(root) {
     root.traverse((obj) => {
@@ -687,16 +960,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.05;
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 720);
+    camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 880);
     gradientMap = createToonGradientTexture();
     facadeTextures = createPopArtFacadeTextures();
 
-    // Golden-afternoon GTA-style sky dome, drifting cel clouds & texel-snapped PCFSoftShadowMap sun!
+    // Palworld golden sun, lavender/meadow hemisphere fill & continuous 3D rolling Alpine horizon hills
     atmosphereCtrl = buildAtmosphere3D(scene, renderer);
 
+    mountOrbitHud();
     resize();
     bindEvents();
     applyModeVisibility();
@@ -705,20 +979,60 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       buildTimerId = null;
       if (destroyed) return;
       buildWorldGeometry();
-      scene.add(trafficGroup, pedGroup, pokeGroup, driftGroup);
+      scene.add(trafficGroup, pedGroup, rivalGroup, pokeGroup, driftGroup);
       worldReady = true;
       syncStateSnapshot();
       loadHeroRigs();
-      loadBlenderCars();
+      loadNpcRigs();
+      loadAll3DCars();
     }, 16);
     return true;
+  }
+
+  function createParkedCarSlot(vId, spec) {
+    const slot = new THREE.Group();
+    const fallback = createPopArtCar3D(vId || 'vw_golf_3', spec || { bodyColor: '#ef4444' }, gradientMap, {
+      withHeadlights: false,
+    });
+    slot.add(fallback.group);
+    parkedCarSlots.push({ slot, vId: vId || 'vw_golf_3', upgraded: false });
+    return { group: slot, wheels: [] };
+  }
+
+  function upgradeParkedAndTrafficCars(loadedCarId) {
+    const bundle = carBundles[loadedCarId];
+    if (!bundle) return;
+    for (const ps of parkedCarSlots) {
+      if (!ps.upgraded && ps.vId === loadedCarId) {
+        while (ps.slot.children.length > 0) ps.slot.remove(ps.slot.children[0]);
+        const realCar = instantiateBlenderCar(bundle, { withHeadlights: false });
+        ps.slot.add(realCar.group);
+        ps.upgraded = true;
+      }
+    }
+    for (let i = 0; i < trafficPool.length; i++) {
+      const tc = trafficPool[i];
+      if (!tc.isBlenderGlb && tc.carId === loadedCarId) {
+        const pos = tc.group.position.clone();
+        const rotY = tc.group.rotation.y;
+        const vis = tc.group.visible;
+        trafficGroup.remove(tc.group);
+        const realCar = instantiateBlenderCar(bundle, { withHeadlights: false });
+        realCar.carId = loadedCarId;
+        realCar.group.position.copy(pos);
+        realCar.group.rotation.y = rotY;
+        realCar.group.visible = vis;
+        trafficGroup.add(realCar.group);
+        trafficPool[i] = realCar;
+      }
+    }
   }
 
   function buildWorldGeometry() {
     const buildings = deps.getBuildings?.() || [];
     const houses = deps.getResidentialHouses?.() || [];
 
-    // 1. High-resolution terrain ground surface (organic grass, sand, plaza pads; roads & water layered sharply in 3D!)
+    // 1. High-resolution Palworld emerald-lime meadow & sandy beach terrain
     try {
       const cleanCanvas = buildClean3DGroundCanvas(FROZEN_MAP_GRID, { tilePx: 56, buildings });
       groundTexture = new THREE.CanvasTexture(cleanCanvas);
@@ -732,18 +1046,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const groundGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, 1, 1);
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = groundTexture
-      ? new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.96, metalness: 0.0 })
-      : new THREE.MeshToonMaterial({ color: 0x5b9f4b, gradientMap });
+      ? new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.94, metalness: 0.0 })
+      : new THREE.MeshToonMaterial({ color: 0x62b548, gradientMap });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.position.set(WORLD_W * 0.5, -0.02, WORLD_H * 0.5);
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Subtle cutout water recess plane? Mask water tiles slightly lower by placing continuous water3D at y=-0.26
-    // and lifting land road/sidewalk slabs above y=0.055; ALSO place recessed water surface right at y=-0.004?
-    // Wait: ground plane covers '~' tiles at y=-0.02, so water3D at y=-0.26 would be occluded beneath ground!
-    // Solution: render ground with alpha cutouts on water tiles OR raise ground mesh as tiled land patches!
-    // Let's cut out water tile pixels transparently on the groundTexture canvas (fast single pass) so recessed y=-0.26 water shines through with TRUE 3D depth!
     if (groundTexture?.image) {
       const gc = groundTexture.image;
       const gctx = gc.getContext('2d');
@@ -763,15 +1072,15 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       groundMat.needsUpdate = true;
     }
 
-    // 2. Recessed 3D Water Basin (Isar River emerald + Algarve Ocean turquoise w/ animated GLSL waves & white shoreline foam!)
+    // 2. Recessed 3D Water Basin with 3D vertex wave swell & shoreline foam
     waterCtrl = buildWater3D(FROZEN_MAP_GRID, gradientMap);
     scene.add(waterCtrl.group);
 
-    // 3. Sharp 3D Road Network, Raised Beveled Sidewalks & Ornate Stone Isar Bridges!
+    // 3. Smooth Palworld Blue-Slate Roads, Cream Limestone Sidewalks & Stone Isar Bridges
     const roadRes = buildRoadNetwork3D(FROZEN_MAP_GRID, gradientMap);
     scene.add(roadRes.group);
 
-    // 4. Named 3D Landmarks with bespoke architecture & compact uncut pill badges
+    // 4. Named 3D Landmarks with true 1.28x door/character scale & floating badges
     const occupiedTiles = new Set();
     for (const b of buildings) {
       occupiedTiles.add(`${b.tileX},${b.tileY}`);
@@ -793,10 +1102,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const badge = createCompactBadgeSprite(
         labelText,
         b.accentColor || '#fbbf24',
-        'rgba(9,13,22,0.9)',
+        'rgba(15,23,42,0.9)',
         '#f8fafc'
       );
-      badge.position.set(0, (bGroup.userData.labelHeight || 9.2) + 0.8, 0);
+      badge.position.set(0, (bGroup.userData.labelHeight || 11.2) + 0.9, 0);
       bGroup.add(badge);
 
       buildingEntries.push({
@@ -810,56 +1119,54 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       });
     }
 
-    // 5. Enterable 3D Residential Houses
-    for (const h of houses) {
-      if (occupiedTiles.has(`${h.tileX},${h.tileY}`)) continue;
-      occupiedTiles.add(`${h.tileX},${h.tileY}`);
-      const hm = createResidentialHouse3D(h, facadeTextures, gradientMap);
-      hm.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-      });
-      hm.position.set((h.tileX + 0.5) * TILE_SIZE, 0, (h.tileY + 0.5) * TILE_SIZE);
-      scene.add(hm);
-      houseMeshCount++;
-    }
-
-    // 6. Bespoke Iconic 3D Extras (Frauenkirche, Olympiaturm, Siegestor, Altbau blocks, trees, Algarve pier)
+    // 5. Iconic Landmarks (Frauenkirche, Olympiaturm, Siegestor, Algarve Pier)
     const extras = createCityIconicExtras3D(FROZEN_MAP_GRID, facadeTextures, gradientMap, occupiedTiles);
     if (extras?.group) {
       extras.group.traverse((o) => {
         if (o.isMesh) {
-          o.castShadow = false; // keep frame rate blazing fast across 84 Altbau fillers
+          o.castShadow = false;
           o.receiveShadow = true;
         }
       });
       scene.add(extras.group);
       collectAnimatedProps(extras.group);
-      blockHouseCount = extras.blockHouseCount || 0;
-      treeCount = extras.treeCount || 0;
     }
 
-    // 7. Unified GTA-Pop-Art Prop Layout (synced 1:1 with drawWorldProps2D in 2D-Klassik!)
-    const layout = buildWorldPropsLayout(FROZEN_MAP_GRID, buildings, houses);
+    // 6. Living Towns 3D: 20 Real 3D GLB Buildings/Houses, 16 Quaternius Nature GLBs, Plazas, Fountains, Cafés, Boats & Seagulls!
+    livingTownsCtrl = buildLivingTowns3D(gltfLoader, FROZEN_MAP_GRID, buildings, houses, occupiedTiles);
+    scene.add(livingTownsCtrl.group);
+    houseMeshCount = livingTownsCtrl.counts?.houses || 0;
+    blockHouseCount = livingTownsCtrl.counts?.fillerBuildings || 0;
+    treeCount = livingTownsCtrl.counts?.trees || 0;
 
-    // 8. Instanced 3D Foliage (2,116 grass tufts w/ wind sway, flowering bushes, weeping willows, Algarve palms & agaves!)
+    // 7. Unified Prop Layout (synced with 2D-Klassik), filtering coastal cliffs away from beachfront houses & landmarks
+    const layout = buildWorldPropsLayout(FROZEN_MAP_GRID, buildings, houses);
+    if (Array.isArray(layout?.coastalCliffs)) {
+      const avoidPts = [
+        ...buildings.map((b) => ({ x: (b.tileX + 0.5) * TILE_SIZE, z: (b.tileY + 0.5) * TILE_SIZE })),
+        ...houses.map((h) => ({ x: (h.tileX + 0.5) * TILE_SIZE, z: (h.tileY + 0.5) * TILE_SIZE })),
+      ];
+      layout.coastalCliffs = layout.coastalCliffs.filter((cl) => {
+        const cx = typeof cl.z === 'number' ? cl.x : (cl.tileX ?? cl.tx ?? cl.x ?? 0) * TILE_SIZE;
+        const cz = typeof cl.z === 'number' ? cl.z : (cl.tileY ?? cl.ty ?? cl.y ?? 0) * TILE_SIZE;
+        return !avoidPts.some((ap) => Math.hypot(cx - ap.x, cz - ap.z) < 14.5);
+      });
+    }
+
+    // 8. Instanced 3D Foliage (2,090 swaying grass tufts, flowering bushes, weeping willows, Algarve palms — frustumCulled=false!)
     foliageCtrl = buildFoliage3D(layout, FROZEN_MAP_GRID, gradientMap);
     scene.add(foliageCtrl.group);
     treeCount += (foliageCtrl.counts?.willows || 0) + (foliageCtrl.counts?.palms || 0);
 
-    // 9. Instanced Street Props (utility poles + sagging power lines, streetlights, bridge lanterns, traffic lights,
-    //    hedges, garden fences, coastal guardrails, ochre Algarve cliffs/arch, parked cars & street furniture!)
-    streetPropsCtrl = buildStreetProps3D(layout, gradientMap, (vId, spec) =>
-      createPopArtCar3D(vId || 'vw_golf_3', spec || { bodyColor: '#ef4444' }, gradientMap, { withHeadlights: false })
-    );
+    // 9. Instanced Street Props + 3D GLB Parked Cars
+    streetPropsCtrl = buildStreetProps3D(layout, gradientMap, (vId, spec) => createParkedCarSlot(vId, spec));
     scene.add(streetPropsCtrl.group);
 
     propStats = {
       roads: roadRes.stats,
       foliage: foliageCtrl.counts,
       props: streetPropsCtrl.counts,
+      livingTowns: livingTownsCtrl.counts,
     };
   }
 
@@ -869,6 +1176,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         scene.remove(playerActors[i].group);
         playerActors[i] = null;
       }
+    }
+  }
+
+  function clearNpcPools() {
+    while (pedPool.length > 0) {
+      const p = pedPool.pop();
+      pedGroup.remove(p.group);
+    }
+    while (rivalPool.length > 0) {
+      const r = rivalPool.pop();
+      rivalGroup.remove(r.group);
     }
   }
 
@@ -888,19 +1206,35 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
   }
 
-  function loadBlenderCars() {
+  function loadNpcRigs() {
+    for (const npcKey of Object.keys(NPC_MODEL_CONFIGS)) {
+      loadHeroRigBundle(gltfLoader, npcKey)
+        .then((bundle) => {
+          if (destroyed) return;
+          npcBundles[npcKey] = bundle;
+          glbLoaded[npcKey] = true;
+          clearNpcPools();
+          syncStateSnapshot();
+        })
+        .catch(() => {
+          glbLoaded[npcKey] = false;
+        });
+    }
+  }
+
+  function loadAll3DCars() {
     for (const carKey of Object.keys(CAR_MODEL_CONFIGS)) {
       loadBlenderCarBundle(gltfLoader, carKey)
         .then((bundle) => {
           if (destroyed) return;
           carBundles[carKey] = bundle;
           glbLoaded[carKey] = true;
+          upgradeParkedAndTrafficCars(carKey);
           rebuildPlayerActors();
           syncStateSnapshot();
         })
         .catch(() => {
-          // Keep procedural Pop-Art fallback active if GLB missing
-          glbLoaded[carKey] = true;
+          glbLoaded[carKey] = false;
         });
     }
   }
@@ -914,31 +1248,28 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     let wheels = [];
     let headlights = null;
     let heroInst = null;
-    let isGlb = false;
 
     if (vId === 'foot') {
       if (heroBundles[charKey]) {
         heroInst = instantiateHeroInstance(heroBundles[charKey], gradientMap);
         root.add(heroInst.wrapper);
-        isGlb = true;
       } else {
         root.add(
           buildProceduralCharacterMesh(isTobi ? 0x7c5b43 : 0x111827, isTobi ? 0xf59e0b : 0xec4899, !isTobi, gradientMap)
         );
       }
-      root.add(createRoundedContactShadow(0.75, 0.34));
+      root.add(createRoundedContactShadow(0.62, 0.30));
       const pRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.78, 0.98, 28).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.64, 0.80, 28).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: isTobi ? 0xf59e0b : 0xec4899, side: THREE.DoubleSide })
       );
-      pRing.position.y = 0.09;
+      pRing.position.y = 0.07;
       root.add(pRing);
     } else if (carBundles[vId]) {
       const carObj = instantiateBlenderCar(carBundles[vId], { withHeadlights: true });
       root.add(carObj.group);
       wheels = carObj.wheels || [];
       headlights = carObj.headlightGroup || null;
-      isGlb = true;
     } else {
       const vehicles = deps.getVehicles?.() || {};
       const vSpec = vehicles[vId] || {};
@@ -946,7 +1277,6 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       root.add(carObj.group);
       wheels = carObj.wheels || [];
       headlights = carObj.headlightGroup || null;
-      isGlb = true;
     }
 
     scene.add(root);
@@ -960,22 +1290,87 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     };
   }
 
+  function createNpcActor(npcKey, fallbackRole = 'pedestrian', badgeInfo = null) {
+    const group = new THREE.Group();
+    let rigInst = null;
+    let fallbackNpc = null;
+
+    if (npcBundles[npcKey]) {
+      rigInst = instantiateHeroInstance(npcBundles[npcKey], gradientMap);
+      group.add(rigInst.wrapper);
+      group.add(createRoundedContactShadow(0.56, 0.25));
+    } else {
+      fallbackNpc = createStylizedNpc3D(fallbackRole, {}, gradientMap);
+      fallbackNpc.group.scale.setScalar(0.84);
+      group.add(fallbackNpc.group);
+    }
+
+    let badge = null;
+    let badgeBaseW = 1;
+    let badgeBaseH = 1;
+    if (badgeInfo) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.68, 0.88, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: badgeInfo.colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      ring.position.y = 0.08;
+      group.add(ring);
+
+      badge = createCompactBadgeSprite(
+        badgeInfo.label,
+        badgeInfo.accentCss,
+        'rgba(15,23,42,0.9)',
+        '#fef08a'
+      );
+      badge.scale.multiplyScalar(0.42);
+      badgeBaseW = badge.scale.x;
+      badgeBaseH = badge.scale.y;
+      badge.position.set(0, 2.22, 0);
+      group.add(badge);
+    }
+
+    return {
+      group,
+      npcKey,
+      rigInst,
+      fallbackNpc,
+      update(dt, tSec, speed, phase = 0) {
+        if (badge && camera) {
+          const dist = camera.position.distanceTo(group.position);
+          const nearScale = mode === 'chase3d' ? Math.max(0.42, Math.min(1.0, dist / 24)) : 1.0;
+          badge.scale.set(badgeBaseW * nearScale, badgeBaseH * nearScale, 1);
+          badge.visible = dist < 95;
+        }
+        if (rigInst?.mixer) {
+          if (speed > 0.08) {
+            rigInst.setAnimState('walk', Math.max(0.75, Math.min(1.25, speed / 1.45)));
+          } else {
+            rigInst.setAnimState('idle', 1.0);
+          }
+          rigInst.mixer.update(dt);
+        } else if (fallbackNpc) {
+          fallbackNpc.animate(tSec, phase, speed);
+        }
+      },
+    };
+  }
+
   function spawnDriftSmoke(x, z, heading) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.68 });
     const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), mat);
     puff.position.set(
-      x - Math.cos(heading) * 1.7 + (Math.random() - 0.5) * 0.75,
+      x - Math.cos(heading) * 1.9 + (Math.random() - 0.5) * 0.8,
       0.32,
-      z - Math.sin(heading) * 1.7 + (Math.random() - 0.5) * 0.75
+      z - Math.sin(heading) * 1.9 + (Math.random() - 0.5) * 0.8
     );
     driftGroup.add(puff);
     driftPuffs.push({ mesh: puff, life: 0.55, maxLife: 0.55 });
 
     const skid = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.62, 0.22).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: INK_HEX, transparent: true, opacity: 0.42 })
+      new THREE.PlaneGeometry(0.64, 0.22).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: SHADOW_HEX, transparent: true, opacity: 0.34 })
     );
-    skid.position.set(x - Math.cos(heading) * 1.4, 0.08, z - Math.sin(heading) * 1.4);
+    skid.position.set(x - Math.cos(heading) * 1.55, 0.08, z - Math.sin(heading) * 1.55);
     skid.rotation.y = -heading;
     driftGroup.add(skid);
     skidMarks.push(skid);
@@ -1013,10 +1408,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   /**
-   * Transforms raw WASD/Arrow screen input (rawRight, rawDown) into world (x, y) motion
-   * aligned with the active 3D camera view.
-   * - In classic2d / tilt3d / top3d / fullOverview: fixed world screen-space (rawRight, rawDown).
-   * - In chase3d: W/Up moves strictly forward into the camera view; A/D steer/strafe left/right.
+   * Transforms raw WASD/Arrow/Gamepad input (rawRight, rawDown) into world (dx, dy) motion
+   * aligned dynamically with the live 360° 3D camera direction in ALL 3D modes (`tilt3d`, `chase3d`, `top3d`).
    */
   function transformInputVector(rawRight, rawDown) {
     if (!rawRight && !rawDown) {
@@ -1024,39 +1417,87 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       return { dx: 0, dy: 0 };
     }
     const zd = zdGetter();
-    if (!camera || mode !== 'chase3d' || zd?.fullOverviewActive || zd?.gpsOverlayOpen || !webglAvailable) {
+    if (!camera || mode === 'classic2d' || zd?.fullOverviewActive || zd?.gpsOverlayOpen || !webglAvailable) {
       lastRawBackward = false;
       return { dx: rawRight, dy: rawDown };
     }
 
-    lastRawBackward = rawDown > 0 && rawRight === 0;
+    const state = deps.getState?.();
+    const ap = state?.players?.[state.activePlayerIndex ?? 0];
+    const inCar = Boolean(ap?.vehicleId && ap.vehicleId !== 'foot');
 
-    const fwd = new THREE.Vector3();
-    camera.getWorldDirection(fwd);
-    fwd.y = 0;
-    if (fwd.lengthSq() < 1e-4) return { dx: rawRight, dy: rawDown };
-    fwd.normalize();
-
-    // Right vector in XZ plane: fwd × up(0,1,0) = (-fwd.z, 0, fwd.x)
-    const rightX = -fwd.z;
-    const rightZ = fwd.x;
-
-    let forwardAmt;
-    let sideAmt;
-    if (rawDown < 0) {
-      forwardAmt = 1;
-      sideAmt = rawRight * 0.65;
-    } else if (rawDown === 0 && rawRight !== 0) {
-      forwardAmt = 0.72;
-      sideAmt = rawRight * 0.7;
+    let fx;
+    let fz;
+    if (mode === 'chase3d') {
+      const effYaw = (chaseCamYaw ?? ap?.heading ?? 0) + orbitYaw;
+      fx = Math.cos(effYaw);
+      fz = Math.sin(effYaw);
     } else {
-      forwardAmt = -1;
-      sideAmt = rawRight * 0.55;
+      fx = -Math.sin(orbitYaw);
+      fz = -Math.cos(orbitYaw);
     }
 
-    const dx = fwd.x * forwardAmt + rightX * sideAmt;
-    const dy = fwd.z * forwardAmt + rightZ * sideAmt;
-    return { dx, dy };
+    // Right vector in XZ plane: fwd × up(0,1,0) = (-fz, 0, fx)
+    const rightX = -fz;
+    const rightZ = fx;
+
+    if (mode === 'chase3d' && inCar) {
+      lastRawBackward = rawDown > 0 && rawRight === 0;
+      let forwardAmt;
+      let sideAmt;
+      if (rawDown < 0) {
+        forwardAmt = 1;
+        sideAmt = rawRight * 0.68;
+      } else if (rawDown === 0 && rawRight !== 0) {
+        forwardAmt = 0.72;
+        sideAmt = rawRight * 0.7;
+      } else {
+        forwardAmt = -1;
+        sideAmt = rawRight * 0.55;
+      }
+      return {
+        dx: fx * forwardAmt + rightX * sideAmt,
+        dy: fz * forwardAmt + rightZ * sideAmt,
+      };
+    }
+
+    lastRawBackward = mode === 'chase3d' && rawDown > 0 && rawRight === 0;
+    const forwardAmt = -rawDown;
+    const sideAmt = rawRight;
+    return {
+      dx: fx * forwardAmt + rightX * sideAmt,
+      dy: fz * forwardAmt + rightZ * sideAmt,
+    };
+  }
+
+  function pollOrbitInput(dt) {
+    let yawVel = 0;
+    if (orbitHeld.left) yawVel -= 2.15;
+    if (orbitHeld.right) yawVel += 2.15;
+
+    // Gamepad Right-Stick 360° camera rotation
+    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+      try {
+        const pads = navigator.getGamepads();
+        for (let i = 0; i < pads.length; i++) {
+          const gp = pads[i];
+          if (!gp) continue;
+          const rx = gp.axes?.[2] || 0;
+          const ry = gp.axes?.[3] || 0;
+          if (Math.abs(rx) > 0.18) yawVel += rx * 2.4;
+          if (Math.abs(ry) > 0.22) {
+            orbitPitch = Math.max(-0.32, Math.min(0.42, orbitPitch + ry * dt * 1.15));
+          }
+          break;
+        }
+      } catch {
+        // Ignore gamepad errors
+      }
+    }
+
+    if (yawVel !== 0) {
+      orbitYaw = ((orbitYaw + yawVel * dt + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    }
   }
 
   function stepAndRender(nowMs) {
@@ -1072,19 +1513,23 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const zd = zdGetter();
     if (!webglAvailable || mode === 'classic2d' || zd?.gpsOverlayOpen) {
       canvas3D.style.display = 'none';
+      if (orbitHudEl) orbitHudEl.style.display = 'none';
       return;
     }
     canvas3D.style.display = 'block';
+    if (orbitHudEl) orbitHudEl.style.display = zd?.fullOverviewActive ? 'none' : 'flex';
 
     const state = deps.getState?.();
     const cd = deps.getWorldSim?.();
     if (!state || !zd) return;
 
     const tSec = nowMs * 0.001;
+    pollOrbitInput(dt);
 
-    // 1. Animate recessed 3D water waves/foam, wind-swaying foliage, Ferris wheel, radar dishes & beach buoys
+    // 1. Animate 3D undulating water, wind-swaying grass/trees, living-town fountains/boats/seagulls & landmarks
     waterCtrl?.update?.(tSec);
     foliageCtrl?.update?.(tSec);
+    livingTownsCtrl?.update?.(tSec);
     for (let i = 0; i < spinWheels.length; i++) {
       const sw = spinWheels[i];
       const axis = sw.userData?.spinAxis || 'z';
@@ -1100,24 +1545,24 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         Math.sin(tSec * (b.userData.bobSpeed || 2.0) + (b.userData.bobPhase || 0)) * (b.userData.bobAmp || 0.14);
     }
 
-    // Keep compact pill badges crisp and fade distant horizon labels cleanly
+    // Distance-faded floating building pill badges
     for (const be of buildingEntries) {
       const isGps = zd.gpsEnabled && zd.gpsTargetId === be.id;
       const isHover = zd.hoveredTile && zd.hoveredTile.x === be.tileX && zd.hoveredTile.y === be.tileY;
       const distToCam = camera ? camera.position.distanceTo(be.group.position) : 60;
       const showAll = Boolean(zd.fullOverviewActive) || mode === 'top3d' || isGps || isHover;
-      const farFade = showAll ? 1 : Math.max(0, Math.min(1, (128 - distToCam) / 42));
-      const nearFade = !showAll && (mode === 'chase3d' || mode === 'tilt3d') ? Math.max(0, Math.min(1, (distToCam - 20) / 18)) : 1;
+      const farFade = showAll ? 1 : Math.max(0, Math.min(1, (136 - distToCam) / 44));
+      const nearFade = !showAll && (mode === 'chase3d' || mode === 'tilt3d') ? Math.max(0, Math.min(1, (distToCam - 18) / 16)) : 1;
       const alpha = 0.96 * farFade * nearFade;
       be.sprite.visible = alpha > 0.03;
       if (be.sprite.visible) {
-        const mult = isGps || isHover ? 1.16 : distToCam < 28 ? 0.72 : 0.92;
+        const mult = isGps || isHover ? 1.15 : distToCam < 28 ? 0.74 : 0.92;
         be.sprite.scale.set(be.baseWidth * mult, be.baseHeight * mult, 1);
         be.sprite.material.opacity = alpha;
       }
     }
 
-    // 2. Sync Players (Tobi & Anni) — animated rigged Pop-Art heroes OR Blender/Pop-Art vehicles
+    // 2. Sync Players (Tobi & Anni) — walk-only smooth on-foot animation & all 19 real 3D GLB vehicles
     for (let i = 0; i < 2; i++) {
       const pl = state.players?.[i];
       const vis = zd.tokenVisuals?.[i];
@@ -1140,8 +1585,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       if (i !== (state.activePlayerIndex ?? 0) && desiredKind === 'foot') {
         const activeVis = zd.tokenVisuals?.[state.activePlayerIndex ?? 0];
         if (activeVis && Math.hypot((activeVis.x ?? 0) - (vis.x ?? 0), (activeVis.y ?? 0) - (vis.y ?? 0)) < 0.25) {
-          wx += 1.65;
-          wz += 0.95;
+          wx += 1.45;
+          wz += 0.85;
         }
       }
       const heading = vis.heading ?? pl.heading ?? 0;
@@ -1153,17 +1598,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const steer = vis.steer ?? 0;
 
       if (desiredKind === 'foot') {
+        // Walk-only smooth locomotion (no abrupt running cycle on foot!)
         if (actor.heroInst?.mixer) {
-          if (speed > 2.8) {
-            actor.heroInst.setAnimState('run', Math.max(0.85, Math.min(1.6, speed / 3.4)));
-          } else if (speed > 0.14) {
-            actor.heroInst.setAnimState('walk', Math.max(0.8, Math.min(1.5, speed / 1.9)));
+          if (speed > 0.08) {
+            actor.heroInst.setAnimState('walk', Math.max(0.84, Math.min(1.24, speed / 1.52)));
           } else {
             actor.heroInst.setAnimState('idle', 1.0);
           }
           actor.heroInst.mixer.update(dt);
         } else {
-          actor.group.position.y = speed > 0.1 ? Math.abs(Math.sin(tSec * 10 + i)) * 0.18 : 0;
+          actor.group.position.y = speed > 0.08 ? Math.abs(Math.sin(tSec * 7.5 + i)) * 0.1 : 0;
         }
       } else {
         actor.spinAngle += speed * dt * 2.8;
@@ -1171,7 +1615,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
           w.spin.rotation.z = -actor.spinAngle;
           if (w.front) w.pivot.rotation.y = steer * 0.45;
         }
-        actor.group.rotation.x = steer * Math.min(1, speed * 0.15) * 0.06;
+        actor.group.rotation.x = steer * Math.min(1, speed * 0.15) * 0.05;
 
         if (i === state.activePlayerIndex && (cd?.isDrifting || (Math.abs(steer) > 0.25 && speed > 1.2))) {
           skidCooldown -= dt;
@@ -1183,7 +1627,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 3. Animate drift puffs
+    // 3. Animate drift smoke puffs
     for (let i = driftPuffs.length - 1; i >= 0; i--) {
       const p = driftPuffs[i];
       p.life -= dt;
@@ -1198,20 +1642,37 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 4. Sync Traffic Cars (cel-shaded Pop-Art sedans/hatchbacks/polizei)
+    // 4. Sync Traffic Cars — all real 3D .glb vehicles with spinning wheels & true scale
     const cars = cd?.traffic || [];
     const maxCars = Math.min(cars.length, 24);
+    const trafficCarIds = [
+      'vw_golf_3',
+      'opel_corsa_b',
+      'bmw_e36',
+      'fiat_panda',
+      'mazda_mx5',
+      'jaguar_xe',
+      'audi_etron_gt_rs',
+      'porsche_911',
+      'police',
+      'dodge_challenger',
+    ];
     while (trafficPool.length < maxCars) {
-      const palette = ['#ef4444', '#facc15', '#3b82f6', '#10b981', '#f97316', '#f8fafc', '#a855f7'];
-      const vIds = ['vw_golf_3', 'fiat_panda', 'opel_corsa_b', 'bmw_e36', 'mazda_mx5', 'police'];
       const idx = trafficPool.length;
-      const carObj = createPopArtCar3D(
-        vIds[idx % vIds.length],
-        { bodyColor: palette[idx % palette.length], accentColor: '#090d16' },
-        gradientMap,
-        { withHeadlights: false }
-      );
-      carObj.group.scale.setScalar(0.92);
+      const vId = trafficCarIds[idx % trafficCarIds.length];
+      let carObj;
+      if (carBundles[vId]) {
+        carObj = instantiateBlenderCar(carBundles[vId], { withHeadlights: false });
+      } else {
+        const palette = ['#ef4444', '#facc15', '#3b82f6', '#10b981', '#f97316', '#f8fafc', '#a855f7'];
+        carObj = createPopArtCar3D(
+          vId,
+          { bodyColor: palette[idx % palette.length], accentColor: '#1e293b' },
+          gradientMap,
+          { withHeadlights: false }
+        );
+      }
+      carObj.carId = vId;
       trafficGroup.add(carObj.group);
       trafficPool.push(carObj);
     }
@@ -1225,19 +1686,26 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       tc.group.visible = true;
       tc.group.position.set(c.x * TILE_SIZE, 0, c.y * TILE_SIZE);
       tc.group.rotation.y = -(c.heading ?? c.angle ?? 0);
-      for (const w of tc.wheels) w.spin.rotation.z -= dt * 5.0;
+      for (const w of tc.wheels) w.spin.rotation.z -= dt * 5.2;
     }
 
-    // 5. Sync Pedestrians — Welle 4 articulated stylized 3D NPCs (swinging arms & legs!)
+    // 5. Sync Roaming Pedestrians — rigged & bone-animated Palworld 3D humans
     const peds = cd?.pedestrians || [];
     const maxPeds = Math.min(peds.length, 28);
-    const pedRoles = ['pedestrian', 'pedestrian', 'oma', 'polizei', 'bloods', 'pedestrian', 'pedestrian', 'trump'];
+    const pedArchetypes = [
+      { key: 'npc_citizen', role: 'pedestrian' },
+      { key: 'npc_oma', role: 'oma' },
+      { key: 'npc_citizen', role: 'pedestrian' },
+      { key: 'npc_polizei', role: 'polizei' },
+      { key: 'npc_citizen', role: 'pedestrian' },
+      { key: 'npc_oma', role: 'oma' },
+      { key: 'npc_bloods', role: 'bloods' },
+      { key: 'npc_trump', role: 'trump' },
+    ];
     while (pedPool.length < maxPeds) {
       const idx = pedPool.length;
-      const role = pedRoles[idx % pedRoles.length];
-      const topCol = [0xec4899, 0x38bdf8, 0xf59e0b, 0xa855f7, 0x22c55e][idx % 5];
-      const npc = createStylizedNpc3D(role, { shirt: topCol, top: topCol }, gradientMap);
-      npc.group.scale.setScalar(0.95);
+      const arch = pedArchetypes[idx % pedArchetypes.length];
+      const npc = createNpcActor(arch.key, arch.role);
       pedGroup.add(npc.group);
       pedPool.push(npc);
     }
@@ -1251,25 +1719,71 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       npc.group.visible = true;
       npc.group.position.set(pd.x * TILE_SIZE, 0, pd.y * TILE_SIZE);
       npc.group.rotation.y = -(pd.heading ?? pd.angle ?? 0);
-      npc.animate(tSec, i * 1.13, pd.speed ?? 1.4);
+      npc.update(dt, tSec, pd.speed ?? 1.25, i * 1.13);
     }
 
-    // 6. Sync Wild Pokémon spawns — high-res transparent Pop-Art sprite billboards (NO yellow spheres!)
+    // 5b. Sync Map Rivals & Roaming Street Gangs (`state.rivals` — Trump, AfD, Bloods, Skinheads, Polizei)
+    const rivals = Array.isArray(state.rivals) ? state.rivals : [];
+    const maxRivals = Math.min(rivals.length, 10);
+    const resolveRivalSpec = (rv) => {
+      const id = String(rv?.id || '');
+      const fac = String(rv?.faction || '');
+      if (id.includes('trump') || fac.includes('trump')) {
+        return { key: 'npc_trump', role: 'trump', colorHex: 0xf97316, accentCss: '#f97316', label: '🟧 Trump-Crew' };
+      }
+      if (id.includes('afd') || fac.includes('afd')) {
+        return { key: 'npc_afd', role: 'afd', colorHex: 0x0284c7, accentCss: '#38bdf8', label: '🔵 Wutbürger' };
+      }
+      if (id.includes('nazi') || fac.includes('nazi')) {
+        return { key: 'npc_skinhead', role: 'skinhead', colorHex: 0xb45309, accentCss: '#f59e0b', label: '🥾 Rowdys' };
+      }
+      if (id.includes('blood') || fac.includes('blood')) {
+        return { key: 'npc_bloods', role: 'bloods', colorHex: 0xef4444, accentCss: '#ef4444', label: '🟥 Bloods' };
+      }
+      return { key: 'npc_polizei', role: 'polizei', colorHex: 0x38bdf8, accentCss: '#38bdf8', label: rv?.name || '🚓 Streife' };
+    };
+    while (rivalPool.length < maxRivals) {
+      const idx = rivalPool.length;
+      const spec = resolveRivalSpec(rivals[idx]);
+      const actor = createNpcActor(spec.key, spec.role, spec);
+      actor.rivalId = rivals[idx]?.id;
+      rivalGroup.add(actor.group);
+      rivalPool.push(actor);
+    }
+    for (let i = 0; i < rivalPool.length; i++) {
+      const actor = rivalPool[i];
+      if (i >= maxRivals) {
+        actor.group.visible = false;
+        continue;
+      }
+      const rv = rivals[i];
+      actor.group.visible = true;
+      // Subtle street-gang patrol stride around their tile so street gangs feel alive on the sidewalks
+      const patrolA = tSec * 0.65 + i * 2.1;
+      const baseX = ((rv.wx ?? rv.x + 0.5) * TILE_SIZE) + Math.cos(patrolA) * 0.85;
+      const baseZ = ((rv.wy ?? rv.y + 0.5) * TILE_SIZE) + Math.sin(patrolA) * 0.85;
+      const dirYaw = Math.atan2(Math.cos(patrolA), -Math.sin(patrolA));
+      actor.group.position.set(baseX, 0, baseZ);
+      actor.group.rotation.y = -dirYaw;
+      actor.update(dt, tSec, 0.85, i * 1.7);
+    }
+
+    // 6. Sync Wild Pokémon spawns — actively walking/hopping on a local meadow patrol (never floating frozen!)
     const pokes = state.wildPokemonSpawns || [];
     const maxPokes = Math.min(pokes.length, 16);
     while (pokePool.length < maxPokes) {
       const pg = new THREE.Group();
-      const shadow = createRoundedContactShadow(0.95, 0.32);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.24, 24).rotateX(-Math.PI / 2), ringMat);
-      ring.position.y = 0.09;
+      const shadow = createRoundedContactShadow(0.76, 0.28);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.68 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.02, 24).rotateX(-Math.PI / 2), ringMat);
+      ring.position.y = 0.07;
       const spriteMat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
       const sprite = new THREE.Sprite(spriteMat);
-      sprite.scale.set(2.85, 2.85, 1);
-      sprite.position.y = 1.48;
+      sprite.scale.set(2.25, 2.25, 1);
+      sprite.position.y = 1.16;
       sprite.renderOrder = 12;
       pg.add(shadow, ring, sprite);
-      pg.userData = { sprite, spriteMat, ringMat, lastPokeId: null };
+      pg.userData = { sprite, spriteMat, ringMat, shadow, lastPokeId: null };
       pokeGroup.add(pg);
       pokePool.push(pg);
     }
@@ -1281,8 +1795,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
       const pk = pokes[i];
       pg.visible = true;
-      pg.position.set(pk.wx * TILE_SIZE, 0, pk.wy * TILE_SIZE);
-      pg.userData.sprite.position.y = 1.48 + Math.abs(Math.sin(tSec * 4.2 + i)) * 0.32;
+      // Lively walking figure-8 meadow patrol around spawn tile + footstep hop & waddle tilt
+      const walkPhase = tSec * 0.92 + i * 1.83;
+      const offX = Math.cos(walkPhase) * 1.32;
+      const offZ = Math.sin(walkPhase * 2.0) * 0.68;
+      const velX = -Math.sin(walkPhase);
+      const stepPhase = tSec * 6.6 + i * 1.4;
+      const stepHop = Math.abs(Math.sin(stepPhase)) * 0.22;
+      const stepTilt = Math.sin(stepPhase) * 0.11;
+
+      pg.position.set(pk.wx * TILE_SIZE + offX, 0, pk.wy * TILE_SIZE + offZ);
+      pg.userData.sprite.position.y = 1.15 + stepHop;
+      pg.userData.spriteMat.rotation = stepTilt;
+      pg.userData.sprite.scale.set(velX < 0 ? -2.25 : 2.25, 2.25, 1);
+      const shScale = 1.0 - stepHop * 0.45;
+      pg.userData.shadow.scale.set(shScale, shScale, 1);
+
       if (pg.userData.lastPokeId !== pk.pokeId) {
         const tex = getPokemonTexture(pk.pokeId);
         if (tex) {
@@ -1296,52 +1824,73 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 
     updateGpsRibbon(zd, state);
 
-    // 7. Camera Mode Update (tightened for true miniature-city hero proportions)
+    // 7. 360° Orbitable Camera Modes (tilt3d, chase3d, top3d)
     const activeIdx = state.activePlayerIndex ?? 0;
     const ap = state.players?.[activeIdx];
     const vis = zd.tokenVisuals?.[activeIdx];
     const focusX = (vis?.x ?? ap?.wx ?? 9.5) * TILE_SIZE;
     const focusZ = (vis?.y ?? ap?.wy ?? 7.5) * TILE_SIZE;
     const heading = vis?.heading ?? ap?.heading ?? 0;
+    const activeSpeed = Math.abs(vis?.speed ?? cd?.playerSpeed ?? 0);
 
+    const camAlpha = snapCameraNextFrame ? 1.0 : (isPointerOrbiting ? 0.55 : 1 - Math.exp(-12.5 * dt));
     if (zd.fullOverviewActive) {
       chaseCamYaw = null;
-      camTarget.lerp(new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5), 0.14);
-      camDesiredPos.set(WORLD_W * 0.5, 222, WORLD_H * 0.5 + 88);
+      camTarget.lerp(new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5), camAlpha);
+      camDesiredPos.set(WORLD_W * 0.5, 224, WORLD_H * 0.5 + 86);
     } else if (mode === 'chase3d') {
       if (chaseCamYaw === null) chaseCamYaw = heading;
       const dYaw = ((heading - chaseCamYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      if (!lastRawBackward) {
-        chaseCamYaw += dYaw * Math.min(1, dt * 6.8);
-      }
       const onFoot = !ap?.vehicleId || ap.vehicleId === 'foot';
-      const dist = onFoot ? 9.8 : 14.2;
-      const height = onFoot ? 4.4 : 6.1;
-      const ahead = onFoot ? 4.0 : 5.2;
+      if (!lastRawBackward && !isPointerOrbiting && (!onFoot || (Math.abs(orbitYaw) < 0.04 && activeSpeed > 0.15))) {
+        chaseCamYaw += dYaw * Math.min(1, dt * (onFoot ? 4.8 : 6.8));
+      }
+      const effYaw = chaseCamYaw + orbitYaw;
+      const dist = onFoot ? 7.6 : 12.6;
+      const height = Math.max(1.8, (onFoot ? 3.35 : 5.2) + orbitPitch * 7.5);
+      const ahead = onFoot ? 2.2 : 4.4;
       camTarget.lerp(
-        new THREE.Vector3(focusX + Math.cos(chaseCamYaw) * ahead, onFoot ? 1.55 : 1.15, focusZ + Math.sin(chaseCamYaw) * ahead),
-        0.18
+        new THREE.Vector3(
+          focusX + Math.cos(effYaw) * ahead,
+          onFoot ? 1.25 : 1.12,
+          focusZ + Math.sin(effYaw) * ahead
+        ),
+        camAlpha
       );
       camDesiredPos.set(
-        focusX - Math.cos(chaseCamYaw) * dist,
+        focusX - Math.cos(effYaw) * dist,
         height,
-        focusZ - Math.sin(chaseCamYaw) * dist
+        focusZ - Math.sin(effYaw) * dist
       );
     } else if (mode === 'top3d') {
       chaseCamYaw = null;
-      camTarget.lerp(new THREE.Vector3(focusX, 0, focusZ), 0.15);
-      const zoomDist = 66 / Math.max(0.45, Math.min(2.2, zd.camScale || 1));
-      camDesiredPos.set(focusX, zoomDist, focusZ + 12);
+      camTarget.lerp(new THREE.Vector3(focusX, 0.5, focusZ), camAlpha);
+      const radius = 66 / Math.max(0.45, Math.min(2.2, zd.camScale || 1));
+      const elev = Math.max(0.95, Math.min(1.42, 1.28 + orbitPitch * 0.5));
+      const horiz = Math.cos(elev) * radius;
+      camDesiredPos.set(
+        focusX + Math.sin(orbitYaw) * horiz,
+        Math.sin(elev) * radius,
+        focusZ + Math.cos(orbitYaw) * horiz
+      );
     } else {
       chaseCamYaw = null;
-      // tilt3d — lush isometric Neo-Retro diorama matching the approved city mockup
-      camTarget.lerp(new THREE.Vector3(focusX, 0, focusZ), 0.14);
+      // tilt3d — lush 360° rotatable Palworld diorama camera
+      camTarget.lerp(new THREE.Vector3(focusX, 0.9, focusZ), camAlpha);
       const scaleInv = 1 / Math.max(0.42, Math.min(2.4, zd.camScale || 1));
-      camDesiredPos.set(focusX + 4, 34 * scaleInv + 7, focusZ + 32 * scaleInv + 6);
+      const radius = 43 * scaleInv + 7.5;
+      const elev = Math.max(0.34, Math.min(1.22, 0.77 + orbitPitch));
+      const horiz = Math.cos(elev) * radius;
+      camDesiredPos.set(
+        focusX + Math.sin(orbitYaw) * horiz,
+        Math.sin(elev) * radius,
+        focusZ + Math.cos(orbitYaw) * horiz
+      );
     }
 
-    camera.position.lerp(camDesiredPos, 0.14);
+    camera.position.lerp(camDesiredPos, camAlpha);
     camera.lookAt(camTarget);
+    snapCameraNextFrame = false;
 
     atmosphereCtrl?.update?.(tSec, camTarget);
 
@@ -1370,7 +1919,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
     if (modeOverride && CAMERA_MODES.includes(modeOverride)) setMode(modeOverride);
     chaseCamYaw = Number(heading) || 0;
-    camTarget.set(Number(wx) * TILE_SIZE, 0, Number(wy) * TILE_SIZE);
+    camTarget.set(Number(wx) * TILE_SIZE, 1.0, Number(wy) * TILE_SIZE);
+    snapCameraNextFrame = true;
     deps.getWorldSim?.();
     syncStateSnapshot();
   }
@@ -1378,11 +1928,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   function syncStateSnapshot() {
     const activeIdx = deps.getState?.()?.activePlayerIndex ?? 0;
     const activeActor = playerActors[activeIdx];
+    const carLoadedMap = {};
+    for (const k of Object.keys(CAR_MODEL_CONFIGS)) carLoadedMap[k] = Boolean(carBundles[k]);
+    const npcLoadedMap = {};
+    for (const k of Object.keys(NPC_MODEL_CONFIGS)) npcLoadedMap[k] = Boolean(npcBundles[k]);
+
     const snapshot = {
+      version: '3.3.0',
       mode,
       webglAvailable,
+      orbitYaw,
+      orbitPitch,
       glbLoaded: { ...glbLoaded },
-      carGlbLoaded: { ford_mustang: Boolean(carBundles.ford_mustang), vw_eos: Boolean(carBundles.vw_eos) },
+      carGlbLoaded: carLoadedMap,
+      npcGlbLoaded: npcLoadedMap,
+      totalCarGlbsLoaded: Object.values(carLoadedMap).filter(Boolean).length,
+      totalNpcGlbsLoaded: Object.values(npcLoadedMap).filter(Boolean).length,
       heroAnim: activeActor?.heroInst?.getAnimState?.() || null,
       buildingMeshCount: buildingEntries.length,
       houseMeshCount,
@@ -1392,6 +1953,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       fps: Math.round(fpsSmooth),
       setMode,
       cycleMode,
+      rotateCamera,
+      resetCamera,
       teleport,
       transformInputVector,
       openShowcase: () => openV3ModelShowcaseModal(),
@@ -1404,9 +1967,11 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (!canvas3D) return;
     if (mode === 'classic2d' || !webglAvailable) {
       canvas3D.style.display = 'none';
+      if (orbitHudEl) orbitHudEl.style.display = 'none';
       canvas2D.style.opacity = '1';
     } else {
       canvas3D.style.display = 'block';
+      if (orbitHudEl) orbitHudEl.style.display = 'flex';
       canvas2D.style.opacity = '1';
     }
   }
@@ -1415,7 +1980,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const btn = document.querySelector('#btn-3d-cam');
     if (btn) {
       btn.textContent = CAMERA_MODE_META[mode]?.label || '🧊 3D-Ansicht [B]';
-      btn.title = `Kamerawinkel wechseln: ${CAMERA_MODE_META[mode]?.short || mode} [B]`;
+      btn.title = `Kamerawinkel wechseln: ${CAMERA_MODE_META[mode]?.short || mode} [B] · 360° Drehen: [Q/R] oder Maus ziehen`;
     }
   }
 
@@ -1423,6 +1988,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (!CAMERA_MODES.includes(nextMode)) return mode;
     if (!webglAvailable && nextMode !== 'classic2d') return 'classic2d';
     mode = nextMode;
+    snapCameraNextFrame = true;
     try {
       window.sessionStorage?.setItem('plf_3d_mode', mode);
     } catch {
@@ -1466,13 +2032,53 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   const onResize = () => resize();
+  const onContextMenu = (ev) => {
+    if (mode !== 'classic2d') ev.preventDefault();
+  };
+  const onPointerDown = (ev) => {
+    if (mode === 'classic2d' || document.querySelector('#plf-modal-backdrop')) return;
+    if (ev.button === 0 || ev.button === 1 || ev.button === 2) {
+      isPointerOrbiting = true;
+      pointerDownX = ev.clientX;
+      pointerDownY = ev.clientY;
+      pointerLastX = ev.clientX;
+      pointerLastY = ev.clientY;
+      pointerDragDist = 0;
+      if (ev.button === 1 || ev.button === 2) {
+        ev.preventDefault();
+        canvas3D.style.cursor = 'grabbing';
+      }
+    }
+  };
   const onPointerMove = (ev) => {
     const zd = zdGetter();
     if (!zd || mode === 'classic2d') return;
+    if (isPointerOrbiting) {
+      const dx = ev.clientX - pointerLastX;
+      const dy = ev.clientY - pointerLastY;
+      pointerLastX = ev.clientX;
+      pointerLastY = ev.clientY;
+      pointerDragDist = Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY);
+      if (pointerDragDist > 5 || ev.buttons === 2 || ev.buttons === 4 || ev.altKey) {
+        canvas3D.style.cursor = 'grabbing';
+        rotateCamera(-dx * 0.0075, dy * 0.0042);
+        return;
+      }
+    }
     const res = raycastGroundTile(ev);
     if (res) zd.hoveredTile = { x: res.tx, y: res.ty };
   };
+  const onPointerUp = () => {
+    if (!isPointerOrbiting) return;
+    if (pointerDragDist > 6) {
+      suppressNextClickUntil = performance.now() + 120;
+    }
+    isPointerOrbiting = false;
+    pointerDragDist = 0;
+    if (canvas3D) canvas3D.style.cursor = 'grab';
+  };
   const onClick = (ev) => {
+    if (performance.now() < suppressNextClickUntil || ev.altKey) return;
     const zd = zdGetter();
     if (!zd || mode === 'classic2d' || document.querySelector('#plf-modal-backdrop')) return;
     const res = raycastGroundTile(ev);
@@ -1513,20 +2119,63 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (ev.deltaY < 0) zd.zoomIn?.();
     else zd.zoomOut?.();
   };
+  const isOrbitLeftKey = (ev) =>
+    ev.code === 'KeyQ' ||
+    ev.code === 'BracketLeft' ||
+    ev.code === 'PageUp' ||
+    ev.code === 'Numpad7' ||
+    (ev.shiftKey && ev.code === 'ArrowLeft');
+  const isOrbitRightKey = (ev) =>
+    ev.code === 'KeyR' ||
+    ev.code === 'BracketRight' ||
+    ev.code === 'PageDown' ||
+    ev.code === 'Numpad9' ||
+    (ev.shiftKey && ev.code === 'ArrowRight');
+
   const onKeyDown = (ev) => {
-    if (ev.repeat) return;
     const tag = (ev.target?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (document.querySelector('#plf-modal-backdrop')) return;
-    if (ev.key === 'b' || ev.key === 'B') {
+    if (document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop, #plf-3d-showcase-backdrop')) return;
+    if (!ev.repeat && (ev.key === 'b' || ev.key === 'B')) {
       ev.preventDefault();
       cycleMode();
+      return;
     }
+    if (mode === 'classic2d') return;
+    if (isOrbitLeftKey(ev)) {
+      ev.preventDefault();
+      if (!ev.repeat) rotateCamera(-0.24);
+      orbitHeld.left = true;
+    } else if (isOrbitRightKey(ev)) {
+      ev.preventDefault();
+      if (!ev.repeat) rotateCamera(0.24);
+      orbitHeld.right = true;
+    } else if (!ev.repeat && (ev.code === 'KeyC' || ev.code === 'Digit0')) {
+      resetCamera();
+    }
+  };
+  const onKeyUp = (ev) => {
+    if (ev.code === 'KeyQ' || ev.code === 'BracketLeft' || ev.code === 'PageUp' || ev.code === 'Numpad7' || ev.code === 'ArrowLeft') {
+      orbitHeld.left = false;
+    }
+    if (ev.code === 'KeyR' || ev.code === 'BracketRight' || ev.code === 'PageDown' || ev.code === 'Numpad9' || ev.code === 'ArrowRight') {
+      orbitHeld.right = false;
+    }
+  };
+  const onBlur = () => {
+    orbitHeld.left = false;
+    orbitHeld.right = false;
+    isPointerOrbiting = false;
   };
 
   function bindEvents() {
     window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('blur', onBlur);
+    canvas3D.addEventListener('contextmenu', onContextMenu);
+    canvas3D.addEventListener('pointerdown', onPointerDown);
     canvas3D.addEventListener('pointermove', onPointerMove);
     canvas3D.addEventListener('click', onClick);
     canvas3D.addEventListener('wheel', onWheel, { passive: false });
@@ -1552,24 +2201,41 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('blur', onBlur);
+    canvas3D?.removeEventListener('contextmenu', onContextMenu);
+    canvas3D?.removeEventListener('pointerdown', onPointerDown);
     canvas3D?.removeEventListener('pointermove', onPointerMove);
     canvas3D?.removeEventListener('click', onClick);
     canvas3D?.removeEventListener('wheel', onWheel);
     canvas3D?.remove();
+    orbitHudEl?.remove();
     waterCtrl?.dispose?.();
     foliageCtrl?.dispose?.();
     streetPropsCtrl?.dispose?.();
+    livingTownsCtrl?.dispose?.();
     atmosphereCtrl?.dispose?.();
     renderer?.dispose();
   }
 
-  return { start, destroy, setMode, cycleMode, resize, transformInputVector, getMode: () => mode };
+  return {
+    start,
+    destroy,
+    setMode,
+    cycleMode,
+    rotateCamera,
+    resetCamera,
+    resize,
+    transformInputVector,
+    getMode: () => mode,
+  };
 }
 
 /**
- * Interactive 360° Turntable Modal:
- * - Animated cartoon cel-shaded Tobi & Anni (idle / walk / run live toggle!)
- * - Blender 4.0 Hard-Surface Ford Mustang GT & VW Eos Cabrio (with Pop-Art fallback)
+ * Interactive 360° Palworld 3D Turntable Showcase Modal:
+ * - Outline-free Palworld-shaded Tobi, Anni, Trump, Polizei & Oma (idle / walk / run toggle)
+ * - 3D Ford Mustang Shelby GT & VW Eos Cabrio
  */
 export function openV3ModelShowcaseModal() {
   const existing = document.querySelector('#plf-3d-showcase-backdrop');
@@ -1586,20 +2252,20 @@ export function openV3ModelShowcaseModal() {
   let activeAnimName = 'idle';
 
   backdrop.innerHTML = `
-    <div style="width:min(840px,96vw);background:linear-gradient(180deg,#0f172a,#1e293b);border:4px solid #090d16;box-shadow:8px 8px 0 #090d16;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:'Space Grotesk',sans-serif;">
+    <div style="width:min(880px,96vw);background:linear-gradient(180deg,#0f172a,#1e293b);border:4px solid #090d16;box-shadow:8px 8px 0 #090d16;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:'Space Grotesk',sans-serif;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:linear-gradient(90deg,#1e1b4b,#0f172a);border-bottom:3px solid #38bdf8;">
         <div>
-          <div style="font-size:20px;font-weight:900;color:#fde047;white-space:nowrap;">🧊 V3.2 · 3D-MODELLE SHOWCASE</div>
-          <div id="plf-3d-sub" style="font-size:12.5px;color:#cbd5e1;">Ziehen zum Drehen · Animierte Helden &amp; Pop-Art-Autos</div>
+          <div style="font-size:20px;font-weight:900;color:#fde047;white-space:nowrap;">🧊 V3.3 · PALWORLD 3D-MODELLE SHOWCASE</div>
+          <div id="plf-3d-sub" style="font-size:12.5px;color:#cbd5e1;">Ziehen zum Drehen · Animierte 3D-Figuren &amp; 3D-Fahrzeuge</div>
         </div>
         <button type="button" id="plf-3d-close" class="btn btn-amber" style="font-weight:900;">✖ Schließen [ESC]</button>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;background:#090d16;flex-wrap:wrap;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="plf-3d-tabs">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="plf-3d-tabs">
           ${keys
             .map(
               (k) =>
-                `<button type="button" data-model-key="${k}" class="btn" style="font-weight:800;border:2px solid ${SHOWCASE_ITEMS[k].accent};">${SHOWCASE_ITEMS[k].label}</button>`
+                `<button type="button" data-model-key="${k}" class="btn" style="padding:5px 10px;font-size:12px;font-weight:800;border:2px solid ${SHOWCASE_ITEMS[k].accent};">${SHOWCASE_ITEMS[k].label}</button>`
             )
             .join('')}
         </div>
@@ -1609,7 +2275,7 @@ export function openV3ModelShowcaseModal() {
           <button type="button" data-anim="run" class="btn" style="padding:4px 10px;font-size:12px;font-weight:800;">Run</button>
         </div>
       </div>
-      <div style="position:relative;height:410px;background:radial-gradient(circle at 50% 44%, #1e3a8a 0%, #090d16 78%);">
+      <div style="position:relative;height:420px;background:radial-gradient(circle at 50% 44%, #1d4ed8 0%, #0f172a 78%);">
         <canvas id="plf-3d-showcase-canvas" style="width:100%;height:100%;display:block;cursor:grab;"></canvas>
         <div id="plf-3d-status" style="position:absolute;bottom:10px;left:14px;background:rgba(9,13,22,0.88);border:2px solid #38bdf8;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:800;color:#bae6fd;">Lade 3D-Modell…</div>
       </div>
@@ -1626,19 +2292,21 @@ export function openV3ModelShowcaseModal() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.setSize(canvas.clientWidth || 780, canvas.clientHeight || 410, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setSize(canvas.clientWidth || 820, canvas.clientHeight || 420, false);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, (canvas.clientWidth || 780) / (canvas.clientHeight || 410), 0.1, 100);
-  camera.position.set(0, 2.8, 8.6);
-  camera.lookAt(0, 1.8, 0);
+  const camera = new THREE.PerspectiveCamera(38, (canvas.clientWidth || 820) / (canvas.clientHeight || 420), 0.1, 100);
+  camera.position.set(0, 2.5, 8.2);
+  camera.lookAt(0, 1.85, 0);
 
   const gMap = createToonGradientTexture();
-  scene.add(new THREE.HemisphereLight(0xfffbeb, 0x1e293b, 1.55));
-  const key = new THREE.DirectionalLight(0xffffff, 1.75);
+  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 1.35));
+  const key = new THREE.DirectionalLight(0xfff5e0, 1.9);
   key.position.set(6, 10, 8);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xec4899, 0.72);
+  const rim = new THREE.DirectionalLight(0xbae6fd, 0.65);
   rim.position.set(-7, 5, -6);
   scene.add(rim);
 
@@ -1665,7 +2333,7 @@ export function openV3ModelShowcaseModal() {
   let currentCarObj = null;
   let dragging = false;
   let lastX = 0;
-  let rotY = 0.42;
+  let rotY = 0.36;
   let closed = false;
   let raf = 0;
   let lastTs = performance.now();
@@ -1694,67 +2362,65 @@ export function openV3ModelShowcaseModal() {
     currentCarObj = null;
 
     if (item.kind === 'car') {
-      camera.position.set(0, 2.7, 8.8);
-      camera.lookAt(0, 1.0, 0);
+      camera.position.set(0, 2.5, 8.8);
+      camera.lookAt(0, 0.95, 0);
       if (cache[keyName]) {
         currentCarObj = cache[keyName];
         turntable.add(currentCarObj.group);
-        statusEl.textContent = `✅ ${item.label} · ${currentCarObj.isBlenderGlb ? 'Blender 4.0 Hard-Surface 3D' : 'Cel-Shaded Pop-Art 3D'}`;
+        statusEl.textContent = `✅ ${item.label} · Echtes 3D-GLB-Modell`;
         return;
       }
-      statusEl.textContent = `⏳ Lade Blender 3D-Auto ${item.label}…`;
+      statusEl.textContent = `⏳ Lade 3D-Auto ${item.label}…`;
       loadBlenderCarBundle(loader, item.key)
         .then((bundle) => {
           if (closed) return;
           const carObj = instantiateBlenderCar(bundle, { withHeadlights: false });
-          carObj.group.scale.setScalar(1.38);
-          // Front is +X; rotate -PI/2 so front grille & headlights face viewer on +Z (3/4 front hero angle!)
+          carObj.group.scale.setScalar(1.26);
           carObj.group.rotation.y = -Math.PI / 2;
           cache[keyName] = carObj;
           if (activeKey === keyName) {
             currentCarObj = carObj;
             turntable.add(carObj.group);
-            statusEl.textContent = `✅ ${item.label} · Blender 4.0 Hard-Surface 3D`;
+            statusEl.textContent = `✅ ${item.label} · Echtes 3D-GLB-Modell`;
           }
         })
         .catch(() => {
           if (closed) return;
           const carObj = createPopArtCar3D(item.key, item.spec, gMap, { withHeadlights: false });
-          carObj.group.scale.setScalar(1.42);
+          carObj.group.scale.setScalar(1.35);
           carObj.group.rotation.y = -Math.PI / 2;
           cache[keyName] = carObj;
           if (activeKey === keyName) {
             currentCarObj = carObj;
             turntable.add(carObj.group);
-            statusEl.textContent = `✅ ${item.label} · Cel-Shaded Pop-Art 3D`;
+            statusEl.textContent = `✅ ${item.label} · 3D-Fallback`;
           }
         });
       return;
     }
 
-    camera.position.set(0, 2.7, 8.4);
+    camera.position.set(0, 2.45, 7.9);
     camera.lookAt(0, 1.95, 0);
     if (cache[keyName]) {
       currentHeroInst = cache[keyName];
       currentHeroInst.setAnimState(activeAnimName, 1.0);
       turntable.add(currentHeroInst.wrapper);
-      statusEl.textContent = `✅ ${item.label} · Cel-Shaded + Rig aktiv`;
+      statusEl.textContent = `✅ ${item.label} · Palworld-3D + Rig aktiv`;
       syncAnimButtons();
       return;
     }
-    statusEl.textContent = `⏳ Lade animiertes Rig für ${item.label}…`;
+    statusEl.textContent = `⏳ Lade animiertes Palworld-Rig für ${item.label}…`;
     loadHeroRigBundle(loader, item.key)
       .then((bundle) => {
         if (closed) return;
-        const inst = instantiateHeroInstance(bundle, gMap, 3.9);
-        // Hero forward is +X; rotate -PI/2 so hero faces viewer on +Z (3/4 front with rotY=0.42)
+        const inst = instantiateHeroInstance(bundle, gMap, 3.85);
         inst.wrapper.rotation.y = -Math.PI / 2;
         cache[keyName] = inst;
         if (activeKey === keyName) {
           currentHeroInst = inst;
           currentHeroInst.setAnimState(activeAnimName, 1.0);
           turntable.add(inst.wrapper);
-          statusEl.textContent = `✅ ${item.label} · Cel-Shaded + ${inst.rigged ? 'Idle/Walk/Run Rig' : 'Statisch'}`;
+          statusEl.textContent = `✅ ${item.label} · Palworld-3D + ${inst.rigged ? 'Knochen-Rig aktiv' : 'Statisch'}`;
           syncAnimButtons();
         }
       })
@@ -1768,7 +2434,7 @@ export function openV3ModelShowcaseModal() {
     raf = requestAnimationFrame(renderLoop);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    if (!dragging) rotY += 0.007;
+    if (!dragging) rotY += 0.0065;
     turntable.rotation.y = rotY;
     if (currentHeroInst?.mixer) currentHeroInst.mixer.update(dt);
     if (currentCarObj?.wheels) {

@@ -9,44 +9,44 @@ const INK_COLOR = '#090d16';
 
 // Neo-Retro Pop-Art Palette (matched to 02_Neo_Retro_UI_Mockup_Stadtkarte)
 const PALETTE = {
-  grassHi: [110, 178, 88],      // sunlit meadow accent
-  grassBase: [102, 171, 84],    // #66ab54
-  grassMid: [91, 159, 75],      // #5b9f4b
-  grassDeep: [82, 147, 66],     // #529342
-  hillDeep: [73, 134, 60],      // subtle elevated Bavarian meadow
+  grassHi: [144, 214, 98],      // sunlit Palworld lime-emerald meadow highlight
+  grassBase: [118, 198, 86],    // vibrant Palworld meadow green
+  grassMid: [104, 182, 76],     // lush clover midtone
+  grassDeep: [90, 166, 66],     // rich shaded turf
+  hillDeep: [78, 150, 60],      // elevated Bavarian meadow
 
-  sandDry: [244, 220, 158],     // #f4dc9e
-  sandWarm: [237, 208, 138],    // #edd08a
-  sandWet: [201, 169, 102],     // wet-sand darkening near ocean
+  sandDry: [250, 232, 178],     // sunny golden Algarve beach sand
+  sandWarm: [242, 218, 154],    // warm beach midtone
+  sandWet: [212, 184, 120],     // wet shoreline sand
 
-  bankPebble: [215, 200, 165],  // cream/sandstone Isar riverbank
-  bankWet: [152, 139, 112],     // damp bank edge
+  bankPebble: [228, 216, 186],  // warm limestone Isar riverbank
+  bankWet: [176, 164, 138],     // damp bank edge
 
-  riverDeep: [24, 117, 102],    // #187566
-  riverMid: [30, 140, 122],     // #1e8c7a
-  riverLight: [41, 168, 146],   // #29a892
+  riverDeep: [24, 134, 120],
+  riverMid: [36, 164, 148],
+  riverLight: [56, 196, 176],
 
-  oceanShallow: [56, 189, 248], // #38bdf8
-  oceanMid: [2, 132, 199],      // #0284c7
-  oceanDeep: [3, 105, 161],     // #0369a1
+  oceanShallow: [56, 206, 248],
+  oceanMid: [14, 148, 218],
+  oceanDeep: [8, 112, 178],
 
-  asphaltRoad: '#3c4654',
-  asphaltHighway: '#313946',
-  asphaltBridge: '#444e5c',
-  asphaltBridgeHwy: '#37404e',
-  asphaltRunway: '#2c3442',
+  asphaltRoad: '#5b677a',
+  asphaltHighway: '#4d5869',
+  asphaltBridge: '#647084',
+  asphaltBridgeHwy: '#546073',
+  asphaltRunway: '#4b5566',
 
-  sidewalk: '#d6d3c9',
-  sidewalkJoint: 'rgba(66, 63, 56, 0.24)',
-  sidewalkHighlight: 'rgba(255, 252, 244, 0.42)',
+  sidewalk: '#ebe3d3',
+  sidewalkJoint: 'rgba(138, 124, 104, 0.24)',
+  sidewalkHighlight: 'rgba(255, 253, 248, 0.48)',
 
-  plazaBase: '#cbc7bc',
-  plazaSand: '#e3d6b8',
-  plazaMortar: 'rgba(62, 58, 50, 0.24)',
-  plazaLight: 'rgba(255, 250, 238, 0.34)',
+  plazaBase: '#e6decb',
+  plazaSand: '#efe4c8',
+  plazaMortar: 'rgba(134, 120, 98, 0.22)',
+  plazaLight: 'rgba(255, 252, 244, 0.40)',
 
-  bridgeParapet: '#c8c3b6',
-  bridgeParapetShade: '#a7a194',
+  bridgeParapet: '#ded7c8',
+  bridgeParapetShade: '#bfb7a6',
 
   laneWhite: '#f4f6f9',
   laneAmber: '#f5b025',

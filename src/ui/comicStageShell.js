@@ -119,6 +119,11 @@ export function mountComicStageShell(
   rootEl.appendChild(headerEl);
   rootEl.appendChild(bodyEl);
   rootEl.appendChild(endBarEl);
+  for (const child of Array.from(container.children)) {
+    if (!child.classList?.contains('minigame-abort-bar')) {
+      child.remove();
+    }
+  }
   container.appendChild(rootEl);
 
   function setBadges(nextBadges = []) {

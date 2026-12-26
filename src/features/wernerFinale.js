@@ -1,6 +1,8 @@
 // Project Love Fighter v1.3 – Anni's Finale: „Operation Aluhut-Schmelze & Zeitreise für Klein-Tobi“
 // No time pressure. In Stage 3 Anni walks up to Klein-Tobi and types her OWN personal message!
 
+import { mountComicStageShell } from '../ui/comicStageShell.js';
+
 export function launchWernerFinale(container, player, deps, onFinish) {
   const { runChaletStealth, showBriefing, portraits, sound } = deps;
   let destroyed = false;
@@ -21,20 +23,12 @@ export function launchWernerFinale(container, player, deps, onFinish) {
         if (res?.won) {
           startStage2Dish();
         } else {
-          container.innerHTML = `
-            <div class="modal-header" style="padding:10px 16px; background:#431407; border-bottom:3px solid #f97316;">
-              <h2 style="font-size:21px; color:#fef08a; margin:0;">❗ ERWISCHT IN STUFE 1</h2>
-              <span class="action-tag" style="background:#f97316; color:#0f172a;">KEIN ZEITDRUCK</span>
-            </div>
-            <div class="modal-body" style="padding:18px; align-items:center; gap:12px; text-align:center;">
-              <div style="font-size:15.5px; color:#fde68a;">Werner hat dich entdeckt (Puls: ${res?.rageReached ?? 0}%). Da es keinen Zeitdruck gibt, kannst du es direkt noch einmal versuchen!</div>
-              <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
-                <button id="wf-s1-retry" class="btn btn-amber" style="padding:10px 22px; font-size:15.5px;">🔄 Stufe 1 nochmal spielen [ENTER]</button>
-                <button id="wf-s1-cancel" data-plf-finish-exit="1" class="btn" style="padding:10px 18px; font-size:14.5px;">✕ Erstmal abbrechen [ESC]</button>
-              </div>
-            </div>
-          `;
-          const cleanupRetry = () => window.removeEventListener('keydown', onRetryKey);
+          let retryShell = null;
+          const cleanupRetry = () => {
+            window.removeEventListener('keydown', onRetryKey);
+            retryShell?.destroy();
+            retryShell = null;
+          };
           const doRetry = () => {
             cleanupRetry();
             if (!destroyed) startStage1();
@@ -49,14 +43,36 @@ export function launchWernerFinale(container, player, deps, onFinish) {
               });
             }
           };
+
+          container.innerHTML = '';
+          retryShell = mountComicStageShell(container, {
+            title: '❗ ERWISCHT IN STUFE 1',
+            subtitle: 'Kein Zeitdruck — du kannst Stufe 1 direkt noch einmal spielen!',
+            badges: [
+              { icon: '💓', label: `Puls: ${res?.rageReached ?? 0}%`, tone: 'coral' },
+              { icon: '🕊️', label: 'KEIN ZEITDRUCK', tone: 'amber' },
+            ],
+            controlsHint: '[ENTER] Stufe 1 nochmal spielen · [ESC] Erstmal abbrechen',
+            accent: '#f97316',
+            hasHostAbort,
+            onAbort: doCancel,
+          });
+          retryShell.stageEl.style.cssText = 'padding:18px; align-items:center; gap:12px; text-align:center; display:flex; flex-direction:column; background:#090d16;';
+          retryShell.stageEl.innerHTML = `
+            <div style="font-size:15.5px; color:#fde68a;">Werner hat dich entdeckt (Puls: ${res?.rageReached ?? 0}%). Da es keinen Zeitdruck gibt, kannst du es direkt noch einmal versuchen!</div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+              <button id="wf-s1-retry" class="btn btn-amber" style="padding:10px 22px; font-size:15.5px;">🔄 Stufe 1 nochmal spielen [ENTER]</button>
+              <button id="wf-s1-cancel" data-plf-finish-exit="1" class="btn" style="padding:10px 18px; font-size:14.5px;">✕ Erstmal abbrechen [ESC]</button>
+            </div>
+          `;
           const onRetryKey = (e) => {
             if (e.key === 'Enter') { e.preventDefault(); doRetry(); }
             else if (e.key === 'Escape') { e.preventDefault(); doCancel(); }
           };
           window.addEventListener('keydown', onRetryKey);
           innerCleanup = cleanupRetry;
-          container.querySelector('#wf-s1-retry')?.addEventListener('click', doRetry);
-          container.querySelector('#wf-s1-cancel')?.addEventListener('click', doCancel);
+          retryShell.stageEl.querySelector('#wf-s1-retry')?.addEventListener('click', doRetry);
+          retryShell.stageEl.querySelector('#wf-s1-cancel')?.addEventListener('click', doCancel);
         }
       });
     } else {
@@ -103,31 +119,41 @@ export function launchWernerFinale(container, player, deps, onFinish) {
     let done = false;
     const keys = new Set();
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:9px 14px; background:#431407; border-bottom:3px solid #f97316;">
-        <div>
-          <h2 style="font-size:20px; color:#fef08a; margin:0;">📡 STUFE 2: SCHÜSSEL AUF „DIE SENDUNG MIT DER MAUS“</h2>
-          <span style="font-size:12px; color:#fed7aa;" id="wf-s2-hud">Bolzen: 0 / 4 · Kein Zeitdruck · Windböen aktiv!</span>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <span class="action-tag" style="background:#f97316; color:#0f172a;">STUFE 2 / 3</span>
-          ${hasHostAbort ? '' : `<button type="button" id="wf-s2-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; align-items:center; background:#090d16; gap:6px;">
-        <canvas id="wf-s2-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          <button class="btn" id="wf-left">◀ Links [A]</button>
-          <button class="btn btn-amber" id="wf-weld">🔥 Schweißen halten [SPACE]</button>
-          <button class="btn" id="wf-right">Rechts [D] ▶</button>
-        </div>
+    const getBadges = (doneBolts = 0, aligned = false) => [
+      { icon: '📡', label: 'STUFE 2 / 3', tone: 'amber' },
+      { icon: '🔩', label: `Bolzen: ${doneBolts} / 4`, tone: doneBolts >= 4 ? 'emerald' : 'ocean' },
+      { icon: aligned ? '✅' : '↔️', label: aligned ? 'Maus-Signal OK' : 'Kegel suchen', tone: aligned ? 'emerald' : 'dark' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '📡 STUFE 2: SCHÜSSEL AUF „DIE SENDUNG MIT DER MAUS“',
+      subtitle: 'Kein Zeitdruck · Windböen ausgleichen & alle 4 Bolzen festschweißen!',
+      badges: getBadges(0, false),
+      controlsHint: 'A / D oder ◀ / ▶ Antenne ausrichten · LEERTASTE halten = Schweißen',
+      accent: '#f97316',
+      hasHostAbort,
+      onAbort: exitPaused,
+    });
+
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'wf-s2-abort';
+
+    shell.stageEl.style.cssText = 'padding:10px; align-items:center; background:#090d16; display:flex; flex-direction:column; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span style="font-size:12px; font-weight:800; color:#fed7aa;" id="wf-s2-hud">Bolzen: 0 / 4 · Kein Zeitdruck · Windböen aktiv!</span>
+      <canvas id="wf-s2-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border-radius:10px;"></canvas>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+        <button class="btn" id="wf-left">◀ Links [A]</button>
+        <button class="btn btn-amber" id="wf-weld">🔥 Schweißen halten [SPACE]</button>
+        <button class="btn" id="wf-right">Rechts [D] ▶</button>
       </div>
     `;
 
-    const canvas = container.querySelector('#wf-s2-canvas');
+    const canvas = shell.stageEl.querySelector('#wf-s2-canvas');
     const ctx = canvas.getContext('2d');
-    const elHud = container.querySelector('#wf-s2-hud');
-    container.querySelector('#wf-s2-abort')?.addEventListener('click', exitPaused);
+    const elHud = shell.stageEl.querySelector('#wf-s2-hud');
+    let lastStage2BadgeKey = '';
 
     const onKD = (e) => {
       const k = e.key.toLowerCase();
@@ -140,7 +166,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
     window.addEventListener('keyup', onKU);
 
     const bindHold = (id, key) => {
-      const btn = container.querySelector(id);
+      const btn = shell.stageEl.querySelector(id);
       if (!btn) return;
       btn.addEventListener('pointerdown', () => keys.add(key));
       btn.addEventListener('pointerup', () => keys.delete(key));
@@ -154,6 +180,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKD);
       window.removeEventListener('keyup', onKU);
+      shell.destroy();
     }
     innerCleanup = cleanup2;
 
@@ -180,6 +207,11 @@ export function launchWernerFinale(container, player, deps, onFinish) {
 
       const doneBolts = bolts.filter((b) => b >= 100).length;
       elHud.textContent = `Bolzen: ${doneBolts} / 4 · ${aligned ? '✅ Maus-Signal perfekt!' : '↔️ Im orangenen Kegel halten!'}`;
+      const bKey = `${doneBolts}:${aligned ? 1 : 0}`;
+      if (bKey !== lastStage2BadgeKey) {
+        lastStage2BadgeKey = bKey;
+        shell.setBadges(getBadges(doneBolts, aligned));
+      }
 
       if (doneBolts >= 4) {
         done = true;
@@ -284,47 +316,57 @@ export function launchWernerFinale(container, player, deps, onFinish) {
     let lastT = performance.now();
     const keys = new Set();
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:10px 16px; background:linear-gradient(90deg, #431407, #78350f); border-bottom:3px solid #fde047;">
-        <div>
-          <h2 style="font-size:21px; color:#fef08a; margin:0;">🏆 STUFE 3: ZEITREISE FÜR KLEIN-TOBI</h2>
-          <span style="font-size:12px; color:#fde68a;">Geh zu Klein-Tobi, überreiche Pokal Nr. 42 &amp; schreibe ihm deinen eigenen Satz!</span>
-        </div>
-        <span class="action-tag" style="background:#fde047; color:#0f172a;">FINALE</span>
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '🏆 STUFE 3: ZEITREISE FÜR KLEIN-TOBI',
+      subtitle: 'Geh zu Klein-Tobi, überreiche Pokal Nr. 42 & schreibe ihm deinen eigenen Satz!',
+      badges: [
+        { icon: '🏆', label: 'FINALE · POKAL NR. 42', tone: 'amber' },
+      ],
+      controlsHint: 'A / D oder ◀ / ▶ (oder Klick) zu Klein-Tobi laufen · Eigene Botschaft eintippen!',
+      accent: '#fde047',
+      hasHostAbort,
+      onAbort: exitPaused,
+    });
+
+    shell.stageEl.style.cssText = 'padding:12px; align-items:center; gap:10px; background:#090d16; display:flex; flex-direction:column;';
+    shell.stageEl.innerHTML = `
+      <canvas id="wf-s3-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border-radius:10px;"></canvas>
+      <div id="wf-walk-hint" style="font-size:13.5px; color:#fde047; font-weight:700;">➡️ Laufe mit <strong>A/D</strong> / <strong>◀/▶</strong> (oder Klick auf das Portal) zu <strong>Klein-Tobi</strong>!</div>
+      <div id="wf-msg-box" style="display:none; width:100%; max-width:620px; background:rgba(15,23,42,0.95); border:3px solid #fde047; border-radius:12px; padding:14px; flex-direction:column; gap:10px;">
+        <strong style="font-size:16px; color:#fef08a;">💛 Was möchtest du Klein-Tobi sagen? (Dein ganz eigener Satz!)</strong>
+        <textarea id="wf-custom-msg" rows="2" maxlength="280" placeholder="Tippe hier deine persönliche Botschaft für Klein-Tobi ein…" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:2px solid #f59e0b; background:#020617; color:#f8fafc; font-size:15px; font-family:inherit;"></textarea>
+        <button id="wf-save-msg" class="btn btn-amber" style="align-self:flex-end; padding:10px 22px; font-size:15.5px;">🏆 Pokal Nr. 42 &amp; deinen Satz überreichen!</button>
       </div>
-      <div class="modal-body" style="padding:12px; align-items:center; gap:10px; background:#090d16;">
-        <canvas id="wf-s3-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
-        <div id="wf-walk-hint" style="font-size:13.5px; color:#fde047; font-weight:700;">➡️ Laufe mit <strong>A/D</strong> / <strong>◀/▶</strong> (oder Klick auf das Portal) zu <strong>Klein-Tobi</strong>!</div>
-        <div id="wf-msg-box" style="display:none; width:100%; max-width:620px; background:rgba(15,23,42,0.95); border:3px solid #fde047; border-radius:12px; padding:14px; flex-direction:column; gap:10px;">
-          <strong style="font-size:16px; color:#fef08a;">💛 Was möchtest du Klein-Tobi sagen? (Dein ganz eigener Satz!)</strong>
-          <textarea id="wf-custom-msg" rows="2" maxlength="280" placeholder="Tippe hier deine persönliche Botschaft für Klein-Tobi ein…" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:2px solid #f59e0b; background:#020617; color:#f8fafc; font-size:15px; font-family:inherit;"></textarea>
-          <button id="wf-save-msg" class="btn btn-amber" style="align-self:flex-end; padding:10px 22px; font-size:15.5px;">🏆 Pokal Nr. 42 &amp; deinen Satz überreichen!</button>
-        </div>
-        <div id="wf-cert" style="display:none; width:100%; max-width:620px; background:linear-gradient(145deg, #451a03, #0f172a); border:3px solid #fde047; border-radius:14px; padding:18px; text-align:center;">
-          <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">🏆 EHREN-URKUNDE · MEISTERPOKAL NR. 42</div>
-          <div id="wf-cert-text" style="font-size:18px; font-weight:800; color:#fef08a; margin:12px 0; line-height:1.45;"></div>
-          <button id="wf-finish-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="padding:11px 26px; font-size:16px;">✅ Finale abschließen &amp; EXIT [ENTER]</button>
-        </div>
+      <div id="wf-cert" style="display:none; width:100%; max-width:620px; background:linear-gradient(145deg, #451a03, #0f172a); border:3px solid #fde047; border-radius:14px; padding:18px; text-align:center;">
+        <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">🏆 EHREN-URKUNDE · MEISTERPOKAL NR. 42</div>
+        <div id="wf-cert-text" style="font-size:18px; font-weight:800; color:#fef08a; margin:12px 0; line-height:1.45;"></div>
+        <button id="wf-finish-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="padding:11px 26px; font-size:16px;">✅ Finale abschließen &amp; EXIT [ENTER]</button>
       </div>
     `;
 
-    const canvas = container.querySelector('#wf-s3-canvas');
+    const canvas = shell.stageEl.querySelector('#wf-s3-canvas');
     const ctx = canvas.getContext('2d');
-    const msgBox = container.querySelector('#wf-msg-box');
-    const inputEl = container.querySelector('#wf-custom-msg');
-    const walkHint = container.querySelector('#wf-walk-hint');
-    const certBox = container.querySelector('#wf-cert');
-    const certText = container.querySelector('#wf-cert-text');
+    const msgBox = shell.stageEl.querySelector('#wf-msg-box');
+    const inputEl = shell.stageEl.querySelector('#wf-custom-msg');
+    const walkHint = shell.stageEl.querySelector('#wf-walk-hint');
+    const certBox = shell.stageEl.querySelector('#wf-cert');
+    const certText = shell.stageEl.querySelector('#wf-cert-text');
 
     const onKD = (e) => {
       if (document.activeElement === inputEl) return;
       if (certBox.style.display !== 'none' && (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape')) {
         e.preventDefault();
         e.stopPropagation();
-        container.querySelector('#wf-finish-btn')?.click();
+        shell.stageEl.querySelector('#wf-finish-btn')?.click();
         return;
       }
       const k = e.key.toLowerCase();
+      if (k === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        exitPaused();
+        return;
+      }
       if (['arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       keys.add(k);
     };
@@ -343,7 +385,10 @@ export function launchWernerFinale(container, player, deps, onFinish) {
       msgBox.style.display = 'none';
       certText.textContent = `„${finalMsg}“`;
       certBox.style.display = 'block';
-      container.querySelector('#wf-finish-btn')?.focus();
+      shell.setBadges([
+        { icon: '🏆', label: 'URKUNDE AUSGESTELLT ✓', tone: 'emerald' },
+      ]);
+      shell.stageEl.querySelector('#wf-finish-btn')?.focus();
     };
     inputEl?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -352,13 +397,14 @@ export function launchWernerFinale(container, player, deps, onFinish) {
         submitMsg();
       }
     });
-    container.querySelector('#wf-save-msg')?.addEventListener('click', submitMsg);
-    container.querySelector('#wf-finish-btn')?.addEventListener('click', () => {
+    shell.stageEl.querySelector('#wf-save-msg')?.addEventListener('click', submitMsg);
+    shell.stageEl.querySelector('#wf-finish-btn')?.addEventListener('click', () => {
       if (destroyed) return;
       destroyed = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKD);
       window.removeEventListener('keyup', onKU);
+      shell.destroy();
       onFinish({
         won: true,
         headline: '🏆⚡ Operation Aluhut-Schmelze & Zeitreise abgeschlossen!',
@@ -370,6 +416,7 @@ export function launchWernerFinale(container, player, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKD);
       window.removeEventListener('keyup', onKU);
+      shell.destroy();
     };
 
     function loop(now) {

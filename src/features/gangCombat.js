@@ -6,6 +6,7 @@ import { getHotelGangBuff, resolveArenaForPosition } from './hotelAndStreetGangs
 import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
 import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks, getEffectivePokemonStats, getPokemonDisplayName } from '../core/pokemonSystem.js';
 import { launchPokemonGbaBattle } from './pokemonGbaBattle.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 let _lastStyles = [];
@@ -1056,76 +1057,123 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
   const hasInventoryLoot = Array.isArray(player?.inventory) && player.inventory.length > 0;
   const hasWeaponToDrop = Boolean(player?.equippedWeapon && player.equippedWeapon !== 'faust');
 
-  container.innerHTML = `
-    <div class="modal-header">
-      <div>
-        <h2>${title}</h2>
-        <span style="font-size:13px; color:var(--text-secondary);">${subtitle}</span>
-      </div>
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span class="action-tag" id="gc-round-tag">Runde 1</span>
-        <button type="button" class="btn btn-amber" id="gc-surrender-btn" style="padding:5px 11px; font-size:12.5px; font-weight:800;">🏳️ Aufgeben / Verhandeln [R]</button>
-      </div>
+  const hasHostAbort = hasHostAbortBar();
+  const getGridBadges = () => {
+    const alliesHp = units.filter((x) => x.alive && x.team === 'ally').reduce((s, x) => s + x.hp, 0);
+    const enemiesAlive = units.filter((x) => x.alive && x.team === 'enemy').length;
+    return [
+      { icon: '⚔️', label: `Runde ${round}`, tone: 'amber' },
+      { icon: '🟢', label: `Crew: ${alliesHp} HP`, tone: 'emerald' },
+      { icon: '🔴', label: `Gegner: ${enemiesAlive}`, tone: enemiesAlive === 0 ? 'emerald' : 'coral' },
+    ];
+  };
+
+  function abortGridCombat() {
+    if (finished) {
+      completeFightOnce();
+      return;
+    }
+    const hpSnap = getPlayerHpSnapshot();
+    completeFightOnce({
+      wonFight: false,
+      aborted: true,
+      surrendered: false,
+      surrenderChoice: null,
+      playerHpRatio: hpSnap.playerHpRatio,
+      playerHpAfter: hpSnap.playerHpAfter,
+      paydayCash,
+      faction,
+      jackpotKills: 0,
+      bonusCash: 0,
+      lootedWeapons: [],
+      summary: 'Kampf abgebrochen.',
+    });
+  }
+
+  container.innerHTML = '';
+  const shell = mountComicStageShell(container, {
+    title,
+    subtitle,
+    badges: getGridBadges(),
+    controlsHint: 'WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · Q: Pokémon-Spezial · C: Deckung · R: Aufgeben',
+    accent: '#ef4444',
+    hasHostAbort,
+    onAbort: abortGridCombat,
+  });
+
+  let elSurrenderBtn = null;
+  const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+  if (headerRight) {
+    elSurrenderBtn = document.createElement('button');
+    elSurrenderBtn.type = 'button';
+    elSurrenderBtn.className = 'btn btn-amber';
+    elSurrenderBtn.id = 'gc-surrender-btn';
+    elSurrenderBtn.style.cssText = 'padding:5px 11px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; cursor:pointer;';
+    elSurrenderBtn.textContent = '🏳️ Aufgeben / Verhandeln [R]';
+    const abortEl = headerRight.querySelector('[data-plf-abort]');
+    if (abortEl) headerRight.insertBefore(elSurrenderBtn, abortEl);
+    else headerRight.appendChild(elSurrenderBtn);
+  }
+
+  shell.stageEl.className = 'comic-shell-stage plf-combat-modal-body';
+  shell.stageEl.style.cssText = 'position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px; background:#090d16;';
+  shell.stageEl.innerHTML = `
+    <span id="gc-round-tag" style="display:none;">Runde 1</span>
+    ${jackpotBanner}
+    ${hotelBuffBanner}
+    <div class="minigame-hud-bar" style="font-size:13.5px; font-weight:800; width:100%; max-width:${CW}px;">
+      <span id="gc-active-label">Am Zug: —</span>
+      <span id="gc-allies-hp">Crew: —</span>
+      <span id="gc-enemies-hp">Gegner: —</span>
     </div>
-    <div class="modal-body plf-combat-modal-body" style="position:relative;">
-      ${jackpotBanner}
-      ${hotelBuffBanner}
-      <div class="minigame-hud-bar" style="font-size:13.5px; font-weight:800;">
-        <span id="gc-active-label">Am Zug: —</span>
-        <span id="gc-allies-hp">Crew: —</span>
-        <span id="gc-enemies-hp">Gegner: —</span>
+    <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-width:${CW}px; cursor:crosshair; border-radius:10px;"></canvas>
+    <div class="plf-negotiate-overlay" id="gc-negotiate-overlay" style="display:none; position:absolute; inset:14px; z-index:20; background:rgba(9,13,22,0.94); border:3px solid #fbbf24; border-radius:14px; padding:18px; flex-direction:column; justify-content:center; align-items:center; gap:12px; text-align:center;">
+      <h3 style="margin:0; font-size:22px; color:#fde047;">🏳️ Aufgeben / Verhandeln</h3>
+      <p style="margin:0; max-width:480px; font-size:13.5px; color:#e2e8f0;">
+        ${isPoliceFight
+          ? 'Die Polizei bietet eine geordnete Festnahme an — deine HP bleiben gerettet!'
+          : 'Verhandle einen sauberen Rückzug, um weitere Verletzungen zu vermeiden:'}
+      </p>
+      <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:390px;">
+        ${isPoliceFight
+          ? `<button type="button" class="btn btn-amber" data-surrender="police_jail" style="padding:9px 14px; font-size:14px; font-weight:800;">🚔 Ergeben (1 Rd. Revier, HP gerettet!)</button>`
+          : `
+            <button type="button" class="btn btn-amber" data-surrender="cash25" style="padding:9px 14px; font-size:14px; font-weight:800;">💶 Tribut: 25 % Bargeld</button>
+            ${hasInventoryLoot ? `<button type="button" class="btn" data-surrender="loot_item" style="padding:9px 14px; font-size:14px; font-weight:800;">🎁 1 Beute-Item abgeben</button>` : ''}
+            ${hasWeaponToDrop ? `<button type="button" class="btn" data-surrender="weapon" style="padding:9px 14px; font-size:14px; font-weight:800;">🔫 Waffe überlassen</button>` : ''}
+          `}
+        ${hasAbra ? `<button type="button" class="btn" data-surrender="abra_teleport" style="padding:9px 14px; font-size:14px; font-weight:900; background:linear-gradient(90deg,#f59e0b,#eab308); color:#090d16; border:2px solid #fef08a;">🔮 Abras Teleport (Gratis-Flucht!)</button>` : ''}
+        <button type="button" class="btn btn-emerald" id="gc-negotiate-cancel" style="padding:8px 14px; font-size:13.5px; font-weight:800;">← Weiterkämpfen</button>
       </div>
-      <canvas id="gc-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-width:${CW}px; cursor:crosshair;"></canvas>
-      <div class="plf-negotiate-overlay" id="gc-negotiate-overlay" style="display:none; position:absolute; inset:14px; z-index:20; background:rgba(9,13,22,0.94); border:3px solid #fbbf24; border-radius:14px; padding:18px; flex-direction:column; justify-content:center; align-items:center; gap:12px; text-align:center;">
-        <h3 style="margin:0; font-size:22px; color:#fde047;">🏳️ Aufgeben / Verhandeln</h3>
-        <p style="margin:0; max-width:480px; font-size:13.5px; color:#e2e8f0;">
-          ${isPoliceFight
-            ? 'Die Polizei bietet eine geordnete Festnahme an — deine HP bleiben gerettet!'
-            : 'Verhandle einen sauberen Rückzug, um weitere Verletzungen zu vermeiden:'}
-        </p>
-        <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:390px;">
-          ${isPoliceFight
-            ? `<button type="button" class="btn btn-amber" data-surrender="police_jail" style="padding:9px 14px; font-size:14px; font-weight:800;">🚔 Ergeben (1 Rd. Revier, HP gerettet!)</button>`
-            : `
-              <button type="button" class="btn btn-amber" data-surrender="cash25" style="padding:9px 14px; font-size:14px; font-weight:800;">💶 Tribut: 25 % Bargeld</button>
-              ${hasInventoryLoot ? `<button type="button" class="btn" data-surrender="loot_item" style="padding:9px 14px; font-size:14px; font-weight:800;">🎁 1 Beute-Item abgeben</button>` : ''}
-              ${hasWeaponToDrop ? `<button type="button" class="btn" data-surrender="weapon" style="padding:9px 14px; font-size:14px; font-weight:800;">🔫 Waffe überlassen</button>` : ''}
-            `}
-          ${hasAbra ? `<button type="button" class="btn" data-surrender="abra_teleport" style="padding:9px 14px; font-size:14px; font-weight:900; background:linear-gradient(90deg,#f59e0b,#eab308); color:#090d16; border:2px solid #fef08a;">🔮 Abras Teleport (Gratis-Flucht!)</button>` : ''}
-          <button type="button" class="btn btn-emerald" id="gc-negotiate-cancel" style="padding:8px 14px; font-size:13.5px; font-weight:800;">← Weiterkämpfen</button>
-        </div>
-        <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">⌨️ ↑/↓ / W/S: Wählen · [1–5]: Direkt · [ENTER / SPACE]: Bestätigen · [ESC]: Zurück</div>
-      </div>
-      <div class="plf-combat-log" id="gc-log">${logText}</div>
-      <div class="plf-combat-actions" id="gc-actions">
-        <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
-        <button class="btn" id="gc-poke-btn" style="padding:7px 14px; font-size:13.5px;" disabled>⚡ Pokémon-Spezial [Q]</button>
-        <button class="btn" id="gc-cover-btn" style="padding:7px 14px; font-size:13.5px;">🛡️ Deckung [C]</button>
-        <button class="btn ${autoGang ? 'btn-emerald' : ''}" id="gc-auto-btn" style="padding:7px 14px; font-size:13.5px;">🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}</button>
-        <button class="btn btn-emerald" id="gc-ai-step-btn" style="padding:7px 14px; font-size:13.5px;">⚡ Zug per KI</button>
-      </div>
-      <div style="font-size:11.5px; color:var(--text-secondary); text-align:center;">WASD / Pfeiltasten: Bewegen · Klick / SPACE: Feuern · Q: Pokémon-Spezial · C: Deckung · R: Aufgeben</div>
+      <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">⌨️ ↑/↓ / W/S: Wählen · [1–5]: Direkt · [ENTER / SPACE]: Bestätigen · [ESC]: Zurück</div>
+    </div>
+    <div class="plf-combat-log" id="gc-log" style="width:100%; max-width:${CW}px;">${logText}</div>
+    <div class="plf-combat-actions" id="gc-actions">
+      <button class="btn btn-amber" id="gc-fire-btn" style="padding:7px 14px; font-size:13.5px;">🔫 Nächsten Gegner feuern [SPACE]</button>
+      <button class="btn" id="gc-poke-btn" style="padding:7px 14px; font-size:13.5px;" disabled>⚡ Pokémon-Spezial [Q]</button>
+      <button class="btn" id="gc-cover-btn" style="padding:7px 14px; font-size:13.5px;">🛡️ Deckung [C]</button>
+      <button class="btn ${autoGang ? 'btn-emerald' : ''}" id="gc-auto-btn" style="padding:7px 14px; font-size:13.5px;">🤖 Gang-Auto-Zug: ${autoGang ? 'AN' : 'AUS'}</button>
+      <button class="btn btn-emerald" id="gc-ai-step-btn" style="padding:7px 14px; font-size:13.5px;">⚡ Zug per KI</button>
     </div>
   `;
 
-  const elModalBody = container.querySelector('.plf-combat-modal-body');
-  const canvas = container.querySelector('#gc-canvas');
+  const elModalBody = shell.stageEl;
+  const canvas = shell.stageEl.querySelector('#gc-canvas');
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   canvas.width = Math.round(CW * dpr);
   canvas.height = Math.round(CH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const elRound = container.querySelector('#gc-round-tag');
-  const elActive = container.querySelector('#gc-active-label');
-  const elAllies = container.querySelector('#gc-allies-hp');
-  const elEnemies = container.querySelector('#gc-enemies-hp');
-  const elLog = container.querySelector('#gc-log');
-  const elAuto = container.querySelector('#gc-auto-btn');
-  const elPoke = container.querySelector('#gc-poke-btn');
-  const elActions = container.querySelector('#gc-actions');
-  const elNegotiate = container.querySelector('#gc-negotiate-overlay');
-  const elSurrenderBtn = container.querySelector('#gc-surrender-btn');
+  const elRound = shell.stageEl.querySelector('#gc-round-tag');
+  const elActive = shell.stageEl.querySelector('#gc-active-label');
+  const elAllies = shell.stageEl.querySelector('#gc-allies-hp');
+  const elEnemies = shell.stageEl.querySelector('#gc-enemies-hp');
+  const elLog = shell.stageEl.querySelector('#gc-log');
+  const elAuto = shell.stageEl.querySelector('#gc-auto-btn');
+  const elPoke = shell.stageEl.querySelector('#gc-poke-btn');
+  const elActions = shell.stageEl.querySelector('#gc-actions');
+  const elNegotiate = shell.stageEl.querySelector('#gc-negotiate-overlay');
 
   function updateHud() {
     if (destroyed.value) return;
@@ -1134,7 +1182,8 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     const enemiesAlive = units.filter((x) => x.alive && x.team === 'enemy').length;
     const pUnit = units.find((x) => x.isPlayer && x.alive);
     const shieldTxt = pUnit && pUnit.shield > 0 ? ` · 🛡️${pUnit.shield}` : '';
-    elRound.textContent = `Runde ${round}`;
+    if (elRound) elRound.textContent = `Runde ${round}`;
+    shell.setBadges(getGridBadges());
     elActive.textContent = u
       ? `Am Zug: ${u.shortName} (${getWeapon(u).emoji} ${getWeapon(u).shortName} · R:${getWeapon(u).range || 1} · 🧠${u.hirn})`
       : 'Gefecht beendet';
@@ -1902,6 +1951,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     if (document.activeElement && container.contains(document.activeElement)) {
       try { document.activeElement.blur?.(); } catch {}
     }
+    shell.destroy();
   }
 
   window.__PLF_COMBAT_CHECK__ = () => {

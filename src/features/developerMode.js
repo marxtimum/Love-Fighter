@@ -7,6 +7,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createPopArtCar3D } from '../world/popArtCars3D.js';
+import {
+  applyPalworldCharacterShader,
+  CAR_MODEL_CONFIGS,
+  NPC_MODEL_CONFIGS,
+} from '../world/overworld3D.js';
 import { POKEMON_ORDER, POKEMON_CATALOG, addCaughtPokemon, ensurePokemonState } from '../core/pokemonSystem.js';
 import { GANG_CATALOG, ensureGangRoster, hireGangMember } from './gangCatalog.js';
 import { FULL_WEAPON_ORDER, NEW_WEAPONS } from './weaponsCatalog.js';
@@ -111,6 +116,7 @@ const HIGHLIGHT_POKEMON = new Set(['die_maus', 'saskia', 'mew']);
 
 const TELEPORT_PRESETS = [
   { id: 'sendling', label: 'Sendling Straße', emoji: '🏠', wx: 9.5, wy: 7.5, heading: 0 },
+  { id: 'heidelberg', label: 'Heidelberg (Christiane)', emoji: '🌿', wx: 2.2, wy: 5.5, heading: 0 },
   { id: 'isar_bridge', label: 'Isar-Brücke', emoji: '🌉', wx: 21.5, wy: 7.5, heading: 0 },
   { id: 'praia', label: 'Praia do Barranco Küste', emoji: '🏖️', wx: 18.5, wy: 19.5, heading: 0 },
   { id: 'oktoberfest', label: 'Oktoberfest & Park', emoji: '🎡', wx: 12.5, wy: 11.5, heading: 0 },
@@ -125,7 +131,7 @@ const MODEL_CATALOG = [
     id: 'tobi',
     kind: 'hero',
     heroKey: 'tobi',
-    label: 'Tobi (3D V3.2)',
+    label: '🧑 Tobi (3D Palworld)',
     accent: '#f59e0b',
     pathLabel: './assets/models/tobi_idle.glb (+ walk/run)',
     idleUrl: './assets/models/tobi_idle.glb',
@@ -134,108 +140,170 @@ const MODEL_CATALOG = [
     staticUrl: './assets/models/tobi.glb',
     targetH: 3.7,
     forwardOffsetY: 0,
-    outlineThickness: 0.011,
   },
   {
     id: 'anni',
     kind: 'hero',
     heroKey: 'anni',
-    label: 'Anni (3D V3.2)',
+    label: '👩 Anni (3D Palworld)',
     accent: '#ec4899',
     pathLabel: './assets/models/anni_idle.glb (+ walk/run)',
     idleUrl: './assets/models/anni_idle.glb',
     walkUrl: './assets/models/anni_walk.glb',
     runUrl: './assets/models/anni_run.glb',
     staticUrl: './assets/models/anni.glb',
+    targetH: 3.54,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_trump',
+    kind: 'hero',
+    heroKey: 'npc_trump',
+    label: '🟧 Trump (3D Palworld)',
+    accent: '#fb923c',
+    pathLabel: './assets/models/npcs/npc_trump_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_trump_idle.glb',
+    walkUrl: './assets/models/npcs/npc_trump_walk.glb',
+    runUrl: './assets/models/npcs/npc_trump_walk.glb',
+    staticUrl: './assets/models/npcs/npc_trump_idle.glb',
+    targetH: 3.72,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_polizei',
+    kind: 'hero',
+    heroKey: 'npc_polizei',
+    label: '🚓 Polizei (3D Palworld)',
+    accent: '#60a5fa',
+    pathLabel: './assets/models/npcs/npc_polizei_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_polizei_idle.glb',
+    walkUrl: './assets/models/npcs/npc_polizei_walk.glb',
+    runUrl: './assets/models/npcs/npc_polizei_walk.glb',
+    staticUrl: './assets/models/npcs/npc_polizei_idle.glb',
+    targetH: 3.65,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_oma',
+    kind: 'hero',
+    heroKey: 'npc_oma',
+    label: '👵 Oma (3D Palworld)',
+    accent: '#f472b6',
+    pathLabel: './assets/models/npcs/npc_oma_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_oma_idle.glb',
+    walkUrl: './assets/models/npcs/npc_oma_walk.glb',
+    runUrl: './assets/models/npcs/npc_oma_walk.glb',
+    staticUrl: './assets/models/npcs/npc_oma_idle.glb',
+    targetH: 3.35,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_bloods',
+    kind: 'hero',
+    heroKey: 'npc_bloods',
+    label: '🟥 Bloods (3D Palworld)',
+    accent: '#ef4444',
+    pathLabel: './assets/models/npcs/npc_bloods_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_bloods_idle.glb',
+    walkUrl: './assets/models/npcs/npc_bloods_walk.glb',
+    runUrl: './assets/models/npcs/npc_bloods_walk.glb',
+    staticUrl: './assets/models/npcs/npc_bloods_idle.glb',
+    targetH: 3.66,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_afd',
+    kind: 'hero',
+    heroKey: 'npc_afd',
+    label: '🔵 Wutbürger (3D Palworld)',
+    accent: '#38bdf8',
+    pathLabel: './assets/models/npcs/npc_afd_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_afd_idle.glb',
+    walkUrl: './assets/models/npcs/npc_afd_walk.glb',
+    runUrl: './assets/models/npcs/npc_afd_walk.glb',
+    staticUrl: './assets/models/npcs/npc_afd_idle.glb',
+    targetH: 3.60,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_skinhead',
+    kind: 'hero',
+    heroKey: 'npc_skinhead',
+    label: '🥾 Rowdy (3D Palworld)',
+    accent: '#d97706',
+    pathLabel: './assets/models/npcs/npc_skinhead_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_skinhead_idle.glb',
+    walkUrl: './assets/models/npcs/npc_skinhead_walk.glb',
+    runUrl: './assets/models/npcs/npc_skinhead_walk.glb',
+    staticUrl: './assets/models/npcs/npc_skinhead_idle.glb',
+    targetH: 3.68,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_citizen',
+    kind: 'hero',
+    heroKey: 'npc_citizen',
+    label: '🚶 Passant (3D Palworld)',
+    accent: '#10b981',
+    pathLabel: './assets/models/npcs/npc_citizen_idle.glb (+ walk)',
+    idleUrl: './assets/models/npcs/npc_citizen_idle.glb',
+    walkUrl: './assets/models/npcs/npc_citizen_walk.glb',
+    runUrl: './assets/models/npcs/npc_citizen_walk.glb',
+    staticUrl: './assets/models/npcs/npc_citizen_idle.glb',
     targetH: 3.55,
     forwardOffsetY: 0,
-    outlineThickness: 0.010,
   },
   {
     id: 'ford_mustang_glb',
     kind: 'glb_car',
     carId: 'ford_mustang',
-    label: 'Ford Mustang GT (Blender)',
+    label: '🐎 Ford Mustang Shelby GT',
     accent: '#38bdf8',
     pathLabel: './assets/models/ford_mustang.glb',
     glbUrl: './assets/models/ford_mustang.glb',
-    spec: { bodyColor: '#0f172a', accentColor: '#f59e0b' },
-    targetLen: 5.4,
+    spec: { bodyColor: '#0f172a', accentColor: '#dc2626' },
+    targetLen: 5.5,
   },
   {
     id: 'vw_eos_glb',
     kind: 'glb_car',
     carId: 'vw_eos',
-    label: 'VW Eos Cabrio (Blender)',
+    label: '🚗 VW Eos Cabrio',
     accent: '#a78bfa',
     pathLabel: './assets/models/vw_eos.glb',
     glbUrl: './assets/models/vw_eos.glb',
     spec: { bodyColor: '#7dd3fc', accentColor: '#facc15' },
-    targetLen: 5.1,
+    targetLen: 5.15,
   },
-  {
-    id: 'police_car',
-    kind: 'proc_car',
-    carId: 'police',
-    label: 'Polizei-Streifenwagen',
-    accent: '#3b82f6',
-    pathLabel: 'src/world/popArtCars3D.js (police)',
-    spec: { bodyColor: '#f8fafc', accentColor: '#1d4ed8' },
-  },
-  {
-    id: 'porsche_911',
-    kind: 'proc_car',
-    carId: 'porsche_911',
-    label: 'Porsche 911',
-    accent: '#cbd5e1',
-    pathLabel: 'src/world/popArtCars3D.js (porsche_911)',
-    spec: { bodyColor: '#cbd5e1', accentColor: '#0f172a' },
-  },
-  {
-    id: 'vw_golf_3',
-    kind: 'proc_car',
-    carId: 'vw_golf_3',
-    label: 'VW Golf 3',
-    accent: '#22c55e',
-    pathLabel: 'src/world/popArtCars3D.js (vw_golf_3)',
-    spec: { bodyColor: '#dc2626', accentColor: '#111827' },
-  },
-  {
-    id: 'npc_polizei',
-    kind: 'npc',
-    npcRole: 'polizei',
-    label: '3D-NPC: Polizei',
-    accent: '#60a5fa',
-    pathLabel: 'src/world/npcCharacters3D.js (polizei)',
-    colors: { top: 0x1d4ed8, bottom: 0x0f172a, hat: 0x1e3a8a, skin: 0xf4c7a5, prop: 0x38bdf8 },
-  },
-  {
-    id: 'npc_oma',
-    kind: 'npc',
-    npcRole: 'oma',
-    label: '3D-NPC: Oma',
-    accent: '#f472b6',
-    pathLabel: 'src/world/npcCharacters3D.js (oma)',
-    colors: { top: 0x9d174d, bottom: 0x475569, hat: 0xd1d5db, skin: 0xf6d0b8, prop: 0x7c2d12 },
-  },
-  {
-    id: 'npc_bloods',
-    kind: 'npc',
-    npcRole: 'bloods',
-    label: '3D-NPC: Bloods',
-    accent: '#ef4444',
-    pathLabel: 'src/world/npcCharacters3D.js (bloods)',
-    colors: { top: 0xdc2626, bottom: 0x1e293b, hat: 0xb91c1c, skin: 0x8d5524, prop: 0xfacc15 },
-  },
-  {
-    id: 'npc_trump',
-    kind: 'npc',
-    npcRole: 'trump',
-    label: '3D-NPC: Trump',
-    accent: '#fb923c',
-    pathLabel: 'src/world/npcCharacters3D.js (trump)',
-    colors: { top: 0x1e3a8a, bottom: 0x0f172a, hat: 0xfacc15, skin: 0xf59e0b, prop: 0xdc2626 },
-  },
+  ...[
+    ['police_car', 'police', '🚓 Polizei-Streifenwagen', '#3b82f6', 5.3],
+    ['porsche_911', 'porsche_911', '🏎️ Porsche 911', '#cbd5e1', 5.15],
+    ['vw_golf_3', 'vw_golf_3', '🚘 VW Golf III', '#ef4444', 4.9],
+    ['opel_corsa_b', 'opel_corsa_b', '🚗 Opel Corsa B', '#2dd4bf', 4.75],
+    ['fiat_panda', 'fiat_panda', '🚙 Fiat Panda', '#f59e0b', 4.55],
+    ['mazda_mx5', 'mazda_mx5', '🏎️ Mazda MX-5', '#fb7185', 4.85],
+    ['bmw_e36', 'bmw_e36', '🚘 BMW E36 Coupé', '#60a5fa', 5.15],
+    ['jaguar_xe', 'jaguar_xe', '🚘 Jaguar XE', '#34d399', 5.3],
+    ['dodge_challenger', 'dodge_challenger', '💪 Dodge Challenger', '#f97316', 5.5],
+    ['lotus_esprit_v8', 'lotus_esprit_v8', '⚡ Lotus Esprit V8', '#fde047', 5.2],
+    ['audi_etron_gt_rs', 'audi_etron_gt_rs', '⚡ Audi e-tron GT RS', '#94a3b8', 5.5],
+    ['jaguar_ftype', 'jaguar_ftype', '🐆 Jaguar F-Type', '#38bdf8', 5.2],
+    ['ferrari_testarossa', 'ferrari_testarossa', '🐎 Ferrari Testarossa', '#ef4444', 5.35],
+    ['lamborghini_diablo', 'lamborghini_diablo', '🐂 Lamborghini Diablo', '#facc15', 5.4],
+    ['ferrari_f40', 'ferrari_f40', '🏁 Ferrari F40', '#dc2626', 5.35],
+    ['go_kart', 'go_kart', '🏎️ Renn-Go-Kart', '#22c55e', 3.6],
+    ['fahrrad', 'fahrrad', '🚲 City-Bike', '#38bdf8', 3.2],
+  ].map(([id, carId, label, accent, targetLen]) => ({
+    id,
+    kind: 'glb_car',
+    carId,
+    label,
+    accent,
+    pathLabel: CAR_MODEL_CONFIGS[carId]?.url || `./assets/models/cars/${carId}.glb`,
+    glbUrl: CAR_MODEL_CONFIGS[carId]?.url || `./assets/models/cars/${carId}.glb`,
+    spec: { bodyColor: accent, accentColor: '#1e293b' },
+    targetLen,
+  })),
 ];
 
 // Persistent session UI state across reopen cycles (e.g. return-after-minigame)
@@ -868,12 +936,12 @@ function buildFactionOptionsHtml(selectedId) {
 }
 
 function createToonGradientTexture() {
-  // Smooth warm 4-band GTA/Pop-Art cel ramp matching overworld3D.js
+  // Bright, airy 4-band Palworld daylight ramp matching overworld3D.js
   const data = new Uint8Array([
-    146, 146, 158, 255,
-    188, 188, 198, 255,
-    226, 226, 232, 255,
-    255, 255, 255, 255,
+    194, 202, 222, 255,
+    222, 226, 238, 255,
+    244, 245, 250, 255,
+    255, 253, 248, 255,
   ]);
   const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.LinearFilter;
@@ -883,103 +951,8 @@ function createToonGradientTexture() {
   return tex;
 }
 
-function createOutlineMaterial(thickness = 0.011) {
-  const mat = new THREE.MeshBasicMaterial({ color: INK_HEX, side: THREE.BackSide });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uOutlineThickness = { value: thickness };
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      '#include <common>\nuniform float uOutlineThickness;'
-    );
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uOutlineThickness;'
-    );
-  };
-  mat.customProgramCacheKey = () => `plf_dev_hull_${thickness.toFixed(4)}`;
-  return mat;
-}
-
-function posterizeTexture(srcTex) {
-  try {
-    const img = srcTex?.image;
-    if (!img || typeof document === 'undefined') return srcTex;
-    const w = Math.min(1024, img.width || img.naturalWidth || 512);
-    const h = Math.min(1024, img.height || img.naturalHeight || 512);
-    if (w < 8 || h < 8) return srcTex;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
-    const id = ctx.getImageData(0, 0, w, h);
-    const d = id.data;
-    for (let i = 0; i < d.length; i += 4) {
-      let r = d[i] / 255;
-      let g = d[i + 1] / 255;
-      let b = d[i + 2] / 255;
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const sat = 1.18;
-      r = Math.max(0, Math.min(1, lum + (r - lum) * sat));
-      g = Math.max(0, Math.min(1, lum + (g - lum) * sat));
-      b = Math.max(0, Math.min(1, lum + (b - lum) * sat));
-      r = Math.pow(r, 0.96);
-      g = Math.pow(g, 0.96);
-      b = Math.pow(b, 0.96);
-      d[i] = Math.round(r * 255);
-      d[i + 1] = Math.round(g * 255);
-      d[i + 2] = Math.round(b * 255);
-    }
-    ctx.putImageData(id, 0, 0);
-    const out = new THREE.CanvasTexture(c);
-    out.colorSpace = THREE.SRGBColorSpace;
-    out.flipY = srcTex.flipY;
-    out.wrapS = srcTex.wrapS;
-    out.wrapT = srcTex.wrapT;
-    out.anisotropy = 4;
-    out.needsUpdate = true;
-    return out;
-  } catch {
-    return srcTex;
-  }
-}
-
-function stylizeHeroRig(root, gradientMap, outlineThickness = 0.024) {
-  const hullMat = createOutlineMaterial(outlineThickness);
-  const hullPairs = [];
-  root.traverse((obj) => {
-    if (!obj.isMesh || obj.userData?.isInkHull) return;
-    const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-    const rawTex = srcMat?.map || null;
-    const popTex = rawTex ? posterizeTexture(rawTex) : null;
-    if (popTex) popTex.colorSpace = THREE.SRGBColorSpace;
-    obj.material = new THREE.MeshToonMaterial({
-      color: popTex ? 0xffffff : (srcMat?.color?.clone?.() || new THREE.Color(0xf8fafc)),
-      map: popTex || undefined,
-      gradientMap,
-    });
-    hullPairs.push(obj);
-  });
-  for (const mesh of hullPairs) {
-    try {
-      let hull;
-      if (mesh.isSkinnedMesh && mesh.skeleton) {
-        hull = new THREE.SkinnedMesh(mesh.geometry, hullMat);
-        hull.bind(mesh.skeleton, mesh.bindMatrix);
-      } else {
-        hull = new THREE.Mesh(mesh.geometry, hullMat);
-      }
-      hull.position.copy(mesh.position);
-      hull.quaternion.copy(mesh.quaternion);
-      hull.scale.copy(mesh.scale);
-      hull.frustumCulled = false;
-      hull.userData.isInkHull = true;
-      hull.renderOrder = -1;
-      mesh.parent?.add(hull);
-    } catch {
-      // Ignore degenerate hull geometry
-    }
-  }
+function stylizeHeroRig(root) {
+  applyPalworldCharacterShader(root);
 }
 
 function buildProceduralNpcFallback(item, gradientMap) {
@@ -1235,9 +1208,9 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'bank_robbery',
-      title: 'Bewaffneter Bank-Überfall',
+      title: 'Bankfiliale / Tresor-Schlägerei',
       category: 'Heist & Einbruch',
-      desc: 'Taktischer Bankraub mit Waffe & Crew-Feuerkraft.',
+      desc: 'Echtzeit-Gefecht in der Bankfiliale mit Waffe & mitfeuernder Crew.',
       apiName: 'launchBankRobberyTest',
       launch: (api) => api.launchBankRobberyTest?.(),
     },
@@ -1359,9 +1332,9 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'tum_logic',
-      title: 'TUM Logik-Spiel',
+      title: 'TUM Logik-Spiele',
       category: 'TUM & Rätsel',
-      desc: '4 Logik-Varianten aus dem Kybernetik-Hörsaal.',
+      desc: 'Tresorcode, Spiegel-Optikbank, Wer lügt im Audimax? & Architektur-Schattenriss.',
       apiName: 'launchTumLogicTest',
       extraHtml: () => `
         <select data-ctrl="selectedTumVariant" aria-label="Variante">
@@ -1369,14 +1342,6 @@ function buildMinigameDefinitions() {
         </select>
       `,
       launch: (api) => api.launchTumLogicTest?.(null, Number(sessionState.selectedTumVariant) || 0),
-    },
-    {
-      id: 'math_blitz',
-      title: 'Kopf-Mathe-Blitz',
-      category: 'TUM & Rätsel',
-      desc: 'Schnelles Rechenduell unter Zeitdruck.',
-      apiName: 'launchMathBlitzTest',
-      launch: (api) => api.launchMathBlitzTest?.(),
     },
     {
       id: 'club_lehmann',
@@ -1500,7 +1465,7 @@ export function openDeveloperModeModal(deps = {}) {
       <div class="plf-dev-header">
         <div>
           <div class="plf-dev-title">
-            🛠️ ENTWICKLER-MODUS <span class="plf-dev-ver-badge">V3.2.0 TEST CENTER</span>
+            🛠️ ENTWICKLER-MODUS <span class="plf-dev-ver-badge">V3.3.0 PALWORLD TEST CENTER</span>
           </div>
           <div class="plf-dev-subtitle">
             Alle Minispiele, 3D-Inspektor, Teleporter, Fenster &amp; Cheats · Tasten: [1–4 / Tab] Reiter · [↑↓←→ / WASD] Navigieren · [Enter] Start · [ESC / F9] Schließen
@@ -1877,6 +1842,8 @@ export function openDeveloperModeModal(deps = {}) {
     const h0 = canvas.clientHeight || 390;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.setSize(w0, h0, false);
 
     const scene = new THREE.Scene();
@@ -1885,11 +1852,11 @@ export function openDeveloperModeModal(deps = {}) {
     camera.lookAt(0, 1.5, 0);
 
     const gMap = createToonGradientTexture();
-    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x1e293b, 1.65));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 1.35));
+    const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.85);
     keyLight.position.set(6, 10, 8);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
     rimLight.position.set(-7, 5, -6);
     scene.add(rimLight);
 
@@ -2024,6 +1991,14 @@ export function openDeveloperModeModal(deps = {}) {
           try {
             const gltf = await loadGltf(item.glbUrl);
             const root = gltf.scene;
+            root.traverse((obj) => {
+              if (!obj.isMesh) return;
+              if (obj.geometry && !obj.geometry.attributes.normal) obj.geometry.computeVertexNormals();
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => {
+                if (m?.map) m.map.colorSpace = THREE.SRGBColorSpace;
+              });
+            });
             const wrapper = new THREE.Group();
             const box0 = new THREE.Box3().setFromObject(root);
             const size0 = new THREE.Vector3();
@@ -2048,13 +2023,16 @@ export function openDeveloperModeModal(deps = {}) {
               wheels.push({ pivot, spin, front: wName === 'Wheel_FL' || wName === 'Wheel_FR' });
             }
             wrapper.add(root);
-            const entry = { object: wrapper, car: { group: wrapper, wheels }, note: 'Blender 4.0 GLB geladen' };
+            // Car forward is +X; rotate -PI/2 so front grille faces inspector camera on +Z
+            wrapper.rotation.y = -Math.PI / 2;
+            const entry = { object: wrapper, car: { group: wrapper, wheels }, note: 'Echtes 3D-GLB geladen' };
             modelCache[item.id] = entry;
             mountEntry(entry, item);
           } catch {
             const car = createPopArtCar3D(item.carId, item.spec, gMap, { withHeadlights: true });
             car.group.scale.setScalar(1.42);
-            const entry = { object: car.group, car, note: 'Fallback Pop-Art 3D' };
+            car.group.rotation.y = -Math.PI / 2;
+            const entry = { object: car.group, car, note: 'Fallback 3D' };
             modelCache[item.id] = entry;
             mountEntry(entry, item);
           }
@@ -2086,6 +2064,8 @@ export function openDeveloperModeModal(deps = {}) {
               const c = runG.animations[0].clone();
               c.name = 'run';
               clips.run = c;
+            } else if (clips.walk) {
+              clips.run = clips.walk;
             }
             rigged = Object.keys(clips).length > 0;
           } catch {
@@ -2105,8 +2085,7 @@ export function openDeveloperModeModal(deps = {}) {
           const scale = (item.targetH || 3.6) / Math.max(0.05, size0.y);
           root.scale.setScalar(scale);
           root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
-          const localThickness = Math.max(0.008, (item.outlineThickness || 0.011) / scale);
-          stylizeHeroRig(root, gMap, localThickness);
+          stylizeHeroRig(root);
           wrapper.add(root);
           // Hero faces +X; rotate -PI/2 so it faces the inspector camera on +Z
           wrapper.rotation.y = -Math.PI / 2;
@@ -2127,17 +2106,18 @@ export function openDeveloperModeModal(deps = {}) {
           const entry = {
             object: wrapper,
             mixer,
-            note: rigged ? 'Rigged Cel-Shader' : 'Statisches GLB',
+            note: rigged ? 'Palworld-3D Rig aktiv' : 'Statisches GLB',
             setAnim: (next) => {
-              if (!mixer || !actions[next]) return;
-              if (next === currentActionName) return;
+              const resolved = actions[next] ? next : (actions.walk ? 'walk' : 'idle');
+              if (!mixer || !actions[resolved]) return;
+              if (resolved === currentActionName) return;
               const prev = actions[currentActionName];
-              const act = actions[next];
+              const act = actions[resolved];
               act.reset();
               act.setEffectiveWeight(1);
               act.play();
               if (prev) prev.crossFadeTo(act, 0.2, false);
-              currentActionName = next;
+              currentActionName = resolved;
             },
           };
           modelCache[item.id] = entry;
@@ -2381,8 +2361,12 @@ export function openDeveloperModeModal(deps = {}) {
               </select>
               <select id="plf-dev-tp-veh" class="plf-dev-select" style="flex:1;" aria-label="Fahrzeug">
                 <option value="foot"${sessionState.teleportVehicle === 'foot' ? ' selected' : ''}>👟 Zu Fuß</option>
-                <option value="ford_mustang"${sessionState.teleportVehicle === 'ford_mustang' ? ' selected' : ''}>🐎 Ford Mustang GT</option>
-                <option value="vw_eos"${sessionState.teleportVehicle === 'vw_eos' ? ' selected' : ''}>🚗 VW Eos Cabrio</option>
+                ${Object.entries(CAR_MODEL_CONFIGS)
+                  .map(
+                    ([vId, cfg]) =>
+                      `<option value="${vId}"${sessionState.teleportVehicle === vId ? ' selected' : ''}>🚘 ${escapeHtml(cfg.label || vId)}</option>`
+                  )
+                  .join('')}
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">

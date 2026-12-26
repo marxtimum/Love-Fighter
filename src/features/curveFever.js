@@ -1,6 +1,7 @@
 // Project Love Fighter v1.4 – Curve Fever (Achtung die Kurve) Neon Laser-Floor (Isle of Summer)
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -75,31 +76,72 @@ export function launchCurveFever(container, options, deps, onFinish) {
     }
     resetRound();
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:#090d16; border-bottom:3px solid #38bdf8;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">✨</span>
-          <div>
-            <h2 style="font-size:17px; color:#38bdf8; margin:0;">NEON-TANZFLÄCHEN-DUELL: SCHNEIDE DEN RAVE-POSERN DEN WEG AB!</h2>
-            <span style="font-size:12px; color:#e2e8f0;" id="cf-hud">Runde 1/${MAX_ROUNDS} · 🟡 Prollo: 0 · 💗 ${snakes[1].name}: 0 · 🔵 ${scores.ai1} · 🟢 ${scores.ai2}</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <button id="cf-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="cf-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">${twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI'}</button>
-          ${hasHostAbort ? '' : `<button type="button" id="cf-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; align-items:center; background:#030712; gap:8px;">
-        <div id="cf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="cf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #38bdf8;"></canvas>
-        </div>
+    const getBadges = () => [
+      { icon: '🏁', label: `Rd. ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS}`, tone: 'ocean' },
+      { icon: '🟡', label: `Prollo: ${scores.p1}`, tone: 'amber' },
+      { icon: '💗', label: `${snakes[1]?.name || 'DJ Laser'}: ${scores.p2}`, tone: 'coral' },
+      { icon: '🤖', label: `KI: ${scores.ai1}/${scores.ai2}`, tone: 'dark' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '✨ NEON-TANZFLÄCHEN-DUELL',
+      subtitle: 'Isle of Summer & Gleis 44 · Achtung die Kurve (3 Runden · 4 Kurven)',
+      badges: getBadges(),
+      controlsHint: `P1: ${formatKeyLabel(kbInit.p1.left)}/${formatKeyLabel(kbInit.p1.right)} (oder ◀/▶) · P2: ${formatKeyLabel(kbInit.p2.left)}/${formatKeyLabel(kbInit.p2.right)} · [M] Modus · Power-Ups sammeln!`,
+      accent: '#38bdf8',
+      hasHostAbort,
+      onAbort: () => completeOnce({ won: false, summary: 'Curve Fever abgebrochen.' }),
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'cf-abort-btn';
+
+    const keysBtn = document.createElement('button');
+    keysBtn.type = 'button';
+    keysBtn.id = 'cf-keys-btn';
+    keysBtn.className = 'btn';
+    keysBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    keysBtn.textContent = '⌨️ Steuerung';
+
+    const modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.id = 'cf-mode-btn';
+    modeBtn.className = 'btn';
+    modeBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI';
+
+    if (headerRight) {
+      if (abortBtn) {
+        headerRight.insertBefore(keysBtn, abortBtn);
+        headerRight.insertBefore(modeBtn, abortBtn);
+      } else {
+        headerRight.appendChild(keysBtn);
+        headerRight.appendChild(modeBtn);
+      }
+    }
+
+    shell.stageEl.style.cssText = 'padding:10px; align-items:center; background:#030712; display:flex; flex-direction:column; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span id="cf-hud" style="font-size:12px; font-weight:800; color:#e2e8f0;">Runde 1/${MAX_ROUNDS} · 🟡 Prollo: 0 · 💗 ${snakes[1].name}: 0 · 🔵 ${scores.ai1} · 🟢 ${scores.ai2}</span>
+      <div id="cf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="cf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #38bdf8; border-radius:10px;"></canvas>
       </div>
     `;
-    const stageEl = container.querySelector('#cf-stage');
-    const canvas = container.querySelector('#cf-canvas');
+    const stageEl = shell.stageEl.querySelector('#cf-stage');
+    const canvas = shell.stageEl.querySelector('#cf-canvas');
     const ctx = canvas.getContext('2d');
-    const elHud = container.querySelector('#cf-hud');
+    const elHud = shell.stageEl.querySelector('#cf-hud');
+
+    let lastBadgeKey = '';
+    const syncBadges = () => {
+      const key = `${Math.min(MAX_ROUNDS, roundNum)}:${scores.p1}:${scores.p2}:${scores.ai1}:${scores.ai2}:${twoPlayer ? 1 : 0}`;
+      if (key !== lastBadgeKey) {
+        lastBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
 
     readyOverlay = mountReadyOverlay(stageEl, {
       title: 'Neon-Tanzflächen-Duell',
@@ -130,11 +172,11 @@ export function launchCurveFever(container, options, deps, onFinish) {
         snakes[1].isHuman = twoPlayer;
         snakes[1].name = twoPlayer ? 'Mausi' : 'DJ Laser';
       }
-      const modeBtn = container.querySelector('#cf-mode-btn');
-      if (modeBtn) modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI';
+      modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. 3 KI';
       if (elHud) {
         elHud.textContent = `Runde ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS} · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1]?.name || 'DJ Laser'}: ${scores.p2} · 🔵 Rave-Bot: ${scores.ai1} · 🟢 Techno-Fox: ${scores.ai2}`;
       }
+      syncBadges();
     };
 
     const onKeyDown = (e) => {
@@ -165,15 +207,14 @@ export function launchCurveFever(container, options, deps, onFinish) {
     const onKeyUp = (e) => keys.delete(normalizeKey(e));
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    container.querySelector('#cf-keys-btn')?.addEventListener('click', () => {
+    keysBtn.addEventListener('click', () => {
       keys.clear();
       openKeybindingsModal('curve_fever');
     });
-    container.querySelector('#cf-mode-btn')?.addEventListener('click', () => {
+    modeBtn.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       syncModeUi();
     });
-    container.querySelector('#cf-abort-btn')?.addEventListener('click', () => completeOnce());
 
     function isPixelBlocked(x, y) {
       if (x < 8 || x > CW - 8 || y < 8 || y > CH - 8) return true;
@@ -335,7 +376,10 @@ export function launchCurveFever(container, options, deps, onFinish) {
           if (alive.length <= 1 || !snakes[0].alive) {
             roundPause = 1.1;
           }
-          elHud.textContent = `Runde ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS} · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1].name}: ${scores.p2} · 🔵 Rave-Bot: ${scores.ai1} · 🟢 Techno-Fox: ${scores.ai2}`;
+          if (elHud) {
+            elHud.textContent = `Runde ${Math.min(MAX_ROUNDS, roundNum)}/${MAX_ROUNDS} · 🟡 Prollo: ${scores.p1} · 💗 ${snakes[1].name}: ${scores.p2} · 🔵 Rave-Bot: ${scores.ai1} · 🟢 Techno-Fox: ${scores.ai2}`;
+          }
+          syncBadges();
         }
       }
 
@@ -435,6 +479,7 @@ export function launchCurveFever(container, options, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      shell.destroy();
     }
 
     window.__PLF_CURVE_STATE__ = () => ({

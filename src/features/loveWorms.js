@@ -5,6 +5,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -678,71 +679,108 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
 
     selectedWpn = pickBestWeapon(fighters[activeIdx]);
 
-    function renderHtml() {
-      const b = getGameBindings('love_worms');
-      const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
-      container.innerHTML = `
-        <div class="modal-header" style="padding:8px 14px; gap:10px; flex-wrap:wrap;">
-          <div>
-            <h2 style="font-size:17px; color:#fbbf24; margin:0;">💥 KAIMAUER-GEFECHT: VERTEIDIGE DEIN REVIER MIT DER BAZOOKA!</h2>
-            <span id="wm-sub-hint" style="font-size:12px; color:var(--text-secondary);">
-              1280×600 Arena · 4-Fraktionen-Artillerie · ${chosenNpcFactions[0].name} &amp; ${chosenNpcFactions[1].name}
-            </span>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <button id="wm-overview-btn" class="btn" style="padding:4px 9px; font-size:12px;">🔭 Karte</button>
-            <button id="wm-keys-btn" class="btn" style="padding:4px 9px; font-size:12px;">⌨️ Steuerung</button>
-            <button id="wm-mode-btn" class="btn" style="padding:4px 9px; font-size:12px;">👥 Modus [M]: ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
-            ${hasHostAbort ? '' : `<button type="button" id="wm-abort-btn" class="btn" style="padding:4px 9px; font-size:12px;">✕ EXIT [ESC]</button>`}
-          </div>
-        </div>
-        <div class="modal-body" style="gap:7px; padding:9px 12px;">
-          <div class="minigame-hud-bar" style="flex-direction:column; align-items:stretch; gap:6px; font-size:13.5px; font-weight:700;">
-            <div id="wm-faction-strip" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;"></div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span id="wm-turn">🎯 Am Zug</span>
-              <div style="display:inline-flex; align-items:center; gap:7px;">
-                <span id="wm-steps-label">👟 Schritte: 100%</span>
-                <div style="width:86px; height:10px; background:#0f172a; border:1.5px solid #090d16; border-radius:999px; overflow:hidden;">
-                  <div id="wm-steps-bar" style="width:100%; height:100%; background:#10b981;"></div>
-                </div>
-              </div>
-              <span id="wm-wind" style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#0f172a; border:2.5px solid #38bdf8; box-shadow:2px 2px 0 #090d16; color:#fef08a; font-size:12.5px; font-weight:900; letter-spacing:0.3px;">💨 Wind: 0</span>
-            </div>
-            <div id="wm-weapon-bar" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
-          </div>
-          <div id="wm-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-            <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H};"></canvas>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-              <button class="dpad-btn" id="wm-left" style="padding:5px 10px; font-size:14px;">◀</button>
-              <button class="dpad-btn" id="wm-right" style="padding:5px 10px; font-size:14px;">▶</button>
-              <button class="dpad-btn" id="wm-up" style="padding:5px 10px; font-size:14px;">▲</button>
-              <button class="dpad-btn" id="wm-down" style="padding:5px 10px; font-size:14px;">▼</button>
-              <button class="btn" id="wm-jump-btn" style="padding:5px 10px; font-size:12.5px;">🦘 Sprung [${formatKeyLabel(b.p1.jump)}]</button>
-              <button class="btn" id="wm-backflip-btn" style="padding:5px 10px; font-size:12.5px;">🤸 Salto [${formatKeyLabel(b.p1.backflip)}]</button>
-            </div>
-            <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
-              ${activePokeIds.length > 0 ? `<button id="wm-poke-btn" class="btn btn-emerald" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
-              <span style="font-size:13px; font-weight:700;">Kraft:</span>
-              <input id="wm-power-range" type="range" min="20" max="100" value="${chargePower}" style="width:105px;" />
-              <button id="wm-fire-btn" class="btn btn-coral" style="padding:6px 14px; font-size:14px; font-weight:800;">👊 / 🔥 [${formatKeyLabel(b.p1.fire)}]</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-    renderHtml();
+    const hasHostAbortInitial = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+    const abortWorms = () => {
+      completeOnce({
+        winner: starterId === 'prollo' ? 'mausi' : 'prollo',
+        prolloHp: fighters[0].hp,
+        mausiHp: fighters[1].hp,
+        twoPlayer,
+        loveBonus: 0,
+        cashPrize: 0,
+      });
+    };
+    const getWormsBadges = () => {
+      const f = fighters[activeIdx] || fighters[0];
+      const wDir = wind > 4 ? '▶' : wind < -4 ? '◀' : '●';
+      return [
+        { icon: '🎯', label: `Rd. ${roundNum}/${MAX_ROUNDS} · ${f?.label || ''}`, tone: 'amber' },
+        { icon: '💨', label: `Wind ${wDir} ${Math.abs(wind)}`, tone: 'ocean' },
+        { icon: '💥', label: `${fighters.filter((x) => x.hp > 0).length}/4 aktiv`, tone: 'emerald' },
+      ];
+    };
 
-    const stageEl = container.querySelector('#wm-stage');
-    const canvas = container.querySelector('#wm-canvas');
+    const b0 = getGameBindings('love_worms');
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '💥 KAIMAUER-GEFECHT: BAZOOKA-REVIERKAMPF!',
+      subtitle: `1280×600 Arena · 4-Fraktionen-Artillerie · ${chosenNpcFactions[0].name} & ${chosenNpcFactions[1].name}`,
+      badges: getWormsBadges(),
+      controlsHint: 'Laufen & Winkel einstellen · Feuer halten für Wurfkraft · [M] 1P/2P · [E] Pokémon-Assist',
+      accent: '#f59e0b',
+      hasHostAbort: hasHostAbortInitial,
+      onAbort: abortWorms,
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbortInitial && abortBtn) abortBtn.id = 'wm-abort-btn';
+
+    const makeHdrBtn = (id, text) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = id;
+      btn.className = 'btn';
+      btn.style.cssText = 'padding:5px 9px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+      btn.textContent = text;
+      return btn;
+    };
+    const elOverview = makeHdrBtn('wm-overview-btn', '🔭 Karte');
+    const elKeys = makeHdrBtn('wm-keys-btn', '⌨️ Steuerung');
+    const elMode = makeHdrBtn('wm-mode-btn', `👥 Modus [M]: ${twoPlayer ? '2P Duell' : '1P vs KI'}`);
+
+    if (headerRight) {
+      for (const btn of [elOverview, elKeys, elMode]) {
+        if (abortBtn) headerRight.insertBefore(btn, abortBtn);
+        else headerRight.appendChild(btn);
+      }
+    }
+
+    shell.stageEl.style.cssText = 'display:flex; flex-direction:column; gap:7px; padding:9px 12px; background:#090d16;';
+    shell.stageEl.innerHTML = `
+      <div class="minigame-hud-bar" style="flex-direction:column; align-items:stretch; gap:6px; font-size:13.5px; font-weight:700;">
+        <div id="wm-faction-strip" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span id="wm-turn">🎯 Am Zug</span>
+          <div style="display:inline-flex; align-items:center; gap:7px;">
+            <span id="wm-steps-label">👟 Schritte: 100%</span>
+            <div style="width:86px; height:10px; background:#0f172a; border:1.5px solid #090d16; border-radius:999px; overflow:hidden;">
+              <div id="wm-steps-bar" style="width:100%; height:100%; background:#10b981;"></div>
+            </div>
+          </div>
+          <span id="wm-wind" style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#0f172a; border:2.5px solid #38bdf8; box-shadow:2px 2px 0 #090d16; color:#fef08a; font-size:12.5px; font-weight:900; letter-spacing:0.3px;">💨 Wind: 0</span>
+        </div>
+        <div id="wm-weapon-bar" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+      </div>
+      <div id="wm-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="wm-canvas" class="minigame-canvas" width="${VIEW_W}" height="${VIEW_H}" style="width:100%; max-width:${VIEW_W}px; aspect-ratio:${VIEW_W} / ${VIEW_H}; border-radius:10px;"></canvas>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+          <button class="dpad-btn" id="wm-left" style="padding:5px 10px; font-size:14px;">◀</button>
+          <button class="dpad-btn" id="wm-right" style="padding:5px 10px; font-size:14px;">▶</button>
+          <button class="dpad-btn" id="wm-up" style="padding:5px 10px; font-size:14px;">▲</button>
+          <button class="dpad-btn" id="wm-down" style="padding:5px 10px; font-size:14px;">▼</button>
+          <button class="btn" id="wm-jump-btn" style="padding:5px 10px; font-size:12.5px;">🦘 Sprung [${formatKeyLabel(b0.p1.jump)}]</button>
+          <button class="btn" id="wm-backflip-btn" style="padding:5px 10px; font-size:12.5px;">🤸 Salto [${formatKeyLabel(b0.p1.backflip)}]</button>
+        </div>
+        <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
+          ${activePokeIds.length > 0 ? `<button id="wm-poke-btn" class="btn btn-emerald" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
+          <span style="font-size:13px; font-weight:700;">Kraft:</span>
+          <input id="wm-power-range" type="range" min="20" max="100" value="${chargePower}" style="width:105px;" />
+          <button id="wm-fire-btn" class="btn btn-coral" style="padding:6px 14px; font-size:14px; font-weight:800;">👊 / 🔥 [${formatKeyLabel(b0.p1.fire)}]</button>
+        </div>
+      </div>
+    `;
+
+    const stageEl = shell.stageEl.querySelector('#wm-stage');
+    const canvas = shell.stageEl.querySelector('#wm-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(VIEW_W * dpr);
     canvas.height = Math.round(VIEW_H * dpr);
     readyOverlay = mountReadyOverlay(stageEl, {
-      title: 'Kaimauer-Krach',
+      title: 'Kaimauer-Gefecht',
       badge: twoPlayer ? '2P + 2 NPC GANGS' : '4-FRAKTIONEN-CHAOS',
       playerColor: '#facc15',
       playerLabel: 'DEIN TEAM: GOLDENE HELME',
@@ -756,20 +794,17 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
         lastTime = performance.now();
       },
     });
-    const elFactionStrip = container.querySelector('#wm-faction-strip');
-    const elTurn = container.querySelector('#wm-turn');
-    const elStepsLbl = container.querySelector('#wm-steps-label');
-    const elStepsBar = container.querySelector('#wm-steps-bar');
-    const elWind = container.querySelector('#wm-wind');
-    const elMode = container.querySelector('#wm-mode-btn');
-    const elOverview = container.querySelector('#wm-overview-btn');
-    const elKeys = container.querySelector('#wm-keys-btn');
-    const elPower = container.querySelector('#wm-power-range');
-    const elFire = container.querySelector('#wm-fire-btn');
-    const elPokeBtn = container.querySelector('#wm-poke-btn');
-    const elWpnBar = container.querySelector('#wm-weapon-bar');
-    const elJumpBtn = container.querySelector('#wm-jump-btn');
-    const elBackBtn = container.querySelector('#wm-backflip-btn');
+    const elFactionStrip = shell.stageEl.querySelector('#wm-faction-strip');
+    const elTurn = shell.stageEl.querySelector('#wm-turn');
+    const elStepsLbl = shell.stageEl.querySelector('#wm-steps-label');
+    const elStepsBar = shell.stageEl.querySelector('#wm-steps-bar');
+    const elWind = shell.stageEl.querySelector('#wm-wind');
+    const elPower = shell.stageEl.querySelector('#wm-power-range');
+    const elFire = shell.stageEl.querySelector('#wm-fire-btn');
+    const elPokeBtn = shell.stageEl.querySelector('#wm-poke-btn');
+    const elWpnBar = shell.stageEl.querySelector('#wm-weapon-bar');
+    const elJumpBtn = shell.stageEl.querySelector('#wm-jump-btn');
+    const elBackBtn = shell.stageEl.querySelector('#wm-backflip-btn');
 
     function activeBindings() {
       const all = getGameBindings('love_worms');
@@ -821,6 +856,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       const wCol = Math.abs(wind) >= 28 ? '#f97316' : Math.abs(wind) >= 12 ? '#facc15' : '#38bdf8';
       elWind.style.borderColor = wCol;
       elWind.textContent = `WIND ${wDir} ${Math.abs(wind)}`;
+      shell.setBadges(getWormsBadges());
 
       const b = activeBindings();
       elJumpBtn.textContent = `🦘 Sprung [${formatKeyLabel(b.jump)}]`;
@@ -1476,16 +1512,6 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
-    container.querySelector('#wm-abort-btn')?.addEventListener('click', () => {
-      completeOnce({
-        winner: starterId === 'prollo' ? 'mausi' : 'prollo',
-        prolloHp: fighters[0].hp,
-        mausiHp: fighters[1].hp,
-        twoPlayer,
-        loveBonus: 0,
-        cashPrize: 0,
-      });
-    });
     elMode?.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       elMode.textContent = `👥 Modus [M]: ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
@@ -2059,6 +2085,7 @@ export function launchLoveWorms(container, starterId, prolloPlayer, mausiPlayer,
       clearAiTimers();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      shell.destroy();
     }
 
     // Expose safe read-only debug/test snapshot for Playwright

@@ -1,11 +1,11 @@
 {
   "name": "project-love-fighter",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/apply_v1_1_patches.mjs && node scripts/apply_v2_m1_m3_patches.mjs && node scripts/apply_v2_m4_patches.mjs && node scripts/apply_v2_m5_polish_patches.mjs && node scripts/apply_v2_m6_polish_patches.mjs && node scripts/apply_v2_m7_polish_patches.mjs && node scripts/apply_v2_m8_m5m6_patches.mjs && node scripts/apply_v2_m9_26_27_patches.mjs && node scripts/apply_v2_m10_gold_patches.mjs && node scripts/apply_v3_0_patches.mjs && node scripts/apply_v3_1_patches.mjs && node scripts/apply_v3_2_patches.mjs && vite build",
+    "build": "node scripts/apply_v1_1_patches.mjs && node scripts/apply_v2_m1_m3_patches.mjs && node scripts/apply_v2_m4_patches.mjs && node scripts/apply_v2_m5_polish_patches.mjs && node scripts/apply_v2_m6_polish_patches.mjs && node scripts/apply_v2_m7_polish_patches.mjs && node scripts/apply_v2_m8_m5m6_patches.mjs && node scripts/apply_v2_m9_26_27_patches.mjs && node scripts/apply_v2_m10_gold_patches.mjs && node scripts/apply_v3_0_patches.mjs && node scripts/apply_v3_1_patches.mjs && node scripts/apply_v3_2_patches.mjs && node scripts/apply_v3_3_patches.mjs && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

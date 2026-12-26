@@ -1,6 +1,7 @@
 // Project Love Fighter v1.5 – Retro Pop-Art „Loopz / Pipe Dream“ Minigame
 // Placed at Christiane (Heidelberg: Espresso-Rohrpost) & Monika (Hunding: Tee- & Tupper-Rohrpost)
 
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -162,37 +163,70 @@ export function launchPipeDream(container, options, deps, onFinish) {
     let flowProgress = 0; // 0..1 inside current tile
     const baseFlowSpeed = 0.24 + difficulty * 0.04;
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:${theme.bg2}; border-bottom:3px solid ${theme.accent};">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">${theme.goalIcon}</span>
-          <div>
-            <h2 style="font-size:19px; color:#fef08a; margin:0;">${theme.title}</h2>
-            <span id="pd-hud" style="font-size:12px; color:#cbd5e1;">Start in 16s · Punkte: 0 · Loopz: 0</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button id="pd-turbo-btn" class="btn btn-amber" style="padding:5px 11px; font-size:12.5px;">⚡ Turbo [F]</button>
-          <button id="pd-quit-btn" class="btn" style="padding:5px 10px; font-size:12px;">✕ Abbrechen</button>
-        </div>
-      </div>
-      <div class="modal-body" style="padding:8px 12px; align-items:center; background:#090d16; gap:8px;">
-        <div id="pd-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
-        </div>
+    const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+    const getBadges = () => [
+      flowing
+        ? { icon: '💧', label: `Fluss: ${segmentsPassed} Segm.`, tone: segmentsPassed >= 8 ? 'emerald' : 'ocean' }
+        : { icon: '⏱️', label: `Start: ${Math.max(0, Math.ceil(headStart))}s`, tone: 'amber' },
+      { icon: '⭐', label: `${score} Pkt.`, tone: 'emerald' },
+      { icon: '🔄', label: `Loopz: ${loopzCount}×`, tone: 'dark' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: theme.title,
+      subtitle: theme.subtitle,
+      portraitUrl: portraits?.[theme.portraitKey] || '',
+      badges: getBadges(),
+      controlsHint: 'Klick oder WASD/Pfeile + SPACE: Rohr setzen · [F] Turbo-Fluss · Kreuzrohre (┼) = +300 Loopz-Bonus!',
+      accent: theme.accent,
+      hasHostAbort,
+      onAbort: () => {
+        finished = true;
+        completeOnce({ won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' });
+      },
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'pd-quit-btn';
+
+    const elTurbo = document.createElement('button');
+    elTurbo.type = 'button';
+    elTurbo.id = 'pd-turbo-btn';
+    elTurbo.className = 'btn btn-amber';
+    elTurbo.style.cssText = 'padding:5px 11px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; cursor:pointer;';
+    elTurbo.textContent = '⚡ Turbo [F]';
+    if (headerRight) {
+      if (abortBtn) headerRight.insertBefore(elTurbo, abortBtn);
+      else headerRight.appendChild(elTurbo);
+    }
+
+    shell.stageEl.style.cssText = 'padding:8px 12px; align-items:center; background:#090d16; display:flex; flex-direction:column; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span id="pd-hud" style="font-size:12px; font-weight:800; color:#cbd5e1;">Start in 16s · Punkte: 0 · Loopz: 0×</span>
+      <div id="pd-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="pd-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border-radius:10px;"></canvas>
       </div>
     `;
 
-    const stageEl = container.querySelector('#pd-stage');
-    const canvas = container.querySelector('#pd-canvas');
+    const stageEl = shell.stageEl.querySelector('#pd-stage');
+    const canvas = shell.stageEl.querySelector('#pd-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(CW * dpr);
     canvas.height = Math.round(CH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const elHud = container.querySelector('#pd-hud');
-    const elTurbo = container.querySelector('#pd-turbo-btn');
+    const elHud = shell.stageEl.querySelector('#pd-hud');
+    let lastBadgeKey = '';
+    const syncPipeBadges = () => {
+      const key = `${flowing ? 1 : 0}:${Math.max(0, Math.ceil(headStart))}:${segmentsPassed}:${score}:${loopzCount}`;
+      if (key !== lastBadgeKey) {
+        lastBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
     let exitDispatched = false;
     let finishPayload = null;
     let cleanedUp = false;
@@ -709,6 +743,13 @@ export function launchPipeDream(container, options, deps, onFinish) {
         }
         return;
       }
+      if (k === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        e.stopPropagation();
+        finished = true;
+        completeOnce({ won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' });
+        return;
+      }
       if (readyOverlay?.isWaiting()) return;
       if (k === 'arrowleft' || k === 'a') cursorC = Math.max(0, cursorC - 1);
       else if (k === 'arrowright' || k === 'd') cursorC = Math.min(COLS - 1, cursorC + 1);
@@ -730,10 +771,6 @@ export function launchPipeDream(container, options, deps, onFinish) {
       elTurbo.classList.toggle('btn-emerald', turbo);
       elTurbo.textContent = turbo ? '⚡ Turbo AN [F]' : '⚡ Turbo [F]';
     });
-    container.querySelector('#pd-quit-btn')?.addEventListener('click', () => {
-      finished = true;
-      completeOnce({ won: segmentsPassed >= 8, score, segments: segmentsPassed, loopz: loopzCount, summary: 'Rohrpost abgebrochen.' });
-    });
 
     function loop(now) {
       if (destroyed) return;
@@ -746,6 +783,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
       sparks.forEach((s) => { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 170 * dt; s.life -= dt; });
       sparks = sparks.filter((s) => s.life > 0);
       if (elHud) elHud.textContent = `${flowing ? `Fluss: ${segmentsPassed} Segm.` : `Start: ${headStart.toFixed(0)}s`} · Punkte: ${score} · Loopz: ${loopzCount}×`;
+      syncPipeBadges();
       render(now);
       rafId = requestAnimationFrame(loop);
     }
@@ -761,6 +799,7 @@ export function launchPipeDream(container, options, deps, onFinish) {
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
+      shell.destroy();
     }
     window.__PLF_PIPEDREAM_STATE__ = () => ({
       score,

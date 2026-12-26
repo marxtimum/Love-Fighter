@@ -2,6 +2,8 @@
 // No invented stories, no letter, no time pressure. Built around:
 // Draufgänger · Pokémon · IKEA · Schriftsteller · Investigativjournalist
 
+import { mountComicStageShell } from '../ui/comicStageShell.js';
+
 export function launchHelmutFinale(container, player, deps, onFinish) {
   const { showBriefing, portraits, sound } = deps;
   let destroyed = false;
@@ -80,28 +82,38 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     let note = 'Sammle alle 5 Artefakte im IKEA-Showroom (kein Zeitdruck!).';
     let done = false;
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:#003399; border-bottom:3px solid #ffda1a;">
-        <div>
-          <h2 style="font-size:20px; color:#ffda1a; margin:0;">🛋️ ETAPPE 1: INVESTIGATIV-SPURENSUCHE BEI IKEA</h2>
-          <span style="font-size:12px; color:#e0f2fe;" id="hl-status">Artefakte: 0 / 5 · Kein Zeitdruck</span>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <span class="action-tag" style="background:#ffda1a; color:#003399;">ETAPPE 1 / 3</span>
-          ${hasHostAbort ? '' : `<button type="button" id="hl-s1-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; align-items:center; background:#0f172a; gap:6px;">
-        <canvas id="hl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
-        <div id="hl-note" style="font-size:13px; font-weight:700; color:#ffda1a; text-align:center;">${note}</div>
-      </div>
+    const getBadges = (gotCount = 0) => [
+      { icon: '🛋️', label: 'ETAPPE 1 / 3', tone: 'amber' },
+      { icon: '📦', label: `Artefakte: ${gotCount} / 5`, tone: gotCount === 5 ? 'emerald' : 'ocean' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '🛋️ ETAPPE 1: INVESTIGATIV-SPURENSUCHE BEI IKEA',
+      subtitle: 'Sammle alle 5 Recherche-Artefakte im Showroom · Kein Zeitdruck',
+      portraitUrl: portraits?.helmut || '',
+      badges: getBadges(0),
+      controlsHint: 'WASD / Pfeiltasten durch das Showroom-Labyrinth bewegen · Einkaufswagen ausweichen!',
+      accent: '#fbbf24',
+      hasHostAbort,
+      onAbort: exitPaused,
+    });
+
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'hl-s1-abort';
+
+    shell.stageEl.style.cssText = 'padding:10px; align-items:center; background:#0f172a; display:flex; flex-direction:column; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span style="font-size:12px; font-weight:800; color:#e0f2fe;" id="hl-status">Artefakte: 0 / 5 · Kein Zeitdruck</span>
+      <canvas id="hl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh; border-radius:10px;"></canvas>
+      <div id="hl-note" style="font-size:13px; font-weight:700; color:#ffda1a; text-align:center;">${note}</div>
     `;
 
-    const canvas = container.querySelector('#hl-canvas');
+    const canvas = shell.stageEl.querySelector('#hl-canvas');
     const ctx = canvas.getContext('2d');
-    const elStatus = container.querySelector('#hl-status');
-    const elNote = container.querySelector('#hl-note');
-    container.querySelector('#hl-s1-abort')?.addEventListener('click', exitPaused);
+    const elStatus = shell.stageEl.querySelector('#hl-status');
+    const elNote = shell.stageEl.querySelector('#hl-note');
+    let lastGotBadge = -1;
 
     const blocked = (x, y) => {
       const c = Math.floor(x / T);
@@ -123,6 +135,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKD);
       window.removeEventListener('keyup', onKU);
+      shell.destroy();
     }
     innerCleanup = cleanupStage1;
 
@@ -162,6 +175,10 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
         if (a.got) gotCount++;
       }
       elStatus.textContent = `Artefakte: ${gotCount} / 5 · ${gotCount === 5 ? 'Ab zur Warenausgabe 🚪!' : 'Kein Zeitdruck'}`;
+      if (gotCount !== lastGotBadge) {
+        lastGotBadge = gotCount;
+        shell.setBadges(getBadges(gotCount));
+      }
 
       if (gotCount === 5 && Math.hypot(hero.x - (exit.c + 0.5) * T, hero.y - (exit.r + 0.5) * T) < 30) {
         done = true;
@@ -305,27 +322,38 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
     let spawnT = 0.5;
     let starT = 0.6;
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:#0c1445; border-bottom:3px solid #38bdf8;">
-        <div>
-          <h2 style="font-size:20px; color:#fef08a; margin:0;">🛷 ETAPPE 2: DRAUFGÄNGER-SCHLITTENFAHRT</h2>
-          <span style="font-size:12px; color:#bae6fd;" id="sl-hud">Strecke: 0 / ${GOAL_DIST} m · 🔴 Pokéball-Sterne: 0/12 · ❤️❤️❤️❤️</span>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <span class="action-tag" style="background:#38bdf8; color:#0f172a;">ETAPPE 2 / 3</span>
-          ${hasHostAbort ? '' : `<button type="button" id="hl-s2-abort" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; align-items:center; background:#050b24; gap:6px;">
-        <canvas id="sl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
-        <div style="font-size:12.5px; color:#bae6fd;">A / D oder ◀ / ▶ lenken · <strong>LEERTASTE</strong>: Schanzen-Sprung über Baumstämme!</div>
-      </div>
+    const getStage2Badges = () => [
+      { icon: '🛷', label: 'ETAPPE 2 / 3', tone: 'ocean' },
+      { icon: '📏', label: `${Math.min(GOAL_DIST, Math.round(dist))} / ${GOAL_DIST} m`, tone: 'amber' },
+      { icon: '🔴', label: `Sterne: ${stars}`, tone: 'emerald' },
+      { icon: '❤️', label: `${Math.max(0, hearts)}`, tone: hearts <= 1 ? 'coral' : 'dark' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '🛷 ETAPPE 2: DRAUFGÄNGER-SCHLITTENFAHRT',
+      subtitle: 'Unterm Polarlicht · Weiche Bäumen aus & springe über Stämme',
+      portraitUrl: portraits?.helmut || '',
+      badges: getStage2Badges(),
+      controlsHint: 'A / D oder ◀ / ▶ lenken · LEERTASTE: Schanzen-Sprung über Baumstämme!',
+      accent: '#38bdf8',
+      hasHostAbort,
+      onAbort: exitPaused,
+    });
+
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'hl-s2-abort';
+
+    shell.stageEl.style.cssText = 'padding:10px; align-items:center; background:#050b24; display:flex; flex-direction:column; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span style="font-size:12px; font-weight:800; color:#bae6fd;" id="sl-hud">Strecke: 0 / ${GOAL_DIST} m · 🔴 Pokéball-Sterne: 0/12 · ❤️❤️❤️❤️</span>
+      <canvas id="sl-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border-radius:10px;"></canvas>
     `;
 
-    const canvas = container.querySelector('#sl-canvas');
+    const canvas = shell.stageEl.querySelector('#sl-canvas');
     const ctx = canvas.getContext('2d');
-    const elHud = container.querySelector('#sl-hud');
-    container.querySelector('#hl-s2-abort')?.addEventListener('click', exitPaused);
+    const elHud = shell.stageEl.querySelector('#sl-hud');
+    let lastSleighBadgeKey = '';
 
     const onKD = (e) => {
       const k = e.key.toLowerCase();
@@ -346,6 +374,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKD);
       window.removeEventListener('keyup', onKU);
+      shell.destroy();
     }
     innerCleanup = cleanupStage2;
 
@@ -408,6 +437,11 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       }
 
       elHud.textContent = `Strecke: ${Math.min(GOAL_DIST, Math.round(dist))} / ${GOAL_DIST} m · Pokéball-Sterne: ${stars} · ${'❤️'.repeat(Math.max(0, hearts))}`;
+      const bKey = `${Math.floor(dist / 25)}:${stars}:${hearts}`;
+      if (bKey !== lastSleighBadgeKey) {
+        lastSleighBadgeKey = bKey;
+        shell.setBadges(getStage2Badges());
+      }
       if (dist >= GOAL_DIST) {
         done = true;
         sound?.loveFanfare?.();
@@ -489,33 +523,43 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
 
   // ===== ETAPPE 3: GOLDEN POKÉBALL TRIBUTE EMBLEM (NO MADE-UP LETTER!) =====
   function startStage3Badge(starsCollected) {
-    container.innerHTML = `
-      <div class="modal-header" style="padding:10px 16px; background:#0c1445; border-bottom:3px solid #fbbf24;">
-        <h2 style="font-size:21px; color:#fde047; margin:0;">⚡ ETAPPE 3: DAS GOLDENE EHREN-ABZEICHEN</h2>
-        <span class="action-tag" style="background:#fbbf24; color:#0f172a;">FINALE</span>
-      </div>
-      <div class="modal-body" style="padding:20px; align-items:center; gap:14px; background:linear-gradient(180deg, #090d16, #1e1b4b); text-align:center;">
-        <div id="hl-pokeball" style="font-size:74px; cursor:pointer; transition:transform 0.2s;">🔴</div>
-        <div id="hl-reveal" style="display:none; max-width:560px; background:rgba(15,23,42,0.92); border:3px solid #fbbf24; border-radius:14px; padding:18px; box-shadow:0 0 28px rgba(251,191,36,0.35);">
-          <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
-            ${portraits?.helmut ? `<img src="${portraits.helmut}" alt="Helmut" style="width:72px; height:72px; border-radius:50%; border:3px solid #fbbf24; object-fit:cover;" />` : ''}
-            <div style="text-align:left;">
-              <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">HELMUT · EHREN-ABZEICHEN</div>
-              <div style="font-size:13px; color:#bae6fd; font-weight:700;">Draufgänger · Investigativjournalist · Schriftsteller · IKEA · Pokémon</div>
-            </div>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:8px;">
-            <span class="plf-stat-pill">✏️ IKEA-Bleistift</span>
-            <span class="plf-stat-pill">📓 Notizblock</span>
-            <span class="plf-stat-pill">📷 Kamera</span>
-            <span class="plf-stat-pill">⚡ Pokémon</span>
-            <span class="plf-stat-pill">🛷 Draufgänger</span>
-            <span class="plf-stat-pill">⭐ ${starsCollected} Pokéball-Sterne</span>
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '⚡ ETAPPE 3: DAS GOLDENE EHREN-ABZEICHEN',
+      subtitle: 'Draufgänger · Investigativjournalist · Schriftsteller · IKEA · Pokémon',
+      portraitUrl: portraits?.helmut || '',
+      badges: [
+        { icon: '🏆', label: 'FINALE', tone: 'amber' },
+        { icon: '⭐', label: `${starsCollected} Pokéball-Sterne`, tone: 'emerald' },
+      ],
+      controlsHint: 'Klick oder ENTER / LEERTASTE zum Öffnen & Abschließen',
+      accent: '#fbbf24',
+      hasHostAbort,
+      onAbort: exitPaused,
+    });
+
+    shell.stageEl.style.cssText = 'padding:20px; align-items:center; gap:14px; background:linear-gradient(180deg, #090d16, #1e1b4b); text-align:center; display:flex; flex-direction:column;';
+    shell.stageEl.innerHTML = `
+      <div id="hl-pokeball" style="font-size:74px; cursor:pointer; transition:transform 0.2s;">🔴</div>
+      <div id="hl-reveal" style="display:none; max-width:560px; background:rgba(15,23,42,0.92); border:3px solid #fbbf24; border-radius:14px; padding:18px; box-shadow:0 0 28px rgba(251,191,36,0.35);">
+        <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
+          ${portraits?.helmut ? `<img src="${portraits.helmut}" alt="Helmut" style="width:72px; height:72px; border-radius:50%; border:3px solid #fbbf24; object-fit:cover;" />` : ''}
+          <div style="text-align:left;">
+            <div style="font-family:Bangers, Impact, sans-serif; font-size:26px; color:#fde047;">HELMUT · EHREN-ABZEICHEN</div>
+            <div style="font-size:13px; color:#bae6fd; font-weight:700;">Draufgänger · Investigativjournalist · Schriftsteller · IKEA · Pokémon</div>
           </div>
         </div>
-        <button id="hl-open-btn" class="btn btn-amber" style="padding:12px 24px; font-size:16px;">⚡ Goldenen Pokéball öffnen [ENTER / SPACE]</button>
-        <button id="hl-done-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="display:none; padding:12px 28px; font-size:16px;">🏆 Abschließen &amp; EXIT [ENTER]</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:8px;">
+          <span class="plf-stat-pill">✏️ IKEA-Bleistift</span>
+          <span class="plf-stat-pill">📓 Notizblock</span>
+          <span class="plf-stat-pill">📷 Kamera</span>
+          <span class="plf-stat-pill">⚡ Pokémon</span>
+          <span class="plf-stat-pill">🛷 Draufgänger</span>
+          <span class="plf-stat-pill">⭐ ${starsCollected} Pokéball-Sterne</span>
+        </div>
       </div>
+      <button id="hl-open-btn" class="btn btn-amber" style="padding:12px 24px; font-size:16px;">⚡ Goldenen Pokéball öffnen [ENTER / SPACE]</button>
+      <button id="hl-done-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="display:none; padding:12px 28px; font-size:16px;">🏆 Abschließen &amp; EXIT [ENTER]</button>
     `;
 
     let opened = false;
@@ -523,10 +567,10 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       if (opened) return;
       opened = true;
       sound?.loveFanfare?.();
-      container.querySelector('#hl-pokeball').textContent = '✨🏆✨';
-      container.querySelector('#hl-reveal').style.display = 'block';
-      container.querySelector('#hl-open-btn').style.display = 'none';
-      const doneBtn = container.querySelector('#hl-done-btn');
+      shell.stageEl.querySelector('#hl-pokeball').textContent = '✨🏆✨';
+      shell.stageEl.querySelector('#hl-reveal').style.display = 'block';
+      shell.stageEl.querySelector('#hl-open-btn').style.display = 'none';
+      const doneBtn = shell.stageEl.querySelector('#hl-done-btn');
       if (doneBtn) {
         doneBtn.style.display = 'inline-flex';
         doneBtn.focus();
@@ -536,6 +580,7 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       if (destroyed) return;
       destroyed = true;
       window.removeEventListener('keydown', onKey);
+      shell.destroy();
       onFinish({
         won: true,
         headline: `🏆 Helmuts Ehren-Abzeichen errungen! (${starsCollected} Pokéball-Sterne)`,
@@ -553,10 +598,13 @@ export function launchHelmutFinale(container, player, deps, onFinish) {
       }
     };
     window.addEventListener('keydown', onKey);
-    container.querySelector('#hl-pokeball')?.addEventListener('click', openBall);
-    container.querySelector('#hl-open-btn')?.addEventListener('click', openBall);
-    container.querySelector('#hl-done-btn')?.addEventListener('click', finishAll);
-    innerCleanup = () => window.removeEventListener('keydown', onKey);
+    shell.stageEl.querySelector('#hl-pokeball')?.addEventListener('click', openBall);
+    shell.stageEl.querySelector('#hl-open-btn')?.addEventListener('click', openBall);
+    shell.stageEl.querySelector('#hl-done-btn')?.addEventListener('click', finishAll);
+    innerCleanup = () => {
+      window.removeEventListener('keydown', onKey);
+      shell.destroy();
+    };
   }
 
   window.__PLF_HELMUT_STATE__ = () => ({

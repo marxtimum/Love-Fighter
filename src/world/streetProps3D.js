@@ -130,6 +130,8 @@ function makeInstanced(geo, mat, matrices, colors, name, opts = {}) {
   }
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.frustumCulled = false;
+  mesh.computeBoundingSphere?.();
   return mesh;
 }
 

@@ -1,29 +1,27 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "models": {
     "tobi": {
       "modelId": "tobi",
       "file": "./assets/models/tobi.glb",
-      "sizeBytes": 4837024,
+      "sizeBytes": 1563932,
       "polyTarget": 20000,
       "tripoModel": "P2-20260801",
-      "mode": "image_to_model_v32_outline_free",
-      "taskId": "99ca5a79-f5aa-45ae-87dd-6c2f7e76b994",
+      "mode": "palworld_v33_stylized",
+      "taskId": "22f6105b-2fd0-4092-a25c-e38c0f5b9043",
       "creditsConsumed": 110,
-      "costUsd": "1.10",
-      "generatedAt": "2026-12-25T00:03:32.063Z"
+      "generatedAt": "2026-12-26T01:07:15.165Z"
     },
     "anni": {
       "modelId": "anni",
       "file": "./assets/models/anni.glb",
-      "sizeBytes": 6841136,
+      "sizeBytes": 1565652,
       "polyTarget": 20000,
       "tripoModel": "P2-20260801",
-      "mode": "image_to_model_v32_outline_free",
-      "taskId": "98ee493c-f197-4821-a38e-dab5505358c9",
+      "mode": "palworld_v33_stylized",
+      "taskId": "d8df2c46-a14d-49d5-8572-73e3b5be056a",
       "creditsConsumed": 110,
-      "costUsd": "1.10",
-      "generatedAt": "2026-12-25T00:03:31.248Z"
+      "generatedAt": "2026-12-26T01:07:10.727Z"
     },
     "ford_mustang": {
       "modelId": "ford_mustang",
@@ -44,55 +42,235 @@
       "creditsConsumed": 0,
       "costUsd": "0.00",
       "generatedAt": "2026-12-25T00:08:00.000Z"
+    },
+    "npc_trump": {
+      "modelId": "npc_trump",
+      "file": "./assets/models/npcs/npc_trump_idle.glb",
+      "sizeBytes": 1580148,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "8db3c386-87bb-414e-a576-99f142d39181",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:08:09.955Z"
+    },
+    "npc_polizei": {
+      "modelId": "npc_polizei",
+      "file": "./assets/models/npcs/npc_polizei_idle.glb",
+      "sizeBytes": 1514500,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "cfeb82aa-94ea-4a46-a357-f1050459626f",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:08:11.261Z"
+    },
+    "npc_oma": {
+      "modelId": "npc_oma",
+      "file": "./assets/models/npcs/npc_oma_idle.glb",
+      "sizeBytes": 1719768,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "5f18a43d-898e-4bc5-aa1a-0112d774647c",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:08:20.851Z"
+    },
+    "npc_bloods": {
+      "modelId": "npc_bloods",
+      "file": "./assets/models/npcs/npc_bloods_idle.glb",
+      "sizeBytes": 1725776,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "5aececfa-32ff-45b8-a7ad-523360d58854",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:09:06.040Z"
+    },
+    "npc_afd": {
+      "modelId": "npc_afd",
+      "file": "./assets/models/npcs/npc_afd_idle.glb",
+      "sizeBytes": 1654580,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "6ffc39a8-2870-441b-93fa-9fa25fa54f4b",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:09:11.224Z"
+    },
+    "npc_skinhead": {
+      "modelId": "npc_skinhead",
+      "file": "./assets/models/npcs/npc_skinhead_idle.glb",
+      "sizeBytes": 1520116,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v33_stylized",
+      "taskId": "d6e20fa8-11a6-4f46-a161-801e77316a38",
+      "creditsConsumed": 110,
+      "generatedAt": "2026-12-26T01:09:25.454Z"
     }
   },
-  "updatedAt": "2026-12-25T00:03:32.216Z",
+  "updatedAt": "2026-12-26T01:09:55.830Z",
   "animations": {
     "tobi": {
-      "rigTaskId": "f5572a7d-daa3-452b-a3a1-ae58bbc62a18",
+      "rigTaskId": "2bed0d5f-d625-478f-911a-88ec40a9157a",
       "rigModel": "v3.0-20260909",
       "rigCredits": 25,
       "clips": {
+        "walk": {
+          "file": "./assets/models/tobi_walk.glb",
+          "sizeBytes": 1822160,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
         "run": {
           "file": "./assets/models/tobi_run.glb",
-          "sizeBytes": 5017876,
+          "sizeBytes": 1808836,
           "preset": "preset:run",
           "creditsConsumed": 10
         },
         "idle": {
           "file": "./assets/models/tobi_idle.glb",
-          "sizeBytes": 5394108,
+          "sizeBytes": 2184512,
           "preset": "preset:idle",
-          "creditsConsumed": 10
-        },
-        "walk": {
-          "file": "./assets/models/tobi_walk.glb",
-          "sizeBytes": 5030920,
-          "preset": "preset:walk",
           "creditsConsumed": 10
         }
       }
     },
     "anni": {
-      "rigTaskId": "39a3a75c-5491-40cf-a2bc-2db819a7b3b6",
+      "rigTaskId": "5cb65aed-8bbc-47ee-ae94-f812f4ecf6fc",
       "rigModel": "v3.0-20260909",
       "rigCredits": 25,
       "clips": {
-        "walk": {
-          "file": "./assets/models/anni_walk.glb",
-          "sizeBytes": 7345640,
-          "preset": "preset:walk",
-          "creditsConsumed": 10
-        },
         "run": {
           "file": "./assets/models/anni_run.glb",
-          "sizeBytes": 7331896,
+          "sizeBytes": 1813212,
           "preset": "preset:run",
           "creditsConsumed": 10
         },
         "idle": {
           "file": "./assets/models/anni_idle.glb",
-          "sizeBytes": 7708264,
+          "sizeBytes": 2189168,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        },
+        "walk": {
+          "file": "./assets/models/anni_walk.glb",
+          "sizeBytes": 1825852,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_trump": {
+      "rigTaskId": "9f7f65c4-2ef1-451d-b0ae-1f38138eb89a",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_trump_walk.glb",
+          "sizeBytes": 1217112,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_trump_idle.glb",
+          "sizeBytes": 1580148,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_polizei": {
+      "rigTaskId": "166b92af-b2fe-4cb6-8282-fd2091d53462",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_polizei_walk.glb",
+          "sizeBytes": 1151448,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_polizei_idle.glb",
+          "sizeBytes": 1514500,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_oma": {
+      "rigTaskId": "90542d73-d620-444b-8954-b5ea92bc58dc",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_oma_walk.glb",
+          "sizeBytes": 1357420,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_oma_idle.glb",
+          "sizeBytes": 1719768,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_bloods": {
+      "rigTaskId": "3c2a0b74-a560-4d01-b352-0511f3313e2d",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_bloods_walk.glb",
+          "sizeBytes": 1362460,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_bloods_idle.glb",
+          "sizeBytes": 1725776,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_afd": {
+      "rigTaskId": "da0494a9-a309-404b-b435-8482325c2469",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_afd_walk.glb",
+          "sizeBytes": 1291812,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_afd_idle.glb",
+          "sizeBytes": 1654580,
+          "preset": "preset:idle",
+          "creditsConsumed": 10
+        }
+      }
+    },
+    "npc_skinhead": {
+      "rigTaskId": "a8203858-529b-4e4c-921c-b193169ee605",
+      "rigModel": "v3.0-20260909",
+      "rigCredits": 25,
+      "clips": {
+        "walk": {
+          "file": "./assets/models/npcs/npc_skinhead_walk.glb",
+          "sizeBytes": 1157220,
+          "preset": "preset:walk",
+          "creditsConsumed": 10
+        },
+        "idle": {
+          "file": "./assets/models/npcs/npc_skinhead_idle.glb",
+          "sizeBytes": 1520116,
           "preset": "preset:idle",
           "creditsConsumed": 10
         }
@@ -100,11 +278,9 @@
     }
   },
   "lastTripoLedger": {
-    "startBalance": 1950,
-    "endBalance": 1620,
-    "creditsSpent": 330,
-    "startUsd": "19.50",
-    "endUsd": "16.20",
-    "ranAt": "2026-12-25T00:03:32.216Z"
+    "startBalance": 1620,
+    "endBalance": 5,
+    "creditsSpent": 1615,
+    "ranAt": "2026-12-26T01:09:55.830Z"
   }
 }

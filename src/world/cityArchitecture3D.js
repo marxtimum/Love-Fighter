@@ -10,14 +10,13 @@
 import * as THREE from 'three';
 
 const TILE_SIZE = 10;
-const INK_HEX = 0x090d16;
-const INK_CSS = '#090d16';
+const INK_HEX = 0x5c4d3c;
+const INK_CSS = 'rgba(96, 82, 68, 0.30)';
 
 const ROAD_CHARS = new Set(['#', 'H', '=', 'U', 'A']);
 
 let _facadeTextureCache = null;
 let _propTextureCache = null;
-const _sharedEdgesMatCache = new Map();
 
 // ---------------------------------------------------------------------------
 // Deterministic Hashing & Helpers
@@ -54,33 +53,16 @@ function safeColorHex(val, fallback = 0xfbbf24) {
   return fallback;
 }
 
-function getInkLineMat(opacity = 0.78) {
-  const key = Math.round(opacity * 100);
-  if (!_sharedEdgesMatCache.has(key)) {
-    _sharedEdgesMatCache.set(
-      key,
-      new THREE.LineBasicMaterial({ color: INK_HEX, transparent: opacity < 0.99, opacity })
-    );
-  }
-  return _sharedEdgesMatCache.get(key);
-}
-
-function addInkEdges(mesh, thresholdAngle = 30, opacity = 0.78) {
-  try {
-    const edges = new THREE.EdgesGeometry(mesh.geometry, thresholdAngle);
-    const lines = new THREE.LineSegments(edges, getInkLineMat(opacity));
-    lines.raycast = () => {};
-    mesh.add(lines);
-  } catch {
-    // Ignore non-standard geometries
-  }
+function addInkEdges(mesh) {
+  // Palworld aesthetic: clean soft-lit 3D geometry without harsh black comic wireframe edges
   return mesh;
 }
 
 function makeToon(colorHex, gradientMap, opts = {}) {
-  return new THREE.MeshToonMaterial({
+  return new THREE.MeshStandardMaterial({
     color: colorHex,
-    gradientMap,
+    roughness: 0.72,
+    metalness: 0.04,
     ...opts,
   });
 }
@@ -1567,14 +1549,16 @@ export function createLandmark3D(building, textures, gradientMap) {
 
   // Subtle ground highlight ring (matches overworld3D.js contract)
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(4.35, 4.95, 24).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.42 })
+    new THREE.RingGeometry(4.35, 4.88, 28).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.34 })
   );
   ring.position.y = 0.14;
   ring.userData.isRing = true;
   g.add(ring);
 
-  g.userData.labelHeight = labelHeight;
+  // True 1:1 Palworld human-to-architecture vertical proportion (doors ~2.35m tall vs 1.76–1.84m heroes)
+  g.scale.set(1.04, 1.28, 1.04);
+  g.userData.labelHeight = labelHeight * 1.28;
   return g;
 }
 
@@ -2063,54 +2047,7 @@ export function createCityIconicExtras3D(grid, textures, gradientMap, occupiedSe
     }
   }
 
-  // 5) Dense Munich City Block Filler (L-shaped & twin-house Altbau ensembles)
-  for (let y = 1; y <= 14; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      if (getTile(x, y) !== '.') continue;
-      const key = `${x},${y}`;
-      if (blocked.has(key)) continue;
-      if (isNear(x, y, WATER_SET)) continue; // Keep Isar riverbanks green & leafy!
-      if (!isNear(x, y, ROAD_CHARS)) continue;
-
-      // Leave occasional lush green pocket parks (~22%) so trees & city breathe
-      const isEastForest = x >= 28;
-      if (hash01(`fill_${x}_${y}`) < (isEastForest ? 0.52 : 0.22)) continue;
-
-      const ens = buildFillerBlockEnsemble3D(x, y, tex, gradientMap, isEastForest);
-      ens.position.set((x + 0.5) * TILE_SIZE, 0, (y + 0.5) * TILE_SIZE);
-      group.add(ens);
-      blocked.add(key);
-      blockHouseCount++;
-    }
-  }
-
-  // 6) Lush Pop-Art Tree Clusters along Isar riverbanks, parks & conifers in Deggendorf/Bayerischer Wald
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const ch = getTile(x, y);
-      if (ch !== '.' && ch !== '^') continue;
-      const key = `${x},${y}`;
-      if (blocked.has(key)) continue;
-
-      const riverbank = isNear(x, y, WATER_SET);
-      const isConiferZone = x >= 27 || y <= 3 || ch === '^';
-      const chance = riverbank ? 0.85 : ch === '^' ? 0.9 : 0.62;
-      if (hash01(`tr_${x}_${y}`) > chance) continue;
-
-      const count = riverbank || ch === '^' ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        const seed = `tree_${x}_${y}_${i}`;
-        const tree = isConiferZone
-          ? buildPopArtConifer(seed, gradientMap)
-          : buildPopArtDeciduousTree(seed, gradientMap);
-        const ox = (hash01(`tx_${seed}`) - 0.5) * (count > 1 ? 5.2 : 4.2);
-        const oz = (hash01(`tz_${seed}`) - 0.5) * (count > 1 ? 5.2 : 4.2);
-        tree.position.set((x + 0.5) * TILE_SIZE + ox, 0, (y + 0.5) * TILE_SIZE + oz);
-        group.add(tree);
-        treeCount++;
-      }
-    }
-  }
+  // 5) & 6) City block buildings & trees are now loaded as genuine 3D GLB models via livingTowns3D.js!
 
   // 7) Algarve Beach Props (',' tiles, y >= 18)
   const beachTiles = [];
@@ -2328,8 +2265,8 @@ export function createCompactBadgeSprite(
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvasW, heightPx);
 
-  // Hard comic drop shadow
-  ctx.fillStyle = INK_CSS;
+  // Crisp pill drop shadow
+  ctx.fillStyle = 'rgba(9, 13, 22, 0.80)';
   roundRectPath(ctx, 8, 8, pillW, pillH, 12);
   ctx.fill();
 

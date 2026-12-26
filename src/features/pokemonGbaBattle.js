@@ -1,6 +1,6 @@
-// Project Love Fighter – Authentic Game Boy Advance (FireRed / Emerald) Pixel-Art Battle Engine
+// Project Love Fighter – Authentic HD-GBA / NDS (FireRed / Platinum) Pixel-Art Battle Engine
 // Supports wild Pokémon encounters (capture + KO + mercy-weaken), trainer duels, and gang battles
-// with a low-res 240×128 integer pixel buffer, crisp bitmap pixel font, and 26+ pixel VFX animations.
+// with a crisp 480×264 integer pixel buffer (blitted 2× to 960×528), super-legible bitmap pixel fonts, and 26+ pixel VFX.
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 import {
@@ -22,6 +22,7 @@ import {
   drawGbaBackSprite,
   drawGbaFrontSprite,
   preloadGbaPokemonSprite,
+  preloadBattleFighterSprites,
   drawGbaPokemonSprite,
 } from './gbaPixelSprites.js';
 
@@ -36,16 +37,16 @@ const {
   getTypeEffectiveness,
 } = BattleCatalog;
 
-// Authentic GBA battle viewport dimensions (blitted 3× nearest-neighbor to 720×384)
-const GBA_W = 240;
-const GBA_H = 128;
-const GBA_SCALE = 3;
+// Higher-density GBA/DS battle viewport dimensions (blitted 2× nearest-neighbor to 960×528)
+const GBA_W = 480;
+const GBA_H = 264;
+const GBA_SCALE = 2;
 const OUT_W = GBA_W * GBA_SCALE;
 const OUT_H = GBA_H * GBA_SCALE;
 const INK = '#182028';
 
-const ENEMY_POS = { x: 176, y: 65 };
-const PLAYER_POS = { x: 60, y: 122 };
+const ENEMY_POS = { x: 348, y: 136 };
+const PLAYER_POS = { x: 118, y: 254 };
 const STYLE_ID = 'plf-gba-battle-styles';
 
 const ARENA_TO_BIOME = {
@@ -59,64 +60,64 @@ const ARENA_TO_BIOME = {
 };
 
 // =========================================================================
-// AUTHENTIC 3×5 BITMAP PIXEL FONT (ZERO ANTIALIASING)
+// CRISP 5×7 & 6×9 GBA BITMAP PIXEL FONTS (ZERO ANTIALIASING BLUR)
 // =========================================================================
 
-const PIXEL_FONT_3X5 = {
-  A: ['010', '101', '111', '101', '101'],
-  B: ['110', '101', '110', '101', '110'],
-  C: ['011', '100', '100', '100', '011'],
-  D: ['110', '101', '101', '101', '110'],
-  E: ['111', '100', '110', '100', '111'],
-  F: ['111', '100', '110', '100', '100'],
-  G: ['011', '100', '101', '101', '011'],
-  H: ['101', '101', '111', '101', '101'],
-  I: ['111', '010', '010', '010', '111'],
-  J: ['001', '001', '001', '101', '010'],
-  K: ['101', '101', '110', '101', '101'],
-  L: ['100', '100', '100', '100', '111'],
-  M: ['101', '111', '111', '101', '101'],
-  N: ['101', '111', '111', '111', '101'],
-  O: ['010', '101', '101', '101', '010'],
-  P: ['110', '101', '110', '100', '100'],
-  Q: ['010', '101', '101', '111', '011'],
-  R: ['110', '101', '110', '101', '101'],
-  S: ['011', '100', '010', '001', '110'],
-  T: ['111', '010', '010', '010', '010'],
-  U: ['101', '101', '101', '101', '111'],
-  V: ['101', '101', '101', '010', '010'],
-  W: ['101', '101', '111', '111', '101'],
-  X: ['101', '101', '010', '101', '101'],
-  Y: ['101', '101', '010', '010', '010'],
-  Z: ['111', '001', '010', '100', '111'],
-  'Ä': ['101', '010', '111', '101', '101'],
-  'Ö': ['101', '010', '101', '101', '010'],
-  'Ü': ['101', '000', '101', '101', '111'],
-  'ß': ['010', '101', '110', '101', '110'],
-  '0': ['111', '101', '101', '101', '111'],
-  '1': ['010', '110', '010', '010', '111'],
-  '2': ['110', '001', '010', '100', '111'],
-  '3': ['110', '001', '010', '001', '110'],
-  '4': ['101', '101', '111', '001', '001'],
-  '5': ['111', '100', '110', '001', '110'],
-  '6': ['011', '100', '111', '101', '111'],
-  '7': ['111', '001', '010', '010', '010'],
-  '8': ['111', '101', '111', '101', '111'],
-  '9': ['111', '101', '111', '001', '110'],
-  '.': ['000', '000', '000', '000', '010'],
-  ',': ['000', '000', '000', '010', '100'],
-  ':': ['000', '010', '000', '010', '000'],
-  '/': ['001', '001', '010', '100', '100'],
-  '-': ['000', '000', '111', '000', '000'],
-  '+': ['000', '010', '111', '010', '000'],
-  '%': ['101', '001', '010', '100', '101'],
-  '!': ['010', '010', '010', '000', '010'],
-  '?': ['110', '001', '010', '000', '010'],
-  '(': ['001', '010', '010', '010', '001'],
-  ')': ['100', '010', '010', '010', '100'],
-  '\'': ['010', '010', '000', '000', '000'],
-  '·': ['000', '000', '010', '000', '000'],
-  ' ': ['000', '000', '000', '000', '000'],
+const PIXEL_FONT_5X7 = {
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
+  C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'],
+  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+  G: ['01111', '10000', '10000', '10111', '10001', '10001', '01111'],
+  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  I: ['01110', '00100', '00100', '00100', '00100', '00100', '01110'],
+  J: ['00111', '00010', '00010', '00010', '10010', '10010', '01100'],
+  K: ['10001', '10010', '10100', '11000', '10100', '10010', '10001'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+  M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  Q: ['01110', '10001', '10001', '10001', '10101', '10010', '01101'],
+  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
+  W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'],
+  X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+  Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
+  Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+  'Ä': ['01010', '00000', '01110', '10001', '11111', '10001', '10001'],
+  'Ö': ['01010', '00000', '01110', '10001', '10001', '10001', '01110'],
+  'Ü': ['01010', '00000', '10001', '10001', '10001', '10001', '01110'],
+  'ß': ['01110', '10001', '10110', '10001', '10001', '10110', '10000'],
+  '0': ['01110', '10011', '10101', '10101', '10101', '11001', '01110'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '2': ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
+  '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+  '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  '6': ['01110', '10000', '10000', '11110', '10001', '10001', '01110'],
+  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  '9': ['01110', '10001', '10001', '01111', '00001', '00001', '01110'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '00110', '00110'],
+  ',': ['00000', '00000', '00000', '00000', '00110', '00010', '00100'],
+  ':': ['00000', '00110', '00110', '00000', '00110', '00110', '00000'],
+  '/': ['00001', '00010', '00010', '00100', '01000', '01000', '10000'],
+  '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+  '+': ['00000', '00100', '00100', '11111', '00100', '00100', '00000'],
+  '%': ['11001', '11010', '00010', '00100', '01000', '01011', '10011'],
+  '!': ['00100', '00100', '00100', '00100', '00100', '00000', '00100'],
+  '?': ['01110', '10001', '00001', '00110', '00100', '00000', '00100'],
+  '(': ['00010', '00100', '01000', '01000', '01000', '00100', '00010'],
+  ')': ['01000', '00100', '00010', '00010', '00010', '00100', '01000'],
+  '\'': ['00100', '00100', '00010', '00000', '00000', '00000', '00000'],
+  '·': ['00000', '00000', '00000', '00110', '00110', '00000', '00000'],
+  ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
 };
 
 function sanitizePixelText(str) {
@@ -127,15 +128,27 @@ function sanitizePixelText(str) {
     .toUpperCase();
 }
 
-function measurePixelText(text) {
+const HUD_ROW_MAP_10 = [0, 0, 1, 2, 3, 3, 4, 5, 6, 6];
+const HUD_ROW_MAP_7 = [0, 1, 2, 3, 4, 5, 6];
+
+function measurePixelText(text, opts = {}) {
   const s = sanitizePixelText(text);
   if (!s.length) return 0;
-  return s.length * 4 - 1;
+  const scale = Math.max(1, Math.round(opts.scale || 1));
+  const bold = opts.bold !== false && !opts.small;
+  const glyphW = (5 + (bold ? 1 : 0)) * scale;
+  const gap = 1 * scale;
+  return s.length * (glyphW + gap) - gap;
 }
 
-function drawPixelText(ctx, text, x, y, color = '#283038', shadow = null, align = 'left') {
+function drawPixelText(ctx, text, x, y, color = '#283038', shadow = null, align = 'left', opts = {}) {
   const s = sanitizePixelText(text);
-  const tw = measurePixelText(s);
+  if (!s.length) return;
+  const scale = Math.max(1, Math.round(opts.scale || 1));
+  const bold = opts.bold !== false && !opts.small;
+  const rowMap = opts.small ? HUD_ROW_MAP_7 : HUD_ROW_MAP_10;
+  const step = (5 + (bold ? 1 : 0) + 1) * scale;
+  const tw = measurePixelText(s, opts);
   let sx = Math.round(x);
   if (align === 'right') sx = Math.round(x - tw);
   else if (align === 'center') sx = Math.round(x - tw / 2);
@@ -145,18 +158,20 @@ function drawPixelText(ctx, text, x, y, color = '#283038', shadow = null, align 
     ctx.fillStyle = col;
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
-      const glyph = PIXEL_FONT_3X5[ch] || PIXEL_FONT_3X5[ch === 'É' ? 'E' : ' '] || PIXEL_FONT_3X5[' '];
-      const gx = sx + ox + i * 4;
-      for (let r = 0; r < 5; r++) {
-        const row = glyph[r];
-        for (let c = 0; c < 3; c++) {
-          if (row[c] === '1') ctx.fillRect(gx + c, sy + oy + r, 1, 1);
+      const glyph = PIXEL_FONT_5X7[ch] || PIXEL_FONT_5X7[ch === 'É' ? 'E' : ' '] || PIXEL_FONT_5X7[' '];
+      const gx = sx + ox + i * step;
+      for (let r = 0; r < rowMap.length; r++) {
+        const row = glyph[rowMap[r]];
+        for (let c = 0; c < 5; c++) {
+          if (row[c] === '1') {
+            ctx.fillRect(gx + c * scale, sy + oy + r * scale, bold ? scale * 2 : scale, scale);
+          }
         }
       }
     }
   };
 
-  if (shadow) drawPass(1, 1, shadow);
+  if (shadow) drawPass(scale, scale, shadow);
   drawPass(0, 0, color);
 }
 
@@ -172,7 +187,7 @@ function ensureGbaStyles() {
     .gba-battle-wrap {
       position: relative;
       width: 100%;
-      max-width: 740px;
+      max-width: 780px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -183,7 +198,7 @@ function ensureGbaStyles() {
     .gba-canvas-frame {
       position: relative;
       width: 100%;
-      aspect-ratio: 240 / 128;
+      aspect-ratio: 480 / 264;
       border: 4px solid #182028;
       border-radius: 4px;
       box-shadow: 0 0 0 2px #d8a838, 4px 4px 0 2px #182028;
@@ -794,9 +809,12 @@ function inferAnimKey(move, attacker) {
 function makeFighterDefaults(raw, side, gangCatalogRef) {
   const f = { ...raw };
   const kind = f.kind || (POKEMON_CATALOG[f.id] ? 'pokemon' : f.id === 'prollo' || f.id === 'mausi' ? 'player' : 'gang');
-  const maxHp = Math.max(1, Math.round(Number(f.maxHp ?? f.hp ?? 100)));
-  const hp = clamp(Math.round(Number(f.hp ?? maxHp)), 0, maxHp);
-  const level = Math.max(1, Math.round(Number(f.level ?? f.lv ?? 1)));
+  const rawMax = Number(f.maxHp ?? f.hp ?? 100);
+  const maxHp = Math.max(1, Math.round(Number.isFinite(rawMax) ? rawMax : 100));
+  const rawHp = Number(f.hp ?? maxHp);
+  const hp = clamp(Math.round(Number.isFinite(rawHp) ? rawHp : maxHp), 0, maxHp);
+  const rawLv = Number(f.level ?? f.lv ?? 1);
+  const level = Math.max(1, Math.round(Number.isFinite(rawLv) ? rawLv : 1));
   const roleLabel = f.roleLabel || f.role || (kind === 'player' ? 'BOSS' : kind === 'gang' ? 'CREW' : 'POKÉ');
   const uid = f.uid || `${kind}:${f.id}`;
   const moves = Array.isArray(f.moves) && f.moves.length > 0
@@ -828,26 +846,27 @@ function makeFighterDefaults(raw, side, gangCatalogRef) {
     hp,
     maxHp,
     displayHp: hp,
-    atk: Math.max(5, Math.round(Number(f.atk ?? 24))),
-    def: Math.max(5, Math.round(Number(f.def ?? 18))),
-    spd: Math.max(1, Math.round(Number(f.spd ?? f.speed ?? 15))),
+    atk: Math.max(5, Math.round(Number(f.atk ?? 24) || 24)),
+    def: Math.max(5, Math.round(Number(f.def ?? 18) || 18)),
+    spd: Math.max(1, Math.round(Number(f.spd ?? f.speed ?? 15) || 15)),
     type: f.type || POKEMON_CATALOG[f.id]?.type || 'Street',
     typeColor: f.typeColor || getTypeColor(f.type || POKEMON_CATALOG[f.id]?.type),
     status: f.status || null,
-    statusTurns: Number(f.statusTurns || 0),
+    statusTurns: Number(f.statusTurns || 0) || 0,
     shield: Boolean(f.shield),
-    atkStage: Number(f.atkStage || 0),
-    defStage: Number(f.defStage || 0),
+    atkStage: Number(f.atkStage || 0) || 0,
+    defStage: Number(f.defStage || 0) || 0,
     accBoost: Boolean(f.accBoost),
     nextMercy1Hp: Boolean(f.nextMercy1Hp),
-    xp: Number(f.xp ?? 0),
-    nextXp: Number(f.nextXp ?? f.xpToNext ?? 100),
+    xp: Number(f.xp ?? 0) || 0,
+    nextXp: Number(f.nextXp ?? f.xpToNext ?? 100) || 100,
     weaponId: f.weaponId || f.equippedWeapon || null,
     outfitId: f.outfitId || '',
     moves,
     lunge: 0,
     recoil: 0,
     hitFlash: 0,
+    faintSlide: 0,
     scale: 1,
     alpha: 1,
     participated: false,
@@ -855,7 +874,7 @@ function makeFighterDefaults(raw, side, gangCatalogRef) {
 }
 
 // =========================================================================
-// AUTHENTIC GBA PIXEL-ART BIOME BACKDROPS & PLATFORMS (240 × 128)
+// AUTHENTIC HD-GBA / NDS PIXEL-ART BIOME BACKDROPS & PLATFORMS (480 × 264)
 // =========================================================================
 
 function fillDitherBand(ctx, y0, h, colA, colB) {
@@ -884,490 +903,600 @@ function drawPixelEllipse(ctx, cx, cy, rx, ry, color) {
   }
 }
 
+function drawPixelGrassBlade(ctx, bx, by, dir = 0, tall = 5, colMain = '#58b848', colHi = '#98e878') {
+  const x = Math.round(bx);
+  const y = Math.round(by);
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - 1, y - tall, 3, tall);
+  ctx.fillRect(x + dir - 1, y - tall - 2, 2, 2);
+  ctx.fillStyle = colMain;
+  ctx.fillRect(x, y - tall + 1, 2, tall - 1);
+  ctx.fillStyle = colHi;
+  ctx.fillRect(x + dir, y - tall - 1, 1, 2);
+}
+
 function drawGbaPlatform(ctx, cx, cy, rx, ry, pal) {
-  // Subtle contact shadow
-  drawPixelEllipse(ctx, cx, cy + 4, rx + 2, ry, pal.shadow);
-  // Dark outer edge / rim
-  drawPixelEllipse(ctx, cx, cy + 2, rx + 1, ry, INK);
+  // Subtle contact shadow beneath platform
+  drawPixelEllipse(ctx, cx, cy + 7, rx + 5, ry + 1, pal.shadow);
+  // Dark outer GBA outline & golden/earthy rim bevel (like 001710.png!)
+  drawPixelEllipse(ctx, cx, cy + 4, rx + 2, ry + 1, INK);
+  drawPixelEllipse(ctx, cx, cy + 3, rx + 1, ry, pal.rimDk || pal.side);
   drawPixelEllipse(ctx, cx, cy + 1, rx, ry, pal.side);
   // Top turf/surface ellipse
-  drawPixelEllipse(ctx, cx, cy, rx, ry - 1, INK);
-  drawPixelEllipse(ctx, cx, cy, rx - 1, ry - 2, pal.top);
+  drawPixelEllipse(ctx, cx, cy - 1, rx - 2, ry - 2, INK);
+  drawPixelEllipse(ctx, cx, cy - 1, rx - 3, ry - 3, pal.top);
   // Inner bright band
-  drawPixelEllipse(ctx, cx, cy - 1, Math.round(rx * 0.78), Math.max(2, ry - 4), pal.hi);
-  // Speckles for authentic FireRed texture
-  ctx.fillStyle = pal.speck;
-  for (let i = -3; i <= 3; i++) {
-    const sx = Math.round(cx + i * (rx * 0.2));
-    const sy = Math.round(cy + ((Math.abs(i) % 2 === 0) ? 1 : -2));
-    ctx.fillRect(sx, sy, 2, 1);
+  drawPixelEllipse(ctx, cx, cy - 2, Math.round(rx * 0.78), Math.max(4, ry - 7), pal.hi);
+
+  // Authentic NDS/GBA rim grass tufts on grassy platforms (001710.png signature detail!)
+  if (pal.grassTufts) {
+    const count = 13;
+    for (let i = 0; i < count; i++) {
+      const ang = Math.PI + (i / (count - 1)) * Math.PI;
+      const gx = cx + Math.cos(ang) * (rx - 6);
+      const gy = cy - 1 + Math.sin(ang) * (ry - 4);
+      const lean = i < 5 ? -1 : i > 7 ? 1 : 0;
+      drawPixelGrassBlade(ctx, gx, gy + 2, lean, 4 + (i % 3) * 2, pal.top, pal.hi);
+    }
+    // Inner tiny grass V-tufts
+    ctx.fillStyle = pal.speck;
+    for (let i = -4; i <= 4; i++) {
+      const sx = Math.round(cx + i * (rx * 0.16));
+      const sy = Math.round(cy + ((Math.abs(i) % 2 === 0) ? 2 : -4));
+      ctx.fillRect(sx, sy, 1, 2);
+      ctx.fillRect(sx + 2, sy + 1, 1, 2);
+      ctx.fillRect(sx + 1, sy + 2, 1, 1);
+    }
+  } else {
+    // Crisp surface speckles / cobble texture
+    ctx.fillStyle = pal.speck;
+    for (let i = -4; i <= 4; i++) {
+      const sx = Math.round(cx + i * (rx * 0.17));
+      const sy = Math.round(cy + ((Math.abs(i) % 2 === 0) ? 2 : -3));
+      ctx.fillRect(sx, sy, 3, 2);
+    }
   }
 }
 
-function drawPixelCloud(ctx, x, y) {
+function drawPixelCloud(ctx, x, y, scale = 1) {
   const cx = Math.round(x);
   const cy = Math.round(y);
-  ctx.fillStyle = '#d0e8f8';
-  ctx.fillRect(cx + 2, cy + 5, 22, 3);
-  ctx.fillStyle = '#f8f8f0';
-  ctx.fillRect(cx + 4, cy, 10, 3);
-  ctx.fillRect(cx + 2, cy + 2, 18, 4);
-  ctx.fillRect(cx, cy + 4, 24, 3);
-  ctx.fillRect(cx + 12, cy + 1, 7, 2);
+  const s = scale;
+  ctx.fillStyle = '#c8e4f8';
+  ctx.fillRect(cx + Math.round(4 * s), cy + Math.round(11 * s), Math.round(44 * s), Math.round(5 * s));
+  ctx.fillStyle = '#f8fcf8';
+  ctx.fillRect(cx + Math.round(10 * s), cy, Math.round(20 * s), Math.round(6 * s));
+  ctx.fillRect(cx + Math.round(4 * s), cy + Math.round(4 * s), Math.round(36 * s), Math.round(8 * s));
+  ctx.fillRect(cx, cy + Math.round(8 * s), Math.round(48 * s), Math.round(6 * s));
+  ctx.fillRect(cx + Math.round(24 * s), cy + Math.round(2 * s), Math.round(14 * s), Math.round(4 * s));
 }
 
 function drawGbaBackdrop(ctx, biome, sec) {
   const b = String(biome || 'park').toLowerCase();
   const pal = {
-    sky0: '#68b8f8', sky1: '#98d0f8', sky2: '#c8e8f8',
-    ground0: '#88d868', ground1: '#68b850', ground2: '#489838',
-    plat: { top: '#78d060', hi: '#a0e878', side: '#408838', speck: '#50a040', shadow: 'rgba(24,48,24,0.28)' },
+    sky0: '#64e0c8', sky1: '#8ef0d4', sky2: '#c0f8dc',
+    ground0: '#8ee868', ground1: '#70d050', ground2: '#54b43c',
   };
 
-  if (b === 'street') {
+  if (b === 'park') {
+    pal.sky0 = '#60c8f8'; pal.sky1 = '#94dcf8'; pal.sky2 = '#c8f0e8';
+    pal.ground0 = '#8ce468'; pal.ground1 = '#6ecc50'; pal.ground2 = '#52ac38';
+  } else if (b === 'street') {
     pal.sky0 = '#e87838'; pal.sky1 = '#f8a848'; pal.sky2 = '#f8d888';
-    pal.ground0 = '#889098'; pal.ground1 = '#687078'; pal.ground2 = '#505860';
-    pal.plat = { top: '#a8b0b8', hi: '#c8d0d8', side: '#485058', speck: '#707880', shadow: 'rgba(24,28,36,0.34)' };
+    pal.ground0 = '#889098'; pal.ground1 = '#6c747c'; pal.ground2 = '#525a64';
   } else if (b === 'beach') {
     pal.sky0 = '#38a8f0'; pal.sky1 = '#78ccf8'; pal.sky2 = '#f8f0b8';
-    pal.ground0 = '#f0d888'; pal.ground1 = '#e0b860'; pal.ground2 = '#c89840';
-    pal.plat = { top: '#f8e8a8', hi: '#fff4c8', side: '#b88838', speck: '#d8a850', shadow: 'rgba(88,60,24,0.26)' };
+    pal.ground0 = '#f4dc8c'; pal.ground1 = '#e4bc64'; pal.ground2 = '#cc9c44';
   } else if (b === 'water') {
     pal.sky0 = '#48a0e8'; pal.sky1 = '#80c8f8'; pal.sky2 = '#c8ecfc';
     pal.ground0 = '#3898d8'; pal.ground1 = '#2878c0'; pal.ground2 = '#1c5898';
-    pal.plat = { top: '#a8d8e8', hi: '#d8f0f8', side: '#205880', speck: '#68b0d0', shadow: 'rgba(16,40,72,0.3)' };
   } else if (b === 'forest') {
     pal.sky0 = '#286838'; pal.sky1 = '#489050'; pal.sky2 = '#88c878';
-    pal.ground0 = '#58a848'; pal.ground1 = '#388030'; pal.ground2 = '#205820';
-    pal.plat = { top: '#68b850', hi: '#90d868', side: '#205820', speck: '#387828', shadow: 'rgba(16,40,16,0.32)' };
+    pal.ground0 = '#58a848'; pal.ground1 = '#3c8432'; pal.ground2 = '#245c22';
   } else if (b === 'night') {
     pal.sky0 = '#182048'; pal.sky1 = '#2c2868'; pal.sky2 = '#583888';
     pal.ground0 = '#384070'; pal.ground1 = '#282c58'; pal.ground2 = '#1c2040';
-    pal.plat = { top: '#4c5488', hi: '#6874a8', side: '#1c2040', speck: '#343c68', shadow: 'rgba(12,12,28,0.4)' };
   } else if (b === 'gym') {
     pal.sky0 = '#28303c'; pal.sky1 = '#384454'; pal.sky2 = '#485468';
-    pal.ground0 = '#585860'; pal.ground1 = '#44444c'; pal.ground2 = '#303038';
-    pal.plat = { top: '#787888', hi: '#9898a8', side: '#2c2c34', speck: '#50505c', shadow: 'rgba(16,16,24,0.36)' };
+    pal.ground0 = '#5c5c66'; pal.ground1 = '#464650'; pal.ground2 = '#32323a';
   }
 
-  // Dithered GBA sky bands
-  ctx.fillStyle = pal.sky0; ctx.fillRect(0, 0, GBA_W, 24);
-  fillDitherBand(ctx, 24, 6, pal.sky0, pal.sky1);
-  ctx.fillStyle = pal.sky1; ctx.fillRect(0, 30, GBA_W, 20);
-  fillDitherBand(ctx, 50, 6, pal.sky1, pal.sky2);
-  ctx.fillStyle = pal.sky2; ctx.fillRect(0, 56, GBA_W, 20);
+  const horizonY = 146;
 
-  // Horizon silhouette / props per biome
+  // Fine HD-GBA dithered sky gradient bands
+  ctx.fillStyle = pal.sky0; ctx.fillRect(0, 0, GBA_W, 48);
+  fillDitherBand(ctx, 48, 12, pal.sky0, pal.sky1);
+  ctx.fillStyle = pal.sky1; ctx.fillRect(0, 60, GBA_W, 42);
+  fillDitherBand(ctx, 102, 12, pal.sky1, pal.sky2);
+  ctx.fillStyle = pal.sky2; ctx.fillRect(0, 114, GBA_W, 34);
+
+  // Horizon silhouette & rich biome pixel art (480×264)
   if (b === 'night') {
-    // Twinkling pixel stars & moon
+    // Twinkling pixel stars & glowing crescent moon
     ctx.fillStyle = '#f8f0a8';
-    for (let i = 0; i < 18; i++) {
-      const sx = (i * 37 + 11) % (GBA_W - 8);
-      const sy = 5 + ((i * 19) % 34);
+    for (let i = 0; i < 32; i++) {
+      const sx = (i * 53 + 17) % (GBA_W - 12);
+      const sy = 8 + ((i * 29) % 72);
       const sz = (Math.floor(sec * 2 + i) % 3 === 0) ? 2 : 1;
       ctx.fillRect(sx, sy, sz, sz);
     }
-    ctx.fillStyle = '#f8f0b8';
-    ctx.fillRect(198, 10, 12, 12);
-    ctx.fillRect(200, 8, 8, 16);
-    ctx.fillRect(196, 12, 16, 8);
+    drawPixelEllipse(ctx, 408, 28, 14, 14, '#fff4b8');
+    drawPixelEllipse(ctx, 413, 25, 11, 11, pal.sky0);
     // Neon Sendling skyline
-    const bldgs = [[0, 44, 24], [22, 34, 20], [40, 48, 26], [64, 38, 18], [80, 50, 28], [106, 36, 20], [124, 46, 24], [146, 32, 22], [166, 48, 28], [192, 36, 24], [214, 44, 28]];
+    const bldgs = [
+      [0, 90, 44], [40, 70, 38], [74, 96, 48], [118, 76, 36], [150, 98, 52],
+      [198, 72, 40], [234, 92, 46], [276, 66, 42], [314, 94, 52], [362, 74, 46],
+      [404, 88, 42], [442, 78, 40],
+    ];
     for (let i = 0; i < bldgs.length; i++) {
       const [bx, by, bw] = bldgs[i];
       ctx.fillStyle = i % 2 === 0 ? '#181834' : '#242048';
-      ctx.fillRect(bx, by, bw, 72 - by);
+      ctx.fillRect(bx, by, bw, horizonY - by);
       ctx.fillStyle = i % 3 === 0 ? '#f060b8' : '#48d0f8';
-      ctx.fillRect(bx, by, bw, 1);
+      ctx.fillRect(bx, by, bw, 2);
       ctx.fillStyle = '#f8e070';
-      for (let wy = by + 4; wy < 68; wy += 6) {
-        for (let wx = bx + 3; wx < bx + bw - 4; wx += 5) {
-          if ((wx + wy + i) % 3 !== 0) ctx.fillRect(wx, wy, 2, 2);
+      for (let wy = by + 7; wy < horizonY - 6; wy += 9) {
+        for (let wx = bx + 5; wx < bx + bw - 6; wx += 8) {
+          if ((wx + wy + i) % 3 !== 0) ctx.fillRect(wx, wy, 3, 4);
         }
       }
     }
   } else if (b === 'street') {
-    // Low golden sun
-    drawPixelEllipse(ctx, 120, 44, 14, 14, '#fff098');
-    // Munich Sendling Altbau roofs + Frauenkirche twin onion domes
+    // Warm Munich evening sun
+    drawPixelEllipse(ctx, 244, 90, 28, 28, '#fff2a0');
+    drawPixelEllipse(ctx, 244, 90, 21, 21, '#fffce0');
+    // Munich Frauenkirche twin copper-green onion domes on skyline
+    for (const tx of [208, 228]) {
+      ctx.fillStyle = '#6e3424';
+      ctx.fillRect(tx, 40, 13, 56);
+      ctx.fillStyle = '#8c4430';
+      ctx.fillRect(tx + 2, 42, 4, 50);
+      // Clock face
+      ctx.fillStyle = '#f8ecc0';
+      ctx.fillRect(tx + 4, 50, 5, 5);
+      // Copper-green onion dome
+      ctx.fillStyle = '#288050';
+      drawPixelEllipse(ctx, tx + 6, 36, 8, 6, '#288050');
+      ctx.fillStyle = '#48b078';
+      ctx.fillRect(tx + 3, 33, 4, 4);
+      ctx.fillRect(tx + 5, 26, 3, 6);
+    }
+    // Sendling Altbau facades & pitched tile roofs
     const roofs = [
-      [0, 44, 28, '#984828'], [26, 38, 24, '#b05828'], [48, 46, 30, '#783820'],
-      [76, 36, 22, '#485060'], [96, 42, 26, '#a03028'], [120, 46, 28, '#683824'],
-      [146, 36, 24, '#384454'], [168, 42, 26, '#b04828'], [192, 34, 24, '#505868'], [214, 40, 28, '#884020'],
+      [0, 90, 54, '#984828'], [50, 78, 48, '#b05828'], [94, 94, 56, '#783820'],
+      [146, 74, 44, '#485060'], [186, 86, 52, '#a03428'], [234, 94, 56, '#6c3c28'],
+      [286, 76, 48, '#384454'], [330, 86, 52, '#b04828'], [378, 70, 48, '#505868'], [422, 82, 60, '#884020'],
     ];
     for (const [bx, by, bw, col] of roofs) {
       ctx.fillStyle = col;
-      ctx.fillRect(bx, by, bw, 72 - by);
-      ctx.fillStyle = '#602018';
-      ctx.fillRect(bx - 1, by - 3, bw + 2, 3);
+      ctx.fillRect(bx, by, bw, horizonY - by);
+      ctx.fillStyle = '#5c2018';
+      ctx.fillRect(bx - 2, by - 5, bw + 4, 5);
+      ctx.fillStyle = '#8c3424';
+      ctx.fillRect(bx, by - 4, bw, 2);
       ctx.fillStyle = '#f8e8a8';
-      for (let wy = by + 4; wy < 68; wy += 6) {
-        for (let wx = bx + 4; wx < bx + bw - 4; wx += 6) {
-          if ((wx + wy) % 2 === 0) ctx.fillRect(wx, wy, 2, 3);
+      for (let wy = by + 7; wy < horizonY - 6; wy += 10) {
+        for (let wx = bx + 6; wx < bx + bw - 7; wx += 10) {
+          if (((wx + wy) * 7) % 5 !== 0) ctx.fillRect(wx, wy, 4, 5);
         }
       }
     }
-    // Frauenkirche twin domes
-    for (const tx of [104, 114]) {
-      ctx.fillStyle = '#683020';
-      ctx.fillRect(tx, 20, 6, 24);
-      ctx.fillStyle = '#287848';
-      ctx.fillRect(tx - 1, 16, 8, 4);
-      ctx.fillRect(tx + 1, 13, 4, 3);
-    }
   } else if (b === 'beach') {
-    drawPixelCloud(ctx, 28 + Math.sin(sec * 0.25) * 8, 12);
-    drawPixelCloud(ctx, 162 - Math.sin(sec * 0.2) * 6, 16);
-    // Distant sea strip
+    drawPixelCloud(ctx, 56 + Math.sin(sec * 0.25) * 14, 22, 1.0);
+    drawPixelCloud(ctx, 320 - Math.sin(sec * 0.2) * 12, 30, 0.9);
+    // Sparkling turquoise sea band
     ctx.fillStyle = '#1888d8';
-    ctx.fillRect(0, 56, GBA_W, 18);
-    ctx.fillStyle = '#78d8f8';
-    for (let i = 0; i < 8; i++) {
-      const wx = ((i * 34 + Math.floor(sec * 8)) % (GBA_W + 20)) - 10;
-      ctx.fillRect(wx, 60 + (i % 3) * 4, 14, 1);
+    ctx.fillRect(0, 112, GBA_W, 36);
+    ctx.fillStyle = '#38a8f0';
+    ctx.fillRect(0, 126, GBA_W, 22);
+    ctx.fillStyle = '#90e4ff';
+    for (let i = 0; i < 14; i++) {
+      const wx = ((i * 42 + Math.floor(sec * 14)) % (GBA_W + 30)) - 15;
+      ctx.fillRect(wx, 118 + (i % 4) * 6, 22, 2);
     }
-    // Palm trees left & right
-    for (const [px, lean] of [[18, 1], [220, -1]]) {
-      ctx.fillStyle = '#784820';
-      for (let s = 0; s < 16; s++) ctx.fillRect(px + Math.floor(s * lean * 0.25), 72 - s * 2, 3, 2);
-      const topX = px + Math.floor(16 * lean * 0.25);
-      ctx.fillStyle = '#289838';
-      ctx.fillRect(topX - 10, 38, 22, 3);
-      ctx.fillRect(topX - 7, 35, 16, 3);
-      ctx.fillStyle = '#58c850';
-      ctx.fillRect(topX - 8, 37, 16, 1);
+    // Detailed pixel palm trees left & right
+    for (const [px, lean] of [[34, 1], [442, -1]]) {
+      for (let s = 0; s < 26; s++) {
+        const tx = px + Math.floor(s * lean * 0.35);
+        ctx.fillStyle = s % 2 === 0 ? '#7c4820' : '#9c6030';
+        ctx.fillRect(tx, horizonY - s * 3, 6, 3);
+      }
+      const topX = px + Math.floor(26 * lean * 0.35) + 2;
+      const topY = horizonY - 78;
+      for (const [dx, dy] of [[-22, 6], [-16, -4], [18, 6], [14, -4], [0, -8]]) {
+        drawPixelEllipse(ctx, topX + dx * 0.5, topY + dy * 0.5, 12, 4, '#248c34');
+        drawPixelEllipse(ctx, topX + dx * 0.5, topY + dy * 0.5 - 1, 9, 2, '#58c850');
+      }
     }
   } else if (b === 'water') {
-    drawPixelCloud(ctx, 40 + Math.sin(sec * 0.2) * 7, 14);
-    drawPixelCloud(ctx, 148, 10);
+    drawPixelCloud(ctx, 76 + Math.sin(sec * 0.2) * 12, 24, 1.0);
+    drawPixelCloud(ctx, 294, 18, 0.95);
     // Distant harbor crane left
     ctx.fillStyle = '#384858';
-    ctx.fillRect(22, 32, 3, 40);
-    ctx.fillRect(22, 34, 24, 2);
-    ctx.fillRect(42, 36, 1, 14);
-    // Red-white lighthouse right
-    ctx.fillStyle = '#f0f4f8'; ctx.fillRect(204, 34, 8, 38);
+    ctx.fillRect(42, 64, 6, 82);
+    ctx.fillRect(36, 68, 52, 4);
+    ctx.fillRect(82, 72, 2, 28);
+    ctx.fillRect(78, 100, 10, 6);
+    // Red-white striped harbor lighthouse right
+    ctx.fillStyle = '#f0f4f8'; ctx.fillRect(410, 66, 16, 80);
     ctx.fillStyle = '#d83028';
-    ctx.fillRect(204, 42, 8, 7);
-    ctx.fillRect(204, 56, 8, 7);
-    ctx.fillStyle = '#f8e050'; ctx.fillRect(205, 30, 6, 4);
-    ctx.fillStyle = '#d83028'; ctx.fillRect(204, 28, 8, 2);
+    ctx.fillRect(410, 82, 16, 14);
+    ctx.fillRect(410, 110, 16, 14);
+    ctx.fillStyle = '#f8e050'; ctx.fillRect(412, 58, 12, 8);
+    ctx.fillStyle = '#d83028'; ctx.fillRect(409, 54, 18, 4);
   } else if (b === 'forest') {
+    // Soft sunbeams filtering through canopy
+    ctx.fillStyle = 'rgba(220, 255, 180, 0.08)';
+    for (const bx of [90, 250, 390]) {
+      ctx.beginPath();
+      ctx.moveTo(bx - 16, 0); ctx.lineTo(bx + 16, 0);
+      ctx.lineTo(bx + 64, horizonY); ctx.lineTo(bx - 24, horizonY);
+      ctx.closePath(); ctx.fill();
+    }
     // Layered pixel spruces
-    for (let i = 0; i < 12; i++) {
-      const tx = i * 22 + 8;
-      const th = 22 + (i % 3) * 8;
-      ctx.fillStyle = i % 2 === 0 ? '#184824' : '#246030';
-      for (let r = 0; r < th; r += 2) {
-        const hw = Math.floor((r / th) * 11) + 1;
-        ctx.fillRect(tx - hw, 72 - th + r, hw * 2, 2);
+    for (let i = 0; i < 18; i++) {
+      const tx = i * 28 + 10;
+      const th = 46 + (i % 3) * 16;
+      const cDark = i % 2 === 0 ? '#184824' : '#20582c';
+      const cMid = i % 2 === 0 ? '#286c34' : '#348040';
+      ctx.fillStyle = '#4c3018';
+      ctx.fillRect(tx - 3, horizonY - 10, 6, 10);
+      for (let r = 0; r < th; r += 3) {
+        const hw = Math.floor((r / th) * 20) + 2;
+        ctx.fillStyle = cDark;
+        ctx.fillRect(tx - hw, horizonY - 8 - th + r, hw * 2, 3);
+        ctx.fillStyle = cMid;
+        ctx.fillRect(tx - hw + 2, horizonY - 8 - th + r, Math.max(2, hw - 1), 2);
       }
     }
   } else if (b === 'gym') {
-    // Overhead spotlight cones + wall stripes
+    // Overhead spotlight cones + mirror wall + dumbbell rack
     ctx.fillStyle = 'rgba(248, 240, 184, 0.08)';
-    for (const lx of [58, 182]) {
+    for (const lx of [118, 356]) {
       ctx.beginPath();
-      ctx.moveTo(lx - 10, 0); ctx.lineTo(lx + 10, 0);
-      ctx.lineTo(lx + 42, 110); ctx.lineTo(lx - 42, 110);
+      ctx.moveTo(lx - 20, 0); ctx.lineTo(lx + 20, 0);
+      ctx.lineTo(lx + 84, 224); ctx.lineTo(lx - 84, 224);
       ctx.closePath(); ctx.fill();
     }
     ctx.fillStyle = '#202834';
-    ctx.fillRect(0, 56, GBA_W, 16);
-    // Tiny pixel weight rack silhouette
+    ctx.fillRect(0, 114, GBA_W, 32);
+    ctx.fillStyle = '#3888b8';
+    ctx.fillRect(0, 112, GBA_W, 2);
+    // Detailed pixel dumbbell rack silhouette
     ctx.fillStyle = '#182028';
-    ctx.fillRect(104, 52, 32, 2);
-    for (let dx = 106; dx <= 130; dx += 8) {
-      ctx.fillRect(dx, 50, 4, 6);
+    ctx.fillRect(198, 104, 84, 4);
+    ctx.fillRect(202, 108, 4, 36);
+    ctx.fillRect(274, 108, 4, 36);
+    for (let dx = 208; dx <= 268; dx += 15) {
+      ctx.fillRect(dx, 99, 9, 12);
+      ctx.fillStyle = '#708090';
+      ctx.fillRect(dx + 1, 101, 3, 8);
+      ctx.fillStyle = '#182028';
     }
   } else {
-    // Park meadow: clouds, hills, leafy trees, Frauenkirche hint
-    drawPixelCloud(ctx, 32 + Math.sin(sec * 0.25) * 9, 12);
-    drawPixelCloud(ctx, 166 - Math.sin(sec * 0.18) * 7, 16);
-    drawPixelEllipse(ctx, 64, 72, 72, 22, '#50a848');
-    drawPixelEllipse(ctx, 188, 72, 68, 26, '#489840');
-    // Distant pixel trees along horizon
-    for (let i = 0; i < 9; i++) {
-      const tx = i * 30 + 10;
-      ctx.fillStyle = '#287830';
-      drawPixelEllipse(ctx, tx, 64, 11 + (i % 2) * 3, 9, '#287830');
-      ctx.fillStyle = '#48a848';
-      drawPixelEllipse(ctx, tx - 2, 61, 7, 5, '#48a848');
+    // Park / Meadow (001710.png clean bright GBA/DS battle look + hills & leafy trees)
+    drawPixelCloud(ctx, 64 + Math.sin(sec * 0.25) * 16, 22, 1.0);
+    drawPixelCloud(ctx, 330 - Math.sin(sec * 0.18) * 14, 30, 0.9);
+    drawPixelEllipse(ctx, 128, horizonY + 2, 144, 40, '#54b44c');
+    drawPixelEllipse(ctx, 376, horizonY + 4, 136, 46, '#48a042');
+    for (let i = 0; i < 13; i++) {
+      const tx = i * 38 + 14;
+      drawPixelEllipse(ctx, tx, horizonY - 12, 20 + (i % 2) * 5, 16, '#287830');
+      drawPixelEllipse(ctx, tx - 3, horizonY - 16, 13, 10, '#4cb44c');
+      drawPixelEllipse(ctx, tx - 5, horizonY - 19, 7, 5, '#78dc68');
     }
   }
 
-  // Ground field with authentic GBA horizontal grass/surface dither bands
-  ctx.fillStyle = pal.ground0; ctx.fillRect(0, 72, GBA_W, 16);
-  fillDitherBand(ctx, 88, 4, pal.ground0, pal.ground1);
-  ctx.fillStyle = pal.ground1; ctx.fillRect(0, 92, GBA_W, 18);
-  fillDitherBand(ctx, 110, 4, pal.ground1, pal.ground2);
-  ctx.fillStyle = pal.ground2; ctx.fillRect(0, 114, GBA_W, GBA_H - 114);
+  // Ground field with authentic GBA/DS horizontal dither bands
+  ctx.fillStyle = pal.ground0; ctx.fillRect(0, horizonY, GBA_W, 34);
+  fillDitherBand(ctx, horizonY + 34, 8, pal.ground0, pal.ground1);
+  ctx.fillStyle = pal.ground1; ctx.fillRect(0, horizonY + 42, GBA_W, 38);
+  fillDitherBand(ctx, horizonY + 80, 8, pal.ground1, pal.ground2);
+  ctx.fillStyle = pal.ground2; ctx.fillRect(0, horizonY + 88, GBA_W, GBA_H - (horizonY + 88));
 
   // Horizon pixel divider line
-  ctx.fillStyle = b === 'street' ? '#303840' : b === 'water' ? '#1c5898' : '#285828';
-  ctx.fillRect(0, 71, GBA_W, 1);
+  ctx.fillStyle = b === 'street' ? '#303840' : b === 'water' ? '#1c5898' : '#286428';
+  ctx.fillRect(0, horizonY - 1, GBA_W, 2);
 
-  // Subtle foreground details (grass blades, flowers, water ripples, road dashes)
+  // Subtle foreground pixel details
   if (b === 'water') {
     ctx.fillStyle = 'rgba(232, 248, 255, 0.55)';
-    for (let i = 0; i < 7; i++) {
-      const wy = 78 + i * 7;
-      const ox = Math.round(Math.sin(sec * 2 + i) * 5);
-      ctx.fillRect(14 + ox + (i % 2) * 20, wy, 20, 1);
-      ctx.fillRect(140 - ox + (i % 3) * 14, wy + 2, 16, 1);
+    for (let i = 0; i < 10; i++) {
+      const wy = horizonY + 10 + i * 11;
+      const ox = Math.round(Math.sin(sec * 2 + i) * 9);
+      ctx.fillRect(26 + ox + (i % 2) * 44, wy, 36, 2);
+      ctx.fillRect(270 - ox + (i % 3) * 28, wy + 3, 30, 2);
     }
   } else if (b === 'street') {
     ctx.fillStyle = '#e8d888';
-    for (let x = 8; x < GBA_W; x += 28) ctx.fillRect(x, 94, 14, 2);
+    for (let x = 14; x < GBA_W; x += 54) ctx.fillRect(x, 194, 28, 4);
   } else if (b === 'park' || b === 'forest') {
-    for (let i = 0; i < 14; i++) {
-      const gx = (i * 23 + 7) % GBA_W;
-      const gy = 78 + ((i * 17) % 42);
-      ctx.fillStyle = '#307028';
-      ctx.fillRect(gx, gy, 1, 2);
-      ctx.fillRect(gx + 2, gy + 1, 1, 1);
-      if (i % 4 === 0 && b === 'park') {
-        ctx.fillStyle = i % 8 === 0 ? '#f8e858' : '#f888a8';
-        ctx.fillRect(gx + 5, gy, 2, 2);
+    for (let i = 0; i < 24; i++) {
+      const gx = (i * 43 + 13) % (GBA_W - 10);
+      const gy = horizonY + 10 + ((i * 29) % 92);
+      ctx.fillStyle = '#347c2c';
+      ctx.fillRect(gx, gy, 1, 3);
+      ctx.fillRect(gx + 3, gy + 1, 1, 2);
+      if (i % 5 === 0 && b === 'park') {
+        ctx.fillStyle = i % 10 === 0 ? '#fff060' : '#ff8cb0';
+        ctx.fillRect(gx + 7, gy, 3, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(gx + 8, gy + 1, 1, 1);
       }
     }
   }
 }
 
 // =========================================================================
-// AUTHENTIC GBA PIXEL STATUS HUD PLATES (drawn directly on 240×128 buffer)
+// AUTHENTIC HD-GBA PIXEL STATUS HUD PLATES (drawn on 480×264 buffer)
 // =========================================================================
 
 function drawGbaPlateFrame(ctx, x, y, w, h, isJackpot = false) {
-  // Hard dark drop shadow
-  ctx.fillStyle = 'rgba(24, 32, 40, 0.45)';
-  ctx.fillRect(x + 2, y + 2, w, h);
-  // Dark GBA outer frame
+  // Crisp GBA drop shadow
+  ctx.fillStyle = 'rgba(24, 32, 40, 0.42)';
+  ctx.fillRect(x + 4, y + 4, w, h);
+  // Dark GBA outer 2px frame with cut pixel corners
   ctx.fillStyle = isJackpot ? '#a86808' : '#303c3c';
-  ctx.fillRect(x, y, w, h);
+  ctx.fillRect(x + 2, y, w - 4, h);
+  ctx.fillRect(x, y + 2, w, h - 4);
   // Ivory FireRed body
   ctx.fillStyle = isJackpot ? '#f8f0b8' : '#f8f8d8';
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
   // Bottom inner shadow bevel
   ctx.fillStyle = isJackpot ? '#e0c868' : '#dcd8b0';
-  ctx.fillRect(x + 1, y + h - 3, w - 2, 2);
-  // Left colored accent pip
+  ctx.fillRect(x + 2, y + h - 6, w - 4, 4);
+  // Left colored accent bar
   ctx.fillStyle = isJackpot ? '#f0b820' : '#40a898';
-  ctx.fillRect(x + 1, y + 1, 2, h - 2);
+  ctx.fillRect(x + 2, y + 2, 4, h - 4);
 }
 
 function drawMiniPokeballPixel(ctx, x, y, active = true) {
   ctx.fillStyle = INK;
-  ctx.fillRect(x + 1, y, 4, 1);
-  ctx.fillRect(x, y + 1, 6, 4);
-  ctx.fillRect(x + 1, y + 5, 4, 1);
+  ctx.fillRect(x + 3, y, 5, 1);
+  ctx.fillRect(x + 1, y + 1, 9, 2);
+  ctx.fillRect(x, y + 3, 11, 5);
+  ctx.fillRect(x + 1, y + 8, 9, 2);
+  ctx.fillRect(x + 3, y + 10, 5, 1);
+  // Top half
   ctx.fillStyle = active ? '#e84038' : '#9098a0';
-  ctx.fillRect(x + 1, y + 1, 4, 2);
+  ctx.fillRect(x + 2, y + 1, 7, 4);
+  ctx.fillRect(x + 1, y + 3, 9, 2);
+  // Bottom half
   ctx.fillStyle = active ? '#f8f8f0' : '#c0c8d0';
-  ctx.fillRect(x + 1, y + 3, 4, 2);
+  ctx.fillRect(x + 1, y + 6, 9, 2);
+  ctx.fillRect(x + 2, y + 8, 7, 2);
+  // Center band & button
   ctx.fillStyle = INK;
-  ctx.fillRect(x + 1, y + 2, 4, 1);
+  ctx.fillRect(x + 1, y + 5, 9, 1);
+  ctx.fillRect(x + 4, y + 4, 3, 3);
   ctx.fillStyle = '#f8f8f0';
-  ctx.fillRect(x + 2, y + 2, 2, 1);
+  ctx.fillRect(x + 5, y + 5, 1, 1);
 }
 
 function drawHpBarPixel(ctx, x, y, w, ratio) {
-  // HP label tag
-  ctx.fillStyle = '#384048';
-  ctx.fillRect(x - 13, y - 1, 13, 6);
-  drawPixelText(ctx, 'HP', x - 11, y, '#f8b838');
+  // Dark GBA HP badge pill
+  ctx.fillStyle = '#303840';
+  ctx.fillRect(x - 24, y - 1, 24, 11);
+  drawPixelText(ctx, 'HP', x - 20, y + 1, '#f8b838', INK, 'left', { small: true });
 
   // Bar border & track
   ctx.fillStyle = '#283038';
-  ctx.fillRect(x, y - 1, w + 2, 6);
+  ctx.fillRect(x, y - 1, w + 4, 11);
   ctx.fillStyle = '#485058';
-  ctx.fillRect(x + 1, y, w, 4);
+  ctx.fillRect(x + 2, y + 1, w, 7);
 
-  const fillW = ratio > 0 ? Math.max(1, Math.round(w * clamp(ratio, 0, 1))) : 0;
+  const safeRatio = Number.isFinite(ratio) ? clamp(ratio, 0, 1) : 0;
+  const fillW = safeRatio > 0 ? Math.max(2, Math.round(w * safeRatio)) : 0;
   if (fillW > 0) {
-    const col = kpColor(ratio);
+    const col = kpColor(safeRatio);
     ctx.fillStyle = col;
-    ctx.fillRect(x + 1, y, fillW, 4);
-    ctx.fillStyle = ratio > 0.5 ? '#88f8a8' : ratio > 0.2 ? '#fff088' : '#ff9080';
-    ctx.fillRect(x + 1, y, fillW, 1);
+    ctx.fillRect(x + 2, y + 1, fillW, 7);
+    ctx.fillStyle = safeRatio > 0.5 ? '#90f8b0' : safeRatio > 0.2 ? '#fff290' : '#ff9888';
+    ctx.fillRect(x + 2, y + 1, fillW, 2);
   }
 }
 
 function drawEnemyHudPanel(ctx, enemy, mode, catchPctPoke, teamRemain, teamTotal, alreadyOwned) {
-  const x = 5;
-  const y = 5;
-  const w = 108;
-  const h = mode === 'wild' ? 36 : 29;
+  const x = 10;
+  const y = 10;
+  const w = 216;
+  const h = mode === 'wild' ? 72 : 58;
 
   drawGbaPlateFrame(ctx, x, y, w, h, Boolean(enemy.isJackpot));
 
-  // Corner pointer triangle (bottom-right pointing toward enemy)
+  // Corner pointer tail (bottom-right pointing toward enemy)
   ctx.fillStyle = '#303c3c';
-  ctx.fillRect(x + w - 2, y + h - 5, 4, 2);
-  ctx.fillRect(x + w + 2, y + h - 4, 2, 1);
+  ctx.fillRect(x + w - 2, y + h - 10, 7, 4);
+  ctx.fillRect(x + w + 5, y + h - 8, 4, 2);
 
   const rawName = String(enemy.shortName || enemy.name || 'GEGNER');
-  const name = rawName.length > 13 ? rawName.slice(0, 12) + '.' : rawName;
-  drawPixelText(ctx, name, x + 6, y + 4, '#283038', '#d8d0b0');
-  drawPixelText(ctx, `LV${enemy.level}`, x + w - 5, y + 4, '#283038', '#d8d0b0', 'right');
+  const name = rawName.length > 20 ? rawName.slice(0, 19) + '.' : rawName;
+  drawPixelText(ctx, name, x + 12, y + 8, '#283038', '#d8d0b0');
+  drawPixelText(ctx, `LV${enemy.level}`, x + w - 10, y + 8, '#283038', '#d8d0b0', 'right');
 
-  // Owned Pokéball icon if already caught in wild mode
-  let tagX = x + 6;
+  let tagX = x + 12;
   if (mode === 'wild' && alreadyOwned) {
-    drawMiniPokeballPixel(ctx, tagX, y + 12, true);
-    tagX += 8;
+    drawMiniPokeballPixel(ctx, tagX, y + 22, true);
+    tagX += 15;
   }
 
-  // Status / Jackpot chip
   const st = getStatusInfo(enemy.status);
   if (enemy.isJackpot) {
-    ctx.fillStyle = '#f0b820';
-    ctx.fillRect(tagX, y + 11, 12, 7);
     ctx.fillStyle = INK;
-    ctx.fillRect(tagX, y + 11, 12, 1);
-    ctx.fillRect(tagX, y + 17, 12, 1);
-    drawPixelText(ctx, 'JP', tagX + 2, y + 12, INK);
-    tagX += 14;
+    ctx.fillRect(tagX, y + 21, 20, 11);
+    ctx.fillStyle = '#f0b820';
+    ctx.fillRect(tagX + 1, y + 22, 18, 9);
+    drawPixelText(ctx, 'JP', tagX + 4, y + 23, INK, null, 'left', { small: true });
+    tagX += 23;
   }
   if (st) {
-    const sw = measurePixelText(st.label) + 4;
+    const sw = measurePixelText(st.label, { small: true }) + 8;
+    ctx.fillStyle = INK;
+    ctx.fillRect(tagX, y + 21, sw, 11);
     ctx.fillStyle = st.color;
-    ctx.fillRect(tagX, y + 11, sw, 7);
-    drawPixelText(ctx, st.label, tagX + 2, y + 12, st.textColor);
-    tagX += sw + 3;
+    ctx.fillRect(tagX + 1, y + 22, sw - 2, 9);
+    drawPixelText(ctx, st.label, tagX + 4, y + 23, st.textColor, null, 'left', { small: true });
+    tagX += sw + 4;
   }
 
   // Remaining team Pokéball dots in trainer / gang modes
   if (mode !== 'wild' && teamTotal > 1) {
-    for (let i = 0; i < Math.min(6, teamTotal); i++) {
-      const bx = x + w - 10 - (Math.min(6, teamTotal) - 1 - i) * 7;
-      drawMiniPokeballPixel(ctx, bx, y + 11, i < teamRemain);
+    const shown = Math.min(6, teamTotal);
+    for (let i = 0; i < shown; i++) {
+      const bx = x + w - 18 - (shown - 1 - i) * 14;
+      drawMiniPokeballPixel(ctx, bx, y + 22, i < teamRemain);
     }
   }
 
   // HP Bar
-  const ratio = clamp(enemy.displayHp / Math.max(1, enemy.maxHp), 0, 1);
-  drawHpBarPixel(ctx, x + 20, y + 20, w - 28, ratio);
+  const dispHp = Number.isFinite(enemy.displayHp) ? enemy.displayHp : enemy.hp;
+  const ratio = clamp(dispHp / Math.max(1, enemy.maxHp), 0, 1);
+  drawHpBarPixel(ctx, x + 38, y + 38, w - 52, ratio);
 
   // Wild catch chance readout pill
   if (mode === 'wild') {
     const pillBg = catchPctPoke >= 60 ? '#38b858' : catchPctPoke >= 35 ? '#d8a820' : '#d84838';
+    ctx.fillStyle = INK;
+    ctx.fillRect(x + 12, y + 52, 86, 13);
     ctx.fillStyle = pillBg;
-    ctx.fillRect(x + 6, y + 26, 54, 7);
-    drawPixelText(ctx, `FANG ${catchPctPoke}%`, x + 9, y + 27, '#f8f8f0', INK);
+    ctx.fillRect(x + 13, y + 53, 84, 11);
+    drawPixelText(ctx, `FANG ${catchPctPoke}%`, x + 18, y + 55, '#f8f8f0', INK, 'left', { small: true });
   }
 }
 
 function drawPlayerHudPanel(ctx, fighter) {
-  const x = 123;
-  const y = 80;
-  const w = 112;
-  const h = 42;
+  const x = 246;
+  const y = 166;
+  const w = 224;
+  const h = 86;
 
   drawGbaPlateFrame(ctx, x, y, w, h, false);
 
-  // Corner pointer triangle (bottom-left pointing toward player)
+  // Corner pointer tail (bottom-left pointing toward player)
   ctx.fillStyle = '#303c3c';
-  ctx.fillRect(x - 3, y + h - 5, 3, 2);
+  ctx.fillRect(x - 6, y + h - 10, 6, 4);
 
   const rawName = String(fighter.shortName || fighter.name || 'HELD');
-  const name = rawName.length > 13 ? rawName.slice(0, 12) + '.' : rawName;
-  drawPixelText(ctx, name, x + 6, y + 4, '#283038', '#d8d0b0');
-  drawPixelText(ctx, `LV${fighter.level}`, x + w - 5, y + 4, '#283038', '#d8d0b0', 'right');
+  const name = rawName.length > 21 ? rawName.slice(0, 20) + '.' : rawName;
+  drawPixelText(ctx, name, x + 12, y + 8, '#283038', '#d8d0b0');
+  drawPixelText(ctx, `LV${fighter.level}`, x + w - 10, y + 8, '#283038', '#d8d0b0', 'right');
 
-  // Role/Status/Shield mini-chips
-  let cx = x + 6;
+  // Status / Shield / Weapon mini-chips
+  let cx = x + 12;
   const st = getStatusInfo(fighter.status);
   if (st) {
-    const sw = measurePixelText(st.label) + 4;
+    const sw = measurePixelText(st.label, { small: true }) + 8;
+    ctx.fillStyle = INK;
+    ctx.fillRect(cx, y + 21, sw, 11);
     ctx.fillStyle = st.color;
-    ctx.fillRect(cx, y + 11, sw, 7);
-    drawPixelText(ctx, st.label, cx + 2, y + 12, st.textColor);
-    cx += sw + 3;
+    ctx.fillRect(cx + 1, y + 22, sw - 2, 9);
+    drawPixelText(ctx, st.label, cx + 4, y + 23, st.textColor, null, 'left', { small: true });
+    cx += sw + 4;
   }
   if (fighter.shield) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(cx, y + 21, 28, 11);
     ctx.fillStyle = '#48b8e8';
-    ctx.fillRect(cx, y + 11, 20, 7);
-    drawPixelText(ctx, 'SHD', cx + 2, y + 12, INK);
-    cx += 22;
+    ctx.fillRect(cx + 1, y + 22, 26, 9);
+    drawPixelText(ctx, 'SHD', cx + 5, y + 23, INK, null, 'left', { small: true });
+    cx += 31;
   }
-  if (fighter.weaponId && fighter.weaponId !== 'faust' && fighter.kind === 'player') {
+  if (fighter.weaponId && fighter.weaponId !== 'faust') {
+    ctx.fillStyle = INK;
+    ctx.fillRect(cx, y + 21, 28, 11);
     ctx.fillStyle = '#303c48';
-    ctx.fillRect(cx, y + 11, 16, 7);
-    drawPixelText(ctx, 'WAF', cx + 2, y + 12, '#f8d840');
+    ctx.fillRect(cx + 1, y + 22, 26, 9);
+    drawPixelText(ctx, 'WAF', cx + 5, y + 23, '#f8d840', null, 'left', { small: true });
   }
 
   // Segmented HP bar
-  const ratio = clamp(fighter.displayHp / Math.max(1, fighter.maxHp), 0, 1);
-  drawHpBarPixel(ctx, x + 20, y + 20, w - 28, ratio);
+  const dispHp = Number.isFinite(fighter.displayHp) ? fighter.displayHp : fighter.hp;
+  const ratio = clamp(dispHp / Math.max(1, fighter.maxHp), 0, 1);
+  drawHpBarPixel(ctx, x + 38, y + 38, w - 52, ratio);
 
   // Exact HP / MAX numeric readout
-  const hpTxt = `${Math.max(0, Math.round(fighter.hp))}/${fighter.maxHp}`;
-  drawPixelText(ctx, hpTxt, x + w - 6, y + 27, '#283038', '#d8d0b0', 'right');
+  const safeHp = Number.isFinite(fighter.hp) ? fighter.hp : 0;
+  const hpTxt = `${Math.max(0, Math.round(safeHp))}/${fighter.maxHp}`;
+  drawPixelText(ctx, hpTxt, x + w - 12, y + 52, '#283038', '#d8d0b0', 'right');
 
-  // Thin cyan XP bar at bottom
-  const xpRatio = fighter.nextXp > 0 ? clamp(fighter.xp / fighter.nextXp, 0, 1) : 0;
-  drawPixelText(ctx, 'EP', x + 6, y + 34, '#2068a8');
-  const xpX = x + 18;
-  const xpW = w - 24;
+  // Crisp cyan XP bar along bottom
+  const xpRatio = fighter.nextXp > 0 ? clamp((Number(fighter.xp) || 0) / fighter.nextXp, 0, 1) : 0;
+  drawPixelText(ctx, 'EP', x + 12, y + 69, '#2068a8', null, 'left', { small: true });
+  const xpX = x + 32;
+  const xpW = w - 44;
   ctx.fillStyle = '#283038';
-  ctx.fillRect(xpX, y + 35, xpW, 4);
+  ctx.fillRect(xpX, y + 71, xpW, 7);
   ctx.fillStyle = '#485058';
-  ctx.fillRect(xpX + 1, y + 36, xpW - 2, 2);
+  ctx.fillRect(xpX + 2, y + 73, xpW - 4, 3);
   if (xpRatio > 0) {
     ctx.fillStyle = '#40b8f8';
-    ctx.fillRect(xpX + 1, y + 36, Math.max(1, Math.round((xpW - 2) * xpRatio)), 2);
+    ctx.fillRect(xpX + 2, y + 73, Math.max(2, Math.round((xpW - 4) * xpRatio)), 3);
   }
 }
 
 // =========================================================================
-// PIXEL POKÉBALL & VFX RENDERER (240 × 128 — ZERO COMIC WORDS!)
+// HD-GBA PIXEL POKÉBALL & 26+ VFX RENDERER (480 × 264 — ZERO COMIC WORDS!)
 // =========================================================================
 
-function drawPixelPokeball(ctx, x, y, r = 5, isSuper = false, angle = 0) {
+function drawPixelPokeball(ctx, x, y, r = 10, isSuper = false, angle = 0) {
   const cx = Math.round(x);
   const cy = Math.round(y);
   ctx.save();
   ctx.translate(cx, cy);
   if (angle) ctx.rotate(angle);
-  drawPixelEllipse(ctx, 0, 0, r + 1, r + 1, INK);
+  drawPixelEllipse(ctx, 0, 0, r + 2, r + 2, INK);
   // Top half
-  ctx.fillStyle = isSuper ? '#2868e0' : '#e83830';
-  ctx.fillRect(-r, -r, r * 2, r);
+  drawPixelEllipse(ctx, 0, 0, r, r, isSuper ? '#2868e0' : '#e83830');
+  // Bottom half clipped white
+  ctx.fillStyle = '#f8f8f0';
+  ctx.fillRect(-r, 0, r * 2, r + 1);
+  // Re-mask circular border
+  ctx.globalCompositeOperation = 'source-atop';
   if (isSuper) {
     ctx.fillStyle = '#e83830';
-    ctx.fillRect(-r + 1, -r + 1, 2, 2);
-    ctx.fillRect(r - 3, -r + 1, 2, 2);
+    ctx.fillRect(-r + 2, -r + 2, 4, 4);
+    ctx.fillRect(r - 6, -r + 2, 4, 4);
   }
-  // Bottom half
-  ctx.fillStyle = '#f8f8f0';
-  ctx.fillRect(-r, 0, r * 2, r);
-  // Highlight pixel
-  ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.fillRect(-r + 2, -r + 1, 2, 2);
+  ctx.globalCompositeOperation = 'source-over';
+  // Redraw outer ring cleanly
+  for (let dy = -r - 1; dy <= r + 1; dy++) {
+    const hw1 = Math.round((r + 2) * Math.sqrt(Math.max(0, 1 - (dy / (r + 2)) ** 2)));
+    const hw0 = Math.abs(dy) <= r ? Math.round(r * Math.sqrt(Math.max(0, 1 - (dy / r) ** 2))) : 0;
+    ctx.fillStyle = INK;
+    if (hw0 === 0) {
+      ctx.fillRect(-hw1, dy, hw1 * 2, 1);
+    } else {
+      ctx.fillRect(-hw1, dy, hw1 - hw0, 1);
+      ctx.fillRect(hw0, dy, hw1 - hw0, 1);
+    }
+  }
+  // Specular highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillRect(-Math.round(r * 0.55), -Math.round(r * 0.65), 3, 3);
   // Center seam & button
   ctx.fillStyle = INK;
-  ctx.fillRect(-r - 1, -1, r * 2 + 2, 2);
-  ctx.fillRect(-2, -2, 4, 4);
+  ctx.fillRect(-r - 1, -2, r * 2 + 2, 4);
+  ctx.fillRect(-4, -4, 8, 8);
   ctx.fillStyle = '#f8f8f0';
-  ctx.fillRect(-1, -1, 2, 2);
+  ctx.fillRect(-2, -2, 4, 4);
   ctx.restore();
 }
 
 function drawPixelStarBurst(ctx, x, y, count, radius, color, rot = 0) {
-  ctx.fillStyle = color;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + rot;
     const ox = Math.round(x + Math.cos(a) * radius);
     const oy = Math.round(y + Math.sin(a) * radius);
     ctx.fillStyle = INK;
-    ctx.fillRect(ox - 2, oy - 2, 4, 4);
+    ctx.fillRect(ox - 4, oy - 4, 8, 8);
     ctx.fillStyle = color;
+    ctx.fillRect(ox - 2, oy - 2, 4, 4);
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(ox - 1, oy - 1, 2, 2);
   }
 }
 
-function drawPixelLine(ctx, x0, y0, x1, y1, color, size = 2) {
+function drawPixelLine(ctx, x0, y0, x1, y1, color, size = 3) {
   let ix0 = Math.round(x0);
   let iy0 = Math.round(y0);
   const ix1 = Math.round(x1);
@@ -1379,7 +1508,7 @@ function drawPixelLine(ctx, x0, y0, x1, y1, color, size = 2) {
   let err = dx - dy;
   ctx.fillStyle = color;
   const half = Math.floor(size / 2);
-  for (let step = 0; step < 300; step++) {
+  for (let step = 0; step < 640; step++) {
     ctx.fillRect(ix0 - half, iy0 - half, size, size);
     if (ix0 === ix1 && iy0 === iy1) break;
     const e2 = 2 * err;
@@ -1391,48 +1520,46 @@ function drawPixelLine(ctx, x0, y0, x1, y1, color, size = 2) {
 function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
   const key = anim.key || 'default';
   const dir = dst.x >= src.x ? 1 : -1;
-  const sy0 = src.y - 24;
-  const dy0 = dst.y - 22;
+  const sy0 = src.y - 50;
+  const dy0 = dst.y - 46;
   ctx.save();
 
   switch (key) {
     case 'weapon_shot': {
-      // Crisp muzzle flash + fast pixel tracer + ejecting brass shell casing + sparks
       if (p < 0.32) {
-        const ms = Math.round((1 - p / 0.32) * 8) + 3;
-        const mx = src.x + dir * 20;
-        const my = sy0 - 2;
+        const ms = Math.round((1 - p / 0.32) * 16) + 6;
+        const mx = src.x + dir * 42;
+        const my = sy0 - 4;
         ctx.fillStyle = '#fff8a0';
-        ctx.fillRect(mx - ms, my - 2, ms * 2, 4);
-        ctx.fillRect(mx - 2, my - ms, 4, ms * 2);
+        ctx.fillRect(mx - ms, my - 4, ms * 2, 8);
+        ctx.fillRect(mx - 4, my - ms, 8, ms * 2);
         ctx.fillStyle = '#f89020';
-        ctx.fillRect(mx - ms + 2, my - 1, Math.max(2, ms * 2 - 4), 2);
+        ctx.fillRect(mx - ms + 4, my - 2, Math.max(4, ms * 2 - 8), 4);
       }
-      // Fast pixel tracer streak
       const tt = clamp(p * 2.1, 0, 1);
-      const tx = lerp(src.x + dir * 18, dst.x, tt);
-      const ty = lerp(sy0 - 2, dy0, tt);
-      drawPixelLine(ctx, lerp(src.x + dir * 18, tx, 0.55), lerp(sy0 - 2, ty, 0.55), tx, ty, '#fff080', 2);
-      drawPixelLine(ctx, lerp(src.x + dir * 18, tx, 0.72), lerp(sy0 - 2, ty, 0.72), tx, ty, '#ffffff', 1);
-      // Brass shell casing arc
-      const sxC = src.x + dir * 8 - dir * p * 18;
-      const syC = sy0 - 6 - Math.sin(p * Math.PI) * 16 + p * 18;
+      const tx = lerp(src.x + dir * 38, dst.x, tt);
+      const ty = lerp(sy0 - 4, dy0, tt);
+      drawPixelLine(ctx, lerp(src.x + dir * 38, tx, 0.55), lerp(sy0 - 4, ty, 0.55), tx, ty, '#fff080', 4);
+      drawPixelLine(ctx, lerp(src.x + dir * 38, tx, 0.72), lerp(sy0 - 4, ty, 0.72), tx, ty, '#ffffff', 2);
+      const sxC = src.x + dir * 18 - dir * p * 36;
+      const syC = sy0 - 12 - Math.sin(p * Math.PI) * 32 + p * 36;
+      ctx.fillStyle = INK;
+      ctx.fillRect(Math.round(sxC) - 1, Math.round(syC) - 1, 7, 5);
       ctx.fillStyle = '#f0c030';
-      ctx.fillRect(Math.round(sxC), Math.round(syC), 3, 2);
+      ctx.fillRect(Math.round(sxC), Math.round(syC), 5, 3);
       if (p > 0.38) {
         const rp = (p - 0.38) / 0.62;
-        drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + rp * 18, '#f8e060', rp * 2);
+        drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + rp * 36, '#f8e060', rp * 2);
       }
       break;
     }
 
     case 'weapon_flame': {
-      // Billowing pixel flame cone from weapon nozzle to target
-      for (let i = 0; i < 16; i++) {
-        const ip = clamp(p * 1.4 - i * 0.04, 0, 1);
-        const fx = lerp(src.x + dir * 16, dst.x, ip);
-        const fy = lerp(sy0, dy0, ip) + Math.sin(i * 2.9 + sec * 18) * (2 + ip * 9) - ip * 3;
-        const r = Math.max(2, Math.round((2 + (i % 3) * 2) * (0.6 + ip * 0.9) * (1 - p * 0.4)));
+      for (let i = 0; i < 20; i++) {
+        const ip = clamp(p * 1.4 - i * 0.035, 0, 1);
+        const fx = lerp(src.x + dir * 34, dst.x, ip);
+        const fy = lerp(sy0, dy0, ip) + Math.sin(i * 2.9 + sec * 18) * (4 + ip * 18) - ip * 6;
+        const r = Math.max(4, Math.round((4 + (i % 3) * 4) * (0.6 + ip * 0.9) * (1 - p * 0.38)));
         const col = i % 3 === 0 ? '#fff060' : i % 2 === 0 ? '#f88020' : '#e03020';
         drawPixelEllipse(ctx, fx, fy, r, r, col);
       }
@@ -1440,109 +1567,104 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
     }
 
     case 'weapon_taser': {
-      // Jagged cyan-yellow electric arc between shooter & target
-      const segs = 7;
-      let px = src.x + dir * 16;
+      const segs = 9;
+      let px = src.x + dir * 34;
       let py = sy0;
       for (let i = 1; i <= segs; i++) {
         const t = i / segs;
-        const nx = lerp(src.x + dir * 16, dst.x, t);
-        const ny = lerp(sy0, dy0, t) + (i < segs ? Math.sin(sec * 70 + i * 5) * 9 : 0);
-        drawPixelLine(ctx, px, py, nx, ny, '#40e8ff', 3);
-        drawPixelLine(ctx, px, py, nx, ny, '#fff8a0', 1);
+        const nx = lerp(src.x + dir * 34, dst.x, t);
+        const ny = lerp(sy0, dy0, t) + (i < segs ? Math.sin(sec * 70 + i * 5) * 18 : 0);
+        drawPixelLine(ctx, px, py, nx, ny, '#40e8ff', 5);
+        drawPixelLine(ctx, px, py, nx, ny, '#fff8a0', 2);
         px = nx; py = ny;
       }
-      drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + p * 16, '#60f0ff', p * 4);
+      drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + p * 32, '#60f0ff', p * 4);
       break;
     }
 
     case 'weapon_railgun': {
-      // Charging orb + full-row high-energy electric plasma beam!
       const beamY = Math.round(lerp(sy0, dy0, 0.5));
       if (p < 0.28) {
-        const cr = Math.round(2 + (p / 0.28) * 7);
-        drawPixelEllipse(ctx, src.x + dir * 18, sy0, cr, cr, '#40e0ff');
-        drawPixelEllipse(ctx, src.x + dir * 18, sy0, Math.max(1, cr - 2), Math.max(1, cr - 2), '#ffffff');
+        const cr = Math.round(4 + (p / 0.28) * 14);
+        drawPixelEllipse(ctx, src.x + dir * 38, sy0, cr, cr, '#40e0ff');
+        drawPixelEllipse(ctx, src.x + dir * 38, sy0, Math.max(2, cr - 4), Math.max(2, cr - 4), '#ffffff');
       } else {
         const fade = 1 - (p - 0.28) / 0.72;
-        const bh = Math.max(2, Math.round(fade * 10));
+        const bh = Math.max(4, Math.round(fade * 20));
         ctx.fillStyle = '#2098e8';
-        ctx.fillRect(0, beamY - Math.round(bh / 2) - 2, GBA_W, bh + 4);
+        ctx.fillRect(0, beamY - Math.round(bh / 2) - 4, GBA_W, bh + 8);
         ctx.fillStyle = '#58f0ff';
         ctx.fillRect(0, beamY - Math.round(bh / 2), GBA_W, bh);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, beamY - 1, GBA_W, Math.max(1, Math.round(bh / 3)));
-        drawPixelStarBurst(ctx, dst.x, beamY, 8, 6 + (1 - fade) * 20, '#80f8ff', p * 3);
+        ctx.fillRect(0, beamY - 2, GBA_W, Math.max(2, Math.round(bh / 3)));
+        drawPixelStarBurst(ctx, dst.x, beamY, 8, 12 + (1 - fade) * 40, '#80f8ff', p * 3);
       }
       break;
     }
 
     case 'weapon_rpg': {
-      // Smoking rocket arc + expanding pixel mushroom blast
       if (p < 0.52) {
         const t = p / 0.52;
-        const rx = lerp(src.x + dir * 14, dst.x, t);
-        const ry = lerp(sy0 - 4, dy0, t) - Math.sin(t * Math.PI) * 22;
-        // Smoke trail puffs
-        for (let k = 1; k <= 5; k++) {
-          const tt = Math.max(0, t - k * 0.08);
-          const sxp = lerp(src.x + dir * 14, dst.x, tt);
-          const syp = lerp(sy0 - 4, dy0, tt) - Math.sin(tt * Math.PI) * 22;
-          drawPixelEllipse(ctx, sxp, syp, 2 + (k % 2), 2 + (k % 2), '#c8c8c0');
+        const rx = lerp(src.x + dir * 30, dst.x, t);
+        const ry = lerp(sy0 - 8, dy0, t) - Math.sin(t * Math.PI) * 44;
+        for (let k = 1; k <= 6; k++) {
+          const tt = Math.max(0, t - k * 0.07);
+          const sxp = lerp(src.x + dir * 30, dst.x, tt);
+          const syp = lerp(sy0 - 8, dy0, tt) - Math.sin(tt * Math.PI) * 44;
+          drawPixelEllipse(ctx, sxp, syp, 4 + (k % 2) * 2, 4 + (k % 2) * 2, '#c8c8c0');
         }
+        ctx.fillStyle = INK;
+        ctx.fillRect(Math.round(rx - 9), Math.round(ry - 5), 18, 10);
         ctx.fillStyle = '#e03020';
-        ctx.fillRect(Math.round(rx - 4), Math.round(ry - 2), 8, 4);
+        ctx.fillRect(Math.round(rx - 8), Math.round(ry - 4), 16, 8);
         ctx.fillStyle = '#fff080';
-        ctx.fillRect(Math.round(rx - dir * 6), Math.round(ry - 1), 3, 2);
+        ctx.fillRect(Math.round(rx - dir * 12), Math.round(ry - 2), 6, 4);
       } else {
         const ep = (p - 0.52) / 0.48;
-        const r = Math.round(6 + easeOutCubic(ep) * 26);
-        drawPixelEllipse(ctx, dst.x, dy0 + 4, r, Math.round(r * 0.8), '#d84020');
-        drawPixelEllipse(ctx, dst.x, dy0 - 2, Math.round(r * 0.72), Math.round(r * 0.68), '#f89828');
-        drawPixelEllipse(ctx, dst.x, dy0 - 5, Math.round(r * 0.45), Math.round(r * 0.45), '#fff890');
-        // Mushroom cap stem
+        const r = Math.round(12 + easeOutCubic(ep) * 52);
+        drawPixelEllipse(ctx, dst.x, dy0 + 8, r, Math.round(r * 0.8), '#d84020');
+        drawPixelEllipse(ctx, dst.x, dy0 - 4, Math.round(r * 0.72), Math.round(r * 0.68), '#f89828');
+        drawPixelEllipse(ctx, dst.x, dy0 - 10, Math.round(r * 0.45), Math.round(r * 0.45), '#fff890');
         ctx.fillStyle = '#f8a030';
-        ctx.fillRect(Math.round(dst.x - 4), Math.round(dy0 + 4), 8, Math.round(10 * (1 - ep * 0.4)));
+        ctx.fillRect(Math.round(dst.x - 8), Math.round(dy0 + 8), 16, Math.round(20 * (1 - ep * 0.4)));
       }
       break;
     }
 
     case 'weapon_katana': {
-      // Diagonal razor steel slash arc + glint cross
       const t = easeOutCubic(clamp(p * 1.6, 0, 1));
-      const x0 = dst.x + 22;
-      const y0 = dy0 - 22;
-      const x1 = lerp(x0, dst.x - 22, t);
-      const y1 = lerp(y0, dy0 + 22, t);
-      drawPixelLine(ctx, x0, y0, x1, y1, '#182028', 5);
-      drawPixelLine(ctx, x0, y0, x1, y1, '#b8d8f0', 3);
-      drawPixelLine(ctx, x0, y0, x1, y1, '#ffffff', 1);
+      const x0 = dst.x + 44;
+      const y0 = dy0 - 44;
+      const x1 = lerp(x0, dst.x - 44, t);
+      const y1 = lerp(y0, dy0 + 44, t);
+      drawPixelLine(ctx, x0, y0, x1, y1, '#182028', 9);
+      drawPixelLine(ctx, x0, y0, x1, y1, '#b8d8f0', 5);
+      drawPixelLine(ctx, x0, y0, x1, y1, '#ffffff', 2);
       if (p > 0.35) {
         const gp = (p - 0.35) / 0.65;
-        drawPixelStarBurst(ctx, dst.x, dy0, 4, 4 + gp * 16, '#f8f8f0', gp);
+        drawPixelStarBurst(ctx, dst.x, dy0, 4, 8 + gp * 32, '#f8f8f0', gp);
       }
       break;
     }
 
     case 'weapon_melee': {
-      // Crisp pixel impact star burst + kinetic rings
-      const r = Math.round(4 + easeOutCubic(p) * 18);
+      const r = Math.round(8 + easeOutCubic(p) * 36);
       drawPixelEllipse(ctx, dst.x, dy0, r, Math.round(r * 0.7), '#f8f0a0');
-      drawPixelEllipse(ctx, dst.x, dy0, Math.max(1, r - 4), Math.max(1, Math.round(r * 0.7) - 3), '#e85838');
-      drawPixelStarBurst(ctx, dst.x, dy0, 8, r + 4, '#fff890', p * 2);
+      drawPixelEllipse(ctx, dst.x, dy0, Math.max(2, r - 8), Math.max(2, Math.round(r * 0.7) - 6), '#e85838');
+      drawPixelStarBurst(ctx, dst.x, dy0, 8, r + 8, '#fff890', p * 2);
       break;
     }
 
     case 'pole_spear': {
       const t = easeOutCubic(Math.min(1, p * 1.4));
-      const px = lerp(src.x + dir * 10, dst.x - dir * 6, t);
+      const px = lerp(src.x + dir * 20, dst.x - dir * 12, t);
       const py = lerp(sy0, dy0, t);
-      drawPixelLine(ctx, px - dir * 24, py + dir * 4, px + dir * 12, py - dir * 2, INK, 5);
-      drawPixelLine(ctx, px - dir * 24, py + dir * 4, px + dir * 12, py - dir * 2, '#d8e4ec', 3);
-      drawPixelLine(ctx, px - dir * 20, py + dir * 3, px + dir * 10, py - dir * 2, '#ffffff', 1);
+      drawPixelLine(ctx, px - dir * 48, py + dir * 8, px + dir * 24, py - dir * 4, INK, 9);
+      drawPixelLine(ctx, px - dir * 48, py + dir * 8, px + dir * 24, py - dir * 4, '#d8e4ec', 5);
+      drawPixelLine(ctx, px - dir * 40, py + dir * 6, px + dir * 20, py - dir * 4, '#ffffff', 2);
       if (p > 0.45) {
         const rp = (p - 0.45) / 0.55;
-        drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + rp * 18, '#80e0ff', rp * 2);
+        drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + rp * 36, '#80e0ff', rp * 2);
       }
       break;
     }
@@ -1551,66 +1673,71 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       for (let i = 0; i < 3; i++) {
         const lp = clamp((p - i * 0.16) / 0.7, 0, 1);
         if (lp <= 0) continue;
-        const r = Math.round(8 + lp * 24);
+        const r = Math.round(16 + lp * 48);
         ctx.strokeStyle = i % 2 === 0 ? '#8088f8' : '#f8d840';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 3;
         ctx.strokeRect(Math.round(src.x - r), Math.round(sy0 - r * 0.6), r * 2, Math.round(r * 1.2));
       }
-      drawPixelStarBurst(ctx, src.x, sy0, 8, 6 + p * 18, '#f8e050', p * 3);
+      drawPixelStarBurst(ctx, src.x, sy0, 8, 12 + p * 36, '#f8e050', p * 3);
       break;
     }
 
     case 'roundhouse_kick': {
       const a0 = -Math.PI * 0.8 + p * Math.PI * 1.4;
-      for (let i = 0; i < 10; i++) {
-        const a = a0 - i * 0.22;
-        const ax = Math.round(dst.x + Math.cos(a) * 18);
-        const ay = Math.round(dy0 + Math.sin(a) * 12);
+      for (let i = 0; i < 12; i++) {
+        const a = a0 - i * 0.2;
+        const ax = Math.round(dst.x + Math.cos(a) * 36);
+        const ay = Math.round(dy0 + Math.sin(a) * 24);
+        ctx.fillStyle = INK;
+        ctx.fillRect(ax - 4, ay - 4, 8, 8);
         ctx.fillStyle = i % 2 === 0 ? '#f060a8' : '#f8d840';
-        ctx.fillRect(ax - 2, ay - 2, 4, 4);
+        ctx.fillRect(ax - 3, ay - 3, 6, 6);
       }
-      drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + p * 18, '#f880c0', p * 2.5);
+      drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + p * 36, '#f880c0', p * 2.5);
       break;
     }
 
     case 'frisbee_throw': {
       const t = easeInOutQuad(Math.min(1, p * 1.2));
       const mx = (src.x + dst.x) * 0.5;
-      const my = Math.min(sy0, dy0) - 34;
+      const my = Math.min(sy0, dy0) - 68;
       const fx = (1 - t) * (1 - t) * src.x + 2 * (1 - t) * t * mx + t * t * dst.x;
       const fy = (1 - t) * (1 - t) * sy0 + 2 * (1 - t) * t * my + t * t * dy0;
-      drawPixelEllipse(ctx, fx, fy, 8, 3, INK);
-      drawPixelEllipse(ctx, fx, fy, 7, 2, '#30d8f0');
+      drawPixelEllipse(ctx, fx, fy, 16, 6, INK);
+      drawPixelEllipse(ctx, fx, fy, 14, 4, '#30d8f0');
       ctx.fillStyle = '#f8e040';
-      ctx.fillRect(Math.round(fx - 3), Math.round(fy - 1), 6, 2);
-      if (p > 0.65) drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + (p - 0.65) * 32, '#40e8ff', p * 3);
+      ctx.fillRect(Math.round(fx - 6), Math.round(fy - 2), 12, 4);
+      if (p > 0.65) drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + (p - 0.65) * 64, '#40e8ff', p * 3);
       break;
     }
 
     case 'dumbbell_hurl': {
       const t = Math.min(1, p * 1.22);
       const dx = lerp(src.x, dst.x, t);
-      const dy = lerp(sy0 - 6, dy0, t) - Math.sin(t * Math.PI) * 38;
+      const dy = lerp(sy0 - 12, dy0, t) - Math.sin(t * Math.PI) * 74;
       if (t < 1) {
         ctx.save();
         ctx.translate(Math.round(dx), Math.round(dy));
         ctx.rotate(t * Math.PI * 4);
-        ctx.fillStyle = '#708090'; ctx.fillRect(-6, -1, 12, 2);
-        ctx.fillStyle = INK; ctx.fillRect(-9, -5, 5, 10); ctx.fillRect(4, -5, 5, 10);
-        ctx.fillStyle = '#384450'; ctx.fillRect(-8, -4, 3, 8); ctx.fillRect(5, -4, 3, 8);
+        ctx.fillStyle = '#708090'; ctx.fillRect(-12, -2, 24, 4);
+        ctx.fillStyle = INK; ctx.fillRect(-18, -10, 10, 20); ctx.fillRect(8, -10, 10, 20);
+        ctx.fillStyle = '#384450'; ctx.fillRect(-16, -8, 6, 16); ctx.fillRect(10, -8, 6, 16);
         ctx.restore();
       } else {
-        drawPixelStarBurst(ctx, dst.x, dy0 + 6, 7, 6 + (p - 0.8) * 40, '#f8c040', p * 2);
+        drawPixelStarBurst(ctx, dst.x, dy0 + 10, 7, 12 + (p - 0.8) * 76, '#f8c040', p * 2);
       }
       break;
     }
 
     case 'headlock': {
-      const gap = lerp(22, 6, easeInOutQuad(Math.min(1, p * 1.5)));
+      const gap = lerp(44, 12, easeInOutQuad(Math.min(1, p * 1.5)));
+      ctx.fillStyle = INK;
+      ctx.fillRect(Math.round(dst.x - gap - 9), Math.round(dy0 - 21), 10, 42);
+      ctx.fillRect(Math.round(dst.x + gap - 1), Math.round(dy0 - 21), 10, 42);
       ctx.fillStyle = '#f07828';
-      ctx.fillRect(Math.round(dst.x - gap - 4), Math.round(dy0 - 10), 4, 20);
-      ctx.fillRect(Math.round(dst.x + gap), Math.round(dy0 - 10), 4, 20);
-      drawPixelStarBurst(ctx, dst.x, dy0, 4, 4 + p * 12, '#60d0f8', p);
+      ctx.fillRect(Math.round(dst.x - gap - 8), Math.round(dy0 - 20), 8, 40);
+      ctx.fillRect(Math.round(dst.x + gap), Math.round(dy0 - 20), 8, 40);
+      drawPixelStarBurst(ctx, dst.x, dy0, 4, 8 + p * 24, '#60d0f8', p);
       break;
     }
 
@@ -1618,48 +1745,50 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       for (let i = 0; i < 3; i++) {
         const lp = clamp((p - i * 0.14) / 0.7, 0, 1);
         if (lp <= 0) continue;
-        const xWave = Math.round(lerp(src.x + dir * 12, dst.x, lp));
+        const xWave = Math.round(lerp(src.x + dir * 24, dst.x, lp));
         const yWave = Math.round(lerp(sy0, dy0, lp));
         ctx.fillStyle = i % 2 === 0 ? '#e03030' : '#f89828';
-        ctx.fillRect(xWave - 2, yWave - 10, 4, 20);
+        ctx.fillRect(xWave - 4, yWave - 20, 8, 40);
       }
-      drawPixelStarBurst(ctx, dst.x, dy0 - 6, 6, 5 + p * 14, '#f04040', -p * 2);
+      drawPixelStarBurst(ctx, dst.x, dy0 - 12, 6, 10 + p * 28, '#f04040', -p * 2);
       break;
     }
 
     case 'freekick': {
       const t = easeInOutQuad(Math.min(1, p * 1.2));
       const mx = (src.x + dst.x) * 0.5;
-      const my = Math.min(sy0, dy0) - 32;
+      const my = Math.min(sy0, dy0) - 64;
       const bx = (1 - t) * (1 - t) * src.x + 2 * (1 - t) * t * mx + t * t * dst.x;
       const by = (1 - t) * (1 - t) * sy0 + 2 * (1 - t) * t * my + t * t * dy0;
-      for (let k = 1; k <= 4; k++) {
-        const tt = Math.max(0, t - k * 0.06);
+      for (let k = 1; k <= 5; k++) {
+        const tt = Math.max(0, t - k * 0.055);
         const fx = (1 - tt) * (1 - tt) * src.x + 2 * (1 - tt) * tt * mx + tt * tt * dst.x;
         const fy = (1 - tt) * (1 - tt) * sy0 + 2 * (1 - tt) * tt * my + tt * tt * dy0;
-        drawPixelEllipse(ctx, fx, fy, 5 - k, 5 - k, '#f88028');
+        drawPixelEllipse(ctx, fx, fy, 11 - k * 1.6, 11 - k * 1.6, '#f88028');
       }
-      drawPixelEllipse(ctx, bx, by, 5, 5, INK);
-      drawPixelEllipse(ctx, bx, by, 4, 4, '#f8f8f0');
-      ctx.fillStyle = INK; ctx.fillRect(Math.round(bx - 1), Math.round(by - 1), 2, 2);
-      if (p > 0.72) drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + (p - 0.72) * 38, '#f8e050', p);
+      drawPixelEllipse(ctx, bx, by, 10, 10, INK);
+      drawPixelEllipse(ctx, bx, by, 8, 8, '#f8f8f0');
+      ctx.fillStyle = INK;
+      ctx.fillRect(Math.round(bx - 2), Math.round(by - 2), 4, 4);
+      ctx.fillRect(Math.round(bx - 6), Math.round(by + 3), 3, 2);
+      ctx.fillRect(Math.round(bx + 4), Math.round(by - 5), 3, 2);
+      if (p > 0.72) drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + (p - 0.72) * 76, '#f8e050', p);
       break;
     }
 
     case 'electric': {
-      // Twin classic GBA jagged thunderbolts down onto target
       for (let b = 0; b < 2; b++) {
-        let lx = dst.x + (b === 0 ? -8 : 8);
+        let lx = dst.x + (b === 0 ? -16 : 16);
         let ly = 0;
-        for (let seg = 1; seg <= 6; seg++) {
-          const nx = dst.x + Math.sin(sec * 65 + seg * 7 + b) * 10;
-          const ny = Math.round((dy0 / 6) * seg);
-          drawPixelLine(ctx, lx, ly, nx, ny, INK, 4);
-          drawPixelLine(ctx, lx, ly, nx, ny, b === 0 ? '#f8e040' : '#ffffff', 2);
+        for (let seg = 1; seg <= 7; seg++) {
+          const nx = dst.x + Math.sin(sec * 65 + seg * 7 + b) * 20;
+          const ny = Math.round((dy0 / 7) * seg);
+          drawPixelLine(ctx, lx, ly, nx, ny, INK, 7);
+          drawPixelLine(ctx, lx, ly, nx, ny, b === 0 ? '#f8e040' : '#ffffff', 3);
           lx = nx; ly = ny;
         }
       }
-      drawPixelStarBurst(ctx, dst.x, dy0, 6, 5 + p * 18, '#f8e040', p * 3);
+      drawPixelStarBurst(ctx, dst.x, dy0, 6, 10 + p * 36, '#f8e040', p * 3);
       break;
     }
 
@@ -1667,19 +1796,19 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       const reach = easeOutCubic(Math.min(1, p * 1.45));
       const ex = lerp(src.x, dst.x, reach);
       const ey = lerp(sy0, dy0, reach);
-      drawPixelLine(ctx, src.x, sy0, ex, ey, '#1878d8', 7);
-      drawPixelLine(ctx, src.x, sy0, ex, ey, '#58c8f8', 4);
-      drawPixelLine(ctx, src.x, sy0, ex, ey, '#e8f8ff', 1);
-      if (p > 0.35) drawPixelStarBurst(ctx, dst.x, dy0, 8, 5 + (p - 0.35) * 26, '#78d8f8', p * 2.5);
+      drawPixelLine(ctx, src.x, sy0, ex, ey, '#1878d8', 13);
+      drawPixelLine(ctx, src.x, sy0, ex, ey, '#58c8f8', 8);
+      drawPixelLine(ctx, src.x, sy0, ex, ey, '#e8f8ff', 3);
+      if (p > 0.35) drawPixelStarBurst(ctx, dst.x, dy0, 8, 10 + (p - 0.35) * 52, '#78d8f8', p * 2.5);
       break;
     }
 
     case 'fire': {
-      for (let i = 0; i < 12; i++) {
-        const ip = clamp(p * 1.35 - i * 0.04, 0, 1);
-        const fx = lerp(src.x, dst.x, ip) + Math.sin(i * 2.4 + sec * 12) * 6 * ip;
-        const fy = lerp(sy0, dy0, ip) + Math.cos(i * 3.1) * 5 * ip - ip * 4;
-        const r = Math.max(2, Math.round((4 + (i % 3)) * (1 - ip * 0.3)));
+      for (let i = 0; i < 16; i++) {
+        const ip = clamp(p * 1.35 - i * 0.035, 0, 1);
+        const fx = lerp(src.x, dst.x, ip) + Math.sin(i * 2.4 + sec * 12) * 12 * ip;
+        const fy = lerp(sy0, dy0, ip) + Math.cos(i * 3.1) * 10 * ip - ip * 8;
+        const r = Math.max(4, Math.round((8 + (i % 3) * 2) * (1 - ip * 0.28)));
         drawPixelEllipse(ctx, fx, fy, r, r, i % 3 === 0 ? '#fff060' : i % 2 === 0 ? '#f88020' : '#e03020');
       }
       break;
@@ -1689,21 +1818,21 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       const vp = easeOutCubic(Math.min(1, p * 1.4));
       for (let v = -1; v <= 1; v++) {
         const ex = lerp(src.x, dst.x, vp);
-        const ey = lerp(sy0, dy0, vp) + v * Math.sin(p * Math.PI) * 14;
-        drawPixelLine(ctx, src.x, sy0, ex, ey, '#185820', 4);
-        drawPixelLine(ctx, src.x, sy0, ex, ey, v === 0 ? '#78e860' : '#30a840', 2);
+        const ey = lerp(sy0, dy0, vp) + v * Math.sin(p * Math.PI) * 28;
+        drawPixelLine(ctx, src.x, sy0, ex, ey, '#185820', 7);
+        drawPixelLine(ctx, src.x, sy0, ex, ey, v === 0 ? '#78e860' : '#30a840', 3);
       }
-      drawPixelStarBurst(ctx, dst.x, dy0, 7, 4 + p * 18, '#68e860', p * 4);
+      drawPixelStarBurst(ctx, dst.x, dy0, 7, 8 + p * 36, '#68e860', p * 4);
       break;
     }
 
     case 'shadow_psy': {
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2 + p * 8;
-        const r = 18 * (1 - p * 0.45);
-        drawPixelEllipse(ctx, dst.x + Math.cos(a) * r, dy0 + Math.sin(a) * r * 0.65, 3, 3, k % 2 === 0 ? '#a850e8' : '#e878f8');
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + p * 8;
+        const r = 36 * (1 - p * 0.45);
+        drawPixelEllipse(ctx, dst.x + Math.cos(a) * r, dy0 + Math.sin(a) * r * 0.65, 6, 6, k % 2 === 0 ? '#a850e8' : '#e878f8');
       }
-      drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + p * 18, '#d078f8', -p * 2);
+      drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + p * 36, '#d078f8', -p * 2);
       break;
     }
 
@@ -1711,11 +1840,15 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       for (let i = 0; i < 6; i++) {
         const t = clamp(p * 1.2 - i * 0.08, 0, 1);
         const nx = Math.round(lerp(src.x, dst.x, t));
-        const ny = Math.round(lerp(sy0, dy0, t) - Math.sin(t * Math.PI * 3 + i) * 10);
+        const ny = Math.round(lerp(sy0, dy0, t) - Math.sin(t * Math.PI * 3 + i) * 20);
+        ctx.fillStyle = INK;
+        ctx.fillRect(nx - 5, ny - 1, 10, 8);
+        ctx.fillRect(nx + 1, ny - 13, 4, 13);
+        ctx.fillRect(nx + 1, ny - 13, 8, 5);
         ctx.fillStyle = i % 2 === 0 ? '#f078b8' : '#c088f8';
-        ctx.fillRect(nx - 2, ny, 4, 3);
-        ctx.fillRect(nx + 1, ny - 6, 1, 6);
-        ctx.fillRect(nx + 1, ny - 6, 3, 2);
+        ctx.fillRect(nx - 4, ny, 8, 6);
+        ctx.fillRect(nx + 2, ny - 12, 2, 12);
+        ctx.fillRect(nx + 2, ny - 12, 6, 3);
       }
       break;
     }
@@ -1723,14 +1856,14 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
     case 'brawl_slap':
     case 'gun_precision': {
       if (key === 'gun_precision') {
-        const rad = Math.round(lerp(18, 7, easeOutCubic(Math.min(1, p * 1.4))));
+        const rad = Math.round(lerp(36, 14, easeOutCubic(Math.min(1, p * 1.4))));
         ctx.strokeStyle = '#e83830';
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 2;
         ctx.strokeRect(Math.round(dst.x - rad), Math.round(dy0 - rad), rad * 2, rad * 2);
-        if (p > 0.35) drawPixelLine(ctx, src.x, sy0, dst.x, dy0, '#f8e050', 2);
+        if (p > 0.35) drawPixelLine(ctx, src.x, sy0, dst.x, dy0, '#f8e050', 3);
       } else {
-        drawPixelStarBurst(ctx, dst.x - 5, dy0 - 3, 5, 4 + p * 14, '#f8e040', p * 2);
-        if (p > 0.25) drawPixelStarBurst(ctx, dst.x + 6, dy0 + 3, 5, 4 + (p - 0.25) * 18, '#f05040', -p * 2);
+        drawPixelStarBurst(ctx, dst.x - 10, dy0 - 6, 5, 8 + p * 28, '#f8e040', p * 2);
+        if (p > 0.25) drawPixelStarBurst(ctx, dst.x + 12, dy0 + 6, 5, 8 + (p - 0.25) * 36, '#f05040', -p * 2);
       }
       break;
     }
@@ -1738,10 +1871,11 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
     case 'coin_rain': {
       for (let i = 0; i < 10; i++) {
         const t = clamp(p * 1.3 - (i % 4) * 0.08, 0, 1);
-        const cx = Math.round(dst.x + (i - 4.5) * 6);
-        const cy = Math.round(lerp(6, dy0 + 12, easeInOutQuad(t)));
-        ctx.fillStyle = INK; ctx.fillRect(cx - 2, cy - 3, 4, 6);
-        ctx.fillStyle = '#f8d030'; ctx.fillRect(cx - 1, cy - 2, 2, 4);
+        const cx = Math.round(dst.x + (i - 4.5) * 12);
+        const cy = Math.round(lerp(12, dy0 + 24, easeInOutQuad(t)));
+        ctx.fillStyle = INK; ctx.fillRect(cx - 4, cy - 6, 8, 12);
+        ctx.fillStyle = '#f8d030'; ctx.fillRect(cx - 2, cy - 4, 4, 8);
+        ctx.fillStyle = '#fff8a0'; ctx.fillRect(cx - 1, cy - 3, 2, 3);
       }
       break;
     }
@@ -1749,11 +1883,14 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
     case 'heal_buff': {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + p * 3;
-        const my = Math.round(src.y - 6 - p * 34 - (i % 3) * 4);
-        const mx = Math.round(src.x + Math.cos(a) * 16);
+        const my = Math.round(src.y - 16 - p * 68 - (i % 3) * 8);
+        const mx = Math.round(src.x + Math.cos(a) * 34);
+        ctx.fillStyle = INK;
+        ctx.fillRect(mx - 3, my - 5, 6, 10);
+        ctx.fillRect(mx - 5, my - 3, 10, 6);
         ctx.fillStyle = i % 2 === 0 ? '#48e878' : '#fff088';
-        ctx.fillRect(mx - 1, my - 2, 2, 4);
-        ctx.fillRect(mx - 2, my - 1, 4, 2);
+        ctx.fillRect(mx - 2, my - 4, 4, 8);
+        ctx.fillRect(mx - 4, my - 2, 8, 4);
       }
       break;
     }
@@ -1763,46 +1900,45 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       const wobbles = anim.wobbles ?? 3;
       const caught = Boolean(anim.caught);
       let bx = ENEMY_POS.x;
-      let by = ENEMY_POS.y - 6;
+      let by = ENEMY_POS.y - 12;
       let angle = 0;
 
       if (p < 0.26) {
         const t = p / 0.26;
-        bx = lerp(PLAYER_POS.x + 12, ENEMY_POS.x, t);
-        by = lerp(PLAYER_POS.y - 32, ENEMY_POS.y - 24, t) - Math.sin(t * Math.PI) * 38;
+        bx = lerp(PLAYER_POS.x + 28, ENEMY_POS.x, t);
+        by = lerp(PLAYER_POS.y - 68, ENEMY_POS.y - 48, t) - Math.sin(t * Math.PI) * 76;
         angle = t * Math.PI * 4.5;
-        drawPixelPokeball(ctx, bx, by, 5, isSuper, angle);
+        drawPixelPokeball(ctx, bx, by, 10, isSuper, angle);
       } else if (p < 0.40) {
-        // Open white flash + red pull-in pixel particles
         const t = (p - 0.26) / 0.14;
-        const flashR = Math.round(18 * (1 - t * 0.45));
-        drawPixelEllipse(ctx, ENEMY_POS.x, ENEMY_POS.y - 18, flashR, flashR, 'rgba(255,255,248,0.85)');
-        drawPixelStarBurst(ctx, ENEMY_POS.x, ENEMY_POS.y - 18, 8, Math.round(20 * (1 - t)), '#f04040', t * 3);
-        drawPixelPokeball(ctx, ENEMY_POS.x, ENEMY_POS.y - 26, 5, isSuper, 0);
+        const flashR = Math.round(36 * (1 - t * 0.45));
+        drawPixelEllipse(ctx, ENEMY_POS.x, ENEMY_POS.y - 36, flashR, flashR, 'rgba(255,255,248,0.86)');
+        drawPixelStarBurst(ctx, ENEMY_POS.x, ENEMY_POS.y - 36, 8, Math.round(40 * (1 - t)), '#f04040', t * 3);
+        drawPixelPokeball(ctx, ENEMY_POS.x, ENEMY_POS.y - 52, 10, isSuper, 0);
       } else if (p < 0.54) {
         const t = (p - 0.40) / 0.14;
-        const bounce = Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t) * 14;
-        by = lerp(ENEMY_POS.y - 26, ENEMY_POS.y - 5, Math.min(1, t * 1.4)) - bounce;
-        drawPixelPokeball(ctx, bx, by, 5, isSuper, 0);
+        const bounce = Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t) * 28;
+        by = lerp(ENEMY_POS.y - 52, ENEMY_POS.y - 10, Math.min(1, t * 1.4)) - bounce;
+        drawPixelPokeball(ctx, bx, by, 10, isSuper, 0);
       } else if (p < 0.86) {
         const t = (p - 0.54) / 0.32;
         const wobbleIdx = t * wobbles;
         const phase = wobbleIdx % 1;
-        angle = phase < 0.4 ? Math.sin(phase / 0.4 * Math.PI * 2) * 0.45 : 0;
-        drawPixelPokeball(ctx, bx, ENEMY_POS.y - 5, 5, isSuper, angle);
+        angle = phase < 0.4 ? Math.sin((phase / 0.4) * Math.PI * 2) * 0.45 : 0;
+        drawPixelPokeball(ctx, bx, ENEMY_POS.y - 10, 10, isSuper, angle);
         if (phase < 0.25) {
           ctx.fillStyle = '#f8e880';
-          ctx.fillRect(Math.round(bx - 8), Math.round(ENEMY_POS.y - 11), 2, 1);
-          ctx.fillRect(Math.round(bx + 7), Math.round(ENEMY_POS.y - 11), 2, 1);
+          ctx.fillRect(Math.round(bx - 16), Math.round(ENEMY_POS.y - 22), 4, 2);
+          ctx.fillRect(Math.round(bx + 13), Math.round(ENEMY_POS.y - 22), 4, 2);
         }
       } else {
         const t = (p - 0.86) / 0.14;
         if (caught) {
-          drawPixelPokeball(ctx, bx, ENEMY_POS.y - 5, 5, isSuper, 0);
-          drawPixelStarBurst(ctx, bx, ENEMY_POS.y - 10, 8, 5 + t * 18, '#f8d840', t * 2);
+          drawPixelPokeball(ctx, bx, ENEMY_POS.y - 10, 10, isSuper, 0);
+          drawPixelStarBurst(ctx, bx, ENEMY_POS.y - 20, 8, 10 + t * 36, '#f8d840', t * 2);
         } else {
-          drawPixelEllipse(ctx, bx, ENEMY_POS.y - 10, Math.round(6 + t * 22), Math.round(6 + t * 22), `rgba(255,255,248,${1 - t})`);
-          drawPixelStarBurst(ctx, bx, ENEMY_POS.y - 10, 8, 5 + t * 22, '#e84038', -t * 3);
+          drawPixelEllipse(ctx, bx, ENEMY_POS.y - 20, Math.round(12 + t * 44), Math.round(12 + t * 44), `rgba(255,255,248,${1 - t})`);
+          drawPixelStarBurst(ctx, bx, ENEMY_POS.y - 20, 8, 10 + t * 44, '#e84038', -t * 3);
         }
       }
       break;
@@ -1812,15 +1948,15 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       const isSuper = anim.ballKey === 'superball';
       if (p < 0.48) {
         const t = p / 0.48;
-        const bx = lerp(PLAYER_POS.x + 12, ENEMY_POS.x - 4, t);
-        const by = lerp(PLAYER_POS.y - 32, ENEMY_POS.y - 26, t) - Math.sin(t * Math.PI) * 24;
-        drawPixelPokeball(ctx, bx, by, 5, isSuper, t * Math.PI * 5);
+        const bx = lerp(PLAYER_POS.x + 28, ENEMY_POS.x - 8, t);
+        const by = lerp(PLAYER_POS.y - 68, ENEMY_POS.y - 52, t) - Math.sin(t * Math.PI) * 48;
+        drawPixelPokeball(ctx, bx, by, 10, isSuper, t * Math.PI * 5);
       } else {
         const t = (p - 0.48) / 0.52;
-        if (t < 0.45) drawPixelStarBurst(ctx, ENEMY_POS.x - 4, ENEMY_POS.y - 26, 5, 3 + t * 20, '#f8d840', t * 2);
-        const bx = ENEMY_POS.x - 4 - easeOutCubic(t) * 42;
-        const by = ENEMY_POS.y - 26 - Math.sin(t * Math.PI) * 20 + t * t * 18;
-        drawPixelPokeball(ctx, bx, by, 5, isSuper, -t * Math.PI * 6);
+        if (t < 0.45) drawPixelStarBurst(ctx, ENEMY_POS.x - 8, ENEMY_POS.y - 52, 5, 6 + t * 40, '#f8d840', t * 2);
+        const bx = ENEMY_POS.x - 8 - easeOutCubic(t) * 84;
+        const by = ENEMY_POS.y - 52 - Math.sin(t * Math.PI) * 40 + t * t * 36;
+        drawPixelPokeball(ctx, bx, by, 10, isSuper, -t * Math.PI * 6);
       }
       break;
     }
@@ -1828,10 +1964,10 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
     case 'switch_swap': {
       const cx = anim.targetSide === 'enemy' ? ENEMY_POS.x : PLAYER_POS.x;
       const cy = anim.targetSide === 'enemy' ? ENEMY_POS.y : PLAYER_POS.y;
-      const bw = Math.round(Math.sin(p * Math.PI) * 24);
+      const bw = Math.round(Math.sin(p * Math.PI) * 48);
       ctx.fillStyle = `rgba(80, 210, 255, ${0.7 * Math.sin(p * Math.PI)})`;
-      ctx.fillRect(Math.round(cx - bw / 2), 0, bw, cy + 4);
-      drawPixelStarBurst(ctx, cx, cy - 16, 6, 4 + p * 18, '#f8e050', p * 2);
+      ctx.fillRect(Math.round(cx - bw / 2), 0, bw, cy + 8);
+      drawPixelStarBurst(ctx, cx, cy - 34, 6, 8 + p * 36, '#f8e050', p * 2);
       break;
     }
 
@@ -1839,13 +1975,13 @@ function drawActiveAnimation(ctx, anim, p, src, dst, sec) {
       const t = easeInOutQuad(Math.min(1, p * 1.3));
       const color = anim.color || '#f8d840';
       const px = lerp(src.x, dst.x, t);
-      const py = lerp(sy0, dy0, t) - Math.sin(t * Math.PI) * 14;
+      const py = lerp(sy0, dy0, t) - Math.sin(t * Math.PI) * 28;
       if (t < 1) {
-        drawPixelEllipse(ctx, px, py, 5, 5, INK);
-        drawPixelEllipse(ctx, px, py, 4, 4, color);
+        drawPixelEllipse(ctx, px, py, 10, 10, INK);
+        drawPixelEllipse(ctx, px, py, 8, 8, color);
       }
       if (p > 0.55) {
-        drawPixelStarBurst(ctx, dst.x, dy0, 6, 4 + (p - 0.55) * 34, color, p * 2);
+        drawPixelStarBurst(ctx, dst.x, dy0, 6, 8 + (p - 0.55) * 68, color, p * 2);
       }
       break;
     }
@@ -2034,6 +2170,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     if (norm.kind === 'pokemon') preloadGbaPokemonSprite(norm.id);
     return norm;
   });
+  preloadBattleFighterSprites([...team, ...enemyTeam], mode);
   const jackpotEnemies = enemyTeam.filter((f) => f.isJackpot || rawJpUids.has(f.uid));
   let enemyIdx = 0;
 
@@ -2579,13 +2716,14 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const pos = defender.side === 'enemy' ? ENEMY_POS : PLAYER_POS;
     const missed = Boolean(rawRes?.missed ?? rawRes?.miss);
     if (missed) {
-      spawnPopup(pos.x, pos.y - 44, 'MISS', '#e0e8f0');
+      spawnPopup(pos.x, pos.y - 88, 'MISS', '#e0e8f0');
       return { missed: true, dmg: 0, eff: 1, crit: false, notes: [`${attacker.shortName} verfehlt!`] };
     }
 
     const power = Number(move?.power ?? 0);
-    const dmg = Math.max(0, Math.round(Number(rawRes?.damage ?? rawRes?.dmg ?? (power > 0 ? Math.max(5, Math.round(power * 0.45)) : 0))));
-    const eff = Number(rawRes?.effectiveness ?? rawRes?.eff ?? 1);
+    const rawDmg = Number(rawRes?.damage ?? rawRes?.dmg ?? (power > 0 ? Math.max(5, Math.round(power * 0.45)) : 0));
+    const dmg = Math.max(0, Math.round(Number.isFinite(rawDmg) ? rawDmg : 0));
+    const eff = Number(rawRes?.effectiveness ?? rawRes?.eff ?? 1) || 1;
     const crit = Boolean(rawRes?.crit ?? rawRes?.isCrit);
     const mercy = Boolean(move?.mercy1Hp || move?.mercy || attacker.nextMercy1Hp || rawRes?.mercyCapped);
     const notes = [];
@@ -2594,12 +2732,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       const floor = mercy && defender.hp >= 1 ? 1 : 0;
       defender.hp = clamp(defender.hp - dmg, floor, defender.maxHp);
       defender.recoil = 1;
-      defender.hitFlash = 1; // Triggers white flash + 3x classic blink
+      defender.hitFlash = 1; // Triggers solid white flash + recoil shake (never invisible!)
       screenShake = Math.max(screenShake, crit ? 0.34 : 0.22);
       if (defender.shield) defender.shield = false;
       playSfx(sound, 'playHit');
-      spawnPopup(pos.x, pos.y - 44, `-${dmg}`, crit ? '#f8d830' : '#f8f8f0');
-      if (crit) spawnPopup(pos.x, pos.y - 54, 'KRIT!', '#f89028');
+      spawnPopup(pos.x, pos.y - 88, `-${dmg}`, crit ? '#f8d830' : '#f8f8f0');
+      if (crit) spawnPopup(pos.x, pos.y - 106, 'KRIT!', '#f89028');
 
       if (mercy && attacker.nextMercy1Hp) attacker.nextMercy1Hp = false;
       if (rawRes?.mercyCapped || (mercy && defender.hp === 1)) notes.push('Auf 1 KP geschwächt!');
@@ -2614,7 +2752,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       const hAmt = Math.max(6, Math.round(attacker.maxHp * healRatio));
       attacker.hp = clamp(attacker.hp + hAmt, 0, attacker.maxHp);
       const apos = attacker.side === 'enemy' ? ENEMY_POS : PLAYER_POS;
-      spawnPopup(apos.x, apos.y - 44, `+${hAmt}`, '#48e878');
+      spawnPopup(apos.x, apos.y - 88, `+${hAmt}`, '#48e878');
       notes.push(`+${hAmt} KP geheilt.`);
     }
 
@@ -2635,7 +2773,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
         const hAmt = Math.max(6, Math.round(attacker.maxHp * sb.healRatio));
         attacker.hp = clamp(attacker.hp + hAmt, 0, attacker.maxHp);
         const apos = attacker.side === 'enemy' ? ENEMY_POS : PLAYER_POS;
-        spawnPopup(apos.x, apos.y - 44, `+${hAmt}`, '#48e878');
+        spawnPopup(apos.x, apos.y - 88, `+${hAmt}`, '#48e878');
         notes.push(`+${hAmt} KP geheilt.`);
       }
     }
@@ -2675,8 +2813,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     if (st === 'burn' || st === 'brn') {
       const bDmg = Math.max(2, Math.round(fighter.maxHp * 0.08));
       fighter.hp = Math.max(0, fighter.hp - bDmg);
-      fighter.hitFlash = 0.6;
-      spawnPopup(pos.x, pos.y - 44, `-${bDmg}`, '#f88020');
+      fighter.hitFlash = 0.7;
+      fighter.recoil = 0.45;
+      spawnPopup(pos.x, pos.y - 88, `-${bDmg}`, '#f88020');
       fighter.statusTurns = Math.max(0, fighter.statusTurns - 1);
       if (fighter.statusTurns === 0) fighter.status = null;
       return { skip: false, msg: `${fighter.shortName} nimmt ${bDmg} Brandschaden.` };
@@ -2697,8 +2836,9 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       if (Math.random() < 0.33) {
         const selfDmg = Math.max(3, Math.round(fighter.maxHp * 0.07));
         fighter.hp = Math.max(0, fighter.hp - selfDmg);
-        fighter.hitFlash = 0.6;
-        spawnPopup(pos.x, pos.y - 44, `-${selfDmg}`, '#e04890');
+        fighter.hitFlash = 0.7;
+        fighter.recoil = 0.45;
+        spawnPopup(pos.x, pos.y - 88, `-${selfDmg}`, '#e04890');
         return { skip: true, msg: `${fighter.shortName} ist verwirrt (${selfDmg} Schaden).` };
       }
     }
@@ -2849,12 +2989,22 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     if (mode === 'trainer' || mode === 'gang_battle') {
       const nextEnemy = enemyTeam.findIndex((f, i) => i > enemyIdx && f.hp > 0);
       if (nextEnemy >= 0) {
-        enemyIdx = nextEnemy;
-        const incoming = getEnemy();
-        setMessage(`${enemy.shortName} besiegt!`, `${incoming.shortName} (Lv.${incoming.level}) kommt rein.`);
-        startAnimation('switch_swap', 560, { targetSide: 'enemy' }, () => {
-          busy = false; menuView = 'root'; renderMenu();
-        });
+        busy = true;
+        renderMenu();
+        setMessage(`${enemy.shortName} geht K.O.!`, '');
+        schedule(() => {
+          if (finished || destroyed) return;
+          enemyIdx = nextEnemy;
+          const incoming = getEnemy();
+          incoming.faintSlide = 0;
+          incoming.hitFlash = 0;
+          incoming.recoil = 0;
+          incoming.lunge = 0;
+          setMessage(`${enemy.shortName} besiegt!`, `${incoming.shortName} (Lv.${incoming.level}) kommt rein.`);
+          startAnimation('switch_swap', 560, { targetSide: 'enemy' }, () => {
+            busy = false; menuView = 'root'; renderMenu();
+          });
+        }, 480);
         return;
       }
       if (mode === 'gang_battle') { resolveGangVictory(); return; }
@@ -2886,6 +3036,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     const next = team[idx];
     if (!next || next.hp <= 0) return;
 
+    next.faintSlide = 0;
+    next.hitFlash = 0;
+    next.recoil = 0;
+    next.lunge = 0;
     activeIdx = idx;
     next.participated = true;
     setMessage(`${next.shortName}, los!`, isForced ? 'Freier Wechsel.' : 'Team-Wechsel.');
@@ -2967,9 +3121,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     onHudSync?.();
     const healAmt = Math.min(55, active.maxHp - active.hp);
     active.hp = clamp(active.hp + 55, 0, active.maxHp);
+    active.faintSlide = 0;
     persistTeamHp();
     playSfx(sound, 'playCoin');
-    spawnPopup(PLAYER_POS.x, PLAYER_POS.y - 44, `+${healAmt}`, '#48e878');
+    spawnPopup(PLAYER_POS.x, PLAYER_POS.y - 88, `+${healAmt}`, '#48e878');
     setMessage(`Medikit auf ${active.shortName}!`, `+${healAmt} KP geheilt.`);
     startAnimation('heal_buff', 620, { src: PLAYER_POS, dst: PLAYER_POS }, () => {
       schedule(() => runEnemyTurn(), 420);
@@ -3156,48 +3311,62 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
   }
 
   // =========================================================================
-  // 60FPS LOW-RES PIXEL BUFFER RENDER LOOP (240×128 -> 720×384 crisp blit)
+  // 60FPS HD-GBA PIXEL BUFFER RENDER LOOP (480×264 -> 960×528 crisp 2× blit)
   // =========================================================================
 
   function getPlatPalette() {
     const b = String(biome || 'park').toLowerCase();
-    if (b === 'street') return { top: '#a8b0b8', hi: '#c8d0d8', side: '#485058', speck: '#707880', shadow: 'rgba(24,28,36,0.34)' };
-    if (b === 'beach') return { top: '#f8e8a8', hi: '#fff4c8', side: '#b88838', speck: '#d8a850', shadow: 'rgba(88,60,24,0.26)' };
-    if (b === 'water') return { top: '#a8d8e8', hi: '#d8f0f8', side: '#205880', speck: '#68b0d0', shadow: 'rgba(16,40,72,0.3)' };
-    if (b === 'forest') return { top: '#68b850', hi: '#90d868', side: '#205820', speck: '#387828', shadow: 'rgba(16,40,16,0.32)' };
-    if (b === 'night') return { top: '#4c5488', hi: '#6874a8', side: '#1c2040', speck: '#343c68', shadow: 'rgba(12,12,28,0.4)' };
-    if (b === 'gym') return { top: '#787888', hi: '#9898a8', side: '#2c2c34', speck: '#50505c', shadow: 'rgba(16,16,24,0.36)' };
-    return { top: '#78d060', hi: '#a0e878', side: '#408838', speck: '#50a040', shadow: 'rgba(24,48,24,0.28)' };
+    if (b === 'street') return { top: '#a8b0b8', hi: '#c8d0d8', side: '#545c64', rimDk: '#3c444c', speck: '#707880', shadow: 'rgba(24,28,36,0.34)' };
+    if (b === 'beach') return { top: '#f8e8a8', hi: '#fff4c8', side: '#c89840', rimDk: '#9c7028', speck: '#d8a850', shadow: 'rgba(88,60,24,0.26)' };
+    if (b === 'water') return { top: '#a8d8e8', hi: '#d8f0f8', side: '#246894', rimDk: '#18486c', speck: '#68b0d0', shadow: 'rgba(16,40,72,0.3)' };
+    if (b === 'forest') return { top: '#68b850', hi: '#90d868', side: '#886828', rimDk: '#544018', speck: '#387828', shadow: 'rgba(16,40,16,0.32)', grassTufts: true };
+    if (b === 'night') return { top: '#4c5488', hi: '#6874a8', side: '#242850', rimDk: '#181c38', speck: '#343c68', shadow: 'rgba(12,12,28,0.4)' };
+    if (b === 'gym') return { top: '#787888', hi: '#9898a8', side: '#383844', rimDk: '#24242c', speck: '#50505c', shadow: 'rgba(16,16,24,0.36)' };
+    // Park / Meadow (001710.png lush green grass + golden-tan rim bevel + rim grass blades!)
+    return { top: '#78d058', hi: '#a0ec78', side: '#d8b454', rimDk: '#9c7828', speck: '#4ca43c', shadow: 'rgba(24,48,24,0.26)', grassTufts: true };
   }
 
   function renderFrame(dt) {
-    introTimer = Math.min(0.55, introTimer + dt);
+    const safeDt = Number.isFinite(dt) ? clamp(dt, 0.001, 0.08) : 0.016;
+    introTimer = Math.min(0.55, introTimer + safeDt);
     const introP = easeOutCubic(introTimer / 0.55);
-    const enemySlideX = Math.round((1 - introP) * -120);
-    const playerSlideX = Math.round((1 - introP) * 120);
+    const enemySlideX = Math.round((1 - introP) * -240);
+    const playerSlideX = Math.round((1 - introP) * 240);
 
-    screenShake = Math.max(0, screenShake - dt);
+    screenShake = Math.max(0, (Number.isFinite(screenShake) ? screenShake : 0) - safeDt);
 
-    // Smoothly lerp displayed HP bars & decay fighter motion
+    // NaN-proof HP bar lerp, motion decay & smooth GBA faintSlide sink
     for (const f of [...team, ...enemyTeam]) {
-      f.displayHp = lerp(f.displayHp, f.hp, clamp(dt * 8, 0, 1));
+      if (!Number.isFinite(f.maxHp) || f.maxHp < 1) f.maxHp = 100;
+      if (!Number.isFinite(f.hp)) f.hp = f.maxHp;
+      f.hp = clamp(f.hp, 0, f.maxHp);
+      if (!Number.isFinite(f.displayHp)) f.displayHp = f.hp;
+      f.displayHp = lerp(f.displayHp, f.hp, clamp(safeDt * 8.5, 0, 1));
       if (Math.abs(f.displayHp - f.hp) < 0.25) f.displayHp = f.hp;
-      f.lunge = Math.max(0, f.lunge - dt * 4.2);
-      f.recoil = Math.max(0, f.recoil - dt * 4.4);
-      f.hitFlash = Math.max(0, f.hitFlash - dt * 2.4);
+
+      f.lunge = Math.max(0, (Number.isFinite(f.lunge) ? f.lunge : 0) - safeDt * 4.2);
+      f.recoil = Math.max(0, (Number.isFinite(f.recoil) ? f.recoil : 0) - safeDt * 4.4);
+      f.hitFlash = Math.max(0, (Number.isFinite(f.hitFlash) ? f.hitFlash : 0) - safeDt * 2.4);
+      if (!Number.isFinite(f.faintSlide)) f.faintSlide = 0;
+
+      if (f.hp > 0) {
+        f.faintSlide = 0;
+      } else if (f.displayHp <= 1.0) {
+        f.faintSlide = Math.min(1, f.faintSlide + safeDt * 2.8);
+      }
     }
 
     // Advance floating pixel damage popups
     for (let i = floatingPopups.length - 1; i >= 0; i--) {
       const fp = floatingPopups[i];
-      fp.age += dt;
+      fp.age += safeDt;
       if (fp.age >= fp.life) floatingPopups.splice(i, 1);
     }
 
     // Advance active animation
     let animProgress = 0;
     if (anim) {
-      anim.elapsed += dt;
+      anim.elapsed += safeDt;
       animProgress = clamp(anim.elapsed / anim.duration, 0, 1);
       if (animProgress >= 1 && !anim.done) {
         anim.done = true;
@@ -3207,56 +3376,72 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       }
     }
 
-    // Render onto crisp 240×128 GBA pixel buffer
+    // Render onto crisp 480×264 HD-GBA pixel buffer
     bctx.imageSmoothingEnabled = false;
     drawGbaBackdrop(bctx, biome, sec);
 
     const platPal = getPlatPalette();
-    drawGbaPlatform(bctx, ENEMY_POS.x + enemySlideX, ENEMY_POS.y - 3, 44, 11, platPal);
-    drawGbaPlatform(bctx, PLAYER_POS.x + playerSlideX, PLAYER_POS.y - 6, 48, 12, platPal);
+    drawGbaPlatform(bctx, ENEMY_POS.x + enemySlideX, ENEMY_POS.y - 6, 92, 23, platPal);
+    drawGbaPlatform(bctx, PLAYER_POS.x + playerSlideX, PLAYER_POS.y - 8, 102, 24, platPal);
 
     const active = getActive();
     const enemy = getEnemy();
     const bobFrame = Math.floor(sec * 2.4) % 2; // Authentic discrete 2-frame pixel idle bob
 
-    // Hide enemy sprite while inside Pokéball
+    // Hide enemy sprite ONLY while pulled inside Pokéball during capture throw
     const enemyHidden = anim && anim.key === 'pokeball_capture' && animProgress >= 0.34 && (animProgress < 0.88 || anim.caught);
 
-    // Draw enemy fighter (front-sprite or 64×64 GBA Pokémon PNG)
-    if (!enemyHidden && enemy.hp > 0) {
-      const ex = Math.round(ENEMY_POS.x + enemySlideX - enemy.lunge * 10 + Math.sin(enemy.recoil * 30) * 3);
-      const ey = Math.round(ENEMY_POS.y + (bobFrame ? -1 : 0));
-      const flashWhite = enemy.hitFlash > 0.72;
-      // Classic 3× GBA hit blink
-      const blinkHide = enemy.hitFlash > 0.08 && enemy.hitFlash <= 0.72 && Math.floor(enemy.hitFlash * 10) % 2 === 1;
-      if (!blinkHide) {
-        if (enemy.kind === 'pokemon') {
-          drawGbaPokemonSprite(bctx, enemy.id, ex, ey, 56, { hitFlash: flashWhite, shadow: false });
-        } else {
-          const eKind = mode === 'trainer' ? 'team_rocket' : (enemy.archetype || enemy.faction || 'rival');
-          drawGbaFrontSprite(bctx, eKind, enemy.weaponId, ex, ey, {
-            isJackpot: Boolean(enemy.isJackpot),
-            hitFlash: flashWhite,
-          });
-        }
+    // Draw enemy fighter (NEVER invisible-blinked! White flash + recoil shake + smooth faintSlide sink)
+    if (!enemyHidden && (enemy.hp > 0 || enemy.faintSlide < 1)) {
+      const ex = Math.round(ENEMY_POS.x + enemySlideX - enemy.lunge * 20 + Math.sin(enemy.recoil * 36) * 6);
+      const ey = Math.round(ENEMY_POS.y + (enemy.hp > 0 && bobFrame ? -2 : 0));
+      const flashWhite = enemy.hitFlash > 0.55;
+      const sinkPx = Math.round(enemy.faintSlide * 104);
+      const clipY = enemy.faintSlide > 0 ? ENEMY_POS.y + 4 : null;
+
+      if (enemy.kind === 'pokemon') {
+        drawGbaPokemonSprite(bctx, enemy.id, ex, ey, 112, {
+          hitFlash: flashWhite,
+          shadow: false,
+          sinkPx,
+          clipY,
+        });
+      } else {
+        const eKind = mode === 'trainer' ? 'team_rocket' : (enemy.archetype || enemy.faction || enemy.kind || 'rival');
+        drawGbaFrontSprite(bctx, eKind, enemy.weaponId, ex, ey, {
+          enemyName: enemy.name || enemy.shortName || '',
+          isJackpot: Boolean(enemy.isJackpot),
+          hitFlash: flashWhite,
+          sinkPx,
+          clipY,
+        });
       }
     }
 
-    // Draw player fighter (3/4 back-sprite or flipped 64×64 GBA Pokémon PNG)
-    if (active.hp > 0) {
-      const px = Math.round(PLAYER_POS.x + playerSlideX + active.lunge * 12 - Math.sin(active.recoil * 30) * 3);
-      const py = Math.round(PLAYER_POS.y + (bobFrame ? 1 : 0));
-      const flashWhite = active.hitFlash > 0.72;
-      const blinkHide = active.hitFlash > 0.08 && active.hitFlash <= 0.72 && Math.floor(active.hitFlash * 10) % 2 === 1;
-      if (!blinkHide) {
-        if (active.kind === 'pokemon') {
-          drawGbaPokemonSprite(bctx, active.id, px, py - 2, 58, { flipX: true, hitFlash: flashWhite, shadow: false });
-        } else {
-          drawGbaBackSprite(bctx, active.id, active.weaponId, px, py + 4, {
-            outfitId: active.outfitId,
-            hitFlash: flashWhite,
-          });
-        }
+    // Draw player fighter (NEVER invisible-blinked! White flash + recoil shake + smooth faintSlide sink)
+    if (active.hp > 0 || active.faintSlide < 1) {
+      const px = Math.round(PLAYER_POS.x + playerSlideX + active.lunge * 24 - Math.sin(active.recoil * 36) * 6);
+      const flashWhite = active.hitFlash > 0.55;
+      const sinkPx = Math.round(active.faintSlide * 116);
+
+      if (active.kind === 'pokemon') {
+        const py = Math.round(PLAYER_POS.y + (active.hp > 0 && bobFrame ? -2 : 0));
+        drawGbaPokemonSprite(bctx, active.id, px, py - 2, 116, {
+          flipX: true,
+          hitFlash: flashWhite,
+          shadow: false,
+          sinkPx,
+          clipY: active.faintSlide > 0 ? PLAYER_POS.y + 4 : null,
+        });
+      } else {
+        // Half-body 3/4 trainer/crew bust anchored cleanly flush to bottom GBA viewport edge (like 001710.png!)
+        const trainerBaseY = GBA_H + (active.hp > 0 && bobFrame ? 1 : 0);
+        drawGbaBackSprite(bctx, active.id, active.weaponId, px, trainerBaseY, {
+          outfitId: active.outfitId,
+          hitFlash: flashWhite,
+          sinkPx,
+          clipY: GBA_H,
+        });
       }
     }
 
@@ -3268,11 +3453,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     // Floating pixel damage / status popups
     for (const fp of floatingPopups) {
       const t = fp.age / fp.life;
-      const fy = Math.round(fp.y - easeOutCubic(Math.min(1, t * 1.4)) * 12);
-      drawPixelText(bctx, fp.text, fp.x, fy, fp.color, INK, 'center');
+      const fy = Math.round(fp.y - easeOutCubic(Math.min(1, t * 1.4)) * 24);
+      const isBig = fp.text === 'KRIT!';
+      drawPixelText(bctx, fp.text, fp.x, fy, fp.color, INK, 'center', isBig ? { scale: 2, small: true } : {});
     }
 
-    // Authentic GBA Status HUD plates (after intro slide settles slightly)
+    // Authentic HD-GBA Status HUD plates (after intro slide settles slightly)
     if (introP > 0.4) {
       const alreadyOwned = mode === 'wild' && Boolean(player.pokemonBox?.includes(enemy.id));
       drawEnemyHudPanel(
@@ -3285,12 +3471,12 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
       drawPlayerHudPanel(bctx, active);
     }
 
-    // Nearest-neighbor blit 240×128 -> 720×384 with integer screen shake!
+    // Nearest-neighbor blit 480×264 -> 960×528 with integer screen shake!
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = INK;
     ctx.fillRect(0, 0, OUT_W, OUT_H);
-    const shX = screenShake > 0 ? Math.round((Math.random() - 0.5) * 4) * GBA_SCALE : 0;
-    const shY = screenShake > 0 ? Math.round((Math.random() - 0.5) * 3) * GBA_SCALE : 0;
+    const shX = screenShake > 0 ? Math.round((Math.random() - 0.5) * 6) * GBA_SCALE : 0;
+    const shY = screenShake > 0 ? Math.round((Math.random() - 0.5) * 4) * GBA_SCALE : 0;
     ctx.drawImage(gbaBuf, shX, shY, OUT_W, OUT_H);
   }
 
@@ -3420,8 +3606,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     forceThrowBall: (ballKey = 'pokeball') => executeThrowBall(ballKey, true),
     forceSetEnemyHp: (hp = 1) => {
       const e = getEnemy();
-      e.hp = clamp(Math.round(Number(hp)), 0, e.maxHp);
+      const safeHp = Number(hp);
+      e.hp = clamp(Math.round(Number.isFinite(safeHp) ? safeHp : 1), 0, e.maxHp);
       e.displayHp = e.hp;
+      if (e.hp > 0) e.faintSlide = 0;
       renderFrame(0.016);
       renderMenu();
     },
@@ -3469,6 +3657,7 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
 
   const forceCombatEndHook = (didWin = true) => stateHook().forceFinish(didWin);
   const combatCheckHook = () => ({
+    active: !finished,
     ...stateHook(),
     hasHostAbort,
     hasSurrenderBtn: Boolean(mode === 'gang_battle'),

@@ -75,7 +75,7 @@ def main():
         page.goto(URL, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(1200)
         title = page.title()
-        assert "3.2.0" in title, f"Expected 3.2.0 in title, got: {title}"
+        assert "3.2.0" in title or "3.3.0" in title, f"Expected 3.2.0 or 3.3.0 in title, got: {title}"
         assert page.locator("#home-open-devmode").is_visible(), "Missing #home-open-devmode on home screen!"
         print("OK 1. Home screen title v3.2.0 & #home-open-devmode visible", flush=True)
 

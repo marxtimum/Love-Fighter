@@ -2,6 +2,7 @@
 // Replaces the planned SmackDown vs. Raw entry at McFit / Park-Arena
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -112,32 +113,84 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       { x: 11.5 * TILE, y: 7.5 * TILE, vx: -62, vy: 0, kind: 'bug', alive: true },
     ];
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:#052e16; border-bottom:3px solid #22c55e;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">💣</span>
-          <div>
-            <h2 style="font-size:16.5px; color:#fde047; margin:0; font-family:monospace;">SPIND-CHAOS IM MCFIT: SPRENG DEN WEG ZU DEINEM SCHATZ FREI!</h2>
-            <span style="font-size:12px; color:#bbf7d0;" id="ds-status">Monster: ${monsters.length} · P1: ❤️❤️❤️${aiBomber ? ' · Benni (KI): ❤️❤️❤️' : ''}</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <button id="ds-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="ds-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">${twoPlayer ? '👥 2P Duell' : '🤖 1P vs. KI-Bomber'}</button>
-          ${hasHostAbort ? '' : `<button type="button" id="ds-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; align-items:center; gap:6px; background:#0a0f1a;">
-        <div id="ds-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="ds-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh;"></canvas>
-        </div>
-        <div id="ds-kb-hint" style="font-size:12px; color:#bbf7d0;"></div>
+    const getBadges = () => {
+      const aliveMons = monsters.filter((m) => m.alive).length;
+      const list = [
+        { icon: '👾', label: `Monster: ${aliveMons}`, tone: aliveMons === 0 ? 'emerald' : 'amber' },
+        { icon: '❤️', label: `P1: ${Math.max(0, players[0]?.hp ?? 0)}`, tone: 'emerald' },
+      ];
+      if (players[1]) {
+        list.push({ icon: '💗', label: `P2: ${Math.max(0, players[1].hp)}`, tone: 'coral' });
+      } else if (aiBomber) {
+        list.push({ icon: '🤖', label: `Benni: ${Math.max(0, aiBomber.hp)}`, tone: aiBomber.hp <= 0 ? 'emerald' : 'ocean' });
+      }
+      if (freezeTimer > 0) list.push({ icon: '❄️', label: `${Math.ceil(freezeTimer)}s`, tone: 'ocean' });
+      return list;
+    };
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '💣 SPIND-CHAOS IM MCFIT',
+      subtitle: 'Spreng Büsche & Kisten frei · Besiege Spind-Rivale Benni & alle Monster!',
+      badges: getBadges(),
+      controlsHint: `P1: ${formatKeyLabel(kbInit.p1.up)}${formatKeyLabel(kbInit.p1.left)}${formatKeyLabel(kbInit.p1.down)}${formatKeyLabel(kbInit.p1.right)} + ${formatKeyLabel(kbInit.p1.bomb)} · [M]: Modus`,
+      accent: '#22c55e',
+      hasHostAbort,
+      onAbort: () => completeOnce(),
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'ds-abort-btn';
+
+    const keysBtn = document.createElement('button');
+    keysBtn.type = 'button';
+    keysBtn.id = 'ds-keys-btn';
+    keysBtn.className = 'btn';
+    keysBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    keysBtn.textContent = '⌨️ Steuerung';
+
+    const modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.id = 'ds-mode-btn';
+    modeBtn.className = 'btn';
+    modeBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    modeBtn.textContent = twoPlayer ? '👥 2P Duell' : '🤖 1P vs. KI-Bomber';
+
+    if (headerRight) {
+      if (abortBtn) {
+        headerRight.insertBefore(keysBtn, abortBtn);
+        headerRight.insertBefore(modeBtn, abortBtn);
+      } else {
+        headerRight.appendChild(keysBtn);
+        headerRight.appendChild(modeBtn);
+      }
+    }
+
+    const hintDom = shell.bodyEl.querySelector('.comic-shell-hint');
+    if (hintDom) hintDom.id = 'ds-kb-hint';
+
+    shell.stageEl.style.cssText = 'padding:10px; align-items:center; gap:6px; background:#0a0f1a; display:flex; flex-direction:column;';
+    shell.stageEl.innerHTML = `
+      <span style="font-size:12px; font-weight:800; color:#bbf7d0;" id="ds-status">Monster: ${monsters.length} · P1: ❤️❤️❤️${aiBomber ? ' · Benni (KI): ❤️❤️❤️' : ''}</span>
+      <div id="ds-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="ds-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; max-height:58vh; border-radius:10px;"></canvas>
       </div>
     `;
-    const stageEl = container.querySelector('#ds-stage');
-    const canvas = container.querySelector('#ds-canvas');
+    const stageEl = shell.stageEl.querySelector('#ds-stage');
+    const canvas = shell.stageEl.querySelector('#ds-canvas');
     const ctx = canvas.getContext('2d');
-    const elStatus = container.querySelector('#ds-status');
+    const elStatus = shell.stageEl.querySelector('#ds-status');
+
+    let lastBadgeKey = '';
+    const syncDstroyBadges = () => {
+      const aliveMons = monsters.filter((m) => m.alive).length;
+      const key = `${aliveMons}:${players[0]?.hp ?? 0}:${players[1]?.hp ?? -1}:${aiBomber?.hp ?? -1}:${Math.ceil(freezeTimer)}:${twoPlayer ? 1 : 0}`;
+      if (key !== lastBadgeKey) {
+        lastBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
 
     readyOverlay = mountReadyOverlay(stageEl, {
       title: 'Spind-Chaos im McFit',
@@ -278,12 +331,11 @@ export function launchDstroyArena(container, options, deps, onFinish) {
     const onKeyUp = (e) => keys.delete(normalizeKey(e));
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    container.querySelector('#ds-keys-btn')?.addEventListener('click', () => {
+    keysBtn.addEventListener('click', () => {
       keys.clear();
       openKeybindingsModal('dstroy', syncDsLabels);
     });
-    container.querySelector('#ds-mode-btn')?.addEventListener('click', toggleMode);
-    container.querySelector('#ds-abort-btn')?.addEventListener('click', () => completeOnce());
+    modeBtn.addEventListener('click', toggleMode);
 
     function movePlayer(pl, dt, dx, dy) {
       if (pl.hp <= 0) return;
@@ -583,7 +635,10 @@ export function launchDstroyArena(container, options, deps, onFinish) {
           : aiBomber
             ? ` · Benni (KI): ${aiBomber.hp > 0 ? '🩵'.repeat(aiBomber.hp) : 'K.O.'}`
             : '';
-        elStatus.textContent = `Monster: ${aliveM}${freezeTimer > 0 ? ' (❄️ FROST)' : ''} · P1: ${'❤️'.repeat(Math.max(0, players[0].hp))}${p2Txt}`;
+        if (elStatus) {
+          elStatus.textContent = `Monster: ${aliveM}${freezeTimer > 0 ? ' (❄️ FROST)' : ''} · P1: ${'❤️'.repeat(Math.max(0, players[0].hp))}${p2Txt}`;
+        }
+        syncDstroyBadges();
         if (!twoPlayer && aliveM === 0 && (!aiBomber || aiBomber.hp <= 0)) {
           finish(true, 'Spind-Rivale Benni (KI) & alle Monster weggesprengt!');
         } else if (aliveM === 0 && twoPlayer) {
@@ -763,6 +818,7 @@ export function launchDstroyArena(container, options, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      shell.destroy();
     }
 
     window.__PLF_DSTROY_STATE__ = () => ({

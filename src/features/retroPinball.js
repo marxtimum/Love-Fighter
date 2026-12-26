@@ -3,6 +3,7 @@
 // + coiled steel plunger + glowing slingshots (56px flipper clearance + anti-stuck watchdog!)
 // + Space-Cadet blue dot-matrix LED backglass console!
 
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -206,37 +207,57 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     const imgNpc = new Image();
     if (portraits?.[sc.npcPortrait]) imgNpc.src = portraits[sc.npcPortrait];
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:7px 14px; background:#090d16; border-bottom:3px solid ${sc.accent};">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:22px;">🕹️</span>
-          <h2 style="font-size:19px; color:#fef08a; margin:0;">${sc.title}</h2>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <span class="action-tag" id="pb-top-tag">BALL 1 / 3</span>
-          <button id="pb-quit-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ Beenden</button>
-        </div>
+    const hasHostAbort = Boolean(container.closest('.modal-card')?.querySelector('.minigame-abort-bar'));
+    const getBadges = () => [
+      { icon: '🎱', label: `BALL ${ballNum} / 3`, tone: 'amber' },
+      { icon: '🏆', label: `${score.toLocaleString('de-DE')} / ${targetScore.toLocaleString('de-DE')}`, tone: score >= targetScore ? 'emerald' : 'ocean' },
+      { icon: '⚡', label: `${multiplier}× MULT`, tone: 'dark' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: sc.title,
+      subtitle: `${sc.subtitle} · Ziel: ${targetScore.toLocaleString('de-DE')} PTS`,
+      portraitUrl: portraits?.[sc.npcPortrait] || '',
+      badges: getBadges(),
+      controlsHint: 'LEERTASTE / ↓ halten & loslassen: Plunger · A / ← & D / →: Flipperfinger · W / ↑: Nudge',
+      accent: sc.accent,
+      hasHostAbort,
+      onAbort: () => completeOnce({ won: score >= targetScore, score, maxCombo, jackpotsHit }),
+    });
+
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'pb-quit-btn';
+
+    shell.stageEl.style.cssText = 'padding:8px; background:#020617; display:flex; flex-direction:column; align-items:center; gap:6px;';
+    shell.stageEl.innerHTML = `
+      <span id="pb-top-tag" style="display:none;">BALL 1 / 3</span>
+      <div id="pb-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="pb-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; aspect-ratio:${CW} / ${CH}; border:3px solid #475569; border-radius:10px;"></canvas>
       </div>
-      <div class="modal-body" style="padding:8px; background:#020617; align-items:center; gap:6px;">
-        <div id="pb-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="pb-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; aspect-ratio:${CW} / ${CH}; border:3px solid #475569; border-radius:10px;"></canvas>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          <button id="pb-btn-l" class="btn" style="padding:5px 14px; font-size:12.5px;">◀ Links [A / ←]</button>
-          <button id="pb-btn-launch" class="btn btn-amber" style="padding:5px 16px; font-size:12.5px;">🚀 Plunger halten [SPACE]</button>
-          <button id="pb-btn-nudge" class="btn" style="padding:5px 12px; font-size:12.5px;">💥 Nudge [W]</button>
-          <button id="pb-btn-r" class="btn" style="padding:5px 14px; font-size:12.5px;">Rechts [D / →] ▶</button>
-        </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+        <button id="pb-btn-l" class="btn" style="padding:5px 14px; font-size:12.5px;">◀ Links [A / ←]</button>
+        <button id="pb-btn-launch" class="btn btn-amber" style="padding:5px 16px; font-size:12.5px;">🚀 Plunger halten [SPACE]</button>
+        <button id="pb-btn-nudge" class="btn" style="padding:5px 12px; font-size:12.5px;">💥 Nudge [W]</button>
+        <button id="pb-btn-r" class="btn" style="padding:5px 14px; font-size:12.5px;">Rechts [D / →] ▶</button>
       </div>
     `;
 
-    const stageEl = container.querySelector('#pb-stage');
-    const canvas = container.querySelector('#pb-canvas');
+    const stageEl = shell.stageEl.querySelector('#pb-stage');
+    const canvas = shell.stageEl.querySelector('#pb-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(CW * dpr);
     canvas.height = Math.round(CH * dpr);
-    const elTopTag = container.querySelector('#pb-top-tag');
+    const elTopTag = shell.stageEl.querySelector('#pb-top-tag');
+    let lastBadgeKey = '';
+    const syncPinballBadges = () => {
+      const key = `${ballNum}:${score}:${multiplier}`;
+      if (key !== lastBadgeKey) {
+        lastBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
     let exitDispatched = false;
     let finishPayload = null;
     let cleanedUp = false;
@@ -1089,6 +1110,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       const dt = Math.min(0.035, (now - lastT) / 1000);
       lastT = now;
       if (!finished && !readyOverlay?.isWaiting()) updatePhysics(dt);
+      syncPinballBadges();
       render(now);
       rafId = requestAnimationFrame(loop);
     }
@@ -1111,6 +1133,12 @@ export function launchRetroPinball(container, options, deps, onFinish) {
           e.stopPropagation();
           completeOnce();
         }
+        return;
+      }
+      if (k === 'escape' && !hasHostAbort) {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce({ won: score >= targetScore, score, maxCombo, jackpotsHit });
         return;
       }
       if (readyOverlay?.isWaiting()) return;
@@ -1141,9 +1169,6 @@ export function launchRetroPinball(container, options, deps, onFinish) {
     bindHold('#pb-btn-r', () => (rightHeld = true), () => (rightHeld = false));
     bindHold('#pb-btn-launch', () => (plungerHeld = true), () => { if (plungerHeld) { plungerHeld = false; launchPlunger(); } });
     container.querySelector('#pb-btn-nudge')?.addEventListener('click', doNudge);
-    container.querySelector('#pb-quit-btn')?.addEventListener('click', () => {
-      completeOnce({ won: score >= targetScore, score, maxCombo, jackpotsHit });
-    });
 
     rafId = requestAnimationFrame(loop);
 
@@ -1156,6 +1181,7 @@ export function launchRetroPinball(container, options, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      shell.destroy();
     }
     window.__PLF_PINBALL_STATE__ = () => ({
       score,

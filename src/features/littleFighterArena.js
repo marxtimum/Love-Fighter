@@ -4,6 +4,7 @@
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
 import { POKEMON_CATALOG, drawPokemonSprite } from '../core/pokemonSystem.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -145,46 +146,86 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       !twoPlayer
     );
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:9px 14px;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:26px;">${isOktoberfest ? '🍺' : isStreet ? '⚓' : '🥊'}</span>
-          <div>
-            <h2 style="font-size:18px; color:#fbbf24; margin:0;">${isOktoberfest ? 'WIESN-KEILEREI: BESCHÜTZE DEINEN SCHATZ VORM FESTZELT-STÄNKERER!' : isStreet ? 'HAFEN-HINTERHOF: ZEIG DEN STRASSEN-STÄNKERERN WO DER HAMMER HÄNGT!' : 'SCHÜTZE DEINEN SCHATZ VOR DEM ROIDRAGE-PUMPER!'}</h2>
-            <span id="lf-kb-sub" style="font-size:12px; color:var(--text-secondary);"></span>
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <button id="lf-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="lf-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
-          <span class="action-tag" id="lf-timer">⏱️ 60s</span>
-          ${hasHostAbort ? '' : `<button type="button" id="lf-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
+    const getBadges = () => [
+      { icon: '🥊', label: `P1: ${Math.max(0, Math.round(p1.hp))} HP`, tone: 'emerald' },
+      { icon: '💗', label: `${twoPlayer ? 'P2' : 'KI'}: ${Math.max(0, Math.round(p2.hp))} HP`, tone: 'coral' },
+      { icon: '⏱️', label: `${Math.max(0, Math.ceil(roundTimer))}s`, tone: roundTimer <= 10 ? 'coral' : 'amber' },
+    ];
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: arenaTitle,
+      subtitle: twoPlayer ? '2.5D Belt-Action Arena · 2P Couch-Duell' : `2.5D Belt-Action Arena · vs. ${aiEnemyName}`,
+      badges: getBadges(),
+      controlsHint: 'Bewegen + Kombo / Sprung / Block / Spezial · [M] 1P/2P · [E] Pokémon-Assist',
+      accent: '#f59e0b',
+      hasHostAbort,
+      onAbort: () => completeOnce(),
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'lf-abort-btn';
+
+    const keysBtn = document.createElement('button');
+    keysBtn.type = 'button';
+    keysBtn.id = 'lf-keys-btn';
+    keysBtn.className = 'btn';
+    keysBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    keysBtn.textContent = '⌨️ Steuerung';
+
+    const elMode = document.createElement('button');
+    elMode.type = 'button';
+    elMode.id = 'lf-mode-btn';
+    elMode.className = 'btn';
+    elMode.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    elMode.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+
+    if (headerRight) {
+      if (abortBtn) {
+        headerRight.insertBefore(keysBtn, abortBtn);
+        headerRight.insertBefore(elMode, abortBtn);
+      } else {
+        headerRight.appendChild(keysBtn);
+        headerRight.appendChild(elMode);
+      }
+    }
+
+    const hintDom = shell.bodyEl.querySelector('.comic-shell-hint');
+    if (hintDom) hintDom.id = 'lf-kb-sub';
+
+    shell.stageEl.style.cssText = 'padding:10px 14px; gap:8px; display:flex; flex-direction:column; align-items:center; background:#090d16;';
+    shell.stageEl.innerHTML = `
+      <span id="lf-timer" style="display:none;">⏱️ 60s</span>
+      <div id="lf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border-radius:10px;"></canvas>
       </div>
-      <div class="modal-body" style="padding:10px 14px; gap:8px;">
-        <div id="lf-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="lf-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH};"></canvas>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center;">
-          <button class="btn" id="lf-btn-atk" style="padding:6px 11px; font-size:12.5px;">🥊 Kombo</button>
-          <button class="btn" id="lf-btn-jmp" style="padding:6px 11px; font-size:12.5px;">🦘 Sprung</button>
-          <button class="btn" id="lf-btn-blk" style="padding:6px 11px; font-size:12.5px;">🛡️ Block</button>
-          <button class="btn btn-amber" id="lf-btn-spc" style="padding:6px 11px; font-size:12.5px;">🔥 Feuerball (35 MP)</button>
-          ${activePokeIds.length > 0 ? `<button class="btn btn-emerald" id="lf-btn-poke" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
-        </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center;">
+        <button class="btn" id="lf-btn-atk" style="padding:6px 11px; font-size:12.5px;">🥊 Kombo</button>
+        <button class="btn" id="lf-btn-jmp" style="padding:6px 11px; font-size:12.5px;">🦘 Sprung</button>
+        <button class="btn" id="lf-btn-blk" style="padding:6px 11px; font-size:12.5px;">🛡️ Block</button>
+        <button class="btn btn-amber" id="lf-btn-spc" style="padding:6px 11px; font-size:12.5px;">🔥 Feuerball (35 MP)</button>
+        ${activePokeIds.length > 0 ? `<button class="btn btn-emerald" id="lf-btn-poke" style="padding:6px 11px; font-size:12.5px; font-weight:800;">⚡ Pokémon-Assist [E] (${pokeUses}/2)</button>` : ''}
       </div>
     `;
 
-    const stageEl = container.querySelector('#lf-stage');
-    const canvas = container.querySelector('#lf-canvas');
+    const stageEl = shell.stageEl.querySelector('#lf-stage');
+    const canvas = shell.stageEl.querySelector('#lf-canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     canvas.width = Math.round(CW * dpr);
     canvas.height = Math.round(CH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const elTimer = container.querySelector('#lf-timer');
-    const elMode = container.querySelector('#lf-mode-btn');
+    const elTimer = shell.stageEl.querySelector('#lf-timer');
+    let lastLfBadgeKey = '';
+    const syncLfBadges = () => {
+      const key = `${Math.max(0, Math.round(p1.hp))}:${Math.max(0, Math.round(p2.hp))}:${Math.max(0, Math.ceil(roundTimer))}:${twoPlayer ? 1 : 0}`;
+      if (key !== lastLfBadgeKey) {
+        lastLfBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
 
     readyOverlay = mountReadyOverlay(stageEl, {
       title: isOktoberfest ? 'Wiesn-Keilerei' : isStreet ? 'Hafen-Hinterhof 2.5D' : 'McFit Arena 2.5D',
@@ -489,16 +530,16 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
-    container.querySelector('#lf-keys-btn')?.addEventListener('click', () => {
+    keysBtn.addEventListener('click', () => {
       keys.clear();
       openKeybindingsModal('little_fighter', syncLfLabels);
     });
-    container.querySelector('#lf-abort-btn')?.addEventListener('click', () => completeOnce());
-    elMode?.addEventListener('click', () => {
+    elMode.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
       p2.isAi = !twoPlayer;
       p2.name = twoPlayer ? (options?.p2Name || 'Mausi (Anni)') : aiEnemyName;
       elMode.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+      syncLfBadges();
     });
     elBtnAtk?.addEventListener('click', () => doAttack(p1));
     elBtnJmp?.addEventListener('click', () => doJump(p1));
@@ -1095,7 +1136,8 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
             roundTimer = 0;
             finishMatch(p1.hp >= p2.hp);
           }
-          elTimer.textContent = `⏱️ ${Math.ceil(roundTimer)}s`;
+          if (elTimer) elTimer.textContent = `⏱️ ${Math.ceil(roundTimer)}s`;
+          syncLfBadges();
           itemTimer -= dt;
           if (itemTimer <= 0) {
             itemTimer = 6.5;
@@ -1733,6 +1775,7 @@ export function launchLittleFighterArena(container, options, deps, onFinish) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      shell.destroy();
     }
 
     window.__PLF_LF_STATE__ = () => ({

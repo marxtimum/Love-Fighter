@@ -1,17 +1,18 @@
-// Project Love Fighter v3.2.0 — Golden-Afternoon Atmosphere, Sky Dome, Clouds & Shadow Rig
-// Aesthetic: GTA San Andreas × crisp Neo-Retro Pop-Art cel-shading
+// Project Love Fighter v3.3.0 — Palworld Stylized Daylight Atmosphere, Sky Dome, Rolling Hills & Bavarian Alps Horizon
+// Aesthetic: Palworld / Breath of the Wild — luminous sky, airy lavender-blue shadow fill,
+// warm golden sunlight, fluffy cumulus clouds, and continuous green meadow hills + distant Alps
+// around North/West/East (eliminating abrupt ocean behind Munich & Heidelberg!).
 
 import * as THREE from 'three';
 
 const WORLD_W = 380;
 const WORLD_H = 240;
-const SHADOW_HALF_EXTENT = 55;
+const SHADOW_HALF_EXTENT = 58;
 const SHADOW_MAP_SIZE = 1024;
-const SUN_DISTANCE = 135;
+const SUN_DISTANCE = 140;
 
-// Warm golden-afternoon sun direction (matching sky disc & directional shadow light)
-const SUN_DIR = new THREE.Vector3(0.58, 0.44, 0.42).normalize();
-const RIM_DIR = new THREE.Vector3(-0.72, 0.34, -0.58).normalize();
+const SUN_DIR = new THREE.Vector3(0.54, 0.56, 0.42).normalize();
+const RIM_DIR = new THREE.Vector3(-0.70, 0.38, -0.58).normalize();
 
 function createSkyDomeMaterial(sunDir) {
   return new THREE.ShaderMaterial({
@@ -20,12 +21,13 @@ function createSkyDomeMaterial(sunDir) {
     fog: false,
     uniforms: {
       uSunDir: { value: sunDir.clone().normalize() },
-      uHorizonColor: { value: new THREE.Color('#fde8c0') },
-      uMidSkyColor: { value: new THREE.Color('#87cef2') },
-      uZenithColor: { value: new THREE.Color('#3b82d4') },
-      uSunCoreColor: { value: new THREE.Color('#fff9dc') },
-      uSunGlowColor: { value: new THREE.Color('#ffd082') },
-      uBelowColor: { value: new THREE.Color('#ebd5b0') },
+      uHorizonColor: { value: new THREE.Color('#eef8ff') },
+      uWarmHorizonColor: { value: new THREE.Color('#fff0d2') },
+      uMidSkyColor: { value: new THREE.Color('#6dc4f7') },
+      uZenithColor: { value: new THREE.Color('#2774d4') },
+      uSunCoreColor: { value: new THREE.Color('#fffdf0') },
+      uSunGlowColor: { value: new THREE.Color('#ffe09e') },
+      uBelowColor: { value: new THREE.Color('#cde7f8') },
       uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -39,6 +41,7 @@ function createSkyDomeMaterial(sunDir) {
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
       uniform vec3 uHorizonColor;
+      uniform vec3 uWarmHorizonColor;
       uniform vec3 uMidSkyColor;
       uniform vec3 uZenithColor;
       uniform vec3 uSunCoreColor;
@@ -51,34 +54,26 @@ function createSkyDomeMaterial(sunDir) {
       void main() {
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, -1.0, 1.0);
+        float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+        vec3 horCol = mix(uHorizonColor, uWarmHorizonColor, pow(sunDot, 2.0) * 0.72);
 
-        // Smooth golden-afternoon gradient: warm cream-gold horizon -> soft cyan -> crisp azure zenith
         vec3 sky;
         if (h < 0.0) {
-          float belowT = smoothstep(0.0, -0.28, h);
-          sky = mix(uHorizonColor, uBelowColor, belowT);
+          sky = mix(horCol, uBelowColor, smoothstep(0.0, -0.25, h));
         } else {
-          float tMid = smoothstep(0.0, 0.24, h);
-          float tTop = smoothstep(0.22, 0.88, h);
-          sky = mix(uHorizonColor, uMidSkyColor, tMid);
+          float tMid = smoothstep(0.0, 0.22, h);
+          float tTop = smoothstep(0.18, 0.85, h);
+          sky = mix(horCol, uMidSkyColor, tMid);
           sky = mix(sky, uZenithColor, tTop);
         }
 
-        // Subtle warm golden atmospheric scattering near the sun azimuth along horizon
-        float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        float horizonMask = 1.0 - smoothstep(-0.06, 0.42, h);
-        float warmScatter = pow(sunDot, 3.0) * horizonMask * 0.45;
-        sky = mix(sky, uSunGlowColor, clamp(warmScatter, 0.0, 0.55));
+        float horizonMask = 1.0 - smoothstep(-0.04, 0.36, h);
+        sky = mix(sky, uSunGlowColor, clamp(pow(sunDot, 3.2) * horizonMask * 0.38, 0.0, 0.45));
 
-        // Soft Mie glow halo + crisp glowing afternoon sun disc
-        float glow = pow(sunDot, 16.0) * 0.52 + pow(sunDot, 64.0) * 0.45;
-        float disc = smoothstep(0.9965, 0.9984, sunDot);
+        float glow = pow(sunDot, 18.0) * 0.45 + pow(sunDot, 72.0) * 0.42;
+        float disc = smoothstep(0.9968, 0.9986, sunDot);
         sky += uSunGlowColor * glow;
         sky = mix(sky, uSunCoreColor, clamp(disc, 0.0, 1.0));
-
-        // Gentle subtle horizon mist shimmer
-        float pulse = 0.015 * sin(uTime * 0.35 + dir.x * 3.0);
-        sky += uHorizonColor * max(0.0, horizonMask - 0.5) * pulse;
 
         gl_FragColor = vec4(sky, 1.0);
       }
@@ -101,9 +96,9 @@ function createCloudClusterMaterial() {
     transparent: false,
     uniforms: {
       uSunDir: { value: SUN_DIR.clone() },
-      uLitColor: { value: new THREE.Color('#fffdf7') },
-      uMidColor: { value: new THREE.Color('#f7efe2') },
-      uShadowColor: { value: new THREE.Color('#cddbf0') },
+      uLitColor: { value: new THREE.Color('#ffffff') },
+      uMidColor: { value: new THREE.Color('#f4f7fc') },
+      uShadowColor: { value: new THREE.Color('#c8dcf4') },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormalW;
@@ -123,27 +118,24 @@ function createCloudClusterMaterial() {
         vec3 n = normalize(vNormalW);
         float ndl = dot(n, normalize(uSunDir)) * 0.5 + 0.5;
         float up = n.y * 0.5 + 0.5;
-        float shade = mix(ndl, up, 0.45);
-
-        // Soft 3-band stylized Pop-Art cloud cel shading
-        vec3 col = mix(uShadowColor, uMidColor, smoothstep(0.28, 0.42, shade));
-        col = mix(col, uLitColor, smoothstep(0.56, 0.68, shade));
+        float shade = mix(ndl, up, 0.48);
+        vec3 col = mix(uShadowColor, uMidColor, smoothstep(0.26, 0.44, shade));
+        col = mix(col, uLitColor, smoothstep(0.54, 0.70, shade));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
 }
 
-function buildFluffyClouds(count = 24) {
+function buildFluffyClouds(count = 26) {
   const cloudsGroup = new THREE.Group();
-  cloudsGroup.name = 'GoldenAfternoonClouds';
+  cloudsGroup.name = 'PalworldFluffyClouds';
 
-  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
-  // Gently flatten bottom silhouette for classic stylized cumulus clouds
+  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
   const posAttr = puffGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const y = posAttr.getY(i);
-    if (y < 0) posAttr.setY(i, y * 0.56);
+    if (y < 0) posAttr.setY(i, y * 0.52);
   }
   puffGeo.computeVertexNormals();
 
@@ -153,28 +145,26 @@ function buildFluffyClouds(count = 24) {
   for (let i = 0; i < count; i++) {
     const s = `cloud_${i}`;
     const cluster = new THREE.Group();
-    const x = -110 + hash01(`${s}_x`) * (WORLD_W + 220);
-    const y = 78 + hash01(`${s}_y`) * 20;
-    const z = -90 + hash01(`${s}_z`) * (WORLD_H + 180);
-    const scale = 0.85 + hash01(`${s}_sc`) * 0.95;
-    const speed = 1.4 + hash01(`${s}_sp`) * 1.9;
+    const x = -140 + hash01(`${s}_x`) * (WORLD_W + 280);
+    const y = 82 + hash01(`${s}_y`) * 24;
+    const z = -120 + hash01(`${s}_z`) * (WORLD_H + 220);
+    const scale = 0.9 + hash01(`${s}_sc`) * 1.05;
+    const speed = 1.2 + hash01(`${s}_sp`) * 1.6;
 
     const puffCount = 5 + Math.floor(hash01(`${s}_pc`) * 4);
     for (let p = 0; p < puffCount; p++) {
       const ps = `${s}_p_${p}`;
-      const px = (p - (puffCount - 1) * 0.5) * (4.1 + hash01(`${ps}_dx`) * 1.8);
-      const py = Math.sin((p / Math.max(1, puffCount - 1)) * Math.PI) * 2.2 + (hash01(`${ps}_dy`) - 0.35) * 1.4;
-      const pz = (hash01(`${ps}_dz`) - 0.5) * 4.4;
-      const rx = 4.2 + hash01(`${ps}_rx`) * 3.4;
-      const ry = 2.6 + hash01(`${ps}_ry`) * 2.2;
-      const rz = 3.6 + hash01(`${ps}_rz`) * 2.8;
+      const px = (p - (puffCount - 1) * 0.5) * (4.2 + hash01(`${ps}_dx`) * 1.8);
+      const py = Math.sin((p / Math.max(1, puffCount - 1)) * Math.PI) * 2.4 + (hash01(`${ps}_dy`) - 0.35) * 1.3;
+      const pz = (hash01(`${ps}_dz`) - 0.5) * 4.5;
+      const rx = 4.5 + hash01(`${ps}_rx`) * 3.4;
+      const ry = 2.8 + hash01(`${ps}_ry`) * 2.2;
+      const rz = 3.8 + hash01(`${ps}_rz`) * 2.8;
 
       const puff = new THREE.Mesh(puffGeo, cloudMat);
       puff.position.set(px, py, pz);
       puff.scale.set(rx, ry, rz);
       puff.rotation.y = hash01(`${ps}_rot`) * Math.PI * 2;
-      puff.castShadow = false;
-      puff.receiveShadow = false;
       cluster.add(puff);
     }
 
@@ -188,46 +178,146 @@ function buildFluffyClouds(count = 24) {
 }
 
 /**
- * Sets up the sunny GTA-San-Andreas golden-afternoon sky dome, drifting cel-shaded clouds,
- * camera-following texel-snapped sun shadow rig, hemisphere fill, golden rim light, and fog.
+ * Builds lush Palworld meadow outskirts, rolling hills, and distant snow-tipped Alps around North, West, and East
+ * so Munich, Sendling, Heidelberg, and Bayerischer Wald blend seamlessly into green countryside instead of abrupt water!
+ * South (z >= 158) remains open for the Algarve ocean coast.
  */
+function buildPalworldHorizonHills() {
+  const horizonGroup = new THREE.Group();
+  horizonGroup.name = 'PalworldHorizonHillsAndAlps';
+
+  const disposables = [];
+  const meadowMat = new THREE.MeshLambertMaterial({ color: 0x6cbd4e });
+  const hillNearMat = new THREE.MeshLambertMaterial({ color: 0x5dae46 });
+  const hillFarMat = new THREE.MeshLambertMaterial({ color: 0x629e68 });
+  const alpRockMat = new THREE.MeshLambertMaterial({ color: 0x7a93ad });
+  const alpSnowMat = new THREE.MeshLambertMaterial({ color: 0xf4f9ff });
+  disposables.push(meadowMat, hillNearMat, hillFarMat, alpRockMat, alpSnowMat);
+
+  // 1. Outskirt green meadow aprons covering the water plane outside N / W / E land borders (above WATER_Y = -0.26)
+  const addApron = (w, d, cx, cz) => {
+    const g = new THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    disposables.push(g);
+    const m = new THREE.Mesh(g, meadowMat);
+    m.position.set(cx, -0.06, cz);
+    m.receiveShadow = true;
+    horizonGroup.add(m);
+  };
+  // North countryside apron (extends 260m north of y=0)
+  addApron(WORLD_W + 560, 260, WORLD_W * 0.5, -130);
+  // West countryside apron (Heidelberg / Helmut hills, z from -10 to 156)
+  addApron(280, 170, -140, 83);
+  // East Bayerischer Wald apron (z from -10 to 148)
+  addApron(280, 162, WORLD_W + 140, 79);
+
+  // 2. Smooth rolling Palworld green hills (squashed spheres) along N, W, and E perimeters
+  const hillGeo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  disposables.push(hillGeo);
+
+  const placeHill = (x, z, rx, ry, rz, mat) => {
+    const h = new THREE.Mesh(hillGeo, mat);
+    h.position.set(x, -0.4, z);
+    h.scale.set(rx, ry, rz);
+    horizonGroup.add(h);
+  };
+
+  // North rolling hills
+  for (let i = 0; i < 18; i++) {
+    const s = `nh_${i}`;
+    const x = -110 + (i / 17) * (WORLD_W + 220) + (hash01(`${s}_x`) - 0.5) * 18;
+    const z = -34 - hash01(`${s}_z`) * 42;
+    placeHill(x, z, 28 + hash01(`${s}_rx`) * 24, 9 + hash01(`${s}_ry`) * 11, 22 + hash01(`${s}_rz`) * 18, i % 2 === 0 ? hillNearMat : hillFarMat);
+  }
+  // West Heidelberg & Alpine foothill mounds (z = -20 .. 148)
+  for (let i = 0; i < 10; i++) {
+    const s = `wh_${i}`;
+    const z = -15 + (i / 9) * 155;
+    const x = -32 - hash01(`${s}_x`) * 38;
+    placeHill(x, z, 24 + hash01(`${s}_rx`) * 20, 10 + hash01(`${s}_ry`) * 13, 24 + hash01(`${s}_rz`) * 18, hillNearMat);
+  }
+  // East Bayerischer Wald wooded ridges (z = -20 .. 140)
+  for (let i = 0; i < 10; i++) {
+    const s = `eh_${i}`;
+    const z = -15 + (i / 9) * 148;
+    const x = WORLD_W + 34 + hash01(`${s}_x`) * 38;
+    placeHill(x, z, 24 + hash01(`${s}_rx`) * 22, 11 + hash01(`${s}_ry`) * 14, 24 + hash01(`${s}_rz`) * 18, hillFarMat);
+  }
+
+  // 3. Distant Majestic Snow-Tipped Bavarian Alps Panorama along far North/Northwest/Northeast horizon
+  const peakGeo = new THREE.ConeGeometry(1, 1, 7);
+  const capGeo = new THREE.ConeGeometry(0.44, 0.42, 7);
+  disposables.push(peakGeo, capGeo);
+
+  for (let i = 0; i < 16; i++) {
+    const s = `alp_${i}`;
+    const x = -170 + (i / 15) * (WORLD_W + 340) + (hash01(`${s}_jx`) - 0.5) * 22;
+    const z = -125 - hash01(`${s}_jz`) * 55;
+    const rad = 34 + hash01(`${s}_r`) * 26;
+    const h = 42 + hash01(`${s}_h`) * 36;
+
+    const peak = new THREE.Group();
+    const base = new THREE.Mesh(peakGeo, alpRockMat);
+    base.scale.set(rad, h, rad * 0.82);
+    base.position.y = h * 0.5 - 1;
+    const snow = new THREE.Mesh(capGeo, alpSnowMat);
+    snow.scale.set(rad * 1.02, h * 1.02, rad * 0.84);
+    snow.position.y = h * 0.79 - 1;
+    peak.add(base, snow);
+    peak.position.set(x, 0, z);
+    peak.rotation.y = hash01(`${s}_ry`) * Math.PI;
+    horizonGroup.add(peak);
+  }
+
+  return {
+    horizonGroup,
+    dispose() {
+      for (const d of disposables) d.dispose?.();
+    },
+  };
+}
+
 export function buildAtmosphere3D(scene, renderer) {
   if (renderer?.shadowMap) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
   }
 
-  // Atmospheric backdrop & distant golden-blue haze
-  scene.background = new THREE.Color(0x9ed3f5);
-  scene.fog = new THREE.Fog(0xdbeefe, 125, 340);
+  // Airy Palworld daylight horizon haze
+  scene.background = new THREE.Color(0x8fd2fa);
+  scene.fog = new THREE.Fog(0xdcf0ff, 145, 390);
 
   // 1. Sky Dome
-  const skyGeo = new THREE.SphereGeometry(480, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(520, 32, 20);
   const skyMat = createSkyDomeMaterial(SUN_DIR);
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  skyDome.name = 'GoldenAfternoonSkyDome';
+  skyDome.name = 'PalworldSkyDome';
   skyDome.position.set(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   skyDome.frustumCulled = false;
   skyDome.renderOrder = -10;
   scene.add(skyDome);
 
-  // 2. Fluffy stylized cel-shaded clouds
-  const { cloudsGroup, cloudItems, puffGeo, cloudMat } = buildFluffyClouds(24);
+  // 2. Fluffy Clouds
+  const { cloudsGroup, cloudItems, puffGeo, cloudMat } = buildFluffyClouds(26);
   scene.add(cloudsGroup);
 
-  // 3. Camera-following warm directional sun light with texel-snapped shadows
-  const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
-  sunLight.name = 'AfternoonSunLight';
+  // 3. Rolling Palworld Hills & Bavarian Alps Horizon Ring
+  const horizon = buildPalworldHorizonHills();
+  scene.add(horizon.horizonGroup);
+
+  // 4. Warm Daylight Sun with texel-snapped soft shadows
+  const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.92);
+  sunLight.name = 'PalworldSunLight';
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 280;
+  sunLight.shadow.camera.far = 290;
   sunLight.shadow.camera.left = -SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.right = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.top = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.bottom = -SHADOW_HALF_EXTENT;
-  sunLight.shadow.bias = -0.00055;
-  sunLight.shadow.normalBias = 0.045;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.04;
 
   const initTarget = new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   sunLight.target.position.copy(initTarget);
@@ -235,26 +325,25 @@ export function buildAtmosphere3D(scene, renderer) {
   scene.add(sunLight.target);
   scene.add(sunLight);
 
-  // 4. Warm sky / cool harbor-blue ground hemisphere bounce fill
-  const hemiLight = new THREE.HemisphereLight(0xfef9e7, 0x3b6078, 1.25);
-  hemiLight.name = 'AfternoonHemiLight';
+  // 5. Airy Sky-Blue / Meadow-Green Palworld Hemisphere Fill (eliminates harsh black shadows!)
+  const hemiLight = new THREE.HemisphereLight(0xdaf0ff, 0xbdb6a8, 1.42);
+  hemiLight.name = 'PalworldHemiLight';
   scene.add(hemiLight);
 
-  // 5. Subtle warm golden backlight rim light
-  const rimLight = new THREE.DirectionalLight(0xffb36b, 0.42);
-  rimLight.name = 'GoldenRimLight';
-  rimLight.position.copy(initTarget).addScaledVector(RIM_DIR, 120);
+  // 6. Sunlit Rim Backlight for Palworld silhouette pop
+  const rimLight = new THREE.DirectionalLight(0xffe0a3, 0.56);
+  rimLight.name = 'PalworldRimLight';
+  rimLight.position.copy(initTarget).addScaledVector(RIM_DIR, 125);
   rimLight.castShadow = false;
   scene.add(rimLight);
 
-  // Precomputed orthonormal shadow camera basis for shimmer-free texel snapping
   const _lightFwd = SUN_DIR.clone().negate().normalize();
   const _lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), _lightFwd).normalize();
   const _lightUp = new THREE.Vector3().crossVectors(_lightFwd, _lightRight).normalize();
   const _snappedTarget = new THREE.Vector3();
   const texelWorldSize = (SHADOW_HALF_EXTENT * 2) / SHADOW_MAP_SIZE;
-  const minCloudX = -130;
-  const cloudSpanX = WORLD_W + 260;
+  const minCloudX = -150;
+  const cloudSpanX = WORLD_W + 300;
 
   function update(tSec = 0, camTarget = null) {
     skyMat.uniforms.uTime.value = tSec;
@@ -262,15 +351,9 @@ export function buildAtmosphere3D(scene, renderer) {
     if (camTarget) {
       const tx = Number.isFinite(camTarget.x) ? camTarget.x : WORLD_W * 0.5;
       const tz = Number.isFinite(camTarget.z) ? camTarget.z : WORLD_H * 0.5;
-
-      // Keep sky dome centered on viewer target so horizon stays infinitely distant
       skyDome.position.set(tx, 0, tz);
 
-      // Snap shadow camera center to exact texel grid in light-space to eliminate shadow shimmer
-      const rawCenterX = tx;
-      const rawCenterZ = tz;
-      _snappedTarget.set(rawCenterX, 0, rawCenterZ);
-
+      _snappedTarget.set(tx, 0, tz);
       const u = _snappedTarget.dot(_lightRight);
       const v = _snappedTarget.dot(_lightUp);
       const w = _snappedTarget.dot(_lightFwd);
@@ -289,7 +372,6 @@ export function buildAtmosphere3D(scene, renderer) {
       sunLight.position.copy(_snappedTarget).addScaledVector(SUN_DIR, SUN_DISTANCE);
     }
 
-    // Gently drift clouds across the golden sky
     for (let i = 0; i < cloudItems.length; i++) {
       const c = cloudItems[i];
       let nextX = c.baseX + tSec * c.speed;
@@ -301,6 +383,7 @@ export function buildAtmosphere3D(scene, renderer) {
   function dispose() {
     scene.remove(skyDome);
     scene.remove(cloudsGroup);
+    scene.remove(horizon.horizonGroup);
     scene.remove(sunLight);
     scene.remove(sunLight.target);
     scene.remove(hemiLight);
@@ -310,6 +393,7 @@ export function buildAtmosphere3D(scene, renderer) {
     skyMat.dispose();
     puffGeo.dispose();
     cloudMat.dispose();
+    horizon.dispose();
     sunLight.dispose?.();
     hemiLight.dispose?.();
     rimLight.dispose?.();
@@ -321,6 +405,7 @@ export function buildAtmosphere3D(scene, renderer) {
     hemiLight,
     rimLight,
     cloudsGroup,
+    horizonGroup: horizon.horizonGroup,
     update,
     dispose,
   };

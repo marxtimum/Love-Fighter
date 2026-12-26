@@ -111,10 +111,18 @@ function buildShorelineDataTexture(grid) {
 // Custom GLSL Water Shader (Neo-Retro Pop-Art × GTA San Andreas Sunny Afternoon)
 // -----------------------------------------------------------------------------
 const WATER_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
   varying vec3 vWorldPos;
+  varying float vWaveHeight;
 
   void main() {
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    float w1 = sin(worldPos.x * 0.24 + uTime * 1.55) * cos(worldPos.z * 0.21 - uTime * 1.25);
+    float w2 = sin((worldPos.x * 0.42 - worldPos.z * 0.36) + uTime * 2.15) * 0.5;
+    float wave = (w1 + w2) * 0.055;
+    // Keep waves below land y=0 and Horizon Apron y=-0.06 so ocean never pokes through land!
+    worldPos.y += wave;
+    vWaveHeight = wave;
     vWorldPos = worldPos.xyz;
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
@@ -350,7 +358,7 @@ export function buildWater3D(grid, gradientMap = null) {
   // 2) Continuous recessed water basin extending ±320 units beyond map borders
   const planeW = worldW + SKIRT_MARGIN * 2;
   const planeH = worldH + SKIRT_MARGIN * 2;
-  const waterGeo = new THREE.PlaneGeometry(planeW, planeH, 1, 1);
+  const waterGeo = new THREE.PlaneGeometry(planeW, planeH, 128, 96);
   waterGeo.rotateX(-Math.PI / 2);
 
   const waterMat = new THREE.ShaderMaterial({

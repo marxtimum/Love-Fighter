@@ -11,7 +11,6 @@ export const GAME_LABELS = {
   love_worms: '💥 Love Worms 2.5',
   bomberman: '🧨 Pop-Art Bomberman',
   auto_sprint: '🏁 Auto-Sprint (2P)',
-  math_blitz: '📐 Mathe-Blitz (2P)',
 };
 
 export const ACTION_LABELS = {
@@ -30,10 +29,6 @@ export const ACTION_LABELS = {
   bomb: 'Bombe legen',
   remote: 'Fernzünder',
   boost: 'Boost / Drift',
-  opt1: 'Antwort 1',
-  opt2: 'Antwort 2',
-  opt3: 'Antwort 3',
-  opt4: 'Antwort 4',
 };
 
 export const DEFAULT_BINDINGS = {
@@ -64,10 +59,6 @@ export const DEFAULT_BINDINGS = {
   auto_sprint: {
     p1: { up: 'w', down: 's', left: 'a', right: 'd', boost: ' ' },
     p2: { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright', boost: 'enter' },
-  },
-  math_blitz: {
-    p1: { opt1: '1', opt2: '2', opt3: '3', opt4: '4' },
-    p2: { opt1: '7', opt2: '8', opt3: '9', opt4: '0' },
   },
 };
 

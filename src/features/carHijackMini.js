@@ -3,6 +3,7 @@
 // Phase 2: Steering Column Ignition Wires (4-Color Spark Code Sequence)
 // Phase 3: Counter-Rotating Chrome Tachometer (Moving Sweet-Spot + Red Lockout Zone)
 
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -134,58 +135,73 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     ? `🏎️ AUTOHAUS-COUP: ${vehicleDef?.shortName || 'Wagen'}`
     : `🚗 AUTO KNACKEN: ${(vehicleDef?.name || 'WAGEN').toUpperCase()}`;
 
-  container.innerHTML = `
-    <div class="modal-header" style="padding:10px 16px; border-bottom:3px solid #f59e0b;">
-      <div>
-        <h2 style="font-size:21px; color:#fbbf24; margin:0;">${headerTitle}</h2>
-        <span style="font-size:12px; color:#cbd5e1;">${tier.label} · 3 Phasen (${tier.pins} Stifte → ${tier.wires} Kabel → ${tier.pulses}× Zündung)${proBonus ? ` · 🔧 ${hasZoran ? 'Zoran' : 'B.A.'}-Bonus!` : ''}</span>
-      </div>
-      <div style="display:flex; gap:8px; align-items:center;">
-        <span class="action-tag" id="hj-strikes-tag" style="border-color:#ef4444; color:#fca5a5;">🔒 ${strikesLeft}/${maxStrikes}</span>
-        <span class="action-tag" id="hj-timer-tag" style="border-color:#fbbf24; color:#fde047; font-family:var(--font-mono);">⏱️ ${timer.toFixed(1)}s</span>
-      </div>
+  const hasHostAbort = hasHostAbortBar();
+  const getBadges = () => [
+    { icon: phase === 1 ? '🔓' : phase === 2 ? '⚡' : '🔥', label: `Phase ${phase}/3`, tone: 'amber' },
+    { icon: '🔒', label: `${strikesLeft}/${maxStrikes}`, tone: strikesLeft <= 1 ? 'coral' : 'emerald' },
+    { icon: '⏱️', label: `${timer.toFixed(1)}s`, tone: timer <= 5 ? 'coral' : 'dark' },
+  ];
+
+  container.innerHTML = '';
+  const shell = mountComicStageShell(container, {
+    title: headerTitle,
+    subtitle: `${tier.label} · 3 Phasen (${tier.pins} Stifte → ${tier.wires} Kabel → ${tier.pulses}× Zündung)${proBonus ? ` · 🔧 ${hasZoran ? 'Zoran' : 'B.A.'}-Bonus!` : ''}`,
+    badges: getBadges(),
+    controlsHint: 'Phase 1: SPACE/F an Scherlinie · Phase 2: [1–4] Kabel brücken · Phase 3: SPACE/F im grünen Feld',
+    accent: '#f59e0b',
+    hasHostAbort,
+    onAbort: () => {
+      finished = true;
+      completeOnce(makePayload(false, false, '', true));
+    },
+  });
+
+  const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+  if (!hasHostAbort && abortBtn) abortBtn.id = 'hj-cancel-btn';
+
+  shell.stageEl.id = 'hj-modal-body';
+  shell.stageEl.style.cssText = 'position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px; background:#0b1120;';
+  shell.stageEl.innerHTML = `
+    <span id="hj-strikes-tag" style="display:none;">🔒 ${strikesLeft}/${maxStrikes}</span>
+    <span id="hj-timer-tag" style="display:none;">⏱️ ${timer.toFixed(1)}s</span>
+    <div style="display:flex; gap:8px; width:100%; max-width:${CW}px; justify-content:space-between; font-size:12px; font-weight:800;">
+      <span id="hj-p1" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#f59e0b; color:#090d16;">1. 🔓 Türschloss</span>
+      <span id="hj-p2" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">2. ⚡ Zündkabel</span>
+      <span id="hj-p3" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">3. 🔥 Zündung</span>
     </div>
-    <div class="modal-body" id="hj-modal-body" style="position:relative; align-items:center; gap:10px; padding:14px;">
-      <div style="display:flex; gap:8px; width:100%; max-width:${CW}px; justify-content:space-between; font-size:12px; font-weight:800;">
-        <span id="hj-p1" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#f59e0b; color:#090d16;">1. 🔓 Türschloss</span>
-        <span id="hj-p2" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">2. ⚡ Zündkabel</span>
-        <span id="hj-p3" style="flex:1; text-align:center; padding:4px 8px; border-radius:6px; background:#1e293b; color:#94a3b8;">3. 🔥 Zündung</span>
-      </div>
-      <div id="hj-stage" style="position:relative; width:100%; max-width:540px; display:flex; justify-content:center;">
-        <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #090d16; background:#0b1120; cursor:pointer;"></canvas>
-      </div>
-      <div id="hj-status" style="font-size:14px; font-weight:800; color:#fef08a; text-align:center; min-height:20px;">${statusMsg}</div>
-      <div id="hj-controls" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-        <button id="hj-hit-btn" class="btn btn-amber" style="padding:9px 22px; font-size:15px;">🔓 STIFT SETZEN [SPACE / F]</button>
-        <div id="hj-wire-btns" style="display:none; gap:6px;">
-          ${WIRES.map((w) => `<button class="btn hj-wire-btn" data-wire="${w.id}" style="padding:8px 14px; font-size:13.5px; border-color:${w.color}; color:${w.color};">[${w.id}] ${w.name}</button>`).join('')}
-        </div>
-        ${hasHostAbortBar() ? '' : '<button id="hj-cancel-btn" class="btn" style="padding:9px 14px; font-size:13.5px;">✕ Abbruch [ESC]</button>'}
+    <div id="hj-stage" style="position:relative; width:100%; max-width:540px; display:flex; justify-content:center;">
+      <canvas id="hj-canvas" width="${CW}" height="${CH}" style="width:100%; max-width:${CW}px; border-radius:12px; border:3px solid #090d16; background:#0b1120; cursor:pointer;"></canvas>
+    </div>
+    <div id="hj-status" style="font-size:14px; font-weight:800; color:#fef08a; text-align:center; min-height:20px;">${statusMsg}</div>
+    <div id="hj-controls" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+      <button id="hj-hit-btn" class="btn btn-amber" style="padding:9px 22px; font-size:15px;">🔓 STIFT SETZEN [SPACE / F]</button>
+      <div id="hj-wire-btns" style="display:none; gap:6px;">
+        ${WIRES.map((w) => `<button class="btn hj-wire-btn" data-wire="${w.id}" style="padding:8px 14px; font-size:13.5px; border-color:${w.color}; color:${w.color};">[${w.id}] ${w.name}</button>`).join('')}
       </div>
     </div>
   `;
 
-  const elModalBody = container.querySelector('#hj-modal-body');
-  const stageEl = container.querySelector('#hj-stage');
-  const canvas = container.querySelector('#hj-canvas');
+  const elModalBody = shell.stageEl;
+  const stageEl = shell.stageEl.querySelector('#hj-stage');
+  const canvas = shell.stageEl.querySelector('#hj-canvas');
   const ctx = canvas.getContext('2d');
-  const elStrikes = container.querySelector('#hj-strikes-tag');
-  const elTimer = container.querySelector('#hj-timer-tag');
-  const elStatus = container.querySelector('#hj-status');
-  const elHitBtn = container.querySelector('#hj-hit-btn');
-  const elWireBtns = container.querySelector('#hj-wire-btns');
-  const elP1 = container.querySelector('#hj-p1');
-  const elP2 = container.querySelector('#hj-p2');
-  const elP3 = container.querySelector('#hj-p3');
+  const elStrikes = shell.stageEl.querySelector('#hj-strikes-tag');
+  const elTimer = shell.stageEl.querySelector('#hj-timer-tag');
+  const elStatus = shell.stageEl.querySelector('#hj-status');
+  const elHitBtn = shell.stageEl.querySelector('#hj-hit-btn');
+  const elWireBtns = shell.stageEl.querySelector('#hj-wire-btns');
+  const elP1 = shell.stageEl.querySelector('#hj-p1');
+  const elP2 = shell.stageEl.querySelector('#hj-p2');
+  const elP3 = shell.stageEl.querySelector('#hj-p3');
 
+  let lastHijackBadgeKey = '';
   function syncTimerUi() {
-    elTimer.textContent = `⏱️ ${timer.toFixed(1)}s`;
-    if (timer <= 5) {
-      elTimer.style.color = '#ef4444';
-      elTimer.style.borderColor = '#ef4444';
-    } else {
-      elTimer.style.color = '#fde047';
-      elTimer.style.borderColor = '#fbbf24';
+    const tStr = timer.toFixed(1);
+    if (elTimer) elTimer.textContent = `⏱️ ${tStr}s`;
+    const key = `${phase}:${strikesLeft}:${tStr}`;
+    if (key !== lastHijackBadgeKey) {
+      lastHijackBadgeKey = key;
+      shell.setBadges(getBadges());
     }
   }
 
@@ -482,10 +498,6 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     const x = ((e.clientX - rect.left) / rect.width) * CW;
     const idx = Math.floor(((x - 52) / 114));
     if (idx >= 0 && idx < 4) attemptWire(idx + 1);
-  });
-  container.querySelector('#hj-cancel-btn')?.addEventListener('click', () => {
-    finished = true;
-    completeOnce(makePayload(false, false, '', true));
   });
 
   function drawPhase1(now) {
@@ -817,6 +829,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
     if (document.activeElement && container.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
+    shell.destroy();
   }
   return cleanup;
 }

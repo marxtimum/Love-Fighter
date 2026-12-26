@@ -739,46 +739,43 @@ export function buildFoliage3D(layout = {}, grid = [], gradientMap = null) {
     );
     const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
     grassMesh.name = 'GrassTuftsInstanced';
+    grassMesh.frustumCulled = false;
     grassMesh.receiveShadow = true;
     grassMesh.castShadow = false;
 
     const grassPalette = [
-      '#84cc16', // sunlit meadow lime
-      '#99d62e', // bright warm lime
+      '#bef264', // sunlit Palworld chartreuse tip
       '#a3e635', // golden-lit lime
-      '#6fa325', // warm olive
-      '#7da832', // sunny olive
-      '#2eb54f', // lush emerald
-      '#40bd5c', // crisp emerald
-      '#58c86a', // fresh spring green
+      '#d9f99d', // bright meadow highlight
+      '#84cc16', // rich sunlit lime
+      '#4ade80', // vibrant spring green
+      '#22c55e', // crisp emerald contrast
+      '#15803d', // deep shadow-blade contrast
+      '#fde047', // occasional sunny dandelion/buttercup tuft
     ];
-    const dunePalette = ['#8fae4a', '#a3b354', '#7ea14f'];
-    const riverPalette = ['#2eb54f', '#3ec25c', '#58c86a'];
-    const hillPalette = ['#5e9b34', '#6fa325', '#4b8a38'];
+    const dunePalette = ['#bef264', '#a3b354', '#eab308'];
+    const riverPalette = ['#4ade80', '#a3e635', '#16a34a'];
+    const hillPalette = ['#a3e635', '#84cc16', '#22c55e'];
 
     for (let i = 0; i < grassCount; i++) {
       const g = grassItems[i];
-      const sc = g.scale;
+      const sc = (g.scale || 1.0) * 1.58;
       dummy.position.set(g.x, g.y, g.z);
       dummy.rotation.set(0, g.rot, 0);
-      dummy.scale.set(sc, sc * (0.85 + hash01(`gy_${i}`) * 0.42), sc);
+      dummy.scale.set(sc, sc * (0.95 + hash01(`gy_${i}`) * 0.48), sc);
       dummy.updateMatrix();
       grassMesh.setMatrixAt(i, dummy.matrix);
 
-      if (g.color) {
-        color.set(g.color);
-      } else {
-        const pal =
-          g.biome === 'dune'
-            ? dunePalette
-            : g.biome === 'riverbank'
-              ? riverPalette
-              : g.biome === 'hill'
-                ? hillPalette
-                : grassPalette;
-        color.set(pal[Math.floor(hash01(`gcol_${i}`) * pal.length)]);
-        if (g.hueShift) color.offsetHSL(g.hueShift * 0.4, 0, 0);
-      }
+      const pal =
+        g.biome === 'dune'
+          ? dunePalette
+          : g.biome === 'riverbank'
+            ? riverPalette
+            : g.biome === 'hill'
+              ? hillPalette
+              : grassPalette;
+      color.set(pal[Math.floor(hash01(`gcol_${i}`) * pal.length)]);
+      if (g.hueShift) color.offsetHSL(g.hueShift * 0.3, 0, 0);
       grassMesh.setColorAt(i, color);
     }
     grassMesh.instanceMatrix.needsUpdate = true;
@@ -1308,6 +1305,15 @@ export function buildFoliage3D(layout = {}, grid = [], gradientMap = null) {
     group.add(agaveMesh);
     counts.agaves = agaveItems.length;
   }
+
+  // CRITICAL: Three.js defaults InstancedMesh boundingSphere to the tiny origin prototype at (0,0,0),
+  // which culls all 2,116+ grass tufts, bushes, willows & palm fronds whenever (0,0,0) leaves view!
+  group.traverse((obj) => {
+    if (obj.isInstancedMesh) {
+      obj.frustumCulled = false;
+      obj.computeBoundingSphere?.();
+    }
+  });
 
   function update(tSec = 0) {
     for (let i = 0; i < windUniforms.length; i++) {

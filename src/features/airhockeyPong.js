@@ -1,6 +1,7 @@
 // Project Love Fighter v1.4 – MS-DOS Pong Retro CRT Airhockey (Isle of Summer / Festival)
 
 import { getGameBindings, normalizeKey, formatKeyLabel, openKeybindingsModal, isRebindingOpen } from './keybindings.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
@@ -56,35 +57,84 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     const p2 = { x: CW - 26 - padW, y: CH / 2 - padH / 2, score: 0 };
     const puck = { x: CW / 2, y: CH / 2, vx: 455, vy: 190, r: 10 };
 
-    container.innerHTML = `
-      <div class="modal-header" style="padding:8px 14px; background:#020617; border-bottom:3px solid #22c55e;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:24px;">💿</span>
-          <div>
-            <h2 style="font-size:17px; color:#4ade80; margin:0; font-family:'JetBrains Mono', monospace;">BASS-SCHEIBEN-DUELL · BEST OF 3 RUNDEN!</h2>
-            <span id="ah-kb-hint" style="font-size:12px; color:#86efac;"></span>
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <button id="ah-keys-btn" class="btn" style="padding:4px 10px; font-size:12px;">⌨️ Steuerung</button>
-          <button id="ah-mode-btn" class="btn" style="padding:4px 10px; font-size:12px;">👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}</button>
-          ${hasHostAbort ? '' : `<button type="button" id="ah-abort-btn" class="btn" style="padding:4px 10px; font-size:12px;">✕ EXIT [ESC]</button>`}
-        </div>
-      </div>
-      <div class="modal-body" style="padding:10px; background:#000000; align-items:center; gap:8px;">
-        <div id="ah-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
-          <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e;"></canvas>
-        </div>
+    const getBadges = () => [
+      { icon: '🟢', label: `P1: ${p1.score}/${WIN_SCORE}`, tone: 'emerald' },
+      { icon: '💗', label: `${twoPlayer ? 'P2' : 'KI'}: ${p2.score}/${WIN_SCORE}`, tone: 'coral' },
+      { icon: '💿', label: 'Best of 3', tone: 'dark' },
+    ];
+
+    const getControlsHintText = () => {
+      const b = getGameBindings('airhockey');
+      return `Best of 3 · Zuerst ${WIN_SCORE} Siege · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
+    };
+
+    container.innerHTML = '';
+    const shell = mountComicStageShell(container, {
+      title: '💿 BASS-SCHEIBEN-DUELL',
+      subtitle: 'Isle of Summer DJ-Pult · Best of 3 Runden · CRT-Phosphor-Look',
+      badges: getBadges(),
+      controlsHint: getControlsHintText(),
+      accent: '#22c55e',
+      hasHostAbort,
+      onAbort: () => completeOnce({ won: false, scoreText: `${p1.score}:${p2.score}`, summary: 'Airhockey abgebrochen.' }),
+    });
+
+    const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
+    const abortBtn = shell.headerEl.querySelector('[data-plf-abort="1"]');
+    if (!hasHostAbort && abortBtn) abortBtn.id = 'ah-abort-btn';
+
+    const keysBtn = document.createElement('button');
+    keysBtn.type = 'button';
+    keysBtn.id = 'ah-keys-btn';
+    keysBtn.className = 'btn';
+    keysBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    keysBtn.textContent = '⌨️ Steuerung';
+
+    const modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.id = 'ah-mode-btn';
+    modeBtn.className = 'btn';
+    modeBtn.style.cssText = 'padding:5px 10px; font-size:12px; font-weight:800; border:2.5px solid #090d16; box-shadow:2px 2px 0 #090d16; border-radius:9px; background:#1e293b; color:#f8fafc; cursor:pointer;';
+    modeBtn.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+
+    if (headerRight) {
+      if (abortBtn) {
+        headerRight.insertBefore(keysBtn, abortBtn);
+        headerRight.insertBefore(modeBtn, abortBtn);
+      } else {
+        headerRight.appendChild(keysBtn);
+        headerRight.appendChild(modeBtn);
+      }
+    }
+
+    const hintDom = shell.bodyEl.querySelector('.comic-shell-hint');
+    if (hintDom) hintDom.id = 'ah-kb-hint';
+
+    shell.stageEl.style.cssText = 'padding:10px; background:#020617; display:flex; flex-direction:column; align-items:center; gap:8px;';
+    shell.stageEl.innerHTML = `
+      <div id="ah-stage" style="position:relative; width:100%; display:flex; justify-content:center;">
+        <canvas id="ah-canvas" class="minigame-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW} / ${CH}; border:3px solid #22c55e; border-radius:10px;"></canvas>
       </div>
     `;
 
-    const stageEl = container.querySelector('#ah-stage');
-    const canvas = container.querySelector('#ah-canvas');
+    const stageEl = shell.stageEl.querySelector('#ah-stage');
+    const canvas = shell.stageEl.querySelector('#ah-canvas');
     const ctx = canvas.getContext('2d');
     const elKbHint = container.querySelector('#ah-kb-hint');
+
+    let lastBadgeKey = '';
+    const syncBadges = () => {
+      const key = `${p1.score}:${p2.score}:${twoPlayer ? 1 : 0}`;
+      if (key !== lastBadgeKey) {
+        lastBadgeKey = key;
+        shell.setBadges(getBadges());
+      }
+    };
+
     const syncAhLabels = () => {
-      const b = getGameBindings('airhockey');
-      if (elKbHint) elKbHint.textContent = `Best of 3 Runden · Zuerst ${WIN_SCORE} Siege · [${formatKeyLabel(b.p1.up)}/${formatKeyLabel(b.p1.down)}] P1 · [${formatKeyLabel(b.p2.up)}/${formatKeyLabel(b.p2.down)}] P2 · [M] Modus`;
+      if (elKbHint) elKbHint.textContent = getControlsHintText();
+      modeBtn.textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+      syncBadges();
     };
     syncAhLabels();
 
@@ -149,7 +199,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       keys.add(k);
       if (k === 'm') {
         twoPlayer = !twoPlayer;
-        container.querySelector('#ah-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+        syncAhLabels();
       }
     };
     const onKeyUp = (e) => keys.delete(normalizeKey(e));
@@ -162,15 +212,14 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     canvas.addEventListener('pointermove', onMove);
-    container.querySelector('#ah-keys-btn')?.addEventListener('click', () => {
+    keysBtn.addEventListener('click', () => {
       keys.clear();
       openKeybindingsModal('airhockey', syncAhLabels);
     });
-    container.querySelector('#ah-mode-btn')?.addEventListener('click', () => {
+    modeBtn.addEventListener('click', () => {
       twoPlayer = !twoPlayer;
-      container.querySelector('#ah-mode-btn').textContent = `👥 ${twoPlayer ? '2P Duell' : '1P vs KI'}`;
+      syncAhLabels();
     });
-    container.querySelector('#ah-abort-btn')?.addEventListener('click', () => completeOnce());
 
     function finish(p1Won) {
       if (finished) return;
@@ -254,11 +303,13 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
         // Goals
         if (puck.x < -14) {
           p2.score++;
+          syncBadges();
           sound?.bump?.();
           if (p2.score >= WIN_SCORE) finish(false);
           else resetPuck(1);
         } else if (puck.x > CW + 14) {
           p1.score++;
+          syncBadges();
           sound?.cashRegister?.();
           if (p1.score >= WIN_SCORE) finish(true);
           else resetPuck(-1);
@@ -368,6 +419,7 @@ export function launchAirhockeyPong(container, options, deps, onFinish) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('pointermove', onMove);
+      shell.destroy();
     }
 
     window.__PLF_AIRHOCKEY_STATE__ = () => ({

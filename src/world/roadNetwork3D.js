@@ -63,86 +63,48 @@ function getRoadInfo(grid, tx, ty) {
 // Procedural Seamless CanvasTextures
 // -----------------------------------------------------------------------------
 function createAsphaltTexture(variant = 'road') {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const rng = createRng(variant === 'highway' ? 0x11aa22 : 0x33bb44);
 
-  // Base slate charcoal asphalt
-  ctx.fillStyle = variant === 'highway' ? '#2c333e' : '#3a424e';
+  // Smooth sunlit Palworld blue-slate stone/asphalt base (zero harsh pixel grain!)
+  ctx.fillStyle = variant === 'highway' ? '#4d5869' : '#5b677a';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle macro weathering patches (wrap-safe by drawing wrapped copies)
-  for (let i = 0; i < 42; i++) {
+  // Soft painterly cloud-like tonal brushstrokes (tileable across edges)
+  for (let i = 0; i < 48; i++) {
     const px = rng() * size;
     const py = rng() * size;
-    const r = 18 + rng() * 44;
-    const alpha = 0.03 + rng() * 0.04;
-    ctx.fillStyle = rng() < 0.5 ? `rgba(18, 22, 28, ${alpha})` : `rgba(110, 120, 134, ${alpha * 0.8})`;
+    const r = 34 + rng() * 76;
+    const light = rng() < 0.55;
     for (let ox = -1; ox <= 1; ox++) {
       for (let oy = -1; oy <= 1; oy++) {
+        const cx = px + ox * size;
+        const cy = py + oy * size;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        g.addColorStop(0, light ? 'rgba(148, 168, 194, 0.08)' : 'rgba(54, 63, 78, 0.08)');
+        g.addColorStop(1, 'rgba(91, 103, 122, 0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(px + ox * size, py + oy * size, r, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
 
-  // Subtle vertical & horizontal tire wear sheen bands (blends subtly across both axes)
-  const addWearBand = (horizontal) => {
-    const centers = [0.28, 0.72];
-    for (const c of centers) {
-      const pos = c * size;
-      const bandW = size * 0.14;
-      const grad = horizontal
-        ? ctx.createLinearGradient(0, pos - bandW, 0, pos + bandW)
-        : ctx.createLinearGradient(pos - bandW, 0, pos + bandW, 0);
-      grad.addColorStop(0, 'rgba(15, 19, 25, 0)');
-      grad.addColorStop(0.5, 'rgba(15, 19, 25, 0.09)');
-      grad.addColorStop(1, 'rgba(15, 19, 25, 0)');
-      ctx.fillStyle = grad;
-      if (horizontal) ctx.fillRect(0, pos - bandW, size, bandW * 2);
-      else ctx.fillRect(pos - bandW, 0, bandW * 2, size);
-    }
-  };
-  addWearBand(false);
-  addWearBand(true);
-
-  // Fine crisp mineral aggregate speckles (quartz + basalt grain)
-  const img = ctx.getImageData(0, 0, size, size);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = rng();
-    let delta = 0;
-    if (n < 0.07) delta = 22 + rng() * 18; // bright mineral speck
-    else if (n < 0.24) delta = -14 - rng() * 14; // dark basalt speck
-    else delta = (rng() - 0.5) * 14;
-    d[i] = Math.max(0, Math.min(255, d[i] + delta));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + delta));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + delta + 1));
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle sealed tar cracks (hairline dark seams)
-  ctx.strokeStyle = 'rgba(14, 17, 22, 0.34)';
-  ctx.lineWidth = 1.4;
-  ctx.lineCap = 'round';
-  for (let c = 0; c < 6; c++) {
-    let x = rng() * size;
-    let y = rng() * size;
-    let ang = rng() * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    const segs = 6 + Math.floor(rng() * 6);
-    for (let s = 0; s < segs; s++) {
-      ang += (rng() - 0.5) * 1.1;
-      x += Math.cos(ang) * (10 + rng() * 18);
-      y += Math.sin(ang) * (10 + rng() * 18);
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
+  // Gentle soft wheel-track polish sheen
+  for (const c of [0.28, 0.72]) {
+    const pos = c * size;
+    const bandW = size * 0.13;
+    const grad = ctx.createLinearGradient(pos - bandW, 0, pos + bandW, 0);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.5, 'rgba(220, 234, 250, 0.06)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(pos - bandW, 0, bandW * 2, size);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -155,53 +117,41 @@ function createAsphaltTexture(variant = 'road') {
 }
 
 function createSidewalkSlabTexture() {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const rng = createRng(0x55aa77);
 
-  // Warm sunlit travertine-concrete base
-  ctx.fillStyle = '#ddd8cd';
+  // Warm painterly Palworld cream-limestone sidewalk pavers
+  ctx.fillStyle = '#ebe3d3';
   ctx.fillRect(0, 0, size, size);
 
   const cells = 4;
   const step = size / cells;
 
-  // Individual slab subtle tonal variation + beveled edges
   for (let gy = 0; gy < cells; gy++) {
     for (let gx = 0; gx < cells; gx++) {
-      const shade = Math.round((rng() - 0.5) * 14);
-      ctx.fillStyle = `rgb(${220 + shade}, ${215 + shade}, ${204 + shade})`;
-      ctx.fillRect(gx * step, gy * step, step, step);
+      const shade = Math.round((rng() - 0.5) * 10);
+      ctx.fillStyle = `rgb(${236 + shade}, ${228 + shade}, ${212 + shade})`;
+      ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
 
-      // Sunlit top-left bevel highlight
-      ctx.fillStyle = 'rgba(255, 253, 246, 0.52)';
-      ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, 2.5);
-      ctx.fillRect(gx * step + 2, gy * step + 2, 2.5, step - 4);
+      // Soft sunlit bevel highlight
+      ctx.fillStyle = 'rgba(255, 254, 249, 0.55)';
+      ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, 3);
+      ctx.fillRect(gx * step + 3, gy * step + 3, 3, step - 6);
 
-      // Shaded bottom-right bevel seam
-      ctx.fillStyle = 'rgba(72, 68, 60, 0.22)';
-      ctx.fillRect(gx * step + 2, (gy + 1) * step - 4, step - 4, 2.5);
-      ctx.fillRect((gx + 1) * step - 4, gy * step + 2, 2.5, step - 4);
+      // Warm sandstone mortar shadow
+      ctx.fillStyle = 'rgba(148, 134, 112, 0.22)';
+      ctx.fillRect(gx * step + 3, (gy + 1) * step - 5, step - 6, 3);
+      ctx.fillRect((gx + 1) * step - 5, gy * step + 3, 3, step - 6);
     }
   }
 
-  // Fine sand grain
-  const img = ctx.getImageData(0, 0, size, size);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const jitter = (rng() - 0.5) * 12;
-    d[i] = Math.max(0, Math.min(255, d[i] + jitter));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + jitter));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + jitter));
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Crisp recessed slab joint lines
-  ctx.strokeStyle = 'rgba(42, 40, 36, 0.48)';
-  ctx.lineWidth = 2.4;
+  // Soft warm mortar seams (zero harsh black lines!)
+  ctx.strokeStyle = 'rgba(138, 124, 104, 0.34)';
+  ctx.lineWidth = 3;
   for (let i = 0; i <= cells; i++) {
     const p = i * step;
     ctx.beginPath();
@@ -754,18 +704,7 @@ export function buildRoadNetwork3D(grid, gradientMap = null) {
         continue;
       }
 
-      // -----------------------------------------------------------------------
-      // D) Underpass ('U') subtle crisp tunnel-lip accents
-      // -----------------------------------------------------------------------
-      if (info.ch === 'U') {
-        if (info.w && info.e) {
-          pushBox(underpassDarkB, xMin + 0.4, xMax - 0.4, 0.04, 0.48, cz - sH, cz - aH - 0.12, 0.2);
-          pushBox(underpassDarkB, xMin + 0.4, xMax - 0.4, 0.04, 0.48, cz + aH + 0.12, cz + sH, 0.2);
-        } else {
-          pushBox(underpassDarkB, cx - sH, cx - aH - 0.12, 0.04, 0.48, zMin + 0.4, zMax - 0.4, 0.2);
-          pushBox(underpassDarkB, cx + aH + 0.12, cx + sH, 0.04, 0.48, zMin + 0.4, zMax - 0.4, 0.2);
-        }
-      }
+      // Underpass ('U') tiles blend seamlessly with warm sidewalk pavers (no bulky dark concrete slabs!)
 
       // -----------------------------------------------------------------------
       // E) Raised 3D Concrete Sidewalks (y=0.14) with Beveled Curb Sides (y=0.04)
