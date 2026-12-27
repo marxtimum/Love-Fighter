@@ -767,6 +767,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let webglAvailable = true;
   let canvas3D = null;
   let orbitHudEl = null;
+  let mapHudEl = null;
+  let mapViewActive = false;
+  let mapZoom = 0.22; // clamped [0.22, 1.55]
+  let mapPanX = WORLD_W * 0.5;
+  let mapPanZ = WORLD_H * 0.5;
+  let isMapPanning = false;
+  let mapGrabWorld = null;
+  let prevFullOverviewFlag = false;
+  const MAP_ZOOM_MIN = 0.22;
+  const MAP_ZOOM_MAX = 1.55;
   let renderer = null;
   let scene = null;
   let camera = null;
@@ -902,6 +912,152 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     wrap.appendChild(orbitHudEl);
   }
 
+  function clampMapPan() {
+    mapPanX = Math.max(12, Math.min(WORLD_W - 12, mapPanX));
+    mapPanZ = Math.max(10, Math.min(WORLD_H - 10, mapPanZ));
+  }
+
+  function updateMapHud() {
+    if (!mapHudEl) return;
+    const zd = zdGetter?.();
+    const show = Boolean(mapViewActive && mode !== 'classic2d' && webglAvailable && !zd?.gpsOverlayOpen);
+    mapHudEl.style.display = show ? 'flex' : 'none';
+    const pctEl = mapHudEl.querySelector('[data-map-zoom-pct]');
+    if (pctEl) pctEl.textContent = `${Math.round(mapZoom * 100)} %`;
+  }
+
+  function mountMapHud() {
+    if (mapHudEl) return;
+    mapHudEl = document.createElement('div');
+    mapHudEl.id = 'plf-3d-map-hud';
+    mapHudEl.style.cssText =
+      'position:absolute;top:12px;left:12px;z-index:6;display:none;align-items:center;gap:6px;padding:5px 10px;' +
+      'background:rgba(15,23,42,0.86);backdrop-filter:blur(8px);border:1.5px solid #38bdf8;' +
+      'border-radius:999px;color:#f8fafc;font-family:"Space Grotesk",sans-serif;font-size:11.5px;font-weight:800;' +
+      'box-shadow:0 6px 18px rgba(9,13,22,0.48);user-select:none;flex-wrap:wrap;max-width:calc(100% - 24px);';
+    const btnStyle =
+      'background:#1e293b;color:#f8fafc;border:1px solid rgba(56,189,248,0.45);border-radius:999px;' +
+      'padding:2px 9px;font-size:11.5px;font-weight:900;cursor:pointer;line-height:1.35;';
+    mapHudEl.innerHTML = `
+      <span style="color:#7dd3fc;font-weight:900;white-space:nowrap;">🌍 3D-Karte</span>
+      <span style="color:rgba(148,163,184,0.5);">·</span>
+      <button type="button" data-map="zoom-out" title="Rauszoomen [-]" style="${btnStyle}">−</button>
+      <span data-map-zoom-pct style="min-width:42px;text-align:center;color:#fde047;font-variant-numeric:tabular-nums;">22 %</span>
+      <button type="button" data-map="zoom-in" title="Reinzoomen [+]" style="${btnStyle}">+</button>
+      <span style="color:rgba(148,163,184,0.5);">·</span>
+      <span style="color:#cbd5e1;font-size:10.5px;font-weight:700;white-space:nowrap;">✋ Ziehen / Pfeile: X/Y</span>
+      <button type="button" data-map="center" title="Auf Spielfigur zentrieren [C]" style="${btnStyle}color:#bae6fd;">⌖ Figur [C]</button>
+      <button type="button" data-map="exit" title="Zurück ins Spiel [V / ESC]" style="background:#0284c7;color:#ffffff;border:1px solid #7dd3fc;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:900;cursor:pointer;line-height:1.35;">▶ Ins Spiel [V]</button>
+    `;
+    const stopAll = (el) => {
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    };
+    stopAll(mapHudEl);
+    mapHudEl.querySelector('[data-map="zoom-out"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMapZoom(mapZoom / 1.18);
+    });
+    mapHudEl.querySelector('[data-map="zoom-in"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMapZoom(mapZoom * 1.18);
+    });
+    mapHudEl.querySelector('[data-map="center"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      centerMapOnPlayer();
+    });
+    mapHudEl.querySelector('[data-map="exit"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitMapView3D();
+    });
+    wrap.appendChild(mapHudEl);
+  }
+
+  function enterMapView3D(opts = {}) {
+    const zd = zdGetter?.();
+    mapViewActive = true;
+    if (zd) zd.fullOverviewActive = true;
+    prevFullOverviewFlag = true;
+    const rawZoom = Number(opts.zoom ?? 0.22);
+    mapZoom = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, Number.isFinite(rawZoom) ? rawZoom : 0.22));
+    mapPanX = Number.isFinite(Number(opts.x)) ? Number(opts.x) : WORLD_W * 0.5;
+    mapPanZ = Number.isFinite(Number(opts.z)) ? Number(opts.z) : WORLD_H * 0.5;
+    clampMapPan();
+    snapCameraNextFrame = false;
+    chaseCamYaw = null;
+    updateMapHud();
+    if (orbitHudEl) orbitHudEl.style.display = 'none';
+    if (atmosphereCtrl?.cloudsGroup) atmosphereCtrl.cloudsGroup.visible = false;
+    radarCtrl?.setVisible?.(false);
+    syncStateSnapshot();
+    return { mapViewActive, mapZoom, mapPanX, mapPanZ };
+  }
+
+  function exitMapView3D() {
+    const zd = zdGetter?.();
+    mapViewActive = false;
+    isMapPanning = false;
+    mapGrabWorld = null;
+    if (zd) zd.fullOverviewActive = false;
+    prevFullOverviewFlag = false;
+    updateMapHud();
+    const hasModal = Boolean(document.querySelector('#plf-modal-backdrop'));
+    const showPlayHud = mode !== 'classic2d' && webglAvailable && !zd?.gpsOverlayOpen;
+    if (orbitHudEl) orbitHudEl.style.display = showPlayHud ? 'flex' : 'none';
+    radarCtrl?.setVisible?.(showPlayHud && !hasModal);
+    syncStateSnapshot();
+    return { mapViewActive };
+  }
+
+  function toggleMapView3D() {
+    return mapViewActive ? exitMapView3D() : enterMapView3D();
+  }
+
+  function setMapZoom(nextZoom, focusWorldPt = null) {
+    const n = Number(nextZoom);
+    if (!Number.isFinite(n)) return mapZoom;
+    const clamped = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, n));
+    if (
+      focusWorldPt &&
+      Number.isFinite(focusWorldPt.x) &&
+      Number.isFinite(focusWorldPt.z) &&
+      clamped > mapZoom
+    ) {
+      mapPanX += (focusWorldPt.x - mapPanX) * 0.18;
+      mapPanZ += (focusWorldPt.z - mapPanZ) * 0.18;
+    }
+    mapZoom = clamped;
+    clampMapPan();
+    updateMapHud();
+    syncStateSnapshot();
+    return mapZoom;
+  }
+
+  function panMapBy(dxMeters = 0, dzMeters = 0) {
+    mapPanX += Number(dxMeters) || 0;
+    mapPanZ += Number(dzMeters) || 0;
+    clampMapPan();
+    syncStateSnapshot();
+    return { mapPanX, mapPanZ };
+  }
+
+  function centerMapOnPlayer() {
+    const state = deps.getState?.();
+    const zd = zdGetter?.();
+    const idx = state?.activePlayerIndex ?? 0;
+    const ap = state?.players?.[idx];
+    const vis = zd?.tokenVisuals?.[idx];
+    if (ap || vis) {
+      mapPanX = (vis?.x ?? ap?.wx ?? (ap?.x ?? 8) + 0.5) * TILE_SIZE;
+      mapPanZ = (vis?.y ?? ap?.wy ?? (ap?.y ?? 6) + 0.5) * TILE_SIZE;
+    }
+    mapZoom = Math.max(mapZoom, 0.72);
+    clampMapPan();
+    updateMapHud();
+    syncStateSnapshot();
+    return { mapZoom, mapPanX, mapPanZ };
+  }
+
   let snapCameraNextFrame = true;
 
   function rotateCamera(deltaYaw = 0, deltaPitch = 0) {
@@ -974,6 +1130,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     atmosphereCtrl = buildAtmosphere3D(scene, renderer);
 
     mountOrbitHud();
+    mountMapHud();
     resize();
     bindEvents();
     applyModeVisibility();
@@ -1338,7 +1495,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       return { dx: 0, dy: 0 };
     }
     const zd = zdGetter();
-    if (!camera || mode === 'classic2d' || zd?.fullOverviewActive || zd?.gpsOverlayOpen || !webglAvailable) {
+    if (!camera || mode === 'classic2d' || mapViewActive || zd?.fullOverviewActive || zd?.gpsOverlayOpen || !webglAvailable) {
       lastRawBackward = false;
       return { dx: rawRight, dy: rawDown };
     }
@@ -1430,13 +1587,23 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (!webglAvailable || mode === 'classic2d' || zd?.gpsOverlayOpen) {
       canvas3D.style.display = 'none';
       if (orbitHudEl) orbitHudEl.style.display = 'none';
+      if (mapHudEl) mapHudEl.style.display = 'none';
       radarCtrl?.setVisible?.(false);
       return;
     }
+
+    // Edge-sync legacy zd.fullOverviewActive into continuous 3D Map Mode
+    const curFullOverview = Boolean(zd?.fullOverviewActive);
+    if (!prevFullOverviewFlag && curFullOverview && mode !== 'classic2d' && !mapViewActive) {
+      enterMapView3D();
+    }
+    prevFullOverviewFlag = Boolean(zd?.fullOverviewActive);
+
     canvas3D.style.display = 'block';
-    if (orbitHudEl) orbitHudEl.style.display = zd?.fullOverviewActive ? 'none' : 'flex';
+    if (orbitHudEl) orbitHudEl.style.display = (mapViewActive || zd?.fullOverviewActive) ? 'none' : 'flex';
+    updateMapHud();
     const hasModal = Boolean(document.querySelector('#plf-modal-backdrop'));
-    radarCtrl?.setVisible?.(!zd?.fullOverviewActive && !hasModal);
+    radarCtrl?.setVisible?.(mode !== 'classic2d' && webglAvailable && !mapViewActive && !zd?.fullOverviewActive && !hasModal);
 
     const state = deps.getState?.();
     const cd = deps.getWorldSim?.();
@@ -1455,7 +1622,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const isGps = zd.gpsEnabled && zd.gpsTargetId === be.id;
       const isHover = zd.hoveredTile && zd.hoveredTile.x === be.tileX && zd.hoveredTile.y === be.tileY;
       const distToCam = camera ? camera.position.distanceTo(be.group.position) : 60;
-      const showAll = Boolean(zd.fullOverviewActive) || mode === 'top3d' || isGps || isHover;
+      const showAll = Boolean(mapViewActive || zd.fullOverviewActive) || mode === 'top3d' || isGps || isHover;
       const farFade = showAll ? 1 : Math.max(0, Math.min(1, (136 - distToCam) / 44));
       const nearFade = !showAll && (mode === 'chase3d' || mode === 'tilt3d') ? Math.max(0, Math.min(1, (distToCam - 18) / 16)) : 1;
       const alpha = 0.96 * farFade * nearFade;
@@ -1701,7 +1868,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const heading = vis?.heading ?? ap?.heading ?? 0;
 
     const camAlpha = snapCameraNextFrame ? 1.0 : (isPointerOrbiting ? 0.55 : 1 - Math.exp(-12.5 * dt));
-    if (zd.fullOverviewActive) {
+    if (mapViewActive) {
+      chaseCamYaw = null;
+      const altitude = THREE.MathUtils.clamp(51.5 / mapZoom, 28, 234);
+      const horiz = altitude * 0.37;
+      camTarget.lerp(new THREE.Vector3(mapPanX, 0, mapPanZ), camAlpha);
+      camDesiredPos.set(
+        mapPanX + Math.sin(orbitYaw) * horiz,
+        altitude,
+        mapPanZ + Math.cos(orbitYaw) * horiz
+      );
+    } else if (zd.fullOverviewActive) {
       chaseCamYaw = null;
       camTarget.lerp(new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5), camAlpha);
       camDesiredPos.set(WORLD_W * 0.5, 224, WORLD_H * 0.5 + 86);
@@ -1759,7 +1936,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     camera.lookAt(camTarget);
     snapCameraNextFrame = false;
 
-    atmosphereCtrl?.update?.(tSec, camTarget);
+    atmosphereCtrl?.update?.(tSec, camTarget, mapViewActive ? 999 : camera.position.y);
 
     // 8. Update Rotating Bottom-Right 3D-Chase Radar / Minimap HUD
     if (radarCtrl) {
@@ -1826,11 +2003,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const radarState = radarCtrl?.getState?.() || {};
 
     const snapshot = {
-      version: '3.5.0',
+      version: '3.6.0',
       mode,
       webglAvailable,
       orbitYaw,
       orbitPitch,
+      mapViewActive,
+      mapZoom: Number(mapZoom.toFixed(3)),
+      mapPanX: Number(mapPanX.toFixed(2)),
+      mapPanZ: Number(mapPanZ.toFixed(2)),
+      cloudsVisible: Boolean(atmosphereCtrl?.cloudsGroup?.visible),
       glbLoaded: { ...glbLoaded },
       carGlbLoaded: carLoadedMap,
       npcGlbLoaded: npcLoadedMap,
@@ -1861,6 +2043,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       cycleMode,
       rotateCamera,
       resetCamera,
+      toggleMapView3D,
+      enterMapView3D,
+      exitMapView3D,
+      setMapZoom,
+      panMapBy,
+      centerMapOnPlayer,
       teleport,
       transformInputVector,
       stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),
@@ -1876,12 +2064,14 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (mode === 'classic2d' || !webglAvailable) {
       canvas3D.style.display = 'none';
       if (orbitHudEl) orbitHudEl.style.display = 'none';
+      if (mapHudEl) mapHudEl.style.display = 'none';
       radarCtrl?.setVisible?.(false);
       canvas2D.style.opacity = '1';
     } else {
       canvas3D.style.display = 'block';
-      if (orbitHudEl) orbitHudEl.style.display = 'flex';
-      radarCtrl?.setVisible?.(true);
+      if (orbitHudEl) orbitHudEl.style.display = mapViewActive ? 'none' : 'flex';
+      updateMapHud();
+      radarCtrl?.setVisible?.(!mapViewActive);
       canvas2D.style.opacity = '1';
     }
   }
@@ -1926,13 +2116,21 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     camera.updateProjectionMatrix();
   }
 
-  function raycastGroundTile(ev) {
+  function raycastGroundMeters(ev) {
+    if (!canvas3D || !camera) return null;
     const rect = canvas3D.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
     pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNdc, camera);
     const hit = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(groundPlane, hit)) return null;
+    return { x: hit.x, z: hit.z };
+  }
+
+  function raycastGroundTile(ev) {
+    const hit = raycastGroundMeters(ev);
+    if (!hit) return null;
     const wx = hit.x / TILE_SIZE;
     const wy = hit.z / TILE_SIZE;
     const tx = Math.floor(wx);
@@ -1948,12 +2146,24 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const onPointerDown = (ev) => {
     if (mode === 'classic2d' || document.querySelector('#plf-modal-backdrop')) return;
     if (ev.button === 0 || ev.button === 1 || ev.button === 2) {
-      isPointerOrbiting = true;
       pointerDownX = ev.clientX;
       pointerDownY = ev.clientY;
       pointerLastX = ev.clientX;
       pointerLastY = ev.clientY;
       pointerDragDist = 0;
+
+      if (mapViewActive && !ev.altKey) {
+        isMapPanning = true;
+        isPointerOrbiting = false;
+        mapGrabWorld = raycastGroundMeters(ev);
+        if (ev.button === 1 || ev.button === 2) ev.preventDefault();
+        canvas3D.style.cursor = 'grabbing';
+        return;
+      }
+
+      isPointerOrbiting = true;
+      isMapPanning = false;
+      mapGrabWorld = null;
       if (ev.button === 1 || ev.button === 2) {
         ev.preventDefault();
         canvas3D.style.cursor = 'grabbing';
@@ -1963,6 +2173,39 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const onPointerMove = (ev) => {
     const zd = zdGetter();
     if (!zd || mode === 'classic2d') return;
+    if (isMapPanning && mapViewActive && !ev.altKey) {
+      pointerLastX = ev.clientX;
+      pointerLastY = ev.clientY;
+      pointerDragDist = Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY);
+      const cur = raycastGroundMeters(ev);
+      if (cur && mapGrabWorld) {
+        const dxM = mapGrabWorld.x - cur.x;
+        const dzM = mapGrabWorld.z - cur.z;
+        if (Math.abs(dxM) > 1e-4 || Math.abs(dzM) > 1e-4) {
+          mapPanX += dxM;
+          mapPanZ += dzM;
+          clampMapPan();
+          // Immediately align camera pose so subsequent raycasts track 1:1 with zero lerp lag
+          const altitude = THREE.MathUtils.clamp(51.5 / mapZoom, 28, 234);
+          const horiz = altitude * 0.37;
+          camTarget.set(mapPanX, 0, mapPanZ);
+          camDesiredPos.set(
+            mapPanX + Math.sin(orbitYaw) * horiz,
+            altitude,
+            mapPanZ + Math.cos(orbitYaw) * horiz
+          );
+          camera.position.copy(camDesiredPos);
+          camera.lookAt(camTarget);
+          camera.updateMatrixWorld(true);
+          const reHit = raycastGroundMeters(ev);
+          if (reHit) mapGrabWorld = reHit;
+          syncStateSnapshot();
+        }
+      } else if (cur) {
+        mapGrabWorld = cur;
+      }
+      return;
+    }
     if (isPointerOrbiting) {
       const dx = ev.clientX - pointerLastX;
       const dy = ev.clientY - pointerLastY;
@@ -1979,13 +2222,25 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (res) zd.hoveredTile = { x: res.tx, y: res.ty };
   };
   const onPointerUp = () => {
-    if (!isPointerOrbiting) return;
+    if (!isPointerOrbiting && !isMapPanning) return;
     if (pointerDragDist > 6) {
       suppressNextClickUntil = performance.now() + 120;
     }
     isPointerOrbiting = false;
+    isMapPanning = false;
+    mapGrabWorld = null;
     pointerDragDist = 0;
     if (canvas3D) canvas3D.style.cursor = 'grab';
+  };
+  const onDblClick = (ev) => {
+    if (!mapViewActive || mode === 'classic2d' || document.querySelector('#plf-modal-backdrop')) return;
+    ev.preventDefault();
+    if (mapZoom > 0.95) {
+      exitMapView3D();
+      return;
+    }
+    const hit = raycastGroundMeters(ev);
+    setMapZoom(mapZoom * 1.45, hit);
   };
   const onClick = (ev) => {
     if (performance.now() < suppressNextClickUntil || ev.altKey) return;
@@ -2011,11 +2266,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         const dx = cur.userData.doorX ?? (cur.userData.tileX + 0.5);
         const dy = cur.userData.doorY ?? (cur.userData.tileY + 0.5);
         const dist = pl ? Math.hypot((pl.wx ?? pl.x + 0.5) - dx, (pl.wy ?? pl.y + 0.5) - dy) : 99;
-        if (dist <= 3.8) {
+        if (dist <= 0.85) {
           zd.emitEnterBuilding?.(cur.userData.buildingId);
           return;
         }
-        zd.emitTileClick?.(cur.userData.tileX, cur.userData.tileY);
+        zd.setGpsTarget?.(cur.userData.buildingId);
+        zd.emitTileClick?.(Math.floor(dx), Math.floor(dy));
         return;
       }
     }
@@ -2028,6 +2284,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const zd = zdGetter();
     if (!zd || mode === 'classic2d') return;
     ev.preventDefault();
+    if (mapViewActive) {
+      const hit = raycastGroundMeters(ev);
+      const zoomingIn = ev.deltaY < 0;
+      setMapZoom(zoomingIn ? mapZoom * 1.18 : mapZoom / 1.18, zoomingIn ? hit : null);
+      return;
+    }
     if (ev.deltaY < 0) zd.zoomIn?.();
     else zd.zoomOut?.();
   };
@@ -2044,6 +2306,57 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     ev.code === 'Numpad9' ||
     (ev.shiftKey && ev.code === 'ArrowRight');
 
+  const onKeyDownCapture = (ev) => {
+    if (!mapViewActive || mode === 'classic2d' || !webglAvailable) return;
+    const tag = (ev.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop, #plf-3d-showcase-backdrop')) return;
+
+    if (ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      setMapZoom(mapZoom * 1.18);
+      return;
+    }
+    if (ev.key === '-' || ev.key === '_' || ev.code === 'NumpadSubtract') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      setMapZoom(mapZoom / 1.18);
+      return;
+    }
+    if (!ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
+      let rawRight = 0;
+      let rawDown = 0;
+      if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') rawRight -= 1;
+      else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') rawRight += 1;
+      else if (ev.code === 'ArrowUp' || ev.code === 'KeyW') rawDown -= 1;
+      else if (ev.code === 'ArrowDown' || ev.code === 'KeyS') rawDown += 1;
+      if (rawRight !== 0 || rawDown !== 0) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const panStep = 22 / Math.max(MAP_ZOOM_MIN, mapZoom);
+        const cosY = Math.cos(orbitYaw);
+        const sinY = Math.sin(orbitYaw);
+        panMapBy(
+          (rawRight * cosY + rawDown * sinY) * panStep,
+          (-rawRight * sinY + rawDown * cosY) * panStep
+        );
+        return;
+      }
+    }
+    if (ev.code === 'KeyC' || ev.code === 'Digit0') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      centerMapOnPlayer();
+      return;
+    }
+    if (ev.code === 'KeyV' || ev.code === 'Escape') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      exitMapView3D();
+    }
+  };
+
   const onKeyDown = (ev) => {
     const tag = (ev.target?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -2054,7 +2367,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       return;
     }
     if (mode === 'classic2d') return;
-    if (mode === 'chase3d' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
+    if (mode === 'chase3d' && !mapViewActive && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
       if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
         if (!ev.repeat) stepChaseHeading(-CHASE_STEP_RAD); // Exact -10° tap!
         chaseSteerHeld.left = true;
@@ -2075,7 +2388,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       if (!ev.repeat) rotateCamera(0.24);
       orbitHeld.right = true;
     } else if (!ev.repeat && (ev.code === 'KeyC' || ev.code === 'Digit0')) {
-      resetCamera();
+      if (mapViewActive) centerMapOnPlayer();
+      else resetCamera();
     }
   };
   const onKeyUp = (ev) => {
@@ -2094,10 +2408,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     chaseSteerHeld.left = false;
     chaseSteerHeld.right = false;
     isPointerOrbiting = false;
+    isMapPanning = false;
+    mapGrabWorld = null;
   };
 
   function bindEvents() {
     window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKeyDownCapture, true);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('pointerup', onPointerUp);
@@ -2106,6 +2423,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     canvas3D.addEventListener('pointerdown', onPointerDown);
     canvas3D.addEventListener('pointermove', onPointerMove);
     canvas3D.addEventListener('click', onClick);
+    canvas3D.addEventListener('dblclick', onDblClick);
     canvas3D.addEventListener('wheel', onWheel, { passive: false });
   }
 
@@ -2128,6 +2446,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
     if (rafId !== null) cancelAnimationFrame(rafId);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('keydown', onKeyDownCapture, true);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('pointerup', onPointerUp);
@@ -2136,9 +2455,11 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     canvas3D?.removeEventListener('pointerdown', onPointerDown);
     canvas3D?.removeEventListener('pointermove', onPointerMove);
     canvas3D?.removeEventListener('click', onClick);
+    canvas3D?.removeEventListener('dblclick', onDblClick);
     canvas3D?.removeEventListener('wheel', onWheel);
     canvas3D?.remove();
     orbitHudEl?.remove();
+    mapHudEl?.remove();
     radarCtrl?.dispose?.();
     pokemon3DCtrl?.dispose?.();
     estatesCtrl?.dispose?.();
@@ -2159,6 +2480,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     cycleMode,
     rotateCamera,
     resetCamera,
+    toggleMapView3D,
+    enterMapView3D,
+    exitMapView3D,
+    setMapZoom,
+    panMapBy,
+    centerMapOnPlayer,
     resize,
     transformInputVector,
     stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),

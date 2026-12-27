@@ -48205,7 +48205,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v3.5): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v3.6): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -55199,12 +55199,12 @@ var cd = new (class {
       };
       (e.worldMarks.push(l), e.worldMarks.length > 64 && e.worldMarks.shift());
     }
-    findNearbyBuilding(e, t = 1.65) {
+    findNearbyBuilding(e, t = 0.78) {
       _plfSyncLegacyBuildingsWithBlueprint();
       let n = e.wx ?? e.x + 0.5,
         r = e.wy ?? e.y + 0.5,
         i,
-        a = Math.max(t, 1.55);
+        a = t;
       for (let e = 0; e < ee.length; e++) {
         let b = ee[e],
           bx = Number.isFinite(b.doorX) ? b.doorX : b.tileX + 0.5,
@@ -55315,7 +55315,7 @@ var cd = new (class {
         _plfLaunchPokemonCatch(_wp);
         return;
       }
-      let u = this.findNearbyBuilding(a, 1.35);
+      let u = this.findNearbyBuilding(a, 0.78);
       if (u) i?.onEnterBuildingZone?.(u);
       else {
         c === `fahrrad`
@@ -55607,11 +55607,11 @@ var cd = new (class {
             i.onRoadStepMilestone?.(t),
             i.onStateMutated?.());
       }
-      let C = this.findNearbyBuilding(n, 0.72);
+      let C = this.findNearbyBuilding(n, 0.35);
       if (C) {
         let e = `${n.id}:${C.id}`;
         this.lastBuildingZoneKey !== e && S > 5e-4 && ((this.lastBuildingZoneKey = e), i.onEnterBuildingZone?.(C));
-      } else this.lastBuildingZoneKey && (this.findNearbyBuilding(n, 1.05) || (this.lastBuildingZoneKey = null));
+      } else this.lastBuildingZoneKey && (this.findNearbyBuilding(n, 0.62) || (this.lastBuildingZoneKey = null));
       let _wpAuto = findNearbyWildPokemon(t, n, 0.92);
       if (_wpAuto) {
         let _wpKey = `${n.id}:${_wpAuto.id}`;
@@ -56071,16 +56071,7 @@ var _d = Math.min(ld / ud, 720 / dd),
     { scale: _d, label: `Ganze Weltkarte` },
   ],
   xd = [
-    { label: `SWM Heizkraftwerk Süd`, wx: 17, wy: 13.78 },
-    { label: `Frauenkirche`, wx: 13.85, wy: 6.88 },
-    { label: `Olympiaturm & Park`, wx: 9.95, wy: 2.86 },
-    { label: `Allianz Arena`, wx: 27, wy: 2.86 },
-    { label: `Deutsches Museum`, wx: 23.95, wy: 9.88 },
-    { label: `BMW-Vierzylinder`, wx: 10.5, wy: 4.88 },
-    { label: `Siegestor`, wx: 13.5, wy: 4.86 },
-    { label: `Heidelberger Schloss`, wx: 2, wy: 1.72 },
-    { label: `Rathaus Deggendorf`, wx: 32, wy: 5.95 },
-    { label: `Praia do Barranco`, wx: 18.5, wy: 21.02 },
+    { label: `Praia do Barranco`, wx: 18.5, wy: 21.05 },
   ],
   Sd = [
     { y: -0.4, cx: 25.8, halfW: 1.44 },
@@ -56544,6 +56535,11 @@ var Ld = class {
       );
     }
     toggleFullMapZoom() {
+      if (typeof window !== 'undefined' && window._plf3D?.toggleMapView3D && window._plf3D.mode !== 'classic2d' && window._plf3D.webglAvailable) {
+        this.clearLocationFocusOnManualZoom();
+        const active = window._plf3D.toggleMapView3D();
+        return active ? '3D-Weltkarte' : 'Straßenansicht';
+      }
       return (
         this.clearLocationFocusOnManualZoom(),
         this.fullOverviewActive || Math.abs(this.targetCamScale - _d) < 0.03
@@ -56785,7 +56781,7 @@ var Ld = class {
       else {
         if ((n === `KeyE` || n === `Enter`) && !e.repeat && !e.defaultPrevented) {
           let r = t.players[t.activePlayerIndex],
-            i = cd.findNearbyBuilding(r, 1.48);
+            i = cd.findNearbyBuilding(r, 0.78);
           if (i) {
             (e.preventDefault(),
               this.pressedKeys.clear(),
@@ -56795,7 +56791,7 @@ var Ld = class {
             return;
           }
           {
-            let _nearHouse = findNearbyResidentialHouse(_plfGetResidentialHouses(), r, 1.65);
+            let _nearHouse = findNearbyResidentialHouse(_plfGetResidentialHouses(), r, 0.75);
             if (_nearHouse) {
               (e.preventDefault(), this.pressedKeys.clear(), _plfOpenResidentialHouse(_nearHouse));
               return;
@@ -56927,7 +56923,7 @@ var Ld = class {
         u = l.wx ?? l.x + 0.5,
         d = l.wy ?? l.y + 0.5;
       if (c) {
-        if (Math.hypot(u - (c.tileX + 0.5), d - (c.tileY + 0.5)) <= 1.65) {
+        if (Math.hypot(u - (c.doorX ?? c.tileX + 0.5), d - (c.doorY ?? c.tileY + 0.5)) <= 0.85) {
           this.emitEnterBuilding(c);
           return;
         }
@@ -56935,7 +56931,7 @@ var Ld = class {
       } else {
         let _clickedHouse = findResidentialHouseAtTile(_plfGetResidentialHouses(), o, s);
         if (_clickedHouse) {
-          if (Math.hypot(u - (_clickedHouse.tileX + 0.5), d - (_clickedHouse.tileY + 0.5)) <= 1.75) {
+          if (Math.hypot(u - (_clickedHouse.doorX ?? _clickedHouse.tileX + 0.5), d - (_clickedHouse.doorY ?? _clickedHouse.tileY + 0.5)) <= 0.85) {
             this.pressedKeys.clear();
             _plfOpenResidentialHouse(_clickedHouse);
             return;
@@ -56995,7 +56991,7 @@ var Ld = class {
           i = t.players[t.activePlayerIndex],
           a = i.wx ?? i.x + 0.5,
           c = i.wy ?? i.y + 0.5,
-          l = r ? Math.hypot(a - (r.tileX + 0.5), c - (r.tileY + 0.5)) <= 1.65 : !1;
+          l = r ? Math.hypot(a - (r.doorX ?? r.tileX + 0.5), c - (r.doorY ?? r.tileY + 0.5)) <= 0.85 : !1;
         this.callbacks.onHoverChange?.({ x: o, y: s, tileChar: e, region: n, building: r, canEnter: l });
       }
     }
@@ -57013,6 +57009,7 @@ var Ld = class {
         this.staticWorldHalfCanvas = _mips?.halfCanvas || this.staticWorldCanvas;
         this.staticWorldQuarterCanvas = _mips?.quarterCanvas || this.staticWorldHalfCanvas;
         this._pillWidthCache = new Map();
+        if (this.staticRadarCtx) this.renderStaticRadarBase();
         return;
       }
       let e = this.staticWorldCtx;
@@ -61414,6 +61411,11 @@ var Ld = class {
     }
     renderStaticRadarBase() {
       let e = this.staticRadarCtx;
+      if (this.staticWorldQuarterCanvas && this.staticWorldQuarterCanvas.width > 0) {
+        e.clearRect(0, 0, W * 12, U * 12);
+        e.drawImage(this.staticWorldQuarterCanvas, 0, 0, W * 12, U * 12);
+        return;
+      }
       (e.clearRect(0, 0, W * 12, U * 12), (e.fillStyle = `#4e9b47`), e.fillRect(0, 0, W * 12, U * 12));
       for (let t = 0; t < U; t++)
         for (let n = 0; n < W; n++) {
@@ -61997,11 +61999,11 @@ var Ld = class {
     }
     drawBuildingEntranceZones(e, t, n) {
       let r = t.players[t.activePlayerIndex],
-        i = cd.findNearbyBuilding(r, 1.48);
+        i = cd.findNearbyBuilding(r, 0.78);
       if (!i) return;
-      let a = (i.tileX + 0.5) * 140,
-        o = (i.tileY + 0.5) * 140,
-        s = 62 + Math.sin(n * 5.5) * 5;
+      let a = (i.doorX ?? i.tileX + 0.5) * 140,
+        o = (i.doorY ?? i.tileY + 0.5) * 140,
+        s = 36 + Math.sin(n * 5.5) * 4;
       (e.save(),
         (e.strokeStyle = `#fde047`),
         (e.lineWidth = 4.5),
@@ -62605,7 +62607,7 @@ var Ld = class {
     drawCrispScreenBuildingPills(e, t, n) {
       _plfSyncLegacyBuildingsWithBlueprint();
       let r = t.players[t.activePlayerIndex],
-        i = cd.findNearbyBuilding(r, 1.48),
+        i = cd.findNearbyBuilding(r, 0.78),
         a = [],
         o = this.camScale < 0.36,
         s = new Set([
@@ -62710,7 +62712,7 @@ var Ld = class {
       let r = t.players[t.activePlayerIndex],
         i = r.wx ?? r.x + 0.5,
         a = r.wy ?? r.y + 0.5,
-        o = cd.findNearbyBuilding(r, 1.48),
+        o = cd.findNearbyBuilding(r, 0.78),
         s = r.hijackedVehicleId ? void 0 : cd.findNearbyTrafficToHijack(r, 1.85),
         c = (t.worldMarks ?? []).find((e) => e.causedBy !== r.id && Math.hypot(e.wx - i, e.wy - a) <= 1.8),
         l = 16;
@@ -63422,7 +63424,7 @@ function cf(e, t, n, r, i = `✕ [ESC] Abbrechen`, a) {
   );
 }
 function lf(e) {
-  let t = cd.findNearbyBuilding(e, 1.55);
+  let t = cd.findNearbyBuilding(e, 0.78);
   if (t) return t;
   let n = ne(e.x, e.y);
   if (n) return n;
@@ -63519,7 +63521,7 @@ function ff() {
             ? `
         <div>
           <div style="display:inline-block; padding:5px 12px; background:var(--accent-amber); color:var(--ink-dark); font-weight:800; font-size:14px; border:2px solid var(--ink-dark); border-radius:999px; box-shadow:2px 2px 0 var(--ink-dark); margin-bottom:8px;">
-            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.5.0 (SPLINE WORLD & PALWORLD 3D)
+            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.6.0 (PERFEKTIONIERTE KARTE & 3D-ZOOM)
           </div>
           <h2 style="font-size:36px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
             HAUPTMENÜ · DIREKT LOSLEGEN
@@ -64850,7 +64852,7 @@ function vf() {
   p && (p.textContent = $.logs[0] ?? ``);
   let m = lf(e),
     _wpCockpit = !m ? findNearbyWildPokemon($, e, 1.65) : null,
-    _houseCockpit = !m && !_wpCockpit ? findNearbyResidentialHouse(_plfGetResidentialHouses(), e, 1.65) : null,
+    _houseCockpit = !m && !_wpCockpit ? findNearbyResidentialHouse(_plfGetResidentialHouses(), e, 0.75) : null,
     h = q.find(
       (t) =>
         Math.hypot(

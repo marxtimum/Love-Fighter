@@ -487,6 +487,67 @@ function paintCoastalBeachAndOcean(ctx, bp, W, H, tilePx, rand) {
     ctx.restore();
   }
 
+  // Golden sand spit bridging the SW lagoon (Palmen-Nehrung West)
+  if (wpObj && wpObj.westSandSpit) {
+    const spitPolys = extractPolyArray(wpObj.westSandSpit);
+    for (const poly of spitPolys) {
+      const b = polyBounds(poly);
+      ctx.save();
+      ctx.beginPath();
+      traceSmoothPath(ctx, poly, tilePx, true);
+
+      // Soft lagoon surf foam contour
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = tilePx * 0.17;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Soft green dune shoulder band along the spit flanks
+      ctx.strokeStyle = 'rgba(130, 188, 92, 0.86)';
+      ctx.lineWidth = tilePx * 0.11;
+      ctx.stroke();
+
+      const sg = ctx.createLinearGradient(b.minX * tilePx, b.minY * tilePx, b.maxX * tilePx, b.maxY * tilePx);
+      sg.addColorStop(0, '#f3dfaa');
+      sg.addColorStop(0.5, '#eccb7f');
+      sg.addColorStop(1, '#d8b065');
+      ctx.fillStyle = sg;
+      ctx.fill();
+
+      ctx.strokeStyle = '#c49b52';
+      ctx.lineWidth = tilePx * 0.038;
+      ctx.stroke();
+
+      ctx.clip();
+      // Subtle soft green dune shoulder patches inside the sand spit
+      for (let i = 0; i < 6; i++) {
+        const dx = (b.minX + (0.14 + rand() * 0.72) * (b.maxX - b.minX)) * tilePx;
+        const dy = (b.minY + (0.18 + rand() * 0.64) * (b.maxY - b.minY)) * tilePx;
+        ctx.fillStyle = 'rgba(104, 168, 76, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(
+          dx,
+          dy,
+          tilePx * (0.16 + rand() * 0.18),
+          tilePx * (0.065 + rand() * 0.065),
+          (rand() - 0.5) * 0.55,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      for (let i = 0; i < 90; i++) {
+        const sx = (b.minX + rand() * (b.maxX - b.minX)) * tilePx;
+        const sy = (b.minY + rand() * (b.maxY - b.minY)) * tilePx;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 250, 232, 0.34)' : 'rgba(154, 114, 52, 0.2)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.4 + rand() * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   // Algarve landmass shelf (warm coastal olive-gold limestone peninsula)
   if (wpObj && wpObj.algarveLand) {
     const landPolys = extractPolyArray(wpObj.algarveLand);
@@ -929,17 +990,18 @@ function paintParksAndPaths(ctx, bp, tilePx, rand) {
 
 function paintCurvedRoads(ctx, bp, tilePx) {
   const rawSplines = Array.isArray(bp.roadSplines) ? bp.roadSplines : [];
-  if (rawSplines.length === 0) return;
+  const roundabouts = Array.isArray(bp.roundabouts) ? bp.roundabouts : [];
+  if (rawSplines.length === 0 && roundabouts.length === 0) return;
 
   const splines = rawSplines
     .map((s) => ({
       ...s,
       style: String(s.style || 'city').toLowerCase(),
-      halfWidth: Number(s.halfWidth) || (s.style === 'highway' ? 0.44 : s.style === 'country' ? 0.25 : 0.34),
+      halfWidth: Number(s.halfWidth) || (s.style === 'highway' ? 0.44 : s.style === 'country' || s.style === 'sand_road' ? 0.28 : 0.34),
       sidewalkWidth:
         s.sidewalkWidth !== undefined
           ? Number(s.sidewalkWidth)
-          : s.style === 'country'
+          : s.style === 'country' || s.style === 'sand_road'
             ? 0
             : s.style === 'highway'
               ? 0.08
@@ -950,14 +1012,22 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     }))
     .filter((s) => s.sampled.length >= 2);
 
-  // Pass 1: Raised cream sidewalk edges (or soft dirt/grass shoulders on country forest roads!)
+  // Pass 1: ALL sidewalk / bridge-parapet / shoulder ribbons FIRST across every road spline
   for (const s of splines) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-    if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
+    if (s.style === 'sand_road') {
+      // Soft golden sandy road shoulder beneath timber guardrails
+      ctx.strokeStyle = 'rgba(182, 148, 86, 0.78)';
+      ctx.lineWidth = (s.halfWidth * 2 + 0.22) * tilePx;
+      ctx.stroke();
+      ctx.strokeStyle = '#d8bf86';
+      ctx.lineWidth = (s.halfWidth * 2 + 0.12) * tilePx;
+      ctx.stroke();
+    } else if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
       ctx.strokeStyle = 'rgba(132, 118, 82, 0.72)';
       ctx.lineWidth = (s.halfWidth * 2 + 0.18) * tilePx;
       ctx.stroke();
@@ -988,20 +1058,25 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 2: Crisp dark Neo-Retro ink outline (#141c27)
-  for (const s of splines) {
+  // Roundabout outer sidewalk curb bases (seamless with approaching road sidewalks)
+  for (const rb of roundabouts) {
+    const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
+    const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
+    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
+    const swW = Math.max(0.08, Number(rb.sidewalkWidth ?? 0.12)) * tilePx;
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#8b8374';
     ctx.beginPath();
-    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-    ctx.strokeStyle = s.style === 'country' ? '#4f4331' : '#141c27';
-    ctx.lineWidth = s.halfWidth * 2 * tilePx + tilePx * 0.055;
-    ctx.stroke();
+    ctx.arc(cx, cy, outerR + swW + tilePx * 0.02, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ebe3d3';
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR + swW, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
-  // Pass 3: Crisp blue-slate asphalt fill
+  // Pass 2: ALL clean asphalt / sand road ribbons directly on top (ZERO dark round junction circles!)
   for (const s of splines) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -1010,6 +1085,8 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
     if (s.style === 'highway' || s.style === 'autobahn') {
       ctx.strokeStyle = '#475263';
+    } else if (s.style === 'sand_road') {
+      ctx.strokeStyle = '#e5cf9c';
     } else if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
       ctx.strokeStyle = '#8b7960';
     } else {
@@ -1020,8 +1097,76 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 4: Edge lane lines & dashed curved centerlines
+  // Roundabout seamless asphalt lane rings
+  for (const rb of roundabouts) {
+    const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
+    const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
+    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
+    ctx.save();
+    ctx.fillStyle = '#546072';
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Pass 3: Edge lane lines, wooden guardrails on sand_road & dashed curved centerlines
   for (const s of splines) {
+    if (s.style === 'sand_road') {
+      // Subtle sandy wheel tracks
+      ctx.save();
+      ctx.beginPath();
+      traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
+      ctx.strokeStyle = 'rgba(196, 158, 94, 0.42)';
+      ctx.lineWidth = s.halfWidth * 1.05 * tilePx;
+      ctx.setLineDash([tilePx * 0.28, tilePx * 0.2]);
+      ctx.stroke();
+      ctx.restore();
+
+      // Wooden guardrail edges (#946234) along both sides of the sand road
+      const pts = s.sampled;
+      const offset = (s.halfWidth + 0.06) * tilePx;
+      for (const side of [-1, 1]) {
+        const railPts = [];
+        for (let i = 0; i < pts.length; i++) {
+          const pPrev = pts[Math.max(0, i - 1)];
+          const pNext = pts[Math.min(pts.length - 1, i + 1)];
+          const dx = pNext.x - pPrev.x;
+          const dy = pNext.y - pPrev.y;
+          const len = Math.hypot(dx, dy) || 1;
+          railPts.push({
+            x: pts[i].x + ((-dy / len) * offset * side) / tilePx,
+            y: pts[i].y + ((dx / len) * offset * side) / tilePx,
+          });
+        }
+        ctx.save();
+        ctx.beginPath();
+        traceSmoothPath(ctx, railPts, tilePx, s.closed);
+        ctx.strokeStyle = '#5c3b1e';
+        ctx.lineWidth = Math.max(4, tilePx * 0.068);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.strokeStyle = '#946234';
+        ctx.lineWidth = Math.max(2.5, tilePx * 0.044);
+        ctx.stroke();
+
+        // Timber guardrail posts
+        const arc = buildArcLengthTable(railPts, s.closed);
+        for (let d = 0; d <= arc.total; d += 0.42) {
+          const sp = sampleAtDist(railPts, arc, d, s.closed);
+          ctx.fillStyle = '#946234';
+          ctx.strokeStyle = '#4a2e16';
+          ctx.lineWidth = Math.max(1.2, tilePx * 0.015);
+          ctx.beginPath();
+          ctx.arc(sp.x * tilePx, sp.y * tilePx, Math.max(2.2, tilePx * 0.036), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      continue;
+    }
+
     if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
       // Subtle twin gravel wheel tracks
       ctx.save();
@@ -1067,11 +1212,103 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Zebra crosswalks at detected road junctions
+  // Roundabout dashed lane ring, pale stone curb ring, emerald grass center island & Algarve tiny palms
+  for (const rb of roundabouts) {
+    const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
+    const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
+    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
+    const innerR = Number(rb.innerRadius ?? rb.islandRadius ?? (outerR / tilePx) * 0.48) * tilePx;
+    const id = String(rb.id || '').toLowerCase();
+    const isAlgarveIsland =
+      rb.hasPalm === true ||
+      id.includes('west_roundabout') ||
+      id.includes('east_roundabout') ||
+      id.includes('algarve') ||
+      (Number(rb.wy ?? rb.cy ?? rb.y ?? 0) > 15 && !id.includes('swm') && !id.includes('culdesac'));
+
+    ctx.save();
+    // Subtle circular dashed lane guide
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+    ctx.lineWidth = Math.max(1.8, tilePx * 0.024);
+    ctx.setLineDash([tilePx * 0.16, tilePx * 0.16]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, (outerR + innerR) * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pale stone curb ring
+    ctx.fillStyle = '#8b8374';
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR + tilePx * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ebe3d3';
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR + tilePx * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Emerald green grass center island
+    const ig = ctx.createRadialGradient(cx - innerR * 0.22, cy - innerR * 0.22, innerR * 0.08, cx, cy, innerR);
+    ig.addColorStop(0, '#72d462');
+    ig.addColorStop(0.65, '#46a846');
+    ig.addColorStop(1, '#2f7e34');
+    ctx.fillStyle = ig;
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9e9584';
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
+    ctx.stroke();
+
+    // Tiny stylized palm on the two Algarve island roundabouts
+    if (isAlgarveIsland) {
+      const pr = Math.max(tilePx * 0.18, innerR * 0.72);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = 'rgba(15, 30, 18, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(pr * 0.26, pr * 0.34, pr * 0.85, pr * 0.48, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      const fronds = 6;
+      for (let f = 0; f < fronds; f++) {
+        const a = (f / fronds) * Math.PI * 2 + 0.25;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = f % 2 === 0 ? '#2f9e44' : '#58cc62';
+        ctx.strokeStyle = '#154720';
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(pr * 0.52, -pr * 0.28, pr, 0);
+        ctx.quadraticCurveTo(pr * 0.52, pr * 0.28, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#6c4223';
+      ctx.beginPath();
+      ctx.arc(0, 0, pr * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Zebra crosswalks at detected road junctions (skipped on highways, dirt/sand roads, and inside roundabouts)
   const junctions = detectJunctions(splines);
   for (const jn of junctions) {
     if (jn.styleA === 'highway' && jn.styleB === 'highway') continue;
     if (jn.styleA === 'country' || jn.styleB === 'country') continue;
+    if (jn.styleA === 'sand_road' || jn.styleB === 'sand_road') continue;
+    if (jn.styleA === 'forest' || jn.styleB === 'forest' || jn.styleA === 'dirt' || jn.styleB === 'dirt') continue;
+    const inRoundabout = roundabouts.some((rb) => {
+      const rx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0);
+      const ry = Number(rb.wy ?? rb.cy ?? rb.y ?? 0);
+      const rRad = Number(rb.outerRadius ?? rb.radius ?? 0.92) + 0.55;
+      return Math.hypot(jn.x - rx, jn.y - ry) < rRad;
+    });
+    if (inRoundabout) continue;
+
     const distOff = (jn.halfWidth + 0.16) * tilePx;
     const stripeW = tilePx * 0.045;
     const stripeLen = tilePx * 0.16;
@@ -1138,6 +1375,211 @@ function paintCurvedRoads(ctx, bp, tilePx) {
   }
 }
 
+function paintBuildingAprons(ctx, bp, tilePx) {
+  const aprons = Array.isArray(bp.buildingAprons) ? bp.buildingAprons : [];
+  for (const a of aprons) {
+    if (!a) continue;
+    const polys = extractPolyArray(a.points ?? a.polygon);
+    ctx.save();
+    if (polys.length > 0) {
+      ctx.beginPath();
+      traceSmoothPath(ctx, polys[0], tilePx, true);
+      ctx.fillStyle = '#e8e0ce';
+      ctx.fill();
+      ctx.strokeStyle = '#b0a48e';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
+      ctx.stroke();
+    } else if (
+      Number.isFinite(Number(a.x1)) &&
+      Number.isFinite(Number(a.y1)) &&
+      Number.isFinite(Number(a.x2)) &&
+      Number.isFinite(Number(a.y2))
+    ) {
+      const rx = Math.min(Number(a.x1), Number(a.x2)) * tilePx;
+      const ry = Math.min(Number(a.y1), Number(a.y2)) * tilePx;
+      const rw = Math.max(tilePx * 0.14, Math.abs(Number(a.x2) - Number(a.x1)) * tilePx);
+      const rd = Math.max(tilePx * 0.14, Math.abs(Number(a.y2) - Number(a.y1)) * tilePx);
+      roundRectPath(ctx, rx, ry, rw, rd, tilePx * 0.04);
+      ctx.fillStyle = '#e8e0ce';
+      ctx.fill();
+      ctx.strokeStyle = '#b0a48e';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
+      ctx.stroke();
+    } else {
+      const cx = Number(a.wx ?? a.cx ?? a.x ?? 0) * tilePx;
+      const cy = Number(a.wy ?? a.cy ?? a.y ?? 0) * tilePx;
+      const rw = Number(a.width ?? a.w ?? a.footprintW ?? 0.85) * tilePx;
+      const rd = Number(a.depth ?? a.height ?? a.d ?? a.h ?? a.footprintD ?? 0.55) * tilePx;
+      const yaw = Number(a.yaw ?? a.rotation ?? 0);
+      ctx.translate(cx, cy);
+      ctx.rotate(yaw);
+      roundRectPath(ctx, -rw * 0.5, -rd * 0.5, rw, rd, tilePx * 0.04);
+      ctx.fillStyle = '#e8e0ce';
+      ctx.fill();
+      ctx.strokeStyle = '#b0a48e';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Neat flat doorstep mat at (a.doorX, a.doorY)
+    const dx = Number(a.doorX);
+    const dy = Number(a.doorY);
+    if (Number.isFinite(dx) && Number.isFinite(dy)) {
+      const yaw = Number(a.yaw ?? a.rotation ?? 0);
+      const mw = tilePx * 0.22;
+      const md = tilePx * 0.12;
+      ctx.save();
+      ctx.translate(dx * tilePx, dy * tilePx);
+      ctx.rotate(yaw);
+      roundRectPath(ctx, -mw * 0.5, -md * 0.5, mw, md, Math.max(2, tilePx * 0.02));
+      ctx.fillStyle = '#6c5a46';
+      ctx.fill();
+      ctx.strokeStyle = '#3f3327';
+      ctx.lineWidth = Math.max(1.2, tilePx * 0.014);
+      ctx.stroke();
+      // Subtle woven mat stripe
+      ctx.fillStyle = '#9c8669';
+      ctx.fillRect(-mw * 0.34, -md * 0.2, mw * 0.68, md * 0.4);
+      ctx.restore();
+    }
+  }
+}
+
+function normalizeBridgeSpans(raw) {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : [raw];
+  const spans = [];
+  for (const it of items) {
+    if (!it) continue;
+    if (Array.isArray(it) && it.length >= 2) {
+      const a = ptXY(it[0]);
+      const b = ptXY(it[1]);
+      if (a && b) spans.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 0.52 });
+      continue;
+    }
+    const pts = extractSplinePoints(it);
+    if (pts.length >= 2) {
+      spans.push({
+        x1: pts[0].x,
+        y1: pts[0].y,
+        x2: pts[pts.length - 1].x,
+        y2: pts[pts.length - 1].y,
+        width: Number(it.width ?? (it.halfWidth ? it.halfWidth * 2 : 0.52)),
+      });
+      continue;
+    }
+    const pStart = ptXY(it.start ?? it.from);
+    const pEnd = ptXY(it.end ?? it.to);
+    const x1 = Number(it.x1 ?? it.startX ?? pStart?.x);
+    const y1 = Number(it.y1 ?? it.startY ?? pStart?.y);
+    const x2 = Number(it.x2 ?? it.endX ?? pEnd?.x);
+    const y2 = Number(it.y2 ?? it.endY ?? pEnd?.y);
+    if (Number.isFinite(x1) && Number.isFinite(y1) && Number.isFinite(x2) && Number.isFinite(y2)) {
+      spans.push({ x1, y1, x2, y2, width: Number(it.width ?? 0.52) });
+    }
+  }
+  return spans;
+}
+
+function paintRailBridgeDeck(ctx, bp, tilePx) {
+  const spans = normalizeBridgeSpans(bp.railBridgeSpan);
+  for (const sp of spans) {
+    const dx = (sp.x2 - sp.x1) * tilePx;
+    const dy = (sp.y2 - sp.y1) * tilePx;
+    const len = Math.hypot(dx, dy);
+    if (len < 4) continue;
+    const cx = ((sp.x1 + sp.x2) * 0.5) * tilePx;
+    const cy = ((sp.y1 + sp.y2) * 0.5) * tilePx;
+    const ang = Math.atan2(dy, dx);
+    const w = Math.max(tilePx * 0.44, sp.width * tilePx);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+
+    // Water shadow
+    ctx.fillStyle = 'rgba(10, 26, 44, 0.34)';
+    ctx.fillRect(-len * 0.5 + 6, -w * 0.5 + 9, len, w);
+
+    // Slate-blue steel girder deck
+    ctx.fillStyle = '#3e566e';
+    ctx.strokeStyle = '#1e2f40';
+    ctx.lineWidth = Math.max(2.5, tilePx * 0.03);
+    ctx.fillRect(-len * 0.5, -w * 0.5, len, w);
+    ctx.strokeRect(-len * 0.5, -w * 0.5, len, w);
+
+    // Cross steel girders
+    ctx.strokeStyle = '#53708d';
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
+    const step = tilePx * 0.38;
+    for (let x = -len * 0.5 + step * 0.5; x < len * 0.5; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, -w * 0.48);
+      ctx.lineTo(x, w * 0.48);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function paintRailBridgeTrusses(ctx, bp, tilePx) {
+  const spans = normalizeBridgeSpans(bp.railBridgeSpan);
+  for (const sp of spans) {
+    const dx = (sp.x2 - sp.x1) * tilePx;
+    const dy = (sp.y2 - sp.y1) * tilePx;
+    const len = Math.hypot(dx, dy);
+    if (len < 4) continue;
+    const cx = ((sp.x1 + sp.x2) * 0.5) * tilePx;
+    const cy = ((sp.y1 + sp.y2) * 0.5) * tilePx;
+    const ang = Math.atan2(dy, dx);
+    const hw = Math.max(tilePx * 0.22, sp.width * tilePx * 0.5);
+    const bayStep = tilePx * 0.52;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+
+    for (const side of [-1, 1]) {
+      const yEdge = side * hw;
+      // Diagonal truss webbing hints
+      ctx.strokeStyle = '#6283a3';
+      ctx.lineWidth = Math.max(1.6, tilePx * 0.02);
+      ctx.beginPath();
+      for (let x = -len * 0.5; x < len * 0.5; x += bayStep) {
+        const xNext = Math.min(len * 0.5, x + bayStep);
+        ctx.moveTo(x, yEdge);
+        ctx.lineTo((x + xNext) * 0.5, yEdge - side * tilePx * 0.055);
+        ctx.lineTo(xNext, yEdge);
+      }
+      ctx.stroke();
+
+      // Main slate-blue steel top chord
+      ctx.strokeStyle = '#25394d';
+      ctx.lineWidth = Math.max(4, tilePx * 0.068);
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.5, yEdge);
+      ctx.lineTo(len * 0.5, yEdge);
+      ctx.stroke();
+      ctx.strokeStyle = '#537291';
+      ctx.lineWidth = Math.max(2.2, tilePx * 0.036);
+      ctx.stroke();
+
+      // Subtle red-orange truss nodes along the girders
+      for (let x = -len * 0.5; x <= len * 0.5 + 1; x += bayStep) {
+        ctx.fillStyle = '#e05a2b';
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.015);
+        ctx.beginPath();
+        ctx.arc(x, yEdge, Math.max(2.8, tilePx * 0.038), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 function paintRailSpline(ctx, bp, tilePx) {
   if (!bp.railSpline) return;
   const pts = extractSplinePoints(bp.railSpline);
@@ -1157,6 +1599,9 @@ function paintRailSpline(ctx, bp, tilePx) {
   ctx.lineWidth = tilePx * 0.28;
   ctx.stroke();
   ctx.restore();
+
+  // Slate-blue steel truss railway bridge deck beneath sleepers & rails
+  paintRailBridgeDeck(ctx, bp, tilePx);
 
   // Wooden sleepers
   const arc = buildArcLengthTable(pts, closed);
@@ -1202,6 +1647,159 @@ function paintRailSpline(ctx, bp, tilePx) {
     ctx.stroke();
     ctx.restore();
   }
+
+  // Side steel truss chords & subtle red-orange truss nodes on top
+  paintRailBridgeTrusses(ctx, bp, tilePx);
+}
+
+function paintRailCrossings(ctx, bp, tilePx) {
+  const crossings = Array.isArray(bp.railCrossings) ? bp.railCrossings : [];
+  for (const c of crossings) {
+    if (!c) continue;
+    const cx = Number(c.wx ?? c.cx ?? c.x ?? 0) * tilePx;
+    const cy = Number(c.wy ?? c.cy ?? c.y ?? 0) * tilePx;
+    const sz = Number(c.size ?? c.width ?? 0.56) * tilePx;
+    const hs = sz * 0.5;
+    const yaw = Number(c.yaw ?? c.angle ?? 0);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(yaw);
+
+    // Crisp white square crossing pad
+    roundRectPath(ctx, -hs, -hs, sz, sz, Math.max(3, tilePx * 0.035));
+    ctx.fillStyle = '#f8fafc';
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(2, tilePx * 0.025);
+    ctx.stroke();
+
+    // Subtle recessed rail grooves
+    ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
+    ctx.beginPath();
+    ctx.moveTo(-hs + 3, -tilePx * 0.068);
+    ctx.lineTo(hs - 3, -tilePx * 0.068);
+    ctx.moveTo(-hs + 3, tilePx * 0.068);
+    ctx.lineTo(hs - 3, tilePx * 0.068);
+    ctx.stroke();
+
+    // Bold red St. Andrew's cross (Andreaskreuz) with crisp white halo
+    const xr = sz * 0.3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(5, tilePx * 0.075);
+    ctx.beginPath();
+    ctx.moveTo(-xr, -xr);
+    ctx.lineTo(xr, xr);
+    ctx.moveTo(-xr, xr);
+    ctx.lineTo(xr, -xr);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = Math.max(3, tilePx * 0.044);
+    ctx.beginPath();
+    ctx.moveTo(-xr, -xr);
+    ctx.lineTo(xr, xr);
+    ctx.moveTo(-xr, xr);
+    ctx.lineTo(xr, -xr);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function paintSBahnStation(ctx, bp, tilePx) {
+  const st = bp.sbahnStation;
+  if (!st) return;
+
+  let x1 = Number(st.x1 ?? st.minX ?? st.startX);
+  let x2 = Number(st.x2 ?? st.maxX ?? st.endX);
+  let cy = Number(st.wy ?? st.cy ?? st.y);
+  const depth = Number(st.depth ?? st.height ?? st.d ?? 0.56);
+
+  if (!Number.isFinite(x1) || !Number.isFinite(x2)) {
+    const cx = Number(st.wx ?? st.cx ?? st.x ?? 10.85);
+    const width = Number(st.width ?? st.length ?? st.w ?? 2.8);
+    x1 = cx - width * 0.5;
+    x2 = cx + width * 0.5;
+  }
+  if (!Number.isFinite(cy)) cy = Number(st.topY ?? st.northY ?? 11.45) + depth * 0.5;
+
+  const px = Math.min(x1, x2) * tilePx;
+  const pw = Math.max(tilePx * 1.2, Math.abs(x2 - x1) * tilePx);
+  const pd = Math.max(tilePx * 0.34, depth * tilePx);
+  const py = cy * tilePx - pd * 0.5;
+
+  ctx.save();
+  // Drop shadow
+  ctx.fillStyle = 'rgba(15, 23, 35, 0.28)';
+  roundRectPath(ctx, px + 5, py + 7, pw, pd, tilePx * 0.05);
+  ctx.fill();
+
+  // Raised light-grey concrete platform
+  roundRectPath(ctx, px, py, pw, pd, tilePx * 0.05);
+  ctx.fillStyle = '#d8dee6';
+  ctx.fill();
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = Math.max(2, tilePx * 0.024);
+  ctx.stroke();
+
+  // Yellow tactile safety stripe along track-facing north edge
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(px + tilePx * 0.06, py + tilePx * 0.03, pw - tilePx * 0.12, Math.max(3, tilePx * 0.035));
+
+  // Sky-blue modern canopy roof
+  const roofW = pw * 0.72;
+  const roofD = pd * 0.62;
+  const roofX = px + (pw - roofW) * 0.5;
+  const roofY = py + (pd - roofD) * 0.56;
+  const rg = ctx.createLinearGradient(roofX, roofY, roofX, roofY + roofD);
+  rg.addColorStop(0, '#7dd3fc');
+  rg.addColorStop(0.55, '#38bdf8');
+  rg.addColorStop(1, '#0284c7');
+  roundRectPath(ctx, roofX, roofY, roofW, roofD, tilePx * 0.05);
+  ctx.fillStyle = rg;
+  ctx.fill();
+  ctx.strokeStyle = '#0c4a6e';
+  ctx.lineWidth = Math.max(2, tilePx * 0.024);
+  ctx.stroke();
+
+  // White structural canopy ribs
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = Math.max(1.4, tilePx * 0.018);
+  const ribs = 5;
+  for (let i = 1; i < ribs; i++) {
+    const rx = roofX + (roofW * i) / ribs;
+    ctx.beginPath();
+    ctx.moveTo(rx, roofY + 2);
+    ctx.lineTo(rx, roofY + roofD - 2);
+    ctx.stroke();
+  }
+
+  // Classic green German S-Bahn [S] badge centered on canopy
+  const badgeR = Math.max(tilePx * 0.13, roofD * 0.42);
+  const bx = roofX + roofW * 0.5;
+  const by = roofY + roofD * 0.5;
+  ctx.fillStyle = '#16a34a';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(2.2, tilePx * 0.026);
+  ctx.beginPath();
+  ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 ${Math.round(badgeR * 1.32)}px "Inter", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('S', bx, by + 1);
+
+  if (st.label || st.name) {
+    ctx.translate(px + pw * 0.5, 0);
+    drawLabelPill(ctx, st.label || st.name, py + pd + 6, tilePx, '#86efac');
+  }
+  ctx.restore();
 }
 
 function paintPiers(ctx, bp, tilePx) {
@@ -2011,10 +2609,16 @@ function paintSpecialBuildings(ctx, bp, tilePx) {
 
 function paintLandmarks(ctx, bp, tilePx) {
   const list = Array.isArray(bp.landmarks) ? bp.landmarks : [];
+  const seenIds = new Set();
   for (const lm of list) {
-    const x = Number(lm.wx ?? lm.x ?? 0) * tilePx;
-    const y = Number(lm.wy ?? lm.y ?? 0) * tilePx;
-    const yaw = Number(lm.yaw ?? 0);
+    if (!lm) continue;
+    const key = String(lm.id || lm.shortName || lm.name || '').toLowerCase().trim();
+    if (key && seenIds.has(key)) continue;
+    if (key) seenIds.add(key);
+
+    const x = Number(lm.wx ?? lm.cx ?? lm.x ?? 0) * tilePx;
+    const y = Number(lm.wy ?? lm.cy ?? lm.y ?? 0) * tilePx;
+    const yaw = Number(lm.yaw ?? lm.explicitYaw ?? 0);
     const w = Number(lm.footprintW ?? 1.4) * tilePx;
     const d = Number(lm.footprintD ?? 1.2) * tilePx;
 
@@ -2201,7 +2805,10 @@ export function renderVectorWorldStaticBuffer(staticCanvas, blueprint, opts = {}
       paintInlandWater(ctx, bp, tilePx, rand);
       paintParksAndPaths(ctx, bp, tilePx, rand);
       paintCurvedRoads(ctx, bp, tilePx);
+      paintBuildingAprons(ctx, bp, tilePx);
       paintRailSpline(ctx, bp, tilePx);
+      paintRailCrossings(ctx, bp, tilePx);
+      paintSBahnStation(ctx, bp, tilePx);
       paintPiers(ctx, bp, tilePx);
       paintRowHouses(ctx, bp, tilePx, rand);
       paintResidentialHouses(ctx, bp, tilePx);

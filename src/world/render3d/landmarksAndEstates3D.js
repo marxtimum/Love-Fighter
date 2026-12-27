@@ -53,16 +53,61 @@ function collectSpinners(root, spinWheels, spinDishes) {
   });
 }
 
-function createEntranceThresholdMat(accentColorHex) {
+const _thresholdMatCache = new Map();
+
+function getThresholdMatMaterial(accentColorHex) {
+  const key = String(accentColorHex || '#fbbf24').toLowerCase();
+  if (_thresholdMatCache.has(key)) return _thresholdMatCache.get(key);
+
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 128);
+
+  // Subtle translucent inner doormat fill
+  ctx.fillStyle = 'rgba(255, 251, 235, 0.22)';
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 236, 108, 12);
+  ctx.fill();
+
+  // Soft outer glow halo
+  ctx.strokeStyle = key;
+  ctx.globalAlpha = 0.36;
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 236, 108, 12);
+  ctx.stroke();
+
+  // Crisp glowing rectangular doorstep border frame
+  ctx.globalAlpha = 0.88;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(12, 12, 232, 104, 10);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+
   const mat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(accentColorHex || '#fbbf24'),
+    map: tex,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.92,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.35, 24).rotateX(-Math.PI / 2), mat);
-  mesh.position.y = 0.14;
+  mat.userData.tex = tex;
+  _thresholdMatCache.set(key, mat);
+  return mat;
+}
+
+function createEntranceThresholdMat(accentColorHex, width = 1.35, depth = 0.72) {
+  const geo = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+  const mat = getThresholdMatMaterial(accentColorHex);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.13;
   mesh.renderOrder = 3;
   return mesh;
 }
@@ -99,9 +144,10 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     const ao = createSoftGroundAoDisc(b.footprintW * TILE * 0.52, b.footprintD * TILE * 0.52, 0.24);
     slot.add(ao);
 
-    // Crisp entrance ring at exact `(doorX, doorY)` in world space!
-    const doorRing = createEntranceThresholdMat(b.accentColor || (b.isEndboss ? '#ef4444' : '#fbbf24'));
-    doorRing.position.set((b.doorX - b.wx) * TILE, 0.16, (b.doorY - b.wy) * TILE);
+    // Crisp rectangular doorstep threshold mat at exact `(doorX, doorY)` parallel to building front!
+    const doorRing = createEntranceThresholdMat(b.accentColor || (b.isEndboss ? '#ef4444' : '#fbbf24'), 1.35, 0.72);
+    doorRing.position.set((b.doorX - b.wx) * TILE, 0.13, (b.doorY - b.wy) * TILE);
+    doorRing.rotation.y = b.yaw || 0;
     slot.add(doorRing);
 
     const badge = createCompactBadgeSprite(
@@ -214,9 +260,9 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
           group.add(fitted.group);
           if (h.isRes) {
             houseInstanceCount++;
-            const mat = createEntranceThresholdMat('#fb923c');
-            mat.position.set(h.doorX * TILE, 0.15, h.doorY * TILE);
-            mat.scale.setScalar(0.68);
+            const mat = createEntranceThresholdMat('#fb923c', 0.95, 0.52);
+            mat.position.set(h.doorX * TILE, 0.13, h.doorY * TILE);
+            mat.rotation.y = h.yaw || 0;
             group.add(mat);
           } else {
             rowHouseInstanceCount++;

@@ -1,4 +1,4 @@
-// Project Love Fighter v3.5.0 – Stage-3-Ready Elevation & Surface Normal Field
+// Project Love Fighter v3.6.0 – Stage-3-Ready Elevation & Surface Normal Field
 // Zero circular imports: callers pass blueprint explicitly or call setHeightFieldBlueprint(bp).
 
 import {
@@ -63,6 +63,7 @@ function buildMeta(bp) {
 
   const islands = [];
   if (bp.waterPolygons?.museumsInsel) islands.push(bp.waterPolygons.museumsInsel);
+  if (bp.waterPolygons?.westSandSpit) islands.push(bp.waterPolygons.westSandSpit);
   if (Array.isArray(bp.waterPolygons?.isarGravelBanks)) {
     for (const g of bp.waterPolygons.isarGravelBanks) islands.push(g);
   }
@@ -197,7 +198,12 @@ export function getGroundElevation(wx, wy, blueprint) {
       onAsphalt = true;
       break;
     }
-    if (r.style !== 'country' && r.style !== 'promenade' && proj.dist <= r.halfWidth + r.sidewalkWidth) {
+    if (
+      r.style !== 'country' &&
+      r.style !== 'promenade' &&
+      r.style !== 'sand_road' &&
+      proj.dist <= r.halfWidth + r.sidewalkWidth
+    ) {
       onSidewalk = true;
     }
   }

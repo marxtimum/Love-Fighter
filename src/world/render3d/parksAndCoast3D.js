@@ -104,6 +104,20 @@ function buildPalworldGroundCanvas(bp) {
     ctx.fillStyle = sg;
     ctx.fill();
   }
+  if (tracePolyPath(ctx, wp.westSandSpit, sx, sy)) {
+    ctx.save();
+    const wsGrad = ctx.createLinearGradient(0, 16.5 * sy, 0, 20.5 * sy);
+    wsGrad.addColorStop(0, '#ebd28c');
+    wsGrad.addColorStop(0.55, '#f5e2a8');
+    wsGrad.addColorStop(1, '#ebd28c');
+    ctx.strokeStyle = 'rgba(146, 198, 98, 0.72)';
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.fillStyle = wsGrad;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // 4. Pale Isar pebble gravel banks + Museumsinsel
   for (const gb of wp.isarGravelBanks || []) {
@@ -202,6 +216,20 @@ function buildPalworldGroundCanvas(bp) {
     sg2.addColorStop(1, '#e8ca7f');
     ctx.fillStyle = sg2;
     ctx.fill();
+  }
+  if (tracePolyPath(ctx, wp.westSandSpit, sx, sy)) {
+    ctx.save();
+    const wsGrad2 = ctx.createLinearGradient(0, 16.5 * sy, 0, 20.5 * sy);
+    wsGrad2.addColorStop(0, '#ebd28c');
+    wsGrad2.addColorStop(0.55, '#f5e2a8');
+    wsGrad2.addColorStop(1, '#ebd28c');
+    ctx.strokeStyle = 'rgba(146, 198, 98, 0.72)';
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.fillStyle = wsGrad2;
+    ctx.fill();
+    ctx.restore();
   }
   // Restore Museumsinsel inside Isar
   if (tracePolyPath(ctx, wp.museumsInsel, sx, sy)) {
@@ -338,7 +366,7 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
   const foamMat = new THREE.MeshBasicMaterial({ color: 0xeefcff, transparent: true, opacity: 0.72 });
   disposables.push(foamMat);
   const wp = blueprint.waterPolygons || {};
-  for (const poly of [wp.crescentBeach, wp.olympiasee, wp.westparkPond, ...(wp.offshoreRocks || [])]) {
+  for (const poly of [wp.crescentBeach, wp.westSandSpit, wp.olympiasee, wp.westparkPond, ...(wp.offshoreRocks || [])]) {
     const fGeo = buildFoamRibbonFromPoly(poly, -0.18);
     if (fGeo) {
       group.add(new THREE.Mesh(fGeo, foamMat));

@@ -145,9 +145,26 @@ function buildFluffyClouds(count = 26) {
   for (let i = 0; i < count; i++) {
     const s = `cloud_${i}`;
     const cluster = new THREE.Group();
-    const x = -140 + hash01(`${s}_x`) * (WORLD_W + 280);
-    const y = 82 + hash01(`${s}_y`) * 24;
-    const z = -120 + hash01(`${s}_z`) * (WORLD_H + 220);
+    // Strictly keep all clouds in the outer horizon ring (never directly over Munich / central playable world)
+    // Bands: 0/1 = North (z < -65), 2 = West (x < -85), 3 = East (x > WORLD_W + 85)
+    const bandRoll = i % 4;
+    let band = 'north';
+    let x = 0;
+    let z = 0;
+    if (bandRoll === 2) {
+      band = 'west';
+      x = -96 - hash01(`${s}_x`) * 105; // strictly < -85 (even accounting for puff radius)
+      z = -60 + hash01(`${s}_z`) * (WORLD_H + 90);
+    } else if (bandRoll === 3) {
+      band = 'east';
+      x = WORLD_W + 96 + hash01(`${s}_x`) * 105; // strictly > WORLD_W + 85
+      z = -60 + hash01(`${s}_z`) * (WORLD_H + 90);
+    } else {
+      band = 'north';
+      x = -140 + hash01(`${s}_x`) * (WORLD_W + 280);
+      z = -78 - hash01(`${s}_z`) * 115; // strictly < -65
+    }
+    const y = 98 + hash01(`${s}_y`) * 38; // 98..136 m
     const scale = 0.9 + hash01(`${s}_sc`) * 1.05;
     const speed = 1.2 + hash01(`${s}_sp`) * 1.6;
 
@@ -171,7 +188,7 @@ function buildFluffyClouds(count = 26) {
     cluster.position.set(x, y, z);
     cluster.scale.setScalar(scale);
     cloudsGroup.add(cluster);
-    cloudItems.push({ group: cluster, baseX: x, speed });
+    cloudItems.push({ group: cluster, band, baseX: x, baseZ: z, speed });
   }
 
   return { cloudsGroup, cloudItems, puffGeo, cloudMat };
@@ -343,11 +360,14 @@ export function buildAtmosphere3D(scene, renderer) {
   const _lightUp = new THREE.Vector3().crossVectors(_lightFwd, _lightRight).normalize();
   const _snappedTarget = new THREE.Vector3();
   const texelWorldSize = (SHADOW_HALF_EXTENT * 2) / SHADOW_MAP_SIZE;
-  const minCloudX = -150;
-  const cloudSpanX = WORLD_W + 300;
+  const minCloudX = -155;
+  const cloudSpanX = WORLD_W + 310;
+  const minCloudZ = -65;
+  const cloudSpanZ = WORLD_H + 100;
 
-  function update(tSec = 0, camTarget = null) {
+  function update(tSec = 0, camTarget = null, camPosY = 20) {
     skyMat.uniforms.uTime.value = tSec;
+    cloudsGroup.visible = camPosY < 75;
 
     if (camTarget) {
       const tx = Number.isFinite(camTarget.x) ? camTarget.x : WORLD_W * 0.5;
@@ -375,9 +395,16 @@ export function buildAtmosphere3D(scene, renderer) {
 
     for (let i = 0; i < cloudItems.length; i++) {
       const c = cloudItems[i];
-      let nextX = c.baseX + tSec * c.speed;
-      nextX = minCloudX + (((nextX - minCloudX) % cloudSpanX) + cloudSpanX) % cloudSpanX;
-      c.group.position.x = nextX;
+      if (c.band === 'north') {
+        let nextX = c.baseX + tSec * c.speed;
+        nextX = minCloudX + (((nextX - minCloudX) % cloudSpanX) + cloudSpanX) % cloudSpanX;
+        c.group.position.x = nextX;
+      } else {
+        // West (x < -85) and East (x > WORLD_W + 85) drift strictly along Z so they never cross central Munich
+        let nextZ = c.baseZ + tSec * c.speed;
+        nextZ = minCloudZ + (((nextZ - minCloudZ) % cloudSpanZ) + cloudSpanZ) % cloudSpanZ;
+        c.group.position.z = nextZ;
+      }
     }
   }
 

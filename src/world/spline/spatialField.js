@@ -1,4 +1,4 @@
-// Project Love Fighter v3.5.0 – Pre-Baked 152x96 Spatial Field, Colliders & Wall-Slide Physics
+// Project Love Fighter v3.6.0 – Pre-Baked 152x96 Spatial Field, Colliders & Wall-Slide Physics
 
 import {
   circleVsObbResolve,
@@ -51,6 +51,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   const wp = bp.waterPolygons || {};
   const gravelBanks = wp.isarGravelBanks || [];
   const museumsInsel = wp.museumsInsel || null;
+  const westSandSpit = wp.westSandSpit || null;
 
   // Precompute road AABBs for fast bake
   const roads = (bp.roadSplines || []).map((r) => {
@@ -89,9 +90,10 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       }
       regionId[idx] = reg;
 
-      // Water check (excluding Museumsinsel & gravel banks)
+      // Water check (excluding Museumsinsel, West Sand Spit & gravel banks)
       const onIsland =
         (museumsInsel && pointInPolygon(wx, wy, museumsInsel)) ||
+        (westSandSpit && pointInPolygon(wx, wy, westSandSpit)) ||
         gravelBanks.some((g) => pointInPolygon(wx, wy, g));
       if (!onIsland) {
         const inIsar = wp.isar && pointInPolygon(wx, wy, wp.isar);
@@ -102,8 +104,11 @@ export function createSpatialField(bp = getWorldBlueprint()) {
         if (inIsar || inOly || inWest || inSea) f |= FLAG_WATER;
       }
 
-      // Beach
-      if (wp.crescentBeach && pointInPolygon(wx, wy, wp.crescentBeach) && !(f & FLAG_WATER)) {
+      // Beach (crescent beach + dry West Palm sand spit)
+      const onBeach =
+        (wp.crescentBeach && pointInPolygon(wx, wy, wp.crescentBeach)) ||
+        (westSandSpit && pointInPolygon(wx, wy, westSandSpit));
+      if (onBeach && !(f & FLAG_WATER)) {
         f |= FLAG_BEACH;
       }
 
@@ -133,7 +138,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
         if (proj.dist <= rd.halfWidth) {
           f |= FLAG_ROAD;
           if (rd.isBridge) f |= FLAG_BRIDGE;
-          break;
+          continue;
         }
         if (rd.isBridge && proj.dist <= rd.halfWidth + rd.sidewalkWidth + 0.08) {
           f |= FLAG_BRIDGE | FLAG_SIDEWALK;
@@ -157,9 +162,11 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     }
   }
 
-  // Solid colliders
+  // Solid colliders (pass-through arches like Siegestor do not block driving straight along ludwig_blvd)
   const buildingObbs = (bp.specialBuildings || []).map((b) => b.obb);
-  const landmarkObbs = (bp.landmarks || []).filter((l) => !l.isOffshore).map((l) => l.obb);
+  const landmarkObbs = (bp.landmarks || [])
+    .filter((l) => !l.isOffshore && !l.isPassThroughArch)
+    .map((l) => l.obb);
   const houseObbs = (bp.residentialHouses || []).map((h) => h.obb);
   const rowHouseObbs = (bp.rowHouses || []).map((r) => r.obb);
   const allObbs = [...buildingObbs, ...landmarkObbs, ...houseObbs, ...rowHouseObbs];
@@ -260,6 +267,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       if (p.dist <= rd.halfWidth + rd.sidewalkWidth + 0.06) return false;
     }
     if (museumsInsel && pointInPolygon(wx, wy, museumsInsel)) return false;
+    if (westSandSpit && pointInPolygon(wx, wy, westSandSpit)) return false;
     for (let i = 0; i < gravelBanks.length; i++) {
       if (pointInPolygon(wx, wy, gravelBanks[i])) return false;
     }
