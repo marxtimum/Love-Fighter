@@ -22,7 +22,7 @@ import { buildParksAndCoast3D } from './render3d/parksAndCoast3D.js';
 import { buildLandmarksAndEstates3D } from './render3d/landmarksAndEstates3D.js';
 import { createPokemon3DSystem } from './render3d/pokemon3D.js';
 import { createRadarAndGpsMap3D } from './hud/radarAndGpsMap3D.js';
-import { applyPalworldStyle } from './render3d/palworldMaterials.js';
+import { applyPalworldStyle, getPalworldPbrStats } from './render3d/palworldMaterials.js';
 
 const TILE_SIZE = 10;
 const WORLD_W = MAP_DIMENSIONS.width * TILE_SIZE;
@@ -2002,8 +2002,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const estStats = estatesCtrl?.getStats?.() || {};
     const radarState = radarCtrl?.getState?.() || {};
 
+    const pbrStats = getPalworldPbrStats?.() || { texturedMaterials: 0, uvGeneratedMeshes: 0 };
+    const roadStats = roadsCtrl?.stats || propStats?.roads || {};
+    const parkCounts = parksCtrl?.counts || propStats?.parks || {};
+
     const snapshot = {
-      version: '3.6.0',
+      version: '3.7.0',
       mode,
       webglAvailable,
       orbitYaw,
@@ -2037,6 +2041,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       houseMeshCount,
       blockHouseCount,
       treeCount,
+      pbrStats,
+      pbrTexturedMaterialCount: pbrStats.texturedMaterials ?? 0,
+      apronMeshCount: roadStats.apronMeshCount ?? 0,
+      sbahnPlatformDepthM: roadStats.sbahnPlatformDepthM ?? 0,
+      quaySegmentCount: parkCounts.quaySegments ?? 0,
+      embankmentSegmentCount: parkCounts.embankmentSegments ?? 0,
+      grassTuftCount: parkCounts.grassTufts ?? 0,
+      wildflowerCount: parkCounts.wildflowers ?? 0,
+      streetFurnitureLoaded: parkCounts.getStreetFurnitureLoaded?.() ?? 0,
+      naturePropsLoaded: parkCounts.getNaturePropsLoaded?.() ?? 0,
       propStats,
       fps: Math.round(fpsSmooth),
       setMode,

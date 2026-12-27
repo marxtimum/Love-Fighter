@@ -1,12 +1,12 @@
-// Project Love Fighter v3.6.0 — Extruded 3D Spline Roads, Watertight Arched Bridges, Roundabouts, Rail Crossings & S-Bahnhof Viehhof
+// Project Love Fighter v3.7.0 — Extruded 3D Spline Roads, Watertight Ashlar Bridges, Roundabouts, Rail Crossings & S-Bahnhof Viehhof
 // Builds continuous smooth 3D asphalt ribbons, raised cream sidewalks / sandy shoulders with wooden guardrails,
-// flush unified junction fillers, roundabouts, building entrance aprons, watertight outward-wound stone Isar bridges,
-// steel truss railway bridge span, 3D railroad crossings, S-Bahnhof Viehhof, blue `[U]` subway portals, and cyan GPS ribbon.
+// flush unified junction fillers, roundabouts, 78 flagstone building entrance aprons, watertight outward-wound stone Isar bridges,
+// steel truss railway bridge span, 3D railroad crossings, detailed S-Bahnhof Viehhof, blue `[U]` subway portals, and cyan GPS ribbon.
 
 import * as THREE from 'three';
 import { getGroundElevation } from '../schema/heightField.js';
 import { sampleByArcLength, offsetPolyline } from '../spline/splineMath.js';
-import { applyPalworldStyle } from './palworldMaterials.js';
+import { applyPalworldStyle, ensureArchitecturalUVs, getPalworldSurfaceMaps } from './palworldMaterials.js';
 
 const TILE = 10;
 
@@ -164,6 +164,72 @@ function createSBahnCubeSignTexture() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('S', 128, 138);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createStationNameSignTexture(label = 'Viehhof') {
+  const w = 512;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#0f3d85');
+  g.addColorStop(1, '#082659');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fillRect(28, 22, w - 56, 3);
+  ctx.fillRect(28, h - 25, w - 56, 3);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 62px "Inter", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, w * 0.5, h * 0.52);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createMvvTicketScreenTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#0c4a6e';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(8, 8, 112, 26);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MVV Ticket', 64, 22);
+
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(12, 44, 48, 28);
+  ctx.fillRect(68, 44, 48, 28);
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillRect(12, 80, 48, 28);
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(68, 80, 48, 28);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -375,6 +441,7 @@ function buildBridgeParapetGeometry(pts, normals, sideOffset, wallHeight, wallTh
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  ensureArchitecturalUVs(geo, 1.0, 2.2);
   return geo;
 }
 
@@ -432,11 +499,34 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   const gpsTex = createGpsRibbonTexture();
   const barrierStripeTex = createBarrierStripeTexture();
   const sbahnSignTex = createSBahnCubeSignTexture();
+  const stationNameTex = createStationNameSignTexture('Viehhof');
+  const mvvScreenTex = createMvvTicketScreenTexture();
   const crossingPadTex = createCrossingPadTexture();
-  disposables.push(roadTex, hwyTex, countryTex, sidewalkTex, gpsTex, barrierStripeTex, sbahnSignTex, crossingPadTex);
+  disposables.push(
+    roadTex,
+    hwyTex,
+    countryTex,
+    sidewalkTex,
+    gpsTex,
+    barrierStripeTex,
+    sbahnSignTex,
+    stationNameTex,
+    mvvScreenTex,
+    crossingPadTex
+  );
+
+  // Shared cached Palworld Stylized-PBR surface maps (do NOT push into local disposables!)
+  const cobbleMaps = getPalworldSurfaceMaps('cobble_flagstone');
+  const ashlarMaps = getPalworldSurfaceMaps('stone_ashlar');
+  const stuccoMaps = getPalworldSurfaceMaps('stucco_plaster');
+  const woodMaps = getPalworldSurfaceMaps('wood_planks');
+  const metalMaps = getPalworldSurfaceMaps('brushed_metal');
+  const cobbleRepeatM = cobbleMaps?.repeatMeters ?? 2.4;
 
   const asphaltMat = new THREE.MeshStandardMaterial({
     map: roadTex,
+    bumpMap: stuccoMaps?.bumpMap ?? null,
+    bumpScale: 0.012,
     roughness: 0.86,
     metalness: 0.04,
     polygonOffset: true,
@@ -444,6 +534,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   });
   const hwyMat = new THREE.MeshStandardMaterial({
     map: hwyTex,
+    bumpMap: stuccoMaps?.bumpMap ?? null,
+    bumpScale: 0.012,
     roughness: 0.86,
     metalness: 0.04,
     polygonOffset: true,
@@ -451,6 +543,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   });
   const countryMat = new THREE.MeshStandardMaterial({
     map: countryTex,
+    bumpMap: stuccoMaps?.bumpMap ?? null,
+    bumpScale: 0.012,
     roughness: 0.94,
     metalness: 0.0,
     polygonOffset: true,
@@ -458,6 +552,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: sidewalkTex,
+    bumpMap: cobbleMaps?.bumpMap ?? null,
+    bumpScale: 0.035,
     roughness: 0.88,
     metalness: 0.0,
   });
@@ -476,25 +572,38 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     roughness: 0.88,
     metalness: 0.02,
   });
+  // Sunlit warm limestone stone-ashlar masonry for bridges
   const parapetMat = new THREE.MeshStandardMaterial({
-    color: 0xd6cfc2,
+    color: 0xf2eadb,
+    map: ashlarMaps?.map ?? null,
+    bumpMap: ashlarMaps?.bumpMap ?? null,
+    bumpScale: 0.08,
     roughness: 0.82,
     metalness: 0.02,
   });
   const abutmentMat = new THREE.MeshStandardMaterial({
-    color: 0xc2b9a9,
+    color: 0xe3d8c5,
+    map: ashlarMaps?.map ?? null,
+    bumpMap: ashlarMaps?.bumpMap ?? null,
+    bumpScale: 0.08,
     roughness: 0.85,
     metalness: 0.02,
   });
   const underDeckMat = new THREE.MeshStandardMaterial({
-    color: 0x7b756b,
+    color: 0xb5aa98,
+    map: ashlarMaps?.map ?? null,
+    bumpMap: ashlarMaps?.bumpMap ?? null,
+    bumpScale: 0.08,
     roughness: 0.9,
+    metalness: 0.02,
   });
   const plazaMat = new THREE.MeshStandardMaterial({
-    map: sidewalkTex,
-    color: 0xefe7d6,
+    map: cobbleMaps?.map ?? sidewalkTex,
+    bumpMap: cobbleMaps?.bumpMap ?? null,
+    bumpScale: 0.045,
+    color: 0xf6efe2,
     roughness: 0.86,
-    side: THREE.DoubleSide,
+    metalness: 0.02,
   });
   const curbStoneMat = new THREE.MeshStandardMaterial({
     color: 0xe2ddd2,
@@ -563,40 +672,39 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
       }
       geo.computeVertexNormals();
     }
-    // Normalize UVs for tiled paving
+    // World-meter flagstone UVs
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
+    const invRep = 1.0 / cobbleRepeatM;
     for (let i = 0; i < pos.count; i++) {
-      uv.setXY(i, pos.getX(i) * 0.08, pos.getZ(i) * 0.08);
+      uv.setXY(i, pos.getX(i) * invRep, pos.getZ(i) * invRep);
     }
     const mesh = new THREE.Mesh(geo, plazaMat);
-    mesh.position.y = 0.04;
+    mesh.position.y = 0.045;
     mesh.receiveShadow = true;
     group.add(mesh);
     disposables.push(geo);
   }
 
-  // 1b) Building Entrance Aprons connecting front doors cleanly to sidewalks
+  // 1b) ALL Building Entrance Aprons connecting front doors seamlessly to sidewalks with flagstone curb thickness
   const buildingAprons = blueprint?.buildingAprons || [];
+  let apronMeshCount = 0;
   for (const ap of buildingAprons) {
-    const ax = ap.x ?? ap.wx;
-    const ay = ap.y ?? ap.wy;
+    const ax = ap.cx ?? ap.x ?? ap.wx;
+    const ay = ap.cy ?? ap.y ?? ap.wy;
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
     const aw = (ap.w ?? ap.width ?? 0.55) * TILE;
     const ad = (ap.d ?? ap.depth ?? 0.35) * TILE;
     const yaw = ap.yaw ?? ap.rotation ?? 0;
-    const geo = new THREE.PlaneGeometry(aw, ad);
-    geo.rotateX(-Math.PI / 2);
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) * aw * 0.08, uv.getY(i) * ad * 0.08);
-    }
+    const geo = new THREE.BoxGeometry(aw, 0.09, ad);
+    ensureArchitecturalUVs(geo, 1.0, cobbleRepeatM);
     const apron = new THREE.Mesh(geo, plazaMat);
-    apron.position.set(ax * TILE, 0.052, ay * TILE);
+    apron.position.set(ax * TILE, 0.015, ay * TILE); // bottom -0.03, top flush at y = 0.06
     apron.rotation.y = yaw;
     apron.receiveShadow = true;
     group.add(apron);
     disposables.push(geo);
+    apronMeshCount++;
   }
 
   // 2) Continuous Extruded 3D Road Splines
@@ -608,6 +716,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
 
   const pierGeoShared = new THREE.CylinderGeometry(0.95, 1.25, 2.2, 8);
   const abutmentGeoShared = new THREE.BoxGeometry(0.85, 1.15, 0.85);
+  ensureArchitecturalUVs(pierGeoShared, 1.0, 2.2);
+  ensureArchitecturalUVs(abutmentGeoShared, 1.0, 2.2);
   const woodPostGeoShared = new THREE.CylinderGeometry(0.11, 0.13, 0.72, 6);
   disposables.push(pierGeoShared, abutmentGeoShared, woodPostGeoShared);
 
@@ -1163,104 +1273,416 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
 
   // 4d) S-Bahnhof Viehhof (`blueprint.sbahnStation`)
   const st = blueprint?.sbahnStation;
+  let sbahnPlatformDepthM = 0;
   if (st && Number.isFinite(st.x) && Number.isFinite(st.y)) {
-    const platLen = (st.length ?? 1.45) * TILE;
-    const platW = (st.width ?? 0.42) * TILE;
+    const platLen = (st.length ?? st.width ?? 1.36) * TILE;
+    const platW = (st.depth ?? 0.26) * TILE; // slender 2.6 m depth along Z
+    sbahnPlatformDepthM = platW;
+
     const stGroup = new THREE.Group();
     stGroup.name = 'SBahnhofViehhof';
     stGroup.position.set(st.x * TILE, 0, st.y * TILE);
     stGroup.rotation.y = Number.isFinite(st.angle) ? -st.angle : st.yaw ?? 0;
 
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.82 });
-    const safetyStripeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.7 });
-    const colMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.7 });
+    // Materials (reusing shared PBR surface maps)
+    const graniteSkirtMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5563,
+      bumpMap: ashlarMaps?.bumpMap ?? null,
+      bumpScale: 0.04,
+      roughness: 0.84,
+      metalness: 0.05,
+    });
+    const graniteCurbMat = new THREE.MeshStandardMaterial({
+      color: 0xd9d6ce,
+      bumpMap: stuccoMaps?.bumpMap ?? null,
+      bumpScale: 0.015,
+      roughness: 0.76,
+      metalness: 0.04,
+    });
+    const deckPavingMat = new THREE.MeshStandardMaterial({
+      color: 0xf4eee4,
+      map: cobbleMaps?.map ?? sidewalkTex,
+      bumpMap: cobbleMaps?.bumpMap ?? null,
+      bumpScale: 0.04,
+      roughness: 0.84,
+      metalness: 0.02,
+    });
+    const safetyStripeMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    const anthraciteMat = new THREE.MeshStandardMaterial({
+      color: 0x26303d,
+      bumpMap: metalMaps?.bumpMap ?? null,
+      bumpScale: 0.01,
+      roughness: 0.42,
+      metalness: 0.74,
+    });
+    const cedarMat = new THREE.MeshStandardMaterial({
+      color: 0xc98a52,
+      map: woodMaps?.map ?? null,
+      bumpMap: woodMaps?.bumpMap ?? null,
+      bumpScale: 0.035,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
     const canopyGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
+      color: 0xaee4ff,
       transparent: true,
-      opacity: 0.56,
-      roughness: 0.16,
-      metalness: 0.14,
+      opacity: 0.42,
+      roughness: 0.12,
+      metalness: 0.18,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0xb0723b, roughness: 0.84 });
-    const signSideMat = new THREE.MeshStandardMaterial({ map: sbahnSignTex, roughness: 0.35, metalness: 0.1 });
-    const signTopMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-    disposables.push(concreteMat, safetyStripeMat, colMat, canopyGlassMat, benchWoodMat, signSideMat, signTopMat);
+    const nameSignMat = new THREE.MeshStandardMaterial({
+      map: stationNameTex,
+      emissive: 0x1e40af,
+      emissiveMap: stationNameTex,
+      emissiveIntensity: 0.36,
+      roughness: 0.3,
+      metalness: 0.1,
+    });
+    const mvvBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x0369a1,
+      roughness: 0.36,
+      metalness: 0.25,
+    });
+    const mvvBezelMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.32,
+      metalness: 0.78,
+    });
+    const mvvScreenMat = new THREE.MeshStandardMaterial({
+      map: mvvScreenTex,
+      emissive: 0x38bdf8,
+      emissiveMap: mvvScreenTex,
+      emissiveIntensity: 0.72,
+      roughness: 0.18,
+    });
+    const warmLampLensMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+    const signSideMat = new THREE.MeshStandardMaterial({ map: sbahnSignTex, roughness: 0.32, metalness: 0.1 });
+    const signTopMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38 });
+    disposables.push(
+      graniteSkirtMat,
+      graniteCurbMat,
+      deckPavingMat,
+      safetyStripeMat,
+      anthraciteMat,
+      cedarMat,
+      canopyGlassMat,
+      nameSignMat,
+      mvvBlueMat,
+      mvvBezelMat,
+      mvvScreenMat,
+      warmLampLensMat,
+      signSideMat,
+      signTopMat
+    );
 
-    // Raised concrete platform (y = 0.0..0.38)
-    const platGeo = new THREE.BoxGeometry(platLen, 0.38, platW);
-    const plat = new THREE.Mesh(platGeo, concreteMat);
-    plat.position.y = 0.19;
-    plat.castShadow = true;
-    plat.receiveShadow = true;
-    stGroup.add(plat);
-    disposables.push(platGeo);
+    const platTopY = 0.38;
 
-    // Subtle yellow safety stripe along platform track edge
-    const stripeGeo = new THREE.BoxGeometry(platLen - 0.3, 0.02, 0.16);
+    // 1) Granite-curbed flagstone platform (dark granite skirt + coping curbs + paved top)
+    const skirtGeo = new THREE.BoxGeometry(platLen, 0.34, platW);
+    ensureArchitecturalUVs(skirtGeo, 1.0, 2.2);
+    const skirt = new THREE.Mesh(skirtGeo, graniteSkirtMat);
+    skirt.position.y = 0.17;
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    stGroup.add(skirt);
+    disposables.push(skirtGeo);
+
+    const deckGeo = new THREE.BoxGeometry(platLen - 0.16, 0.06, platW - 0.16);
+    ensureArchitecturalUVs(deckGeo, 1.0, cobbleRepeatM);
+    const deck = new THREE.Mesh(deckGeo, deckPavingMat);
+    deck.position.y = platTopY - 0.03;
+    deck.receiveShadow = true;
+    stGroup.add(deck);
+    disposables.push(deckGeo);
+
+    // Granite perimeter coping curb edges
+    const curbLongGeo = new THREE.BoxGeometry(platLen + 0.04, 0.065, 0.12);
+    const curbEndGeo = new THREE.BoxGeometry(0.12, 0.065, platW + 0.04);
+    disposables.push(curbLongGeo, curbEndGeo);
+    for (const cz of [-platW * 0.5 + 0.05, platW * 0.5 - 0.05]) {
+      const curb = new THREE.Mesh(curbLongGeo, graniteCurbMat);
+      curb.position.set(0, platTopY - 0.025, cz);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      stGroup.add(curb);
+    }
+    for (const cx of [-platLen * 0.5 + 0.05, platLen * 0.5 - 0.05]) {
+      const curb = new THREE.Mesh(curbEndGeo, graniteCurbMat);
+      curb.position.set(cx, platTopY - 0.025, 0);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      stGroup.add(curb);
+    }
+
+    // Crisp yellow tactile safety stripe along the track side (-platW * 0.5 + 0.22)
+    const stripeGeo = new THREE.BoxGeometry(platLen - 0.3, 0.018, 0.14);
     const stripe = new THREE.Mesh(stripeGeo, safetyStripeMat);
-    stripe.position.set(0, 0.385, -platW * 0.5 + 0.38);
+    stripe.position.set(0, platTopY + 0.008, -platW * 0.5 + 0.22);
+    stripe.receiveShadow = true;
     stGroup.add(stripe);
     disposables.push(stripeGeo);
 
-    // Slender steel columns supporting sky-blue glass canopy roof
-    const canopyLen = platLen * 0.68;
-    const canopyW = platW + 0.55;
-    const colGeo = new THREE.CylinderGeometry(0.08, 0.1, 2.85, 8);
-    disposables.push(colGeo);
+    // 2) Architectural Canopy (9.6 m × 2.9 m) with 4 arched dark-anthracite steel portal ribs
+    const canopyLen = Math.min(9.6, platLen * 0.94);
+    const canopyW = 2.9;
+    const halfCW = canopyW * 0.5;
+    const archPeakY = 3.52;
+    const archEaveY = 2.94;
+    const archDrop = archPeakY - archEaveY;
+    const archYAtZ = (zVal) => {
+      const t = Math.max(-1, Math.min(1, zVal / halfCW));
+      return archPeakY - t * t * archDrop;
+    };
+
+    const ribXs = [];
     for (let i = 0; i < 4; i++) {
-      const cx = -canopyLen * 0.42 + (i / 3) * (canopyLen * 0.84);
-      const col = new THREE.Mesh(colGeo, colMat);
-      col.position.set(cx, 0.38 + 1.425, 0.15);
-      col.castShadow = true;
-      stGroup.add(col);
+      ribXs.push(-canopyLen * 0.42 + (i / 3) * (canopyLen * 0.84));
     }
 
-    // Translucent sky-blue gently slanted glass canopy roof + sleek edge beams
-    const roofGeo = new THREE.BoxGeometry(canopyLen, 0.08, canopyW);
-    const roof = new THREE.Mesh(roofGeo, canopyGlassMat);
-    roof.position.set(0, 3.28, 0.08);
-    roof.rotation.x = -0.14;
-    stGroup.add(roof);
-    disposables.push(roofGeo);
+    // Arched steel portal rib profile curve (rear upright leg sweeping seamlessly over the platform)
+    const rearLegZ = platW * 0.5 - 0.28;
+    const ribCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, platTopY, rearLegZ),
+      new THREE.Vector3(0, 1.95, rearLegZ),
+      new THREE.Vector3(0, archYAtZ(halfCW * 0.85), halfCW * 0.85),
+      new THREE.Vector3(0, archYAtZ(halfCW * 0.35), halfCW * 0.35),
+      new THREE.Vector3(0, archPeakY, 0),
+      new THREE.Vector3(0, archYAtZ(-halfCW * 0.45), -halfCW * 0.45),
+      new THREE.Vector3(0, archEaveY, -halfCW),
+    ]);
+    const ribTubeGeo = new THREE.TubeGeometry(ribCurve, 28, 0.068, 8, false);
+    const basePlateGeo = new THREE.BoxGeometry(0.28, 0.06, 0.28);
+    const kneeBraceGeo = new THREE.BoxGeometry(0.065, 0.085, 0.72);
+    disposables.push(ribTubeGeo, basePlateGeo, kneeBraceGeo);
 
-    const beamGeo = new THREE.BoxGeometry(canopyLen + 0.12, 0.14, 0.14);
-    disposables.push(beamGeo);
-    for (const edgeZ of [-canopyW * 0.5, canopyW * 0.5]) {
-      const beam = new THREE.Mesh(beamGeo, colMat);
-      beam.position.set(0, 3.28 - Math.sin(-0.14) * edgeZ, 0.08 + Math.cos(-0.14) * edgeZ);
-      stGroup.add(beam);
+    for (const rx of ribXs) {
+      const rib = new THREE.Mesh(ribTubeGeo, anthraciteMat);
+      rib.position.x = rx;
+      rib.castShadow = true;
+      rib.receiveShadow = true;
+      stGroup.add(rib);
+
+      const foot = new THREE.Mesh(basePlateGeo, anthraciteMat);
+      foot.position.set(rx, platTopY + 0.03, rearLegZ);
+      stGroup.add(foot);
+
+      // Sleek rear outer cantilever stub reaching back eave
+      const rearStub = new THREE.Mesh(kneeBraceGeo, anthraciteMat);
+      rearStub.position.set(rx, archEaveY + 0.12, halfCW * 0.76);
+      rearStub.rotation.x = 0.28;
+      rearStub.castShadow = true;
+      stGroup.add(rearStub);
     }
 
-    // Wooden bench on platform
-    const benchSeatGeo = new THREE.BoxGeometry(2.1, 0.1, 0.56);
-    const benchBackGeo = new THREE.BoxGeometry(2.1, 0.46, 0.08);
-    const benchLegGeo = new THREE.BoxGeometry(0.1, 0.44, 0.48);
-    const seat = new THREE.Mesh(benchSeatGeo, benchWoodMat);
-    seat.position.set(-canopyLen * 0.14, 0.82, 0.82);
-    seat.castShadow = true;
-    const back = new THREE.Mesh(benchBackGeo, benchWoodMat);
-    back.position.set(-canopyLen * 0.14, 1.08, 1.08);
-    back.rotation.x = 0.12;
-    stGroup.add(seat, back);
-    for (const lx of [-0.82, 0.82]) {
-      const leg = new THREE.Mesh(benchLegGeo, colMat);
-      leg.position.set(-canopyLen * 0.14 + lx, 0.6, 0.82);
-      stGroup.add(leg);
+    // Curved translucent sky-tinted glass skylight canopy surface (NO opaque blue slab!)
+    const segZ = 16;
+    const gPos = [];
+    const gUv = [];
+    const gIdx = [];
+    const halfCL = canopyLen * 0.5;
+    for (let iz = 0; iz <= segZ; iz++) {
+      const f = iz / segZ;
+      const zVal = -halfCW + f * canopyW;
+      const yVal = archYAtZ(zVal) + 0.055;
+      gPos.push(-halfCL, yVal, zVal, halfCL, yVal, zVal);
+      gUv.push(0, f, 1, f);
+      if (iz < segZ) {
+        const a = iz * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        gIdx.push(a, c, b, b, c, d);
+      }
     }
-    disposables.push(benchSeatGeo, benchBackGeo, benchLegGeo);
+    const skylightGeo = new THREE.BufferGeometry();
+    skylightGeo.setAttribute('position', new THREE.Float32BufferAttribute(gPos, 3));
+    skylightGeo.setAttribute('uv', new THREE.Float32BufferAttribute(gUv, 2));
+    skylightGeo.setIndex(gIdx);
+    skylightGeo.computeVertexNormals();
+    const skylight = new THREE.Mesh(skylightGeo, canopyGlassMat);
+    stGroup.add(skylight);
+    disposables.push(skylightGeo);
 
-    // Crisp blue [S] cube sign on slender pole
-    const signPoleGeo = new THREE.CylinderGeometry(0.06, 0.075, 3.2, 8);
-    const signPole = new THREE.Mesh(signPoleGeo, colMat);
-    signPole.position.set(platLen * 0.44, 0.38 + 1.6, 0.72);
+    // 5 slender longitudinal dark-steel purlins framing the skylight panels
+    const purlinGeo = new THREE.BoxGeometry(canopyLen + 0.14, 0.055, 0.055);
+    disposables.push(purlinGeo);
+    for (let ip = 0; ip < 5; ip++) {
+      const pz = -halfCW + (ip / 4) * canopyW;
+      const py = archYAtZ(pz) + 0.045;
+      const slope = -2 * archDrop * (pz / (halfCW * halfCW));
+      const purlin = new THREE.Mesh(purlinGeo, anthraciteMat);
+      purlin.position.set(0, py, pz);
+      purlin.rotation.x = Math.atan(slope);
+      purlin.castShadow = true;
+      stGroup.add(purlin);
+    }
+
+    // Warm cedar wood_planks soffit fascia/trim along front & back eaves + gable end arcs
+    const fasciaLongGeo = new THREE.BoxGeometry(canopyLen + 0.2, 0.16, 0.12);
+    ensureArchitecturalUVs(fasciaLongGeo, 1.0, 2.2);
+    disposables.push(fasciaLongGeo);
+    for (const fz of [-halfCW - 0.04, halfCW + 0.04]) {
+      const fascia = new THREE.Mesh(fasciaLongGeo, cedarMat);
+      fascia.position.set(0, archEaveY + 0.04, fz);
+      fascia.castShadow = true;
+      fascia.receiveShadow = true;
+      stGroup.add(fascia);
+    }
+
+    const endArchPts = [];
+    for (let iz = 0; iz <= 12; iz++) {
+      const zVal = -halfCW + (iz / 12) * canopyW;
+      endArchPts.push(new THREE.Vector3(0, archYAtZ(zVal) + 0.03, zVal));
+    }
+    const endArchCurve = new THREE.CatmullRomCurve3(endArchPts);
+    const endTrimGeo = new THREE.TubeGeometry(endArchCurve, 18, 0.075, 6, false);
+    disposables.push(endTrimGeo);
+    for (const ex of [-halfCL - 0.02, halfCL + 0.02]) {
+      const endTrim = new THREE.Mesh(endTrimGeo, cedarMat);
+      endTrim.position.x = ex;
+      endTrim.castShadow = true;
+      stGroup.add(endTrim);
+    }
+
+    // 3) Illuminated dark-blue station name sign ("Viehhof") suspended cleanly beneath front canopy eave
+    const signFrameGeo = new THREE.BoxGeometry(2.55, 0.62, 0.11);
+    const signFaceGeo = new THREE.PlaneGeometry(2.42, 0.52);
+    const signRodGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.36, 6);
+    disposables.push(signFrameGeo, signFaceGeo, signRodGeo);
+
+    const signZ = -0.92;
+    const signY = 2.66;
+    const signFrame = new THREE.Mesh(signFrameGeo, anthraciteMat);
+    signFrame.position.set(0, signY, signZ);
+    signFrame.castShadow = true;
+    stGroup.add(signFrame);
+
+    const signFront = new THREE.Mesh(signFaceGeo, nameSignMat);
+    signFront.position.set(0, signY, signZ - 0.058);
+    signFront.rotation.y = Math.PI;
+    const signBack = new THREE.Mesh(signFaceGeo, nameSignMat);
+    signBack.position.set(0, signY, signZ + 0.058);
+    stGroup.add(signFront, signBack);
+
+    for (const rdx of [-0.95, 0.95]) {
+      const rod = new THREE.Mesh(signRodGeo, anthraciteMat);
+      rod.position.set(rdx, signY + 0.44, signZ);
+      stGroup.add(rod);
+    }
+
+    // 4) Blue MVV ticket machine with tiny glowing display screen
+    const mvvGroup = new THREE.Group();
+    mvvGroup.position.set(Math.min(platLen * 0.3, 2.95), platTopY, 0.62);
+    const plinthGeo = new THREE.BoxGeometry(0.76, 0.14, 0.48);
+    const bodyGeo = new THREE.BoxGeometry(0.72, 1.46, 0.44);
+    const bezelGeo = new THREE.BoxGeometry(0.56, 0.64, 0.04);
+    const screenGeo = new THREE.PlaneGeometry(0.46, 0.44);
+    const trayGeo = new THREE.BoxGeometry(0.44, 0.14, 0.06);
+    disposables.push(plinthGeo, bodyGeo, bezelGeo, screenGeo, trayGeo);
+
+    const mvvPlinth = new THREE.Mesh(plinthGeo, anthraciteMat);
+    mvvPlinth.position.y = 0.07;
+    const mvvBody = new THREE.Mesh(bodyGeo, mvvBlueMat);
+    mvvBody.position.y = 0.87;
+    mvvBody.castShadow = true;
+    mvvBody.receiveShadow = true;
+    const mvvBezel = new THREE.Mesh(bezelGeo, mvvBezelMat);
+    mvvBezel.position.set(0, 1.06, -0.22);
+    const mvvScreen = new THREE.Mesh(screenGeo, mvvScreenMat);
+    mvvScreen.position.set(0, 1.1, -0.242);
+    mvvScreen.rotation.y = Math.PI;
+    const mvvTray = new THREE.Mesh(trayGeo, anthraciteMat);
+    mvvTray.position.set(0, 0.44, -0.22);
+    mvvGroup.add(mvvPlinth, mvvBody, mvvBezel, mvvScreen, mvvTray);
+    stGroup.add(mvvGroup);
+
+    // 5) Twin wooden slatted benches under the canopy
+    const benchSlatGeo = new THREE.BoxGeometry(1.78, 0.045, 0.13);
+    const benchFrameGeo = new THREE.BoxGeometry(0.065, 0.44, 0.46);
+    const benchBackPostGeo = new THREE.BoxGeometry(0.06, 0.5, 0.06);
+    disposables.push(benchSlatGeo, benchFrameGeo, benchBackPostGeo);
+
+    const addBench = (bx, bz) => {
+      const b = new THREE.Group();
+      b.position.set(bx, platTopY, bz);
+      // 3 cedar seat slats
+      for (const sz of [-0.15, 0, 0.15]) {
+        const s = new THREE.Mesh(benchSlatGeo, cedarMat);
+        s.position.set(0, 0.45, sz);
+        s.castShadow = true;
+        s.receiveShadow = true;
+        b.add(s);
+      }
+      // 2 cedar backrest slats
+      for (const [by, bzOff] of [[0.68, 0.24], [0.84, 0.265]]) {
+        const s = new THREE.Mesh(benchSlatGeo, cedarMat);
+        s.position.set(0, by, bzOff);
+        s.rotation.x = Math.PI * 0.5 - 0.14;
+        s.castShadow = true;
+        b.add(s);
+      }
+      // Twin dark steel legs & angled backrest supports
+      for (const lx of [-0.72, 0.72]) {
+        const leg = new THREE.Mesh(benchFrameGeo, anthraciteMat);
+        leg.position.set(lx, 0.22, 0);
+        leg.castShadow = true;
+        b.add(leg);
+        const bp = new THREE.Mesh(benchBackPostGeo, anthraciteMat);
+        bp.position.set(lx, 0.68, 0.22);
+        bp.rotation.x = 0.14;
+        b.add(bp);
+      }
+      stGroup.add(b);
+    };
+    addBench(-2.55, 0.58);
+    addBench(0.35, 0.58);
+
+    // 6) Two warm platform lamp heads suspended from outer portal ribs
+    const lampArmGeo = new THREE.BoxGeometry(0.06, 0.06, 0.54);
+    const lampHousingGeo = new THREE.BoxGeometry(0.76, 0.09, 0.26);
+    const lampLensGeo = new THREE.PlaneGeometry(0.66, 0.18);
+    lampLensGeo.rotateX(Math.PI * 0.5);
+    disposables.push(lampArmGeo, lampHousingGeo, lampLensGeo);
+
+    for (const lx of [ribXs[0], ribXs[3]]) {
+      const arm = new THREE.Mesh(lampArmGeo, anthraciteMat);
+      arm.position.set(lx, 2.94, 0.12);
+      stGroup.add(arm);
+
+      const housing = new THREE.Mesh(lampHousingGeo, anthraciteMat);
+      housing.position.set(lx, 2.86, -0.14);
+      housing.castShadow = true;
+      stGroup.add(housing);
+
+      const lens = new THREE.Mesh(lampLensGeo, warmLampLensMat);
+      lens.position.set(lx, 2.812, -0.14);
+      stGroup.add(lens);
+    }
+
+    // 7) Crisp blue [S] cube sign on a slender steel mast (clear of canopy & train envelope)
+    const mastX = platLen * 0.46;
+    const mastZ = 0.82;
+    const signPoleGeo = new THREE.CylinderGeometry(0.055, 0.07, 3.6, 8);
+    const signPole = new THREE.Mesh(signPoleGeo, anthraciteMat);
+    signPole.position.set(mastX, platTopY + 1.8, mastZ);
     signPole.castShadow = true;
     stGroup.add(signPole);
 
-    const cubeGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+    const cubeGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
     const cubeMats = [signSideMat, signSideMat, signTopMat, signTopMat, signSideMat, signSideMat];
     const signCube = new THREE.Mesh(cubeGeo, cubeMats);
-    signCube.position.set(platLen * 0.44, 0.38 + 3.55, 0.72);
+    signCube.position.set(mastX, platTopY + 3.92, mastZ);
     signCube.castShadow = true;
     stGroup.add(signCube);
     disposables.push(signPoleGeo, cubeGeo);
@@ -1358,7 +1780,7 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     group,
     update,
     updateGpsRoute,
-    stats: { roadMeshCount, bridgeCount, portalCount },
+    stats: { roadMeshCount, bridgeCount, portalCount, apronMeshCount, sbahnPlatformDepthM },
     dispose,
   };
 }

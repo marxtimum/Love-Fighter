@@ -25,7 +25,7 @@ export const WORLD_UNITS_H = 24;
 export const TILE_SIZE_3D = 10;
 export const TILE_PX_2D = 140;
 
-export const BLUEPRINT_VERSION = '3.6.0-spline-world';
+export const BLUEPRINT_VERSION = '3.7.0-palworld-pbr';
 
 // ---------------------------------------------------------------------------
 // Helper to build smooth closed organic polygons from coarse control points
@@ -975,8 +975,9 @@ export const SBAHN_STATION = {
   id: 'viehhof',
   name: 'S-Bahnhof Viehhof',
   x: 10.85,
-  y: 12.34,
-  width: 1.05,
+  y: 12.28,
+  length: 1.36,
+  width: 1.36,
   depth: 0.26,
   yaw: 0,
 };
@@ -3045,22 +3046,31 @@ function buildBuildingAprons() {
     const dx = b.doorX - nearest.x;
     const dy = b.doorY - nearest.y;
     const len = Math.hypot(dx, dy);
-    const ux = len > 1e-6 ? dx / len : 0;
-    const uy = len > 1e-6 ? dy / len : 1;
+    const rx = len > 1e-6 ? dx / len : 0;
+    const ry = len > 1e-6 ? dy / len : 1;
     const edgeDist = Math.min(len, swDist);
-    const roadX = Number((nearest.x + ux * edgeDist).toFixed(3));
-    const roadY = Number((nearest.y + uy * edgeDist).toFixed(3));
-    const span = Math.hypot(roadX - b.doorX, roadY - b.doorY);
-    const cx = Number(((b.doorX + roadX) * 0.5).toFixed(3));
-    const cy = Number(((b.doorY + roadY) * 0.5).toFixed(3));
+    const roadX = Number((nearest.x + rx * edgeDist).toFixed(3));
+    const roadY = Number((nearest.y + ry * edgeDist).toFixed(3));
+    // Unit vector pointing FROM (doorX, doorY) TOWARD the road/sidewalk edge
+    const ux = -rx;
+    const uy = -ry;
+    const backX = b.doorX - ux * 0.22;
+    const backY = b.doorY - uy * 0.22;
+    const frontX = roadX + ux * 0.08;
+    const frontY = roadY + uy * 0.08;
+    const span = Math.hypot(frontX - backX, frontY - backY);
+    const cx = Number(((backX + frontX) * 0.5).toFixed(3));
+    const cy = Number(((backY + frontY) * 0.5).toFixed(3));
     const yaw = Number(yawFacingPoint(b.doorX, b.doorY, roadX, roadY).toFixed(4));
     aprons.push({
       id: `apron_${b.id || b.houseId}`,
       kind,
       cx,
       cy,
+      x: cx,
+      y: cy,
       w: Number(width.toFixed(3)),
-      d: Number(Math.max(0.18, span).toFixed(3)),
+      d: Number(Math.max(0.28, span).toFixed(3)),
       yaw,
       doorX: b.doorX,
       doorY: b.doorY,

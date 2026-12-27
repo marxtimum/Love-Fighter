@@ -1412,7 +1412,7 @@ function paintBuildingAprons(ctx, bp, tilePx) {
       const rd = Number(a.depth ?? a.height ?? a.d ?? a.h ?? a.footprintD ?? 0.55) * tilePx;
       const yaw = Number(a.yaw ?? a.rotation ?? 0);
       ctx.translate(cx, cy);
-      ctx.rotate(yaw);
+      ctx.rotate(-yaw);
       roundRectPath(ctx, -rw * 0.5, -rd * 0.5, rw, rd, tilePx * 0.04);
       ctx.fillStyle = '#e8e0ce';
       ctx.fill();
@@ -1431,7 +1431,7 @@ function paintBuildingAprons(ctx, bp, tilePx) {
       const md = tilePx * 0.12;
       ctx.save();
       ctx.translate(dx * tilePx, dy * tilePx);
-      ctx.rotate(yaw);
+      ctx.rotate(-yaw);
       roundRectPath(ctx, -mw * 0.5, -md * 0.5, mw, md, Math.max(2, tilePx * 0.02));
       ctx.fillStyle = '#6c5a46';
       ctx.fill();

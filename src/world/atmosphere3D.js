@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 const WORLD_W = 380;
 const WORLD_H = 240;
-const SHADOW_HALF_EXTENT = 52;
+const SHADOW_HALF_EXTENT = 46;
 const SHADOW_MAP_SIZE = 2048;
 const SUN_DISTANCE = 140;
 
@@ -194,22 +194,112 @@ function buildFluffyClouds(count = 26) {
   return { cloudsGroup, cloudItems, puffGeo, cloudMat };
 }
 
+function createHorizonVariationTexture(kind = 'meadow', size = 256) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (kind === 'rock') {
+    ctx.fillStyle = '#8aa1b8';
+    ctx.fillRect(0, 0, size, size);
+    // Subtle layered alpine slate strata & sunlit facets
+    for (let i = 0; i < 48; i++) {
+      const s = `hr_${i}`;
+      const y = hash01(`${s}_y`) * size;
+      const h = 6 + hash01(`${s}_h`) * 24;
+      const light = hash01(`${s}_l`) > 0.48;
+      ctx.fillStyle = light ? 'rgba(182, 206, 228, 0.16)' : 'rgba(72, 92, 114, 0.18)';
+      ctx.fillRect(0, y, size, h);
+    }
+    for (let i = 0; i < 160; i++) {
+      const s = `hrs_${i}`;
+      ctx.fillStyle = hash01(`${s}_t`) > 0.5 ? 'rgba(220, 236, 250, 0.14)' : 'rgba(58, 74, 94, 0.16)';
+      ctx.fillRect(hash01(`${s}_x`) * size, hash01(`${s}_y`) * size, 6 + hash01(`${s}_w`) * 22, 2 + hash01(`${s}_h`) * 6);
+    }
+  } else {
+    // Painterly sunlit meadow variation for rolling hills & countryside apron
+    const isFar = kind === 'hillFar';
+    const isNear = kind === 'hillNear';
+    ctx.fillStyle = isFar ? '#66a46c' : isNear ? '#5eb347' : '#6dc050';
+    ctx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 36; i++) {
+      const s = `hm_${kind}_${i}`;
+      const px = hash01(`${s}_x`) * size;
+      const py = hash01(`${s}_y`) * size;
+      const rad = 20 + hash01(`${s}_r`) * 44;
+      const bright = hash01(`${s}_b`) > 0.46;
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const cx = px + ox * size;
+          const cy = py + oy * size;
+          const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+          if (bright) {
+            g.addColorStop(0, isFar ? 'rgba(136, 198, 128, 0.24)' : 'rgba(156, 224, 98, 0.24)');
+          } else {
+            g.addColorStop(0, isFar ? 'rgba(66, 124, 80, 0.22)' : 'rgba(62, 134, 46, 0.20)');
+          }
+          g.addColorStop(1, 'rgba(100, 175, 80, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 140; i++) {
+      const s = `hg_${kind}_${i}`;
+      const x = hash01(`${s}_x`) * size;
+      const y = hash01(`${s}_y`) * size;
+      ctx.strokeStyle = hash01(`${s}_t`) > 0.5 ? 'rgba(176, 232, 118, 0.22)' : 'rgba(54, 116, 44, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (hash01(`${s}_dx`) - 0.5) * 5, y - 4 - hash01(`${s}_dy`) * 6);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * Builds lush Palworld meadow outskirts, rolling hills, and distant snow-tipped Alps around North, West, and East
- * so Munich, Sendling, Heidelberg, and Bayerischer Wald blend seamlessly into green countryside instead of abrupt water!
- * South (z >= 158) remains open for the Algarve ocean coast.
+ * Builds lush Palworld meadow outskirts, rolling hills, instanced ridge pines, and distant snow-tipped Alps
+ * around North, West, and East so Munich, Sendling, Heidelberg, and Bayerischer Wald blend seamlessly
+ * into green countryside instead of abrupt water. South (z >= 158) remains open for the Algarve ocean coast.
  */
 function buildPalworldHorizonHills() {
   const horizonGroup = new THREE.Group();
   horizonGroup.name = 'PalworldHorizonHillsAndAlps';
 
   const disposables = [];
-  const meadowMat = new THREE.MeshLambertMaterial({ color: 0x6cbd4e });
-  const hillNearMat = new THREE.MeshLambertMaterial({ color: 0x5dae46 });
-  const hillFarMat = new THREE.MeshLambertMaterial({ color: 0x629e68 });
-  const alpRockMat = new THREE.MeshLambertMaterial({ color: 0x7a93ad });
-  const alpSnowMat = new THREE.MeshLambertMaterial({ color: 0xf4f9ff });
-  disposables.push(meadowMat, hillNearMat, hillFarMat, alpRockMat, alpSnowMat);
+
+  const meadowTex = createHorizonVariationTexture('meadow', 256);
+  meadowTex.repeat.set(16, 8);
+  const hillNearTex = createHorizonVariationTexture('hillNear', 256);
+  hillNearTex.repeat.set(3, 2);
+  const hillFarTex = createHorizonVariationTexture('hillFar', 256);
+  hillFarTex.repeat.set(3, 2);
+  const rockTex = createHorizonVariationTexture('rock', 256);
+  rockTex.repeat.set(2, 2);
+  disposables.push(meadowTex, hillNearTex, hillFarTex, rockTex);
+
+  const meadowMat = new THREE.MeshStandardMaterial({ map: meadowTex, color: 0xf4fae8, roughness: 0.92, metalness: 0.0 });
+  const hillNearMat = new THREE.MeshStandardMaterial({ map: hillNearTex, color: 0xf2fae4, roughness: 0.92, metalness: 0.0 });
+  const hillFarMat = new THREE.MeshStandardMaterial({ map: hillFarTex, color: 0xebf6ea, roughness: 0.92, metalness: 0.0 });
+  const alpRockMat = new THREE.MeshStandardMaterial({ map: rockTex, color: 0xe6eff8, roughness: 0.88, metalness: 0.02 });
+  const alpSnowMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.82, metalness: 0.0 });
+  const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6e4c30, roughness: 0.94, metalness: 0.0 });
+  const pineFoliageMat = new THREE.MeshStandardMaterial({ color: 0x2f7d3d, roughness: 0.9, metalness: 0.0 });
+  disposables.push(meadowMat, hillNearMat, hillFarMat, alpRockMat, alpSnowMat, pineTrunkMat, pineFoliageMat);
 
   // 1. Outskirt green meadow aprons covering the water plane outside N / W / E land borders (above WATER_Y = -0.26)
   const addApron = (w, d, cx, cz) => {
@@ -231,12 +321,15 @@ function buildPalworldHorizonHills() {
   // 2. Smooth rolling Palworld green hills (squashed spheres) along N, W, and E perimeters
   const hillGeo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
   disposables.push(hillGeo);
+  const placedHills = [];
 
-  const placeHill = (x, z, rx, ry, rz, mat) => {
+  const placeHill = (x, z, rx, ry, rz, mat, band) => {
     const h = new THREE.Mesh(hillGeo, mat);
     h.position.set(x, -0.4, z);
     h.scale.set(rx, ry, rz);
+    h.receiveShadow = true;
     horizonGroup.add(h);
+    placedHills.push({ x, z, rx, ry, rz, band });
   };
 
   // North rolling hills
@@ -244,22 +337,83 @@ function buildPalworldHorizonHills() {
     const s = `nh_${i}`;
     const x = -110 + (i / 17) * (WORLD_W + 220) + (hash01(`${s}_x`) - 0.5) * 18;
     const z = -34 - hash01(`${s}_z`) * 42;
-    placeHill(x, z, 28 + hash01(`${s}_rx`) * 24, 9 + hash01(`${s}_ry`) * 11, 22 + hash01(`${s}_rz`) * 18, i % 2 === 0 ? hillNearMat : hillFarMat);
+    placeHill(x, z, 28 + hash01(`${s}_rx`) * 24, 9 + hash01(`${s}_ry`) * 11, 22 + hash01(`${s}_rz`) * 18, i % 2 === 0 ? hillNearMat : hillFarMat, 'north');
   }
   // West Heidelberg & Alpine foothill mounds (z = -20 .. 148)
   for (let i = 0; i < 10; i++) {
     const s = `wh_${i}`;
     const z = -15 + (i / 9) * 155;
     const x = -32 - hash01(`${s}_x`) * 38;
-    placeHill(x, z, 24 + hash01(`${s}_rx`) * 20, 10 + hash01(`${s}_ry`) * 13, 24 + hash01(`${s}_rz`) * 18, hillNearMat);
+    placeHill(x, z, 24 + hash01(`${s}_rx`) * 20, 10 + hash01(`${s}_ry`) * 13, 24 + hash01(`${s}_rz`) * 18, hillNearMat, 'west');
   }
   // East Bayerischer Wald wooded ridges (z = -20 .. 140)
   for (let i = 0; i < 10; i++) {
     const s = `eh_${i}`;
     const z = -15 + (i / 9) * 148;
     const x = WORLD_W + 34 + hash01(`${s}_x`) * 38;
-    placeHill(x, z, 24 + hash01(`${s}_rx`) * 22, 11 + hash01(`${s}_ry`) * 14, 24 + hash01(`${s}_rz`) * 18, hillFarMat);
+    placeHill(x, z, 24 + hash01(`${s}_rx`) * 22, 11 + hash01(`${s}_ry`) * 14, 24 + hash01(`${s}_rz`) * 18, hillFarMat, 'east');
   }
+
+  // 2b. ~36 low-cost instanced pine tree silhouettes grounded along the near N/W/E rolling hill ridges
+  const northHills = placedHills.filter((h) => h.band === 'north');
+  const westHills = placedHills.filter((h) => h.band === 'west');
+  const eastHills = placedHills.filter((h) => h.band === 'east');
+  const pineTargets = [];
+  const sampleBandPines = (list, count, prefix) => {
+    for (let i = 0; i < count; i++) {
+      const hill = list[Math.floor((i / count) * list.length) % list.length];
+      const s = `${prefix}_pine_${i}`;
+      const ang = hash01(`${s}_a`) * Math.PI * 2;
+      const dist = 0.08 + hash01(`${s}_d`) * 0.42;
+      const u = Math.cos(ang) * dist;
+      const v = Math.sin(ang) * dist;
+      const px = hill.x + u * hill.rx;
+      const pz = hill.z + v * hill.rz;
+      const py = -0.4 + hill.ry * Math.sqrt(Math.max(0.05, 1 - u * u - v * v)) - 0.22;
+      const sc = 0.85 + hash01(`${s}_sc`) * 0.65;
+      const rotY = hash01(`${s}_r`) * Math.PI * 2;
+      pineTargets.push({ x: px, y: py, z: pz, sc, rotY, tone: hash01(`${s}_t`) });
+    }
+  };
+  sampleBandPines(northHills, 16, 'n');
+  sampleBandPines(westHills, 10, 'w');
+  sampleBandPines(eastHills, 10, 'e');
+
+  const pineCount = pineTargets.length;
+  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 2.2, 5);
+  trunkGeo.translate(0, 1.1, 0);
+  const tierLowGeo = new THREE.ConeGeometry(2.1, 4.4, 6);
+  tierLowGeo.translate(0, 3.6, 0);
+  const tierHighGeo = new THREE.ConeGeometry(1.45, 3.6, 6);
+  tierHighGeo.translate(0, 5.8, 0);
+  disposables.push(trunkGeo, tierLowGeo, tierHighGeo);
+
+  const trunks = new THREE.InstancedMesh(trunkGeo, pineTrunkMat, pineCount);
+  const tiersLow = new THREE.InstancedMesh(tierLowGeo, pineFoliageMat, pineCount);
+  const tiersHigh = new THREE.InstancedMesh(tierHighGeo, pineFoliageMat, pineCount);
+  const dummy = new THREE.Object3D();
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i < pineCount; i++) {
+    const pt = pineTargets[i];
+    dummy.position.set(pt.x, pt.y, pt.z);
+    dummy.rotation.set(0, pt.rotY, 0);
+    dummy.scale.setScalar(pt.sc);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    tiersLow.setMatrixAt(i, dummy.matrix);
+    tiersHigh.setMatrixAt(i, dummy.matrix);
+
+    cTmp.setHex(pt.tone > 0.65 ? 0x3b8e48 : pt.tone > 0.3 ? 0x2f7d3d : 0x276838);
+    tiersLow.setColorAt(i, cTmp);
+    tiersHigh.setColorAt(i, cTmp.clone().offsetHSL(0, 0.02, 0.04));
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  tiersLow.instanceMatrix.needsUpdate = true;
+  tiersHigh.instanceMatrix.needsUpdate = true;
+  if (tiersLow.instanceColor) tiersLow.instanceColor.needsUpdate = true;
+  if (tiersHigh.instanceColor) tiersHigh.instanceColor.needsUpdate = true;
+  horizonGroup.add(trunks, tiersLow, tiersHigh);
 
   // 3. Distant Majestic Snow-Tipped Bavarian Alps Panorama along far North/Northwest/Northeast horizon
   const peakGeo = new THREE.ConeGeometry(1, 1, 7);
@@ -300,9 +454,9 @@ export function buildAtmosphere3D(scene, renderer) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
-  // Airy Palworld daylight horizon haze
+  // Airy Palworld daylight horizon haze (adaptive in update() for map overview vs gameplay)
   scene.background = new THREE.Color(0x8fd2fa);
-  scene.fog = new THREE.Fog(0xdcf0ff, 150, 410);
+  scene.fog = new THREE.Fog(0xdcf0ff, 140, 395);
 
   // 1. Sky Dome
   const skyGeo = new THREE.SphereGeometry(520, 32, 20);
@@ -322,8 +476,8 @@ export function buildAtmosphere3D(scene, renderer) {
   const horizon = buildPalworldHorizonHills();
   scene.add(horizon.horizonGroup);
 
-  // 4. Warm Daylight Sun with texel-snapped 2048px PCFSoft shadows
-  const sunLight = new THREE.DirectionalLight(0xfff7e2, 2.02);
+  // 4. Warm Golden-Daylight Sun with texel-snapped 2048px PCFSoft shadows
+  const sunLight = new THREE.DirectionalLight(0xfff3d6, 2.12);
   sunLight.name = 'PalworldSunLight';
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
@@ -334,8 +488,8 @@ export function buildAtmosphere3D(scene, renderer) {
   sunLight.shadow.camera.right = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.top = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.bottom = -SHADOW_HALF_EXTENT;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.03;
+  sunLight.shadow.bias = -0.0003;
+  sunLight.shadow.normalBias = 0.025;
 
   const initTarget = new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   sunLight.target.position.copy(initTarget);
@@ -343,8 +497,8 @@ export function buildAtmosphere3D(scene, renderer) {
   scene.add(sunLight.target);
   scene.add(sunLight);
 
-  // 5. Airy Sky-Blue / Meadow-Green Palworld Hemisphere Fill (eliminates harsh black shadows!)
-  const hemiLight = new THREE.HemisphereLight(0xdaf0ff, 0xbdb6a8, 1.42);
+  // 5. Airy Sky-Blue / Warm Meadow-Green Palworld Hemisphere Fill
+  const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x8fb074, 1.46);
   hemiLight.name = 'PalworldHemiLight';
   scene.add(hemiLight);
 
@@ -368,6 +522,16 @@ export function buildAtmosphere3D(scene, renderer) {
   function update(tSec = 0, camTarget = null, camPosY = 20) {
     skyMat.uniforms.uTime.value = tSec;
     cloudsGroup.visible = camPosY < 75;
+
+    if (scene.fog) {
+      if (camPosY >= 75) {
+        scene.fog.near = 460;
+        scene.fog.far = 1050;
+      } else {
+        scene.fog.near = 140;
+        scene.fog.far = 395;
+      }
+    }
 
     if (camTarget) {
       const tx = Number.isFinite(camTarget.x) ? camTarget.x : WORLD_W * 0.5;

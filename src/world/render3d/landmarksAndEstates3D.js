@@ -6,7 +6,7 @@
 // flying 3D `travel_jet.glb`, and 3D `haus_coup` residential houses!
 
 import * as THREE from 'three';
-import { applyPalworldStyle, createSoftGroundAoDisc } from './palworldMaterials.js';
+import { applyPalworldStyle, createRoundedRectAoPad } from './palworldMaterials.js';
 import { createCompactBadgeSprite } from '../cityArchitecture3D.js';
 
 const TILE = 10;
@@ -32,7 +32,7 @@ function fitAndGroundGlb(sceneObj, targetW, targetD, maxScaleH = null) {
 
   const box1 = new THREE.Box3().setFromObject(wrap);
   const topY = box1.max.y;
-  return { group: wrap, topY };
+  return { group: wrap, topY, scale };
 }
 
 function collectSpinners(root, spinWheels, spinDishes) {
@@ -140,8 +140,9 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     slot.userData.doorY = b.doorY;
     group.add(slot);
 
-    // Soft contact shadow AO under estate parcel
-    const ao = createSoftGroundAoDisc(b.footprintW * TILE * 0.52, b.footprintD * TILE * 0.52, 0.24);
+    // Soft rounded-rect contact shadow AO under estate parcel
+    const ao = createRoundedRectAoPad((b.footprintW || 1.2) * TILE, (b.footprintD || 0.95) * TILE, 0.38);
+    ao.rotation.y = b.yaw || 0;
     slot.add(ao);
 
     // Crisp rectangular doorstep threshold mat at exact `(doorX, doorY)` parallel to building front!
@@ -179,8 +180,8 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     gltfLoader.load(
       `./assets/models/special_buildings/${b.id}.glb`,
       (gltf) => {
-        applyPalworldStyle(gltf.scene, 'building', { rimStrength: 0.16 });
         const fitted = fitAndGroundGlb(gltf.scene, b.footprintW || 1.2, b.footprintD || 0.95);
+        applyPalworldStyle(fitted.group, 'building', { meterScale: fitted.scale, rimStrength: 0.16 });
         fitted.group.rotation.y = b.yaw || 0;
         fitted.group.userData.buildingId = b.id;
         slot.add(fitted.group);
@@ -201,6 +202,12 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     slot.position.set(lm.wx * TILE, lm.id === 'barranco_sea_arch' ? -0.35 : 0, lm.wy * TILE);
     group.add(slot);
 
+    if (!lm.isOffshore) {
+      const ao = createRoundedRectAoPad((lm.footprintW || 1.4) * TILE, (lm.footprintD || 1.0) * TILE, 0.38);
+      ao.rotation.y = lm.yaw || 0;
+      slot.add(ao);
+    }
+
     const badge =
       lm.id !== 'barranco_sea_arch'
         ? createCompactBadgeSprite(lm.shortName || lm.name, '#38bdf8', 'rgba(15,23,42,0.86)', '#e0f2fe')
@@ -213,13 +220,13 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     gltfLoader.load(
       `./assets/models/landmarks/${lm.id}.glb`,
       (gltf) => {
-        applyPalworldStyle(gltf.scene, 'building', { rimStrength: 0.18 });
         const fitted = fitAndGroundGlb(
           gltf.scene,
           lm.footprintW || 1.4,
           lm.footprintD || 1.0,
           lm.height3D ? lm.height3D * 0.92 : null
         );
+        applyPalworldStyle(fitted.group, 'building', { meterScale: fitted.scale, rimStrength: 0.18 });
         fitted.group.rotation.y = lm.yaw || 0;
         slot.add(fitted.group);
         collectSpinners(fitted.group, spinWheels, spinDishes);
@@ -246,7 +253,6 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     gltfLoader.load(
       `./assets/models/houses/${modelKey}.glb`,
       (gltf) => {
-        applyPalworldStyle(gltf.scene, 'building', { rimStrength: 0.14 });
         houseProtoCache.set(modelKey, gltf.scene);
         for (const h of items) {
           const fitted = fitAndGroundGlb(
@@ -254,10 +260,17 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
             h.footprintW || 0.92,
             h.footprintD || 0.7
           );
+          applyPalworldStyle(fitted.group, 'building', { meterScale: fitted.scale, rimStrength: 0.14 });
           fitted.group.position.set(h.wx * TILE, 0, h.wy * TILE);
           fitted.group.rotation.y = h.yaw || 0;
           fitted.group.userData.houseId = h.houseId || h.id;
           group.add(fitted.group);
+
+          const ao = createRoundedRectAoPad((h.footprintW || 0.92) * TILE, (h.footprintD || 0.7) * TILE, 0.38);
+          ao.position.set(h.wx * TILE, 0.032, h.wy * TILE);
+          ao.rotation.y = h.yaw || 0;
+          group.add(ao);
+
           if (h.isRes) {
             houseInstanceCount++;
             const mat = createEntranceThresholdMat('#fb923c', 0.95, 0.52);
