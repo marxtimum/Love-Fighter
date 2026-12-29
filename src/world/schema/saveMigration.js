@@ -4,6 +4,7 @@
 
 import { getWorldBlueprint } from './worldBlueprint.js';
 import { getSpatialField } from '../spline/spatialField.js';
+import { projectPointToPolyline } from '../spline/splineMath.js';
 
 export const BLERIOT_NEW_NAME = 'Bleriotstr. 45 (Kuschelheim)';
 
@@ -22,63 +23,103 @@ function rewriteBleriotText(val) {
   return { text: out, changed: out !== val };
 }
 
-function projectEntityCoords(entity, field, tilePx, radius = 0.09) {
-  if (!entity || typeof entity !== 'object') return false;
-
-  // Detect coordinate storage format: world units (wx/wy or x/y) vs legacy pixel (px/py)
-  let wx = null;
-  let wy = null;
-  let mode = null;
-
+function readEntityCoords(entity, tilePx) {
+  if (!entity || typeof entity !== 'object') return null;
   if (Number.isFinite(entity.wx) && Number.isFinite(entity.wy)) {
-    wx = entity.wx;
-    wy = entity.wy;
-    mode = 'wx';
-  } else if (Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
+    return { wx: entity.wx, wy: entity.wy, mode: 'wx' };
+  }
+  if (Number.isFinite(entity.x) && Number.isFinite(entity.y)) {
     if (entity.x > 60 || entity.y > 60) {
-      wx = entity.x / tilePx;
-      wy = entity.y / tilePx;
-      mode = 'px_xy';
-    } else {
-      wx = entity.x;
-      wy = entity.y;
-      mode = 'xy';
+      return { wx: entity.x / tilePx, wy: entity.y / tilePx, mode: 'px_xy' };
     }
-  } else if (Number.isFinite(entity.px) && Number.isFinite(entity.py)) {
-    wx = entity.px / tilePx;
-    wy = entity.py / tilePx;
-    mode = 'px';
-  } else {
-    return false;
+    return { wx: entity.x, wy: entity.y, mode: 'xy' };
   }
+  if (Number.isFinite(entity.px) && Number.isFinite(entity.py)) {
+    return { wx: entity.px / tilePx, wy: entity.py / tilePx, mode: 'px' };
+  }
+  return null;
+}
 
-  if (field.isPositionValid(wx, wy, radius)) return false;
-
-  const fixed = field.findNearestWalkable(wx, wy, radius);
-  if (!fixed.moved) return false;
-
+function writeEntityCoords(entity, mode, wx, wy, tilePx) {
   if (mode === 'wx') {
-    entity.wx = fixed.x;
-    entity.wy = fixed.y;
-    if (Number.isFinite(entity.tileX)) entity.tileX = Math.floor(fixed.x);
-    if (Number.isFinite(entity.tileY)) entity.tileY = Math.floor(fixed.y);
+    entity.wx = wx;
+    entity.wy = wy;
+    if (Number.isFinite(entity.tileX)) entity.tileX = Math.floor(wx);
+    if (Number.isFinite(entity.tileY)) entity.tileY = Math.floor(wy);
   } else if (mode === 'xy') {
-    entity.x = fixed.x;
-    entity.y = fixed.y;
+    entity.x = wx;
+    entity.y = wy;
   } else if (mode === 'px_xy') {
-    entity.x = Number((fixed.x * tilePx).toFixed(2));
-    entity.y = Number((fixed.y * tilePx).toFixed(2));
+    entity.x = Number((wx * tilePx).toFixed(2));
+    entity.y = Number((wy * tilePx).toFixed(2));
   } else if (mode === 'px') {
-    entity.px = Number((fixed.x * tilePx).toFixed(2));
-    entity.py = Number((fixed.y * tilePx).toFixed(2));
+    entity.px = Number((wx * tilePx).toFixed(2));
+    entity.py = Number((wy * tilePx).toFixed(2));
   }
+}
+
+export function snapVehicleToRoadLane(wx, wy, blueprint, field = null) {
+  const roads = blueprint?.roadSplines || [];
+  let best = null;
+  for (const r of roads) {
+    if (r.isBridge || !r._table?.points?.length) continue;
+    const proj = projectPointToPolyline(wx, wy, r._table.points);
+    if (!best || proj.dist < best.dist) {
+      best = { ...proj, road: r };
+    }
+  }
+  if (!best) return { x: wx, y: wy, moved: false };
+  const hw = best.road.halfWidth || 0.36;
+  const maxLaneOff = Math.max(0.06, hw - 0.14);
+  if (
+    best.dist <= maxLaneOff &&
+    (!field || (!field.isWaterExact(wx, wy) && !field.containsAnyBuilding(wx, wy, 0.08)))
+  ) {
+    return { x: wx, y: wy, moved: false };
+  }
+  const n = best.road._table.normals?.[best.segIndex] || { x: 0, y: 1 };
+  const sideOffset = Math.min(maxLaneOff, Math.max(0.08, hw * 0.48));
+  let tx = Number((best.x + n.x * sideOffset).toFixed(3));
+  let ty = Number((best.y + n.y * sideOffset).toFixed(3));
+  if (field && (field.isWaterExact(tx, ty) || field.containsAnyBuilding(tx, ty, 0.08))) {
+    tx = Number((best.x - n.x * sideOffset).toFixed(3));
+    ty = Number((best.y - n.y * sideOffset).toFixed(3));
+  }
+  if (field && (field.isWaterExact(tx, ty) || field.containsAnyBuilding(tx, ty, 0.08))) {
+    tx = Number(best.x.toFixed(3));
+    ty = Number(best.y.toFixed(3));
+  }
+  return { x: tx, y: ty, moved: Math.hypot(tx - wx, ty - wy) > 1e-4, roadId: best.road.id };
+}
+
+function projectVehicleCoords(entity, bp, field, tilePx) {
+  const coords = readEntityCoords(entity, tilePx);
+  if (!coords) return false;
+  const snapped = snapVehicleToRoadLane(coords.wx, coords.wy, bp, field);
+  if (!snapped.moved) return false;
+  writeEntityCoords(entity, coords.mode, snapped.x, snapped.y, tilePx);
+  return true;
+}
+
+function isCarModeEntity(ent) {
+  return Boolean(ent && typeof ent === 'object' && (ent.mode === 'car' || ent.inCar === true));
+}
+
+function projectEntityCoords(entity, field, tilePx, radius = 0.09) {
+  const coords = readEntityCoords(entity, tilePx);
+  if (!coords) return false;
+  if (field.isPositionValid(coords.wx, coords.wy, radius)) return false;
+
+  const fixed = field.findNearestWalkable(coords.wx, coords.wy, radius);
+  if (!fixed.moved) return false;
+  writeEntityCoords(entity, coords.mode, fixed.x, fixed.y, tilePx);
   return true;
 }
 
 /**
  * Migrate a legacy save state into the Stage 2 Organic Spline World.
- * Safely projects player, rivals, and wild Pokémon out of water/building colliders
- * and rewrites legacy `bleriot` name references.
+ * Safely projects player, rivals, wild Pokémon, and persisted vehicles onto valid
+ * sidewalks/entrances or road lanes, and rewrites legacy `bleriot` name references.
  *
  * @returns {{ state: object, relocatedCount: number, renamedCount: number, details: object }}
  */
@@ -92,7 +133,7 @@ export function migrateSaveToSplineWorld(
       state,
       relocatedCount: 0,
       renamedCount: 0,
-      details: { player: false, rivals: 0, wildPokemon: 0, npcs: 0 },
+      details: { player: false, rivals: 0, wildPokemon: 0, npcs: 0, vehicles: 0 },
     };
   }
 
@@ -102,11 +143,14 @@ export function migrateSaveToSplineWorld(
 
   let relocatedCount = 0;
   let renamedCount = 0;
-  const details = { player: false, rivals: 0, wildPokemon: 0, npcs: 0 };
+  const details = { player: false, rivals: 0, wildPokemon: 0, npcs: 0, vehicles: 0 };
 
-  // 1) Player position
+  // 1) Player position (snap to valid road lane if in car mode, else nearest walkable)
   if (state.player) {
-    if (projectEntityCoords(state.player, field, tilePx, 0.09)) {
+    const moved = isCarModeEntity(state.player)
+      ? projectVehicleCoords(state.player, bp, field, tilePx)
+      : projectEntityCoords(state.player, field, tilePx, 0.09);
+    if (moved) {
       details.player = true;
       relocatedCount++;
     }
@@ -115,6 +159,43 @@ export function migrateSaveToSplineWorld(
       if (r.changed) {
         state.player.currentBuildingName = r.text;
         renamedCount++;
+      }
+    }
+  }
+  if (Array.isArray(state.players)) {
+    for (const pl of state.players) {
+      const moved = isCarModeEntity(pl)
+        ? projectVehicleCoords(pl, bp, field, tilePx)
+        : projectEntityCoords(pl, field, tilePx, 0.09);
+      if (moved) {
+        details.player = true;
+        relocatedCount++;
+      }
+    }
+  }
+
+  // 1b) Persisted vehicle entities (`vehicle`, `parkedCar`, `playerCar`, `vehicles`)
+  const singleVehicles = [
+    state.vehicle,
+    state.parkedCar,
+    state.playerCar,
+    state.world?.vehicle,
+    state.world?.parkedCar,
+    state.world?.playerCar,
+  ];
+  for (const veh of singleVehicles) {
+    if (veh && projectVehicleCoords(veh, bp, field, tilePx)) {
+      details.vehicles++;
+      relocatedCount++;
+    }
+  }
+  const vehicleLists = [state.vehicles, state.world?.vehicles];
+  for (const list of vehicleLists) {
+    if (!Array.isArray(list)) continue;
+    for (const veh of list) {
+      if (veh && projectVehicleCoords(veh, bp, field, tilePx)) {
+        details.vehicles++;
+        relocatedCount++;
       }
     }
   }

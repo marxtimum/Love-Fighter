@@ -952,15 +952,7 @@ def build_sendling():
     w, d, h_eave, h_peak = 10.6, 7.4, 5.75, 9.0
     front_y = -d * 0.5
 
-    # Ground yard + cobblestone driveway strip (left) + stone entry path
-    add_box("ground_lawn", (12.6, 11.4, 0.08), (-0.2, -1.0, 0.04), m_lawn, bevel=0.01)
-    add_box("cobble_drive", (3.0, 10.8, 0.10), (-6.8, -0.8, 0.05), m_cobble, bevel=0.01)
-    add_box("entry_path", (1.65, 3.2, 0.11), (-0.35, front_y - 1.65, 0.055), m_pave, bevel=0.01)
-    # Stone pavers stepping pad
-    for sy in (-4.4, -5.2, -6.0):
-        add_box(f"paver_{sy}", (1.55, 0.06, 0.02), (-0.35, sy, 0.115), m_plinth)
-
-    # Main house plinth & body
+    # Main house plinth & body (no rigid flat yard slabs so fitAndGroundGlb hugs the 3D architecture)
     add_box("plinth", (w + 0.06, d + 0.06, 0.34), (0, 0, 0.17), m_plinth, bevel=0.02)
     add_box("main_body", (w, d, h_eave - 0.30), (0, 0, 0.30 + (h_eave - 0.30) * 0.5), m_cream, bevel=0.03)
 
@@ -1028,12 +1020,14 @@ def build_sendling():
     add_door("front_door", 1.04, 2.28, (door_x, front_y, 0.14), face="-Y",
              frame_mat=m_white, leaf_mat=m_door, glass_mat=m_glass, handle_mat=m_steel,
              glass_strip=True, step_mat=m_pave)
+    # Grounded riser beneath front_door_step (z = 0.0 .. 0.14) now that ground_lawn is removed
+    add_box("front_door_riser", (1.69, 0.85, 0.14), (door_x, front_y - 0.42, 0.07), m_plinth, bevel=0.01)
     # White mailbox strip left of door
     add_box("mailbox_strip", (0.28, 0.16, 1.24), (door_x - 0.74, front_y - 0.08, 1.32), m_white, bevel=0.01)
     # Angled mono-pitch glass/zinc canopy sloping down-left over door
     add_box("door_canopy", (1.88, 1.18, 0.09), (door_x - 0.16, front_y - 0.56, 2.86),
             m_zinc, rot=(0, -0.36, 0), bevel=0.015)
-    add_cyl("canopy_post", 0.045, 2.52, (door_x - 0.96, front_y - 1.02, 1.28), m_steel, verts=8)
+    add_cyl("canopy_post", 0.045, 2.54, (door_x - 0.96, front_y - 1.02, 1.27), m_steel, verts=8)
 
     # Right wing windows beyond stairwell tower
     add_window("fr_g", 0.96, 1.65, (3.85, front_y, 1.75), face="-Y",
@@ -1090,21 +1084,6 @@ def build_sendling():
         add_box(f"bal_fb_{fy}", (0.24, 0.72, 0.20), (rx - 0.10, fy, bal_z + 0.96), m_terra_pot, bevel=0.015)
         add_ico(f"bal_fl_{fy}", 0.18, (rx - 0.10, fy, bal_z + 1.14), m_leaf1, subdiv=1, scale=(0.8, 1.8, 0.7))
 
-    # Trimmed green privet front hedge wrapping sidewalk corner (gap for entry path)
-    add_hedge("hedge_l", (4.0, 1.05, 1.18), (-3.15, front_y - 2.65, 0.59), m_hedge)
-    add_hedge("hedge_l_side", (1.05, 2.55, 1.12), (-4.72, front_y - 1.55, 0.56), m_hedge)
-    add_hedge("hedge_r", (4.6, 1.05, 1.18), (3.15, front_y - 2.65, 0.59), m_hedge)
-
-    # White sidewalk mailbox stand right of entry path
-    add_box("mail_stand_p", (0.58, 0.30, 0.92), (0.85, front_y - 3.05, 0.46), m_white, bevel=0.015)
-    add_box("mail_stand_top", (0.64, 0.34, 0.42), (0.85, front_y - 3.05, 1.05), m_white, bevel=0.02)
-
-    # Small black bicycle tucked beside the right side of stairwell tower
-    add_bicycle("sendling_bike", (3.05, front_y - 0.75, 0.08), rot_z=0.35, frame_mat=m_dark)
-
-    # Graceful deciduous front garden tree (right of stairwell tower so facade stays legible!)
-    add_tree("front_tree", (4.55, front_y - 1.95, 0.08), h=6.4, leaf_mat=m_leaf1, leaf_mat2=m_leaf2)
-
     apply_and_export("sendling")
 
 
@@ -1133,10 +1112,7 @@ def build_bleriot():
 
     # 5 stories (~14.0 m tall), 14.5 m wide x 9.0 m deep
     h = 13.8
-    # Broad cobblestone courtyard plaza
-    add_box("courtyard", (17.2, 12.6, 0.08), (0, -1.2, 0.04), m_cobble, bevel=0.01)
-
-    # Main right wing (sand-beige plaster)
+    # Main right wing (sand-beige plaster; no flat courtyard slab so fitAndGroundGlb hugs the wings)
     rw_w, rw_d, rw_x = 8.4, 8.2, 3.05
     add_box("plinth_r", (rw_w + 0.08, rw_d + 0.08, 0.36), (rw_x, 0.0, 0.18), m_plinth)
     add_box("wing_right", (rw_w, rw_d, h - 0.32), (rw_x, 0.0, 0.32 + (h - 0.32) * 0.5), m_sand, bevel=0.03)
@@ -1170,6 +1146,8 @@ def build_bleriot():
     add_door("main_entry", 1.42, 2.38, (st_x, curt_y + 0.18, 0.12), face="-Y",
              frame_mat=m_mullion, leaf_mat=m_wood_door, glass_mat=m_glass,
              handle_mat=m_mullion, double=True, step_mat=m_plinth, canopy_mat=m_roof_cap, canopy_depth=0.65)
+    # Grounded riser beneath main_entry_step (z = 0.0 .. 0.12)
+    add_box("main_entry_riser", (2.07, 0.85, 0.12), (st_x, curt_y + 0.18 - 0.42, 0.06), m_plinth)
 
     # Secondary far-left glass stairwell bay (as seen in bleriot_45.png!)
     st2_x, st2_y = -6.75, lw_y - lw_d * 0.5 - 0.12
@@ -1219,23 +1197,6 @@ def build_bleriot():
         for rx in (-4.8, -1.6, 1.8, 4.8):
             add_window(f"bk_{fi}_{rx}", 1.95, 1.35, (rx, rw_d * 0.5, fz), face="+Y",
                        frame_mat=m_white, glass_mat=m_glass, sill_mat=m_plinth, cols=2)
-
-    # Bike rack & 3 parked bikes right of central entrance
-    for i in range(4):
-        rx = 1.05 + i * 0.55
-        add_torus(f"brack_{i}", 0.36, 0.032, (rx, fy_r - 1.15, 0.34), m_mullion,
-                  major_seg=10, minor_seg=5, rot=(math.pi * 0.5, 0, math.pi * 0.5))
-    add_bicycle("bk_1", (1.30, fy_r - 1.28, 0.08), rot_z=math.pi * 0.5 + 0.08, frame_mat=m_dark_door)
-    add_bicycle("bk_2", (1.92, fy_r - 1.22, 0.08), rot_z=math.pi * 0.5 - 0.1,
-                frame_mat=mat_metal("bk_red", "#b91c1c", rough=0.35, metallic=0.6))
-
-    # Low green hedges bordering courtyard plaza
-    add_hedge("hd_fl", (5.2, 1.15, 0.92), (-4.2, -6.55, 0.46), m_hedge)
-    add_hedge("hd_fr", (4.8, 1.15, 0.92), (4.4, -6.55, 0.46), m_hedge)
-
-    # Flanking birch/maple trees framing the building (keeping central facade readable!)
-    add_tree("tree_l", (-7.15, -5.85, 0.08), h=7.4, style="birch", leaf_mat=m_leaf1, leaf_mat2=m_leaf2)
-    add_tree("tree_r", (7.10, -5.20, 0.08), h=7.8, style="birch", leaf_mat=m_leaf1, leaf_mat2=m_leaf2)
 
     apply_and_export("bleriot")
 

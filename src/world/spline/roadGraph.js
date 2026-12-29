@@ -51,7 +51,15 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
   const adjacency = new Map();
 
   for (const [id, coord] of Object.entries(roadNodes)) {
-    const node = { id, x: coord[0], y: coord[1], degree: 0, edgeIds: [] };
+    const node = {
+      id,
+      x: coord[0],
+      y: coord[1],
+      degree: 0,
+      junctionRadius: 0,
+      outerJunctionRadius: 0,
+      edgeIds: [],
+    };
     nodes.push(node);
     nodeMap.set(id, node);
     adjacency.set(id, []);
@@ -66,11 +74,11 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
     const table =
       road._table ||
       buildArcLengthTable(road.controlPoints, { closed: !!road.closed, samplesPerSeg: 14 });
-    const laneOffset = Math.min(0.2, (road.halfWidth || 0.3) * 0.48);
+    const laneOffset = Math.min(0.24, (road.halfWidth || 0.36) * 0.50);
 
     // Build sidewalk pedestrian paths on both sides (skip country roads without sidewalks)
     if (road.sidewalkWidth > 0 && road.style !== 'country') {
-      const swOff = (road.halfWidth || 0.3) + road.sidewalkWidth * 0.55;
+      const swOff = (road.halfWidth || 0.36) + road.sidewalkWidth * 0.55;
       pedestrianPaths.push({
         id: `${road.id}_sw_r`,
         roadId: road.id,
@@ -121,7 +129,13 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
         roadName: road.name,
         style: road.style,
         isBridge: !!road.isBridge,
-        halfWidth: road.halfWidth || 0.3,
+        halfWidth: road.halfWidth || 0.36,
+        sidewalkWidth:
+          typeof road.sidewalkWidth === 'number'
+            ? road.sidewalkWidth
+            : road.style === 'country'
+              ? 0
+              : 0.16,
         speedLimit: road.speedLimit || 40,
         from: a.nid,
         to: b.nid,
@@ -166,7 +180,24 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
   }
 
   for (const n of nodes) {
-    n.degree = adjacency.get(n.id).length;
+    const adj = adjacency.get(n.id) || [];
+    n.degree = adj.length;
+    if (n.degree >= 2) {
+      let maxAdjacentHalfWidth = 0;
+      let maxAdjacentOuterWidth = 0;
+      for (const step of adj) {
+        const e = edgeMap.get(step.edgeId);
+        const hw = e?.halfWidth ?? 0.36;
+        const sw = e?.sidewalkWidth ?? 0.16;
+        if (hw > maxAdjacentHalfWidth) maxAdjacentHalfWidth = hw;
+        if (hw + sw > maxAdjacentOuterWidth) maxAdjacentOuterWidth = hw + sw;
+      }
+      n.junctionRadius = Number((maxAdjacentHalfWidth + 0.12).toFixed(4));
+      n.outerJunctionRadius = Number((maxAdjacentOuterWidth + 0.08).toFixed(4));
+    } else {
+      n.junctionRadius = 0;
+      n.outerJunctionRadius = 0;
+    }
   }
 
   // Add park paths into pedestrian paths
@@ -179,7 +210,36 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
     });
   }
 
-  // Build smooth cubic-Bezier turn splines at intersections
+  const getIncomingLaneTangent = (pts, fallbackNode) => {
+    const last = pts.length - 1;
+    const p0 = pts[last];
+    for (let i = last - 1; i >= 0; i--) {
+      const dx = p0.x - pts[i].x;
+      const dy = p0.y - pts[i].y;
+      const len = Math.hypot(dx, dy);
+      if (len > 1e-6) return { x: dx / len, y: dy / len };
+    }
+    const fdx = fallbackNode.x - p0.x;
+    const fdy = fallbackNode.y - p0.y;
+    const flen = Math.hypot(fdx, fdy) || 1;
+    return { x: fdx / flen, y: fdy / flen };
+  };
+
+  const getOutgoingLaneTangent = (pts, fallbackNode) => {
+    const p3 = pts[0];
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - p3.x;
+      const dy = pts[i].y - p3.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 1e-6) return { x: dx / len, y: dy / len };
+    }
+    const fdx = p3.x - fallbackNode.x;
+    const fdy = p3.y - fallbackNode.y;
+    const flen = Math.hypot(fdx, fdy) || 1;
+    return { x: fdx / flen, y: fdy / flen };
+  };
+
+  // Build smooth cubic-Bezier turn splines at intersections along true incoming/outgoing tangents
   const junctionTurnSplines = [];
   const lanesByEnd = new Map();
   const lanesByStart = new Map();
@@ -199,17 +259,21 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
         if (inLane.edgeId === outLane.edgeId) continue;
         const p0 = inLane.points[inLane.points.length - 1];
         const p3 = outLane.points[0];
-        const c1 = { x: (p0.x + node.x) * 0.5, y: (p0.y + node.y) * 0.5 };
-        const c2 = { x: (p3.x + node.x) * 0.5, y: (p3.y + node.y) * 0.5 };
+        const tIn = getIncomingLaneTangent(inLane.points, node);
+        const tOut = getOutgoingLaneTangent(outLane.points, node);
+        const handleLen = dist2D(p0.x, p0.y, p3.x, p3.y) * 0.42;
+        const c1 = { x: p0.x + tIn.x * handleLen, y: p0.y + tIn.y * handleLen };
+        const c2 = { x: p3.x - tOut.x * handleLen, y: p3.y - tOut.y * handleLen };
         const pts = [];
-        for (let k = 0; k <= 6; k++) {
-          pts.push(evalCubicBezier2D(p0, c1, c2, p3, k / 6));
+        for (let k = 0; k <= 8; k++) {
+          pts.push(evalCubicBezier2D(p0, c1, c2, p3, k / 8));
         }
         junctionTurnSplines.push({
           nodeId: node.id,
           fromLane: inLane.id,
           toLane: outLane.id,
           points: pts,
+          length: polylineLength(pts, false),
         });
       }
     }

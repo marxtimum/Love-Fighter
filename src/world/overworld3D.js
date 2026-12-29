@@ -20,6 +20,7 @@ import { getPlfWorld } from './index.js';
 import { buildSplineRoadsAndRail3D } from './render3d/splineRoadsAndRail3D.js';
 import { buildParksAndCoast3D } from './render3d/parksAndCoast3D.js';
 import { buildLandmarksAndEstates3D } from './render3d/landmarksAndEstates3D.js';
+import { buildWayfindingSignage3D } from './render3d/wayfindingSignage3D.js';
 import { createPokemon3DSystem } from './render3d/pokemon3D.js';
 import { createRadarAndGpsMap3D } from './hud/radarAndGpsMap3D.js';
 import { applyPalworldStyle, getPalworldPbrStats } from './render3d/palworldMaterials.js';
@@ -775,7 +776,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let isMapPanning = false;
   let mapGrabWorld = null;
   let prevFullOverviewFlag = false;
-  const MAP_ZOOM_MIN = 0.22;
+  const MAP_ZOOM_MIN = 0.155;
   const MAP_ZOOM_MAX = 1.55;
   let renderer = null;
   let scene = null;
@@ -814,6 +815,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let roadsCtrl = null;
   let parksCtrl = null;
   let estatesCtrl = null;
+  let signageCtrl = null;
   let pokemon3DCtrl = null;
   let radarCtrl = null;
   let waterCtrl = null;
@@ -1174,13 +1176,15 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const tc = trafficPool[i];
       if (!tc.isBlenderGlb && tc.carId === loadedCarId) {
         const pos = tc.group.position.clone();
-        const rotY = tc.group.rotation.y;
+        const rot = tc.group.rotation.clone();
         const vis = tc.group.visible;
+        const pitch = tc.slopePitch;
         trafficGroup.remove(tc.group);
         const realCar = instantiateBlenderCar(bundle, { withHeadlights: false });
         realCar.carId = loadedCarId;
+        realCar.slopePitch = pitch;
         realCar.group.position.copy(pos);
-        realCar.group.rotation.y = rotY;
+        realCar.group.rotation.copy(rot);
         realCar.group.visible = vis;
         trafficGroup.add(realCar.group);
         trafficPool[i] = realCar;
@@ -1210,6 +1214,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     houseMeshCount = (bp.residentialHouses || []).length;
     blockHouseCount = (bp.rowHouses || []).length;
 
+    // 3b. 3D Wayfinding & Landmark Signage (`wayfindingSignage3D.js`)
+    signageCtrl = buildWayfindingSignage3D(scene, bp, roadGraph);
+    if (signageCtrl?.group && !signageCtrl.group.parent) {
+      scene.add(signageCtrl.group);
+    }
+
     // 4. All 21 Articulated 3D Pokémon GLBs + Live 3D Palworld Companion Pokémon (ZERO 2D sprite billboards!)
     pokemon3DCtrl = createPokemon3DSystem(scene, gltfLoader, {
       getGroundElevation: (wx, wy) => plfWorld.getGroundElevation(wx, wy),
@@ -1236,6 +1246,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       roads: roadsCtrl.stats,
       parks: parksCtrl.counts,
       estates: estatesCtrl.getStats(),
+      signage: signageCtrl?.stats || null,
       overlapCount: plfWorld.getOverlapReport()?.overlapCount ?? 0,
     };
   }
@@ -1365,12 +1376,21 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     let rigInst = null;
     let fallbackNpc = null;
 
-    if (npcBundles[npcKey]) {
-      rigInst = instantiateHeroInstance(npcBundles[npcKey], gradientMap);
+    const isFemaleCitizen = npcKey === 'npc_citizen_f';
+    const resolvedBundle = npcBundles[npcKey] || (isFemaleCitizen ? npcBundles.npc_citizen : null);
+
+    if (resolvedBundle) {
+      rigInst = instantiateHeroInstance(resolvedBundle, gradientMap, isFemaleCitizen ? 1.68 : null);
+      if (isFemaleCitizen && rigInst.root) {
+        applyPalworldCharacterShader(rigInst.root, '#f472b6');
+      }
       group.add(rigInst.wrapper);
-      group.add(createRoundedContactShadow(0.56, 0.25));
+      group.add(createRoundedContactShadow(isFemaleCitizen ? 0.52 : 0.56, 0.25));
     } else {
-      fallbackNpc = createStylizedNpc3D(fallbackRole, {}, gradientMap);
+      const paletteOverride = isFemaleCitizen
+        ? { topColor: '#ec4899', bottomColor: '#1e3a8a', hairColor: '#b45309', heightScale: 0.95 }
+        : {};
+      fallbackNpc = createStylizedNpc3D(fallbackRole, paletteOverride, gradientMap);
       fallbackNpc.group.scale.setScalar(0.84);
       group.add(fallbackNpc.group);
     }
@@ -1426,11 +1446,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function spawnDriftSmoke(x, z, heading) {
+    const dElev = Math.max(0, getPlfWorld().getGroundElevation(x / TILE_SIZE, z / TILE_SIZE));
     const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.68 });
     const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), mat);
     puff.position.set(
       x - Math.cos(heading) * 1.9 + (Math.random() - 0.5) * 0.8,
-      0.32,
+      dElev + 0.32,
       z - Math.sin(heading) * 1.9 + (Math.random() - 0.5) * 0.8
     );
     driftGroup.add(puff);
@@ -1440,7 +1461,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       new THREE.PlaneGeometry(0.64, 0.22).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: SHADOW_HEX, transparent: true, opacity: 0.34 })
     );
-    skid.position.set(x - Math.cos(heading) * 1.55, 0.08, z - Math.sin(heading) * 1.55);
+    skid.position.set(x - Math.cos(heading) * 1.55, dElev + 0.08, z - Math.sin(heading) * 1.55);
     skid.rotation.y = -heading;
     driftGroup.add(skid);
     skidMarks.push(skid);
@@ -1623,7 +1644,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const isHover = zd.hoveredTile && zd.hoveredTile.x === be.tileX && zd.hoveredTile.y === be.tileY;
       const distToCam = camera ? camera.position.distanceTo(be.group.position) : 60;
       const showAll = Boolean(mapViewActive || zd.fullOverviewActive) || mode === 'top3d' || isGps || isHover;
-      const farFade = showAll ? 1 : Math.max(0, Math.min(1, (136 - distToCam) / 44));
+      const farEnd = mode === 'chase3d' ? 62 : 136;
+      const farSpan = mode === 'chase3d' ? 20 : 44;
+      const farFade = showAll ? 1 : Math.max(0, Math.min(1, (farEnd - distToCam) / farSpan));
       const nearFade = !showAll && (mode === 'chase3d' || mode === 'tilt3d') ? Math.max(0, Math.min(1, (distToCam - 18) / 16)) : 1;
       const alpha = 0.96 * farFade * nearFade;
       be.sprite.visible = alpha > 0.03;
@@ -1662,15 +1685,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         }
       }
       const heading = vis.heading ?? pl.heading ?? 0;
-      const pElev = Math.max(0.08, getPlfWorld().getGroundElevation(wx / TILE_SIZE, wz / TILE_SIZE));
+      const plfW = getPlfWorld();
+      const bWx = wx / TILE_SIZE;
+      const bWy = wz / TILE_SIZE;
+      const pElev = Math.max(0.08, plfW.getGroundElevation(bWx, bWy));
 
       actor.group.position.set(wx, pElev, wz);
+      actor.group.rotation.order = 'YZX';
       actor.group.rotation.y = -heading;
 
       const speed = Math.abs(vis.speed ?? (i === state.activePlayerIndex ? cd?.playerSpeed ?? 0 : 0));
       const steer = vis.steer ?? 0;
 
       if (desiredKind === 'foot') {
+        actor.slopePitch = 0;
+        actor.group.rotation.x = 0;
+        actor.group.rotation.z = 0;
         // Walk-only smooth locomotion (no abrupt running cycle on foot!)
         if (actor.heroInst?.mixer) {
           if (speed > 0.08) {
@@ -1680,7 +1710,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
           }
           actor.heroInst.mixer.update(dt);
         } else {
-          actor.group.position.y = speed > 0.08 ? Math.abs(Math.sin(tSec * 7.5 + i)) * 0.1 : 0;
+          actor.group.position.y = pElev + (speed > 0.08 ? Math.abs(Math.sin(tSec * 7.5 + i)) * 0.1 : 0);
         }
       } else {
         actor.spinAngle += speed * dt * 2.8;
@@ -1688,7 +1718,15 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
           w.spin.rotation.z = -actor.spinAngle;
           if (w.front) w.pivot.rotation.y = steer * 0.45;
         }
+        const cosH = Math.cos(heading);
+        const sinH = Math.sin(heading);
+        const elevAhead = Math.max(0, plfW.getGroundElevation(bWx + cosH * 0.18, bWy + sinH * 0.18));
+        const elevBehind = Math.max(0, plfW.getGroundElevation(bWx - cosH * 0.18, bWy - sinH * 0.18));
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(elevAhead - elevBehind, 3.6), -0.26, 0.26);
+        const pitchAlpha = snapCameraNextFrame || actor.slopePitch === undefined ? 1.0 : 1 - Math.exp(-14 * dt);
+        actor.slopePitch = (actor.slopePitch ?? targetPitch) + (targetPitch - (actor.slopePitch ?? targetPitch)) * pitchAlpha;
         actor.group.rotation.x = steer * Math.min(1, speed * 0.15) * 0.05;
+        actor.group.rotation.z = actor.slopePitch;
 
         if (i === state.activePlayerIndex && (cd?.isDrifting || (Math.abs(steer) > 0.25 && speed > 1.2))) {
           skidCooldown -= dt;
@@ -1759,46 +1797,92 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       tc.group.visible = true;
       const cx = c.wx ?? c.x ?? 10;
       const cy = c.wy ?? c.y ?? 10;
-      const celev = getPlfWorld().getGroundElevation(cx, cy);
-      tc.group.position.set(cx * TILE_SIZE, Math.max(0.08, celev), cy * TILE_SIZE);
-      tc.group.rotation.y = -(c.heading ?? c.angle ?? 0);
-      for (const w of tc.wheels) w.spin.rotation.z -= dt * 5.2;
+      const cHeading = c.heading ?? c.angle ?? 0;
+      const plfW = getPlfWorld();
+      const celev = plfW.getGroundElevation(cx, cy);
+      const cosH = Math.cos(cHeading);
+      const sinH = Math.sin(cHeading);
+      const elevAhead = Math.max(0, plfW.getGroundElevation(cx + cosH * 0.18, cy + sinH * 0.18));
+      const elevBehind = Math.max(0, plfW.getGroundElevation(cx - cosH * 0.18, cy - sinH * 0.18));
+      const targetPitch = THREE.MathUtils.clamp(Math.atan2(elevAhead - elevBehind, 3.6), -0.26, 0.26);
+      const pitchAlpha = snapCameraNextFrame || tc.slopePitch === undefined ? 1.0 : 1 - Math.exp(-14 * dt);
+      tc.slopePitch = (tc.slopePitch ?? targetPitch) + (targetPitch - (tc.slopePitch ?? targetPitch)) * pitchAlpha;
+      const carY = celev > 0.22 ? celev + 0.08 : Math.max(0.08, celev);
+      tc.group.position.set(cx * TILE_SIZE, carY, cy * TILE_SIZE);
+      tc.group.rotation.order = 'YZX';
+      tc.group.rotation.set(0, -cHeading, tc.slopePitch);
+      const wheelSpin = (c.speed ?? 1.0) * 4.5;
+      for (const w of tc.wheels) w.spin.rotation.z -= dt * wheelSpin;
     }
 
-    // 5. Sync Roaming Pedestrians — rigged & bone-animated Palworld 3D humans
+    // 5. Sync Roaming Pedestrians — rigged & bone-animated Palworld 3D humans (up to 36 incl. Oktoberfest visitors!)
     const peds = cd?.pedestrians || [];
-    const maxPeds = Math.min(peds.length, 28);
+    const maxPeds = Math.min(peds.length, 36);
     const pedArchetypes = [
       { key: 'npc_citizen', role: 'pedestrian' },
       { key: 'npc_oma', role: 'oma' },
-      { key: 'npc_citizen', role: 'pedestrian' },
+      { key: 'npc_citizen_f', role: 'pedestrian' },
       { key: 'npc_polizei', role: 'polizei' },
       { key: 'npc_citizen', role: 'pedestrian' },
       { key: 'npc_oma', role: 'oma' },
       { key: 'npc_bloods', role: 'bloods' },
-      { key: 'npc_trump', role: 'trump' },
+      { key: 'npc_citizen_f', role: 'pedestrian' },
     ];
+    const roleForArchetypeKey = (key, fallbackRole) => {
+      if (key === 'npc_bloods') return 'bloods';
+      if (key === 'npc_oma') return 'oma';
+      if (key === 'npc_polizei') return 'polizei';
+      if (key === 'npc_afd') return 'afd';
+      if (key === 'npc_skinhead') return 'skinhead';
+      return fallbackRole || 'pedestrian';
+    };
+    const resolveUniquePedKey = (pdItem, idx, prevKey) => {
+      const fallbackArch = pedArchetypes[idx % pedArchetypes.length];
+      let desiredKey = pdItem?.archetypeKey || fallbackArch.key;
+      // Keep Donald Trump strictly as the unique street_trump rival in state.rivals!
+      if (desiredKey === 'npc_trump') {
+        desiredKey = idx % 2 === 0 ? 'npc_citizen_f' : 'npc_citizen';
+      }
+      const isCitizen = desiredKey === 'npc_citizen' || desiredKey === 'npc_citizen_f';
+      if (!isCitizen && prevKey && desiredKey === prevKey) {
+        desiredKey = idx % 2 === 0 ? 'npc_citizen' : 'npc_citizen_f';
+      }
+      return { key: desiredKey, role: roleForArchetypeKey(desiredKey, fallbackArch.role) };
+    };
     while (pedPool.length < maxPeds) {
       const idx = pedPool.length;
-      const arch = pedArchetypes[idx % pedArchetypes.length];
-      const npc = createNpcActor(arch.key, arch.role);
+      const prevKey = idx > 0 ? pedPool[idx - 1]?.requestedArchetypeKey : null;
+      const { key: desiredKey, role: desiredRole } = resolveUniquePedKey(peds[idx], idx, prevKey);
+      const npc = createNpcActor(desiredKey, desiredRole);
+      npc.requestedArchetypeKey = desiredKey;
       pedGroup.add(npc.group);
       pedPool.push(npc);
     }
+    let lastPedArchetypeKey = null;
     for (let i = 0; i < pedPool.length; i++) {
-      const npc = pedPool[i];
+      let npc = pedPool[i];
       if (i >= maxPeds) {
         npc.group.visible = false;
         continue;
       }
       const pd = peds[i];
+      const { key: desiredKey, role: desiredRole } = resolveUniquePedKey(pd, i, lastPedArchetypeKey);
+      if (npc.requestedArchetypeKey !== desiredKey) {
+        pedGroup.remove(npc.group);
+        npc = createNpcActor(desiredKey, desiredRole);
+        npc.requestedArchetypeKey = desiredKey;
+        pedGroup.add(npc.group);
+        pedPool[i] = npc;
+      }
+      lastPedArchetypeKey = desiredKey;
       npc.group.visible = true;
       const px = pd.wx ?? pd.x ?? 10;
       const py = pd.wy ?? pd.y ?? 10;
       const pelev = getPlfWorld().getGroundElevation(px, py);
       npc.group.position.set(px * TILE_SIZE, Math.max(0.06, pelev), py * TILE_SIZE);
       npc.group.rotation.y = -(pd.heading ?? pd.angle ?? 0);
-      npc.update(dt, tSec, pd.speed ?? 1.25, i * 1.13);
+      const animSpeed = pd.isPaused ? 0 : Math.max(0.25, (pd.speed ?? 0.38) * 3.1);
+      npc.update(dt, tSec, animSpeed, i * 1.13);
     }
 
     // 5b. Sync Map Rivals & Roaming Street Gangs (`state.rivals` — Trump, AfD, Bloods, Skinheads, Polizei)
@@ -1862,15 +1946,16 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 
     updateGpsRibbon(zd, state);
 
-    // 7. 360° Orbitable Camera Modes (tilt3d, chase3d, top3d)
+    // 7. 360° Orbitable Hill-Aware Camera Modes (tilt3d, chase3d, top3d)
     const focusX = (vis?.x ?? ap?.wx ?? 8.38) * TILE_SIZE;
     const focusZ = (vis?.y ?? ap?.wy ?? 6.21) * TILE_SIZE;
     const heading = vis?.heading ?? ap?.heading ?? 0;
+    const focusElev = Math.max(0, getPlfWorld().getGroundElevation(focusX / TILE_SIZE, focusZ / TILE_SIZE));
 
     const camAlpha = snapCameraNextFrame ? 1.0 : (isPointerOrbiting ? 0.55 : 1 - Math.exp(-12.5 * dt));
     if (mapViewActive) {
       chaseCamYaw = null;
-      const altitude = THREE.MathUtils.clamp(51.5 / mapZoom, 28, 234);
+      const altitude = THREE.MathUtils.clamp(51.5 / mapZoom, 28, 335);
       const horiz = altitude * 0.37;
       camTarget.lerp(new THREE.Vector3(mapPanX, 0, mapPanZ), camAlpha);
       camDesiredPos.set(
@@ -1878,6 +1963,14 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         altitude,
         mapPanZ + Math.cos(orbitYaw) * horiz
       );
+      if (camera.far < 1400) {
+        camera.far = 1400;
+        camera.updateProjectionMatrix();
+      }
+      if (scene.fog) {
+        scene.fog.near = 750;
+        scene.fog.far = 1800;
+      }
     } else if (zd.fullOverviewActive) {
       chaseCamYaw = null;
       camTarget.lerp(new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5), camAlpha);
@@ -1896,38 +1989,43 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       camTarget.lerp(
         new THREE.Vector3(
           focusX + Math.cos(effYaw) * ahead,
-          onFoot ? 1.25 : 1.12,
+          focusElev + (onFoot ? 1.25 : 1.12),
           focusZ + Math.sin(effYaw) * ahead
         ),
         camAlpha
       );
       camDesiredPos.set(
         focusX - Math.cos(effYaw) * dist,
-        height,
+        focusElev + height,
         focusZ - Math.sin(effYaw) * dist
       );
+      const camGroundY = Math.max(
+        0,
+        getPlfWorld().getGroundElevation(camDesiredPos.x / TILE_SIZE, camDesiredPos.z / TILE_SIZE)
+      );
+      camDesiredPos.y = Math.max(camDesiredPos.y, camGroundY + 1.85);
     } else if (mode === 'top3d') {
       chaseCamYaw = null;
-      camTarget.lerp(new THREE.Vector3(focusX, 0.5, focusZ), camAlpha);
+      camTarget.lerp(new THREE.Vector3(focusX, focusElev + 0.5, focusZ), camAlpha);
       const radius = 66 / Math.max(0.45, Math.min(2.2, zd.camScale || 1));
       const elev = Math.max(0.95, Math.min(1.42, 1.28 + orbitPitch * 0.5));
       const horiz = Math.cos(elev) * radius;
       camDesiredPos.set(
         focusX + Math.sin(orbitYaw) * horiz,
-        Math.sin(elev) * radius,
+        focusElev + Math.sin(elev) * radius,
         focusZ + Math.cos(orbitYaw) * horiz
       );
     } else {
       chaseCamYaw = null;
       // tilt3d — lush 360° rotatable Palworld diorama camera
-      camTarget.lerp(new THREE.Vector3(focusX, 0.9, focusZ), camAlpha);
+      camTarget.lerp(new THREE.Vector3(focusX, focusElev + 0.9, focusZ), camAlpha);
       const scaleInv = 1 / Math.max(0.42, Math.min(2.4, zd.camScale || 1));
       const radius = 43 * scaleInv + 7.5;
       const elev = Math.max(0.34, Math.min(1.22, 0.77 + orbitPitch));
       const horiz = Math.cos(elev) * radius;
       camDesiredPos.set(
         focusX + Math.sin(orbitYaw) * horiz,
-        Math.sin(elev) * radius,
+        focusElev + Math.sin(elev) * radius,
         focusZ + Math.cos(orbitYaw) * horiz
       );
     }
@@ -1936,7 +2034,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     camera.lookAt(camTarget);
     snapCameraNextFrame = false;
 
+    signageCtrl?.update?.(tSec, camera, mode);
     atmosphereCtrl?.update?.(tSec, camTarget, mapViewActive ? 999 : camera.position.y);
+    if (mapViewActive && scene.fog) {
+      scene.fog.near = 680;
+      scene.fog.far = 1650;
+    }
 
     // 8. Update Rotating Bottom-Right 3D-Chase Radar / Minimap HUD
     if (radarCtrl) {
@@ -1985,7 +2088,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
     if (modeOverride && CAMERA_MODES.includes(modeOverride)) setMode(modeOverride);
     chaseCamYaw = Number(heading) || 0;
-    camTarget.set(Number(wx) * TILE_SIZE, 1.0, Number(wy) * TILE_SIZE);
+    const tpElev = Math.max(0, getPlfWorld().getGroundElevation(Number(wx), Number(wy)));
+    camTarget.set(Number(wx) * TILE_SIZE, tpElev + 1.0, Number(wy) * TILE_SIZE);
     snapCameraNextFrame = true;
     deps.getWorldSim?.();
     syncStateSnapshot();
@@ -2005,9 +2109,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const pbrStats = getPalworldPbrStats?.() || { texturedMaterials: 0, uvGeneratedMeshes: 0 };
     const roadStats = roadsCtrl?.stats || propStats?.roads || {};
     const parkCounts = parksCtrl?.counts || propStats?.parks || {};
+    if (signageCtrl?.stats) {
+      propStats.signage = signageCtrl.stats;
+    }
 
     const snapshot = {
-      version: '3.7.0',
+      version: '3.8.0',
       mode,
       webglAvailable,
       orbitYaw,
@@ -2028,6 +2135,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       landmarkTotal: estStats.landmarkTotal ?? 10,
       houseInstanceCount: estStats.houseInstanceCount ?? 0,
       rowHouseInstanceCount: estStats.rowHouseInstanceCount ?? 0,
+      foundationPlinthCount: estStats.foundationPlinthCount ?? 0,
       flatWallpaperBoxCount: 0,
       overlapCount: getPlfWorld().getOverlapReport()?.overlapCount ?? 0,
       pokemonGlbsLoaded: pokeStats.loadedCount ?? 0,
@@ -2051,6 +2159,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       wildflowerCount: parkCounts.wildflowers ?? 0,
       streetFurnitureLoaded: parkCounts.getStreetFurnitureLoaded?.() ?? 0,
       naturePropsLoaded: parkCounts.getNaturePropsLoaded?.() ?? 0,
+      maxTerrainElevationM: parkCounts.maxTerrainElevationM ?? 0,
+      barrierStats: getPlfWorld().spatialField?.getBarrierStats?.() || null,
       propStats,
       fps: Math.round(fpsSmooth),
       setMode,
@@ -2068,6 +2178,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),
       isBackingUp: () => mode === 'chase3d' && lastRawBackward,
       openShowcase: () => openV3ModelShowcaseModal(),
+      getWorldSim: () => deps.getWorldSim?.() || null,
     };
     window.__PLF_3D_STATE__ = snapshot;
     window._plf3D = snapshot;
@@ -2476,6 +2587,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     mapHudEl?.remove();
     radarCtrl?.dispose?.();
     pokemon3DCtrl?.dispose?.();
+    signageCtrl?.dispose?.();
     estatesCtrl?.dispose?.();
     roadsCtrl?.dispose?.();
     parksCtrl?.dispose?.();

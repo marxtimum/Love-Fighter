@@ -127,6 +127,11 @@ function _plfSyncLegacyBuildingsWithBlueprint() {
         b.name = BLERIOT_NEW_NAME;
         b.shortName = BLERIOT_NEW_NAME;
         b.shortLabel = BLERIOT_NEW_NAME;
+      } else if (b.id === 'christiane') {
+        b.name = bp.name || 'Bei Christiane · Ladenburger Str. 80 (Heidelberg)';
+        b.shortName = bp.shortName || 'Ladenburger Str. 80';
+        b.shortLabel = bp.shortLabel || 'Ladenburger Str. 80';
+        b.addressLabel = bp.addressLabel || 'Ladenburger Str. 80';
       }
     }
   }
@@ -1955,8 +1960,10 @@ var z = [
     },
     {
       id: `christiane`,
-      name: `Bei Christiane in Heidelberg (Altstadt & Schlossblick)`,
-      shortLabel: `Heidelberg`,
+      name: `Bei Christiane · Ladenburger Str. 80 (Heidelberg)`,
+      shortName: `Ladenburger Str. 80`,
+      shortLabel: `Ladenburger Str. 80`,
+      addressLabel: `Ladenburger Str. 80`,
       emoji: `🎹`,
       district: `Heidelberg (Neckar & Schloss)`,
       archRegion: `heidelberg`,
@@ -48205,7 +48212,7 @@ function uu(e, t, n = cu()) {
       dealershipBuyStock: ce(4),
       dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v3.7): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER (v3.8): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -55064,26 +55071,26 @@ var cd = new (class {
     }
     spawnInitialProps() {
       let e = [
-        { kind: `hydrant`, wx: 3.55, wy: 2.5, maxHp: 30 },
-        { kind: `burning_grill`, wx: 5.5, wy: 4.5, maxHp: 35 },
-        { kind: `hydrant`, wx: 7.5, wy: 6.5, maxHp: 30 },
-        { kind: `vending`, wx: 10.45, wy: 6.5, maxHp: 40 },
-        { kind: `burning_grill`, wx: 3.55, wy: 7.5, maxHp: 35 },
-        { kind: `smoking_car`, wx: 7.5, wy: 9.5, maxHp: 35 },
-        { kind: `hydrant`, wx: 5.5, wy: 12.5, maxHp: 30 },
-        { kind: `vending`, wx: 10.55, wy: 2.5, maxHp: 40 },
-        { kind: `hydrant`, wx: 14.5, wy: 6.5, maxHp: 30 },
-        { kind: `smoking_car`, wx: 16.45, wy: 9.5, maxHp: 35 },
-        { kind: `vending`, wx: 14.45, wy: 12.5, maxHp: 40 },
-        { kind: `hydrant`, wx: 24.45, wy: 6.5, maxHp: 30 },
-        { kind: `burning_grill`, wx: 27.45, wy: 10.5, maxHp: 35 },
-        { kind: `vending`, wx: 29.45, wy: 12.5, maxHp: 40 },
-        { kind: `smoking_car`, wx: 29.45, wy: 2.5, maxHp: 35 },
-        { kind: `hydrant`, wx: 33.45, wy: 5.5, maxHp: 30 },
-        { kind: `hydrant`, wx: 6.5, wy: 20.28, maxHp: 30 },
-        { kind: `burning_grill`, wx: 15.5, wy: 20.28, maxHp: 35 },
-        { kind: `vending`, wx: 21.5, wy: 20.28, maxHp: 40 },
-        { kind: `smoking_car`, wx: 25.4, wy: 20.28, maxHp: 35 },
+        { kind: `hydrant`, wx: 3.68, wy: 2.55, maxHp: 30 },
+        { kind: `burning_grill`, wx: 25.45, wy: 3.15, maxHp: 35 },
+        { kind: `hydrant`, wx: 7.55, wy: 6.52, maxHp: 30 },
+        { kind: `vending`, wx: 10.45, wy: 6.62, maxHp: 40 },
+        { kind: `burning_grill`, wx: 1.55, wy: 8.92, maxHp: 35 },
+        { kind: `smoking_car`, wx: 7.1, wy: 8.75, maxHp: 35 },
+        { kind: `hydrant`, wx: 4.72, wy: 12.6, maxHp: 30 },
+        { kind: `vending`, wx: 10.85, wy: 3.55, maxHp: 40 },
+        { kind: `hydrant`, wx: 14.95, wy: 6.65, maxHp: 30 },
+        { kind: `smoking_car`, wx: 16.95, wy: 9.48, maxHp: 35 },
+        { kind: `vending`, wx: 14.45, wy: 12.48, maxHp: 40 },
+        { kind: `hydrant`, wx: 24.55, wy: 5.56, maxHp: 30 },
+        { kind: `burning_grill`, wx: 25.85, wy: 1.65, maxHp: 35 },
+        { kind: `vending`, wx: 28.08, wy: 12.85, maxHp: 40 },
+        { kind: `smoking_car`, wx: 29.85, wy: 4.38, maxHp: 35 },
+        { kind: `hydrant`, wx: 34.75, wy: 6.2, maxHp: 30 },
+        { kind: `hydrant`, wx: 6.5, wy: 19.48, maxHp: 30 },
+        { kind: `burning_grill`, wx: 15.5, wy: 20.32, maxHp: 35 },
+        { kind: `vending`, wx: 21.5, wy: 19.48, maxHp: 40 },
+        { kind: `smoking_car`, wx: 25.4, wy: 19.16, maxHp: 35 },
       ];
       this.props = e.map((e, t) => ({
         id: `prop_${t + 1}`,
@@ -63521,7 +63528,7 @@ function ff() {
             ? `
         <div>
           <div style="display:inline-block; padding:5px 12px; background:var(--accent-amber); color:var(--ink-dark); font-weight:800; font-size:14px; border:2px solid var(--ink-dark); border-radius:999px; box-shadow:2px 2px 0 var(--ink-dark); margin-bottom:8px;">
-            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.7.0 (PALWORLD PBR & UFERKAIS)
+            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.8.0 (HEIDELBERG ALTSTADT & STADTPARK 3D)
           </div>
           <h2 style="font-size:36px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
             HAUPTMENÜ · DIREKT LOSLEGEN

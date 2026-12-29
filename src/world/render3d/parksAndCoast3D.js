@@ -8,17 +8,33 @@
 //    4 gentle bobbing harbor yachts, wood_planks PBR piers & ALL blueprint.streetFurniture (lamps, benches, fountains, parasols)
 
 import * as THREE from 'three';
+import * as HeightField from '../schema/heightField.js';
 import {
   applyPalworldStyle,
+  attachPalworldRimShader,
   createSoftGroundAoDisc,
+  ensureArchitecturalUVs,
   getPalworldSurfaceMaps,
 } from './palworldMaterials.js';
 import {
+  buildArcLengthTable,
+  createObb,
   distanceToPolygonEdge,
   obbContainsPoint,
   pointInPolygon,
   projectPointToPolyline,
+  sampleByArcLength,
 } from '../spline/splineMath.js';
+
+const getBaseElev = (wx, wy, bp) =>
+  typeof HeightField.getTerrainBaseElevation === 'function'
+    ? HeightField.getTerrainBaseElevation(wx, wy, bp)
+    : 0;
+
+const getMeshElev = (wx, wy, bp) =>
+  typeof HeightField.getTerrainMeshElevation === 'function'
+    ? HeightField.getTerrainMeshElevation(wx, wy, bp)
+    : getBaseElev(wx, wy, bp);
 
 const TILE = 10;
 const WORLD_UNITS_W = 38;
@@ -201,6 +217,85 @@ function buildPalworldGroundCanvas(bp) {
     }
   }
 
+  // Hillside Cliff / Sandstone Contour Shading & Sunlit Chartreuse Ridge Highlights (Palworld 3D Hills)
+  // Sample getBaseElev across a coarse grid BEFORE water cutouts so 3D hills (Schlosshügel Heidelberg,
+  // Olympiaberg, Helmut, Werner & forest bluffs) show sculpted #b89b72 / #9c8362 rock flanks & sunlit ridges.
+  {
+    const SANDSTONE_WARM = '184,155,114'; // #b89b72
+    const GRANITE_CLIFF = '156,131,98';   // #9c8362
+    const NECKAR_SANDSTONE = '178,136,98';
+    const RIDGE_CHARTREUSE = '166,222,92';
+    const bpW = bp.width || WORLD_UNITS_W;
+    const bpH = bp.height || WORLD_UNITS_H;
+    const step = 0.28;
+    const eps = 0.25;
+    for (let gy = 0.28; gy < bpH - 0.28; gy += step) {
+      for (let gx = 0.28; gx < bpW - 0.28; gx += step) {
+        const wx = gx + (rand() - 0.5) * 0.12;
+        const wy = gy + (rand() - 0.5) * 0.12;
+        const eC = getBaseElev(wx, wy, bp);
+        if (eC <= 0.02) continue;
+
+        const eL = getBaseElev(wx - eps, wy, bp);
+        const eR = getBaseElev(wx + eps, wy, bp);
+        const eU = getBaseElev(wx, wy - eps, bp);
+        const eD = getBaseElev(wx, wy + eps, bp);
+        const dxE = eR - eL;
+        const dyE = eD - eU;
+        const slopeGrad = Math.hypot(dxE, dyE);
+
+        if (slopeGrad > 0.35) {
+          const contourAng = Math.atan2(dyE, dxE) + Math.PI * 0.5 + (rand() - 0.5) * 0.26;
+          const cliffT = Math.min(1, (slopeGrad - 0.35) / 0.65);
+          const isHeidelberg = wx < 9.5 && wy < 7.8;
+          const isShadedFlank = dxE + dyE > 0.06 || wx > 26.5;
+          let rockRgb = isShadedFlank
+            ? (rand() < 0.65 ? GRANITE_CLIFF : SANDSTONE_WARM)
+            : (rand() < 0.72 ? SANDSTONE_WARM : GRANITE_CLIFF);
+          if (isHeidelberg && slopeGrad > 0.52 && rand() < 0.36) {
+            rockRgb = NECKAR_SANDSTONE;
+          }
+          const rx = (0.34 + rand() * 0.30) * sx;
+          const ry = (0.17 + rand() * 0.17) * sy;
+          const alpha = (0.17 + cliffT * 0.26) * (0.84 + rand() * 0.28);
+          splatRadial(ctx, wx * sx, wy * sy, rx, ry, contourAng, rockRgb, alpha, 0.54);
+        } else if (slopeGrad > 0.16 && rand() < 0.38) {
+          // Sun-dappled mid-slope transition mottling
+          const sunFacing = dxE + dyE <= 0;
+          const mr = (0.38 + rand() * 0.36) * sx;
+          splatRadial(
+            ctx,
+            wx * sx,
+            wy * sy,
+            mr,
+            mr * (0.66 + rand() * 0.32),
+            rand() * Math.PI,
+            sunFacing ? '148,210,88' : '58,118,50',
+            0.12 + rand() * 0.10,
+            0.5
+          );
+        }
+
+        // Sunlit chartreuse ridge & hilltop highlights
+        if (eC > 1.15 && slopeGrad < 0.64 && rand() < 0.58) {
+          const ridgeT = Math.min(1, (eC - 1.15) / 2.5);
+          const rr = (0.42 + rand() * 0.46) * sx;
+          splatRadial(
+            ctx,
+            wx * sx,
+            wy * sy,
+            rr,
+            rr * (0.68 + rand() * 0.34),
+            rand() * Math.PI,
+            RIDGE_CHARTREUSE,
+            0.12 + ridgeT * 0.18,
+            0.46
+          );
+        }
+      }
+    }
+  }
+
   // Warm Sun-Baked Earth/Loam Splatting (#c8a46a / #b48e57, alpha 0.18..0.38)
   const LOAM_LIGHT = '200,164,106';
   const LOAM_DARK = '180,142,87';
@@ -301,21 +396,6 @@ function buildPalworldGroundCanvas(bp) {
         );
       }
     }
-    ctx.save();
-    ctx.translate(b.wx * sx, b.wy * sy);
-    ctx.rotate(-b.yaw);
-    ctx.fillStyle =
-      b.archRegion === 'algarve'
-        ? 'rgba(232, 206, 146, 0.56)'
-        : b.archRegion === 'deggendorf_wald'
-          ? 'rgba(182, 150, 102, 0.34)'
-          : b.category === 'playground'
-            ? 'rgba(214, 178, 118, 0.52)'
-            : 'rgba(216, 208, 192, 0.52)';
-    ctx.beginPath();
-    ctx.roundRect(-bw * 0.48, -bd * 0.48, bw * 0.96, bd * 0.96, 22);
-    ctx.fill();
-    ctx.restore();
   }
 
   // Helper to paint feathered sandy land, dune grass, beach, gravel banks & Museumsinsel
@@ -417,26 +497,28 @@ function buildPalworldGroundCanvas(bp) {
     strokePolyPath(ctx, bankPoly, sx, sy, 0.26 * sx, 'rgba(208, 192, 150, 0.32)');
   }
 
-  // Winding cream/warm-loam gravel park paths
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const pathObj of bp.parkPaths || []) {
-    const pts = pathObj.points || pathObj.controlPoints || pathObj;
-    if (!Array.isArray(pts) || pts.length < 2) continue;
-    const lw = (pathObj.width || 0.2) * sx;
-    ctx.beginPath();
-    for (let idx = 0; idx < pts.length; idx++) {
-      const q = ptXY(pts[idx]);
-      if (idx === 0) ctx.moveTo(q.x * sx, q.y * sy);
-      else ctx.lineTo(q.x * sx, q.y * sy);
-    }
-    ctx.strokeStyle = 'rgba(148, 120, 78, 0.30)';
-    ctx.lineWidth = lw + 12;
-    ctx.stroke();
+  // Note: Park paths are rendered as true subdivided 3D cobble ribbons with granite curbs
+  // in buildCurvedParkPaths3D, so we omit flat 2D cream strokes on groundCanvas to prevent hillside offset smears.
 
-    ctx.strokeStyle = '#e6d8ba';
-    ctx.lineWidth = lw;
-    ctx.stroke();
+  // Mirror warm stone/cobble footprints under heidelbergCobblePlazas, cafeSchwabingTerrace & oktoberfestPlaza
+  // so distant LOD/edge seams never bleed green grass beneath those paved plazas.
+  const paintNamedStonePlaza = (plzObj, fillCol, edgeRgba) => {
+    const poly = plzObj?.polygon || plzObj;
+    if (!poly) return;
+    strokePolyPath(ctx, poly, sx, sy, 0.08 * sx, edgeRgba);
+    if (tracePolyPath(ctx, poly, sx, sy)) {
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+    }
+  };
+  for (const hcp of bp.heidelbergCobblePlazas || []) {
+    paintNamedStonePlaza(hcp, '#c9b79f', 'rgba(182, 162, 134, 0.45)');
+  }
+  if (bp.cafeSchwabingTerrace) {
+    paintNamedStonePlaza(bp.cafeSchwabingTerrace, '#d8ccb8', 'rgba(196, 184, 164, 0.45)');
+  }
+  if (bp.oktoberfestPlaza) {
+    paintNamedStonePlaza(bp.oktoberfestPlaza, '#d2c2a3', 'rgba(188, 170, 138, 0.42)');
   }
 
   // Soft warm root-earth & cool canopy dapple discs under every bp.trees coordinate
@@ -1340,29 +1422,259 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
     }
   }
 
-  // (d) Park lakes: Olympiasee & Westpark pond (grassy earth banks sloping gently into pond)
+  // (d) Park lakes: Olympiasee & Westpark pond — Continuous 3D Natural Limestone/Granite
+  //     Lake Promenade Coping Rim (+0.09m) & Sloped Pebble/Stone Shoreline Embankment (-0.53m)
+  const isInLakePierTight = (wx, wy) => {
+    for (let i = 0; i < piers.length; i++) {
+      const pr = piers[i];
+      const dx = wx - pr.x;
+      const dy = wy - pr.y;
+      const cy = Math.cos(-(pr.yaw || 0));
+      const sy = Math.sin(-(pr.yaw || 0));
+      const lx = dx * cy - dy * sy;
+      const lz = dx * sy + dy * cy;
+      if (
+        Math.abs(lx) <= (pr.width || 0.28) * 0.5 + 0.04 &&
+        Math.abs(lz) <= (pr.length || 0.9) * 0.5 + 0.07
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const lakeCopePos = [];
+  const lakeCopeUv = [];
+  const lakeCopeIdx = [];
+  const lakeBankPos = [];
+  const lakeBankUv = [];
+  const lakeBankCol = [];
+  const lakeBankIdx = [];
+  let lakeShoreSegments = 0;
+
+  const cPebbleTop = new THREE.Color(0xdfd3bc);
+  const cPebbleMid = new THREE.Color(0xa69d87);
+  const cPebbleDeep = new THREE.Color(0x5b6c67);
+
   for (const pond of [wp.olympiasee, wp.westparkPond]) {
     if (!pond) continue;
-    const pts = getPolyPts(pond);
-    for (let i = 0; i < pts.length; i++) {
-      const p0 = ptXY(pts[i]);
-      const p1 = ptXY(pts[(i + 1) % pts.length]);
-      const mx = (p0.x + p1.x) * 0.5;
-      const my = (p0.y + p1.y) * 0.5;
-      if (isInPier(mx, my)) continue;
-      const dx = p1.x - p0.x;
-      const dy = p1.y - p0.y;
-      const len = Math.hypot(dx, dy);
-      if (len < 1e-5) continue;
-      let nx = -dy / len;
-      let ny = dx / len;
-      // Normal must point INTO the pond water
-      if (!pointInPolygon(mx + nx * 0.06, my + ny * 0.06, pond)) {
-        nx = -nx;
-        ny = -ny;
-      }
-      pushEmbankmentSegment(p0, p1, nx, ny, 0x6ab34b, 0xa28c62, 0x5c5b48, 1.3);
+    const rawPts = getPolyPts(pond).map(ptXY);
+    if (rawPts.length < 3) continue;
+
+    const basePts = rawPts.slice();
+    if (
+      basePts.length > 3 &&
+      Math.hypot(
+        basePts[basePts.length - 1].x - basePts[0].x,
+        basePts[basePts.length - 1].y - basePts[0].y
+      ) < 1e-4
+    ) {
+      basePts.pop();
     }
+
+    // Densify closed lake perimeter (~0.9m steps) for silky rounded curves & crisp pier gaps
+    const dense = [];
+    for (let i = 0; i < basePts.length; i++) {
+      const a = basePts[i];
+      const b = basePts[(i + 1) % basePts.length];
+      const segL = Math.hypot(b.x - a.x, b.y - a.y);
+      const subs = Math.max(1, Math.ceil(segL / 0.09));
+      for (let s = 0; s < subs; s++) {
+        const t = s / subs;
+        dense.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    const n = dense.length;
+    if (n < 4) continue;
+
+    // Ensure polygon traversal has (-dy, +dx) pointing INTO the lake water
+    let inwardVotes = 0;
+    const voteSteps = [0, Math.floor(n / 3), Math.floor((2 * n) / 3)];
+    for (const vi of voteSteps) {
+      const a = dense[vi];
+      const b = dense[(vi + 1) % n];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      if (pointInPolygon(mx + (-dy / l) * 0.06, my + (dx / l) * 0.06, pond)) inwardVotes++;
+    }
+    if (inwardVotes < 2) dense.reverse();
+
+    const segNorms = new Array(n);
+    const segActive = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = dense[i];
+      const b = dense[(i + 1) % n];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      segNorms[i] = { x: -dy / l, z: dx / l };
+      segActive[i] = !isInLakePierTight((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+    }
+
+    // Smooth mitered per-vertex water-facing normals for 100% crack-free closed rings
+    const vNorms = new Array(n);
+    const vElev = new Float32Array(n);
+    const arcM = new Float32Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const nPrev = segNorms[(i - 1 + n) % n];
+      const nNext = segNorms[i];
+      const bx = nPrev.x + nNext.x;
+      const bz = nPrev.z + nNext.z;
+      const bLen = Math.hypot(bx, bz);
+      const ux = bLen > 1e-5 ? bx / bLen : nNext.x;
+      const uz = bLen > 1e-5 ? bz / bLen : nNext.z;
+      const miter = Math.min(1.28, 1.0 / Math.max(0.65, ux * nNext.x + uz * nNext.z));
+      vNorms[i] = { x: ux * miter, z: uz * miter };
+      vElev[i] = Math.max(0, getBaseElev(dense[i].x, dense[i].y, bp));
+      const nxt = dense[(i + 1) % n];
+      arcM[i + 1] = arcM[i] + Math.hypot(nxt.x - dense[i].x, nxt.y - dense[i].y) * TILE;
+    }
+
+    // Coping cross-section: grass-side buried toe -> +0.09m rounded limestone coping -> water-side bullnose
+    const COPE_STATIONS = 6;
+    const copeD = [-0.44, -0.33, -0.18, 0.05, 0.15, 0.19];
+    const copeV = [0.0, 0.16, 0.32, 0.55, 0.67, 0.86];
+    const evalCopeY = (gY, k) => {
+      if (k === 0) return gY - 0.048;
+      if (k === 1) return gY + 0.064;
+      if (k === 2) return gY + 0.092;
+      if (k === 3) return gY + 0.084;
+      if (k === 4) return gY + 0.022;
+      return -0.16;
+    };
+
+    // Pebble/stone embankment cross-section: tucked under bullnose -> wave zone -> -0.53m lakebed
+    const BANK_STATIONS = 3;
+    const bankD = [0.12, 0.72, 1.48];
+    const bankY = [-0.06, -0.28, -0.53];
+    const bankV = [0.0, 0.65, 1.45];
+    const bankCols = [
+      [cPebbleTop.r, cPebbleTop.g, cPebbleTop.b],
+      [cPebbleMid.r, cPebbleMid.g, cPebbleMid.b],
+      [cPebbleDeep.r, cPebbleDeep.g, cPebbleDeep.b],
+    ];
+
+    const copeBaseVert = lakeCopePos.length / 3;
+    const bankBaseVert = lakeBankPos.length / 3;
+    const copeRepM = 1.45;
+    const bankRepM = 2.1;
+
+    // Emit n + 1 rings (ring n wraps vertex 0 with continuous arcM[n] UV!)
+    for (let i = 0; i <= n; i++) {
+      const vi = i % n;
+      const vx = dense[vi].x * TILE;
+      const vz = dense[vi].y * TILE;
+      const vnx = vNorms[vi].x;
+      const vnz = vNorms[vi].z;
+      const gY = vElev[vi];
+      const uCope = arcM[i] / copeRepM;
+      const uBank = arcM[i] / bankRepM;
+
+      for (let k = 0; k < COPE_STATIONS; k++) {
+        const d = copeD[k];
+        lakeCopePos.push(vx + vnx * d, evalCopeY(gY, k), vz + vnz * d);
+        lakeCopeUv.push(uCope, copeV[k]);
+      }
+      for (let k = 0; k < BANK_STATIONS; k++) {
+        const d = bankD[k];
+        lakeBankPos.push(vx + vnx * d, bankY[k], vz + vnz * d);
+        lakeBankUv.push(uBank, bankV[k]);
+        lakeBankCol.push(bankCols[k][0], bankCols[k][1], bankCols[k][2]);
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (!segActive[i]) continue;
+      const rA = copeBaseVert + i * COPE_STATIONS;
+      const rB = copeBaseVert + (i + 1) * COPE_STATIONS;
+      for (let k = 0; k < COPE_STATIONS - 1; k++) {
+        const a = rA + k;
+        const b = rA + k + 1;
+        const c = rB + k + 1;
+        const d = rB + k;
+        lakeCopeIdx.push(a, b, c, a, c, d);
+      }
+
+      const bA = bankBaseVert + i * BANK_STATIONS;
+      const bB = bankBaseVert + (i + 1) * BANK_STATIONS;
+      for (let k = 0; k < BANK_STATIONS - 1; k++) {
+        const a = bA + k;
+        const b = bA + k + 1;
+        const c = bB + k + 1;
+        const d = bB + k;
+        lakeBankIdx.push(a, b, c, a, c, d);
+      }
+
+      // Watertight coping end-caps where wooden piers interrupt the loop
+      const prevAct = segActive[(i - 1 + n) % n];
+      const nextAct = segActive[(i + 1) % n];
+      if (!prevAct) {
+        for (let k = 1; k < COPE_STATIONS - 1; k++) {
+          lakeCopeIdx.push(rA, rA + k + 1, rA + k);
+        }
+      }
+      if (!nextAct) {
+        for (let k = 1; k < COPE_STATIONS - 1; k++) {
+          lakeCopeIdx.push(rB, rB + k, rB + k + 1);
+        }
+      }
+
+      lakeShoreSegments++;
+      embankmentSegments++;
+    }
+  }
+
+  if (lakeCopeIdx.length > 0) {
+    const flagMaps = getPalworldSurfaceMaps('cobble_flagstone');
+    const lakeCopeGeo = new THREE.BufferGeometry();
+    lakeCopeGeo.setAttribute('position', new THREE.Float32BufferAttribute(lakeCopePos, 3));
+    lakeCopeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lakeCopeUv, 2));
+    lakeCopeGeo.setIndex(lakeCopeIdx);
+    lakeCopeGeo.computeVertexNormals();
+
+    const lakeCopeMat = new THREE.MeshStandardMaterial({
+      color: 0xebe2d0,
+      map: flagMaps?.map || ashlarMaps?.map || null,
+      bumpMap: flagMaps?.bumpMap || ashlarMaps?.bumpMap || null,
+      roughnessMap: flagMaps?.roughnessMap || ashlarMaps?.roughnessMap || null,
+      bumpScale: 0.068,
+      roughness: 0.85,
+      metalness: 0.0,
+    });
+    attachPalworldRimShader(lakeCopeMat, { strength: 0.12, power: 2.8 });
+    const lakeCopeMesh = new THREE.Mesh(lakeCopeGeo, lakeCopeMat);
+    lakeCopeMesh.name = 'LakePromenadeCopingRims3D';
+    lakeCopeMesh.castShadow = true;
+    lakeCopeMesh.receiveShadow = true;
+    grp.add(lakeCopeMesh);
+    disposables.push(lakeCopeGeo, lakeCopeMat);
+  }
+
+  if (lakeBankIdx.length > 0) {
+    const lakeBankGeo = new THREE.BufferGeometry();
+    lakeBankGeo.setAttribute('position', new THREE.Float32BufferAttribute(lakeBankPos, 3));
+    lakeBankGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lakeBankUv, 2));
+    lakeBankGeo.setAttribute('color', new THREE.Float32BufferAttribute(lakeBankCol, 3));
+    lakeBankGeo.setIndex(lakeBankIdx);
+    lakeBankGeo.computeVertexNormals();
+
+    const lakeBankMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: ashlarMaps?.map || null,
+      bumpMap: ashlarMaps?.bumpMap || groundBumpTex,
+      roughnessMap: ashlarMaps?.roughnessMap || null,
+      bumpScale: 0.055,
+      roughness: 0.91,
+      metalness: 0.0,
+    });
+    const lakeBankMesh = new THREE.Mesh(lakeBankGeo, lakeBankMat);
+    lakeBankMesh.name = 'LakeSlopedPebbleStoneEmbankments3D';
+    lakeBankMesh.receiveShadow = true;
+    grp.add(lakeBankMesh);
+    disposables.push(lakeBankGeo, lakeBankMat);
   }
 
   const embGeo = embBuilder.build();
@@ -1380,7 +1692,7 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
     disposables.push(embGeo, embMat);
   }
 
-  return { group: grp, quaySegments, embankmentSegments, disposables };
+  return { group: grp, quaySegments, embankmentSegments, lakeShoreSegments, disposables };
 }
 
 // ---------------------------------------------------------------------------
@@ -1755,6 +2067,2350 @@ function normalizeAndSeatProto(scene, target = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// 8. Curved 3D Park Pathways (`blueprint.parkPaths` + Lush Park Defaults)
+// ---------------------------------------------------------------------------
+function makeSafeCanvas(w, h) {
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(w, h);
+  }
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  return {
+    width: w,
+    height: h,
+    getContext: () => ({
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      globalAlpha: 1,
+      fillRect: noop,
+      clearRect: noop,
+      strokeRect: noop,
+      beginPath: noop,
+      closePath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      arc: noop,
+      ellipse: noop,
+      roundRect: noop,
+      fill: noop,
+      stroke: noop,
+      save: noop,
+      restore: noop,
+      createLinearGradient: () => grad,
+      createRadialGradient: () => grad,
+    }),
+  };
+}
+
+function paintSeamlessCobbleField(aCtx, bCtx, size, xMin, xMax, rows, cols, seed) {
+  const rand = makeRng(seed);
+  const spanW = xMax - xMin;
+  const rowH = size / rows;
+  const colW = spanW / cols;
+
+  // Warm compacted sand-lime mortar base
+  aCtx.fillStyle = '#d7c7ac';
+  aCtx.fillRect(xMin, 0, spanW, size);
+  bCtx.fillStyle = 'rgb(74,74,74)';
+  bCtx.fillRect(xMin, 0, spanW, size);
+
+  // Vertically & horizontally wrapped warm stone-bed mottling
+  const wrapX = xMin === 0 && xMax === size;
+  for (let i = 0; i < 75; i++) {
+    const px = xMin + rand() * spanW;
+    const py = rand() * size;
+    const rx = 14 + rand() * 28;
+    const bright = rand() > 0.48;
+    const oxList = wrapX ? [-size, 0, size] : [0];
+    for (const ox of oxList) {
+      for (const oy of [-size, 0, size]) {
+        const cx = px + ox;
+        const cy = py + oy;
+        if (cx + rx < xMin || cx - rx > xMax || cy + rx < 0 || cy - rx > size) continue;
+        const g = aCtx.createRadialGradient(cx, cy, 1, cx, cy, rx);
+        g.addColorStop(0, bright ? 'rgba(255, 248, 234, 0.22)' : 'rgba(182, 160, 126, 0.22)');
+        g.addColorStop(1, 'rgba(215, 199, 172, 0)');
+        aCtx.fillStyle = g;
+        aCtx.beginPath();
+        aCtx.arc(cx, cy, rx, 0, Math.PI * 2);
+        aCtx.fill();
+      }
+    }
+  }
+
+  // Multi-tone natural granite & warm sandstone cobble sett palette (10 rows × 12+ cols -> ~18-22cm world scale!)
+  const stoneTones = ['#f0e6d3', '#e8dbc3', '#dfd0b5', '#ece1ce', '#d9c9ad', '#e4d6bc', '#eadec9'];
+
+  for (let row = 0; row < rows; row++) {
+    const yBase = row * rowH;
+    const stagger = (row % 2) * (colW * 0.5);
+    const cStart = wrapX ? -1 : 0;
+    const cEnd = wrapX ? cols : cols - 1;
+
+    for (let col = cStart; col <= cEnd; col++) {
+      let sxRaw = xMin + col * colW + stagger;
+      let swRaw = colW;
+      if (!wrapX) {
+        // Clip staggered edge half-setts cleanly inside curb margin
+        if (row % 2 === 1 && col === cols - 1) {
+          swRaw = colW * 0.5;
+        }
+      }
+      const gapX = 2.6 + (rand() - 0.5) * 0.7;
+      const gapY = 3.0 + (rand() - 0.5) * 0.8;
+      const jx = (rand() - 0.5) * 1.4;
+      const jy = (rand() - 0.5) * 1.4;
+      const sx = sxRaw + gapX * 0.5 + jx;
+      const sy = yBase + gapY * 0.5 + jy;
+      const sw = Math.max(8, swRaw - gapX);
+      const sh = Math.max(10, rowH - gapY);
+
+      if (!wrapX && (sx < xMin + 1 || sx + sw > xMax - 1)) continue;
+
+      const fillHex = stoneTones[Math.floor(rand() * stoneTones.length)];
+      const bumpCrown = 186 + Math.floor((rand() - 0.5) * 30);
+      const rad = Math.min(6.5, sw * 0.26, sh * 0.22);
+
+      const oxList = wrapX ? [-size, 0, size] : [0];
+      for (const ox of oxList) {
+        for (const oy of [-size, 0, size]) {
+          const dx = sx + ox;
+          const dy = sy + oy;
+          if (dx + sw < 0 || dx > size || dy + sh < 0 || dy > size) continue;
+
+          // Subtle under-sett mortar contact shadow
+          aCtx.fillStyle = 'rgba(122, 106, 84, 0.34)';
+          aCtx.beginPath();
+          aCtx.roundRect(dx + 0.6, dy + 1.1, sw, sh, rad);
+          aCtx.fill();
+
+          // Cobble sett body
+          aCtx.fillStyle = fillHex;
+          aCtx.beginPath();
+          aCtx.roundRect(dx, dy, sw, sh, rad);
+          aCtx.fill();
+
+          // Soft sunlit upper crown highlight
+          aCtx.fillStyle = 'rgba(255, 252, 244, 0.22)';
+          aCtx.beginPath();
+          aCtx.roundRect(dx + 1.6, dy + 1.4, Math.max(4, sw - 3.2), Math.max(4, sh * 0.46), Math.max(2, rad - 1.5));
+          aCtx.fill();
+
+          aCtx.strokeStyle = 'rgba(136, 118, 94, 0.38)';
+          aCtx.lineWidth = 1.15;
+          aCtx.beginPath();
+          aCtx.roundRect(dx, dy, sw, sh, rad);
+          aCtx.stroke();
+
+          // Domed 3D cobble bump height
+          bCtx.fillStyle = `rgb(${bumpCrown - 24},${bumpCrown - 24},${bumpCrown - 24})`;
+          bCtx.beginPath();
+          bCtx.roundRect(dx, dy, sw, sh, rad);
+          bCtx.fill();
+
+          bCtx.fillStyle = `rgb(${bumpCrown + 16},${bumpCrown + 16},${bumpCrown + 16})`;
+          bCtx.beginPath();
+          bCtx.roundRect(dx + 2, dy + 2, Math.max(3, sw - 4), Math.max(4, sh - 4), Math.max(2, rad - 1.5));
+          bCtx.fill();
+        }
+      }
+    }
+  }
+
+  // Fine mineral quartz grain speckles across stone faces
+  for (let i = 0; i < 1100; i++) {
+    const px = xMin + rand() * spanW;
+    const py = rand() * size;
+    const r = 0.7 + rand() * 1.3;
+    const bright = rand() > 0.46;
+    aCtx.fillStyle = bright ? 'rgba(255, 252, 244, 0.24)' : 'rgba(148, 130, 104, 0.20)';
+    aCtx.fillRect(px, py, r, r);
+  }
+}
+
+function createParkWalkwayMaterialSet() {
+  const size = 512;
+  const albedoC = makeSafeCanvas(size, size);
+  const bumpC = makeSafeCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+
+  // 1) Center cobble bed: 10 rows × 12 columns of finely rounded natural granite/sandstone cobble setts
+  const curbW = Math.round(size * 0.11);
+  paintSeamlessCobbleField(aCtx, bCtx, size, curbW, size - curbW, 10, 12, 0x4f91c2a7);
+
+  // Hewn pale-granite curb edging blocks along left (u in [0, 0.11]) & right (u in [0.89, 1.0]) borders
+  const curbBlocks = 5;
+  const cbH = size / curbBlocks;
+  for (const xBase of [0, size - curbW]) {
+    aCtx.fillStyle = '#cfc0a5';
+    aCtx.fillRect(xBase, 0, curbW, size);
+    bCtx.fillStyle = 'rgb(68,68,68)';
+    bCtx.fillRect(xBase, 0, curbW, size);
+
+    for (let k = 0; k < curbBlocks; k++) {
+      const cy = k * cbH;
+      for (const oy of [-size, 0, size]) {
+        const dy = cy + oy;
+        if (dy + cbH < 0 || dy > size) continue;
+        aCtx.fillStyle = k % 2 === 0 ? '#ebe1cf' : '#e2d6c0';
+        aCtx.beginPath();
+        aCtx.roundRect(xBase + 3, dy + 2.5, curbW - 6, cbH - 5, 5);
+        aCtx.fill();
+        aCtx.strokeStyle = 'rgba(126, 110, 88, 0.40)';
+        aCtx.lineWidth = 1.6;
+        aCtx.stroke();
+
+        bCtx.fillStyle = 'rgb(216,216,216)';
+        bCtx.beginPath();
+        bCtx.roundRect(xBase + 4.5, dy + 4, curbW - 9, cbH - 8, 4);
+        bCtx.fill();
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(albedoC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpC);
+  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 8;
+  bumpMap.needsUpdate = true;
+
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap,
+    bumpScale: 0.048,
+    roughness: 0.89,
+    metalness: 0.0,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  // 2) Matching 2D RepeatWrapping fine cobble-sett material for level Paved Overlook Bays
+  const bayAlbC = makeSafeCanvas(size, size);
+  const bayBmpC = makeSafeCanvas(size, size);
+  paintSeamlessCobbleField(
+    bayAlbC.getContext('2d'),
+    bayBmpC.getContext('2d'),
+    size,
+    0,
+    size,
+    10,
+    14,
+    0x7c38e15b
+  );
+
+  const bayMap = new THREE.CanvasTexture(bayAlbC);
+  bayMap.colorSpace = THREE.SRGBColorSpace;
+  bayMap.wrapS = THREE.RepeatWrapping;
+  bayMap.wrapT = THREE.RepeatWrapping;
+  bayMap.anisotropy = 8;
+  bayMap.needsUpdate = true;
+
+  const bayBump = new THREE.CanvasTexture(bayBmpC);
+  bayBump.wrapS = THREE.RepeatWrapping;
+  bayBump.wrapT = THREE.RepeatWrapping;
+  bayBump.anisotropy = 8;
+  bayBump.needsUpdate = true;
+
+  const bayCobbleMat = new THREE.MeshStandardMaterial({
+    map: bayMap,
+    bumpMap: bayBump,
+    bumpScale: 0.048,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+
+  return {
+    mat,
+    bayCobbleMat,
+    disposables: [map, bumpMap, mat, bayMap, bayBump, bayCobbleMat],
+  };
+}
+
+function resolveParkPathDefs(blueprint) {
+  const rawList = Array.isArray(blueprint.parkPaths) ? blueprint.parkPaths : [];
+  const defs = [];
+
+  for (let i = 0; i < rawList.length; i++) {
+    const p = rawList[i];
+    const rawPts = p?.points || p?.controlPoints || p;
+    if (!Array.isArray(rawPts) || rawPts.length < 2) continue;
+    // Slim park walkways elegantly: halfWidth clamped to 0.095..0.118u (1.9–2.36 m total width; olympia_path = 0.105u = 2.1 m)
+    const id = p?.id || `park_path_${i + 1}`;
+    let hw = 0.102;
+    if (id === 'olympia_path') {
+      hw = 0.105;
+    } else if (typeof p?.halfWidth === 'number') {
+      hw = Math.max(0.095, Math.min(0.118, p.halfWidth * 0.75));
+    } else if (typeof p?.width === 'number') {
+      const scaled = p.width >= 0.24 ? p.width * 0.5 * 0.75 : p.width * 0.6;
+      hw = Math.max(0.095, Math.min(0.118, scaled));
+    }
+    defs.push({
+      id,
+      halfWidth: hw,
+      isExplicit: true,
+      rawPts: rawPts.map(ptXY),
+    });
+  }
+
+  const hasPathInBox = (x0, x1, y0, y1) =>
+    defs.some((d) => d.rawPts.some((q) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1));
+
+  // Ensure lush curved paths exist in Olympiapark, Westpark, Schlossgarten Heidelberg, and Isarauen (West & Ost)
+  if (!hasPathInBox(7.0, 12.2, 0.4, 4.0)) {
+    defs.push({
+      id: 'default_olympiapark_walk',
+      halfWidth: 0.105,
+      isExplicit: false,
+      rawPts: [
+        { x: 7.55, y: 3.65 },
+        { x: 7.75, y: 2.35 },
+        { x: 9.35, y: 1.38 },
+        { x: 11.35, y: 2.15 },
+        { x: 11.75, y: 3.45 },
+      ],
+    });
+  }
+  if (!hasPathInBox(0.4, 4.15, 5.8, 9.0)) {
+    defs.push({
+      id: 'default_westpark_walk',
+      halfWidth: 0.102,
+      isExplicit: false,
+      rawPts: [
+        { x: 3.55, y: 6.55 },
+        { x: 2.45, y: 6.45 },
+        { x: 1.25, y: 6.85 },
+        { x: 1.05, y: 8.05 },
+        { x: 2.65, y: 8.55 },
+        { x: 3.58, y: 8.35 },
+      ],
+    });
+  }
+  if (!hasPathInBox(0.4, 6.3, 0.4, 4.4)) {
+    defs.push({
+      id: 'heidelberg_schlossgarten_terrace',
+      halfWidth: 0.098,
+      isExplicit: false,
+      rawPts: [
+        { x: 0.85, y: 1.02 },
+        { x: 1.72, y: 0.74 },
+        { x: 3.35, y: 0.76 },
+        { x: 4.68, y: 0.86 },
+        { x: 5.85, y: 1.16 },
+      ],
+    });
+    defs.push({
+      id: 'heidelberg_schlossgarten_south',
+      halfWidth: 0.096,
+      isExplicit: false,
+      rawPts: [
+        { x: 0.78, y: 4.08 },
+        { x: 1.48, y: 4.30 },
+        { x: 2.28, y: 4.18 },
+      ],
+    });
+  }
+  if (!hasPathInBox(17.8, 20.3, 5.5, 14.0)) {
+    defs.push({
+      id: 'default_isarauen_west_walk',
+      halfWidth: 0.095,
+      isExplicit: false,
+      rawPts: [
+        { x: 19.45, y: 7.25 },
+        { x: 19.22, y: 9.85 },
+        { x: 18.55, y: 11.65 },
+        { x: 18.18, y: 12.25 },
+      ],
+    });
+  }
+  if (!hasPathInBox(24.4, 26.8, 0.8, 5.0)) {
+    defs.push({
+      id: 'isarauen_east_meadow_walk',
+      halfWidth: 0.098,
+      isExplicit: false,
+      rawPts: [
+        { x: 25.08, y: 0.95 },
+        { x: 25.68, y: 1.75 },
+        { x: 25.18, y: 2.65 },
+        { x: 25.78, y: 3.55 },
+        { x: 26.08, y: 4.32 },
+      ],
+    });
+  }
+
+  return defs;
+}
+
+function buildParkRibbonGeometry(pts, normals, halfWidthUnits, blueprint) {
+  const n = pts.length;
+  if (n < 3) return null;
+
+  const vertsPerSlice = 6;
+  const positions = new Float32Array(n * vertsPerSlice * 3);
+  const uvs = new Float32Array(n * vertsPerSlice * 2);
+  const indices = [];
+
+  const baseHwM = halfWidthUnits * TILE;
+  const curbM = 0.165;
+  const uProfile = [0.0, 0.032, 0.11, 0.89, 0.968, 1.0];
+
+  let arcM = 0;
+  let prevElev = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const nr = normals[i];
+    const curElev = getBaseElev(p.x, p.y, blueprint);
+    if (i > 0) {
+      const prev = pts[i - 1];
+      // TRUE 3D arc length so cobblestone setts stay crisp and undistorted on hillside slopes
+      arcM += Math.hypot((p.x - prev.x) * TILE, curElev - prevElev, (p.y - prev.y) * TILE);
+    }
+    prevElev = curElev;
+
+    // Gentle end-cap taper so walkway mouths blend cleanly into turf/curbs
+    const endDist = Math.min(i, n - 1 - i);
+    const widthScale = endDist === 0 ? 0.68 : endDist === 1 ? 0.88 : 1.0;
+    const heightScale = endDist === 0 ? 0.35 : endDist === 1 ? 0.78 : 1.0;
+
+    const hwM = baseHwM * widthScale;
+    const innerM = Math.max(0.25, hwM - curbM * widthScale);
+    const offsetsM = [-hwM - 0.05, -hwM, -innerM, innerM, hwM, hwM + 0.05];
+    const yLifts = [
+      -0.045,
+      0.050 * heightScale,
+      0.038 * heightScale,
+      0.038 * heightScale,
+      0.050 * heightScale,
+      -0.045,
+    ];
+
+    // 3x finer world cobble UV tiling: 1.15m per tile repeat -> crisp 18-22cm cobble setts!
+    const vCoord = arcM / 1.15;
+    for (let k = 0; k < vertsPerSlice; k++) {
+      const offUnits = offsetsM[k] / TILE;
+      const wx = p.x + nr.x * offUnits;
+      const wy = p.y + nr.y * offUnits;
+      const baseE = getBaseElev(wx, wy, blueprint);
+      const slopeLift = baseE > 0.08 && yLifts[k] > 0 ? 0.052 : 0.0;
+      const y = baseE + yLifts[k] + slopeLift;
+
+      const vi = (i * vertsPerSlice + k) * 3;
+      positions[vi + 0] = wx * TILE;
+      positions[vi + 1] = y;
+      positions[vi + 2] = wy * TILE;
+
+      const ui = (i * vertsPerSlice + k) * 2;
+      uvs[ui + 0] = uProfile[k];
+      uvs[ui + 1] = vCoord;
+    }
+
+    if (i < n - 1) {
+      const rowA = i * vertsPerSlice;
+      const rowB = (i + 1) * vertsPerSlice;
+      for (let k = 0; k < vertsPerSlice - 1; k++) {
+        const a0 = rowA + k;
+        const a1 = rowA + k + 1;
+        const b0 = rowB + k;
+        const b1 = rowB + k + 1;
+        indices.push(a0, a1, b0, a1, b1, b0);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildCurvedParkPaths3D(blueprint, env) {
+  const grp = new THREE.Group();
+  grp.name = 'CurvedParkPathways3D';
+  const { mat, bayCobbleMat, disposables } = createParkWalkwayMaterialSet();
+  const defs = resolveParkPathDefs(blueprint);
+  const renderedRuns = [];
+  let parkPathCount = 0;
+
+  const isPathSampleClear = (wx, wy, nx, ny, hw, isExplicit = false) => {
+    if (isExplicit) {
+      // Explicit blueprint.parkPaths connect seamlessly onto sidewalks, plazas, culDeSacCircles & pergola plateaus.
+      // Only reject samples that enter water polygons, buildings, rail bed, or DEEP road asphalt (dist < halfWidth - 0.02).
+      const waterProbeHw = Math.min(hw * 0.4, 0.035);
+      const waterProbes = [
+        [wx, wy],
+        [wx - nx * waterProbeHw, wy - ny * waterProbeHw],
+        [wx + nx * waterProbeHw, wy + ny * waterProbeHw],
+      ];
+      for (let i = 0; i < waterProbes.length; i++) {
+        const [px, py] = waterProbes[i];
+        if (px < 0.35 || px > WORLD_UNITS_W - 0.35 || py < 0.35 || py > WORLD_UNITS_H - 0.35) return false;
+        if (env.spatialField && env.spatialField.isWaterExact(px, py)) return false;
+        if (env.isInWaterExact && env.isInWaterExact(px, py)) return false;
+      }
+      const solidProbes = [
+        [wx, wy],
+        [wx - nx * hw, wy - ny * hw],
+        [wx + nx * hw, wy + ny * hw],
+      ];
+      for (let i = 0; i < solidProbes.length; i++) {
+        const [px, py] = solidProbes[i];
+        if (env.spatialField && env.spatialField.containsAnyBuilding(px, py, 0.08)) return false;
+        if (env.isInsideAnyBuildingObb && env.isInsideAnyBuildingObb(px, py, 0.08)) return false;
+        if (env.isNearRoadAsphaltExact && env.isNearRoadAsphaltExact(px, py, -0.02)) return false;
+        if (env.isOnRailBed(px, py, 0.30)) return false;
+      }
+      return true;
+    }
+
+    const probes = [
+      [wx, wy],
+      [wx - nx * hw, wy - ny * hw],
+      [wx + nx * hw, wy + ny * hw],
+    ];
+    for (let i = 0; i < probes.length; i++) {
+      const [px, py] = probes[i];
+      if (px < 0.35 || px > WORLD_UNITS_W - 0.35 || py < 0.35 || py > WORLD_UNITS_H - 0.35) return false;
+      if (env.spatialField) {
+        if (env.spatialField.isWaterExact(px, py)) return false;
+        if (env.spatialField.isOnRoad(px, py) || env.spatialField.isSidewalk(px, py)) return false;
+        if (env.spatialField.containsAnyBuilding(px, py, 0.14)) return false;
+      }
+      if (env.isInWaterExact && env.isInWaterExact(px, py)) return false;
+      if (env.isNearRoadOrSidewalkExact(px, py, 0.03)) return false;
+      if (env.isOnRailBed(px, py, 0.34)) return false;
+      if (env.isOnPlaza(px, py, 0.02)) return false;
+      if (env.isOnAnyApron(px, py, 0.06)) return false;
+    }
+    return true;
+  };
+
+  for (const def of defs) {
+    // Coarsen pre-sampled polylines slightly before Catmull-Rom arc-length resampling for silky smooth curves
+    let ctrl = def.rawPts;
+    if (ctrl.length > (def.isExplicit ? 24 : 14)) {
+      const targetDiv = def.isExplicit ? 22 : 8;
+      const step = Math.max(2, Math.floor(ctrl.length / targetDiv));
+      const slim = [ctrl[0]];
+      for (let i = step; i < ctrl.length - 1; i += step) slim.push(ctrl[i]);
+      slim.push(ctrl[ctrl.length - 1]);
+      ctrl = slim;
+    }
+    const table = buildArcLengthTable(
+      ctrl.map((q) => [q.x, q.y]),
+      { closed: false, samplesPerSeg: 14 }
+    );
+    if (!table || table.totalLength < 0.45) continue;
+
+    const sampleStep = 0.13;
+    const count = Math.max(4, Math.ceil(table.totalLength / sampleStep));
+    let curPts = [];
+    let curNorms = [];
+
+    const flushRun = () => {
+      if (curPts.length >= 4) {
+        let runLen = 0;
+        for (let k = 1; k < curPts.length; k++) {
+          runLen += Math.hypot(curPts[k].x - curPts[k - 1].x, curPts[k].y - curPts[k - 1].y);
+        }
+        if (runLen >= 0.42) {
+          const geo = buildParkRibbonGeometry(curPts, curNorms, def.halfWidth, blueprint);
+          if (geo) {
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.receiveShadow = true;
+            mesh.name = `park_path_${def.id}_${parkPathCount + 1}`;
+            grp.add(mesh);
+            disposables.push(geo);
+            renderedRuns.push({
+              id: def.id,
+              halfWidth: def.halfWidth,
+              points: curPts,
+              normals: curNorms,
+              length: runLen,
+            });
+            parkPathCount++;
+          }
+        }
+      }
+      curPts = [];
+      curNorms = [];
+    };
+
+    for (let i = 0; i <= count; i++) {
+      const s = (table.totalLength * i) / count;
+      const sp = sampleByArcLength(table, s);
+      if (isPathSampleClear(sp.x, sp.y, sp.nx, sp.ny, def.halfWidth, def.isExplicit)) {
+        curPts.push({ x: sp.x, y: sp.y });
+        curNorms.push({ x: sp.nx, y: sp.ny });
+      } else {
+        flushRun();
+      }
+    }
+    flushRun();
+  }
+
+  return { group: grp, parkPathCount, renderedRuns, bayCobbleMat, disposables };
+}
+
+// ---------------------------------------------------------------------------
+// 8b. Remediation 4.2 — Level Paved Park Bench Overlook Bays (`buildParkOverlookBays3D`)
+// ---------------------------------------------------------------------------
+function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
+  const grp = new THREE.Group();
+  grp.name = 'ParkOverlookBays3D';
+  const disposables = [];
+  const wp = blueprint.waterPolygons || {};
+
+  const findNearestPathAnchor = (targetX, targetY, preferredPathId = null) => {
+    let best = null;
+    for (let i = 0; i < renderedRuns.length; i++) {
+      const run = renderedRuns[i];
+      if (preferredPathId && !String(run.id || '').includes(preferredPathId)) continue;
+      const pr = projectPointToPolyline(targetX, targetY, run.points);
+      if (!best || pr.dist < best.dist) {
+        best = { ...pr, halfWidth: run.halfWidth, runId: run.id };
+      }
+    }
+    if (!best && preferredPathId) {
+      return findNearestPathAnchor(targetX, targetY, null);
+    }
+    return best;
+  };
+
+  const snapSpecToPathAndLake = (
+    id,
+    anchorX,
+    anchorY,
+    outDirTarget,
+    preferredPathId,
+    rawW = 0.54,
+    rawD = 0.28,
+    preserveCenter = false
+  ) => {
+    const rawWu = rawW >= 1.5 ? rawW / TILE : rawW;
+    const rawDu = rawD >= 1.0 ? rawD / TILE : rawD;
+    // Width runs parallel to parkPath (wider dimension ~5.2-5.6m); depth extends outward (~2.6-3.0m)
+    const wUnits = Math.max(rawWu, rawDu);
+    const dUnits = Math.min(rawWu, rawDu);
+    const anchor = findNearestPathAnchor(anchorX, anchorY, preferredPathId);
+    if (!anchor) {
+      return { id, cx: anchorX, cy: anchorY, wUnits, dUnits, yaw: 0 };
+    }
+    let nx = anchor.nx;
+    let ny = anchor.ny;
+    const toOutX = (outDirTarget?.x ?? anchorX) - anchor.x;
+    const toOutY = (outDirTarget?.y ?? anchorY) - anchor.y;
+    if (nx * toOutX + ny * toOutY < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const nLen = Math.hypot(nx, ny) || 1;
+    nx /= nLen;
+    ny /= nLen;
+
+    const hd = dUnits * 0.5;
+    const pathHw = anchor.halfWidth || 0.13;
+    let cx = anchorX;
+    let cy = anchorY;
+    const projOff = (anchorX - anchor.x) * nx + (anchorY - anchor.y) * ny;
+    // Ensure back edge (-hd) always tucks inside the parkPath outer curb (zero grass gap!)
+    if (!preserveCenter || projOff - hd > pathHw - 0.015 || projOff < 0.04) {
+      const centerOff = Math.max(0.08, pathHw - 0.025) + hd;
+      cx = anchor.x + nx * centerOff;
+      cy = anchor.y + ny * centerOff;
+    }
+    const yaw = Math.atan2(nx, ny);
+    return { id, cx, cy, wUnits, dUnits, yaw };
+  };
+
+  const rawList = Array.isArray(blueprint.parkOverlookBays) ? blueprint.parkOverlookBays : [];
+  const baySpecs = [];
+
+  for (let i = 0; i < rawList.length; i++) {
+    const b = rawList[i];
+    if (!b) continue;
+    const bx = b.cx ?? b.x ?? b.wx;
+    const by = b.cy ?? b.y ?? b.wy;
+    if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+    const rawW = b.polyW ?? b.obb?.w ?? b.w ?? b.width ?? 0.54;
+    const rawD = b.polyD ?? b.obb?.d ?? b.d ?? b.depth ?? 0.28;
+    baySpecs.push(
+      snapSpecToPathAndLake(
+        b.id || `overlook_bay_${i + 1}`,
+        bx,
+        by,
+        { x: bx, y: by },
+        b.pathId || null,
+        rawW,
+        rawD,
+        true
+      )
+    );
+  }
+
+  // Synthesize level lakeside overlook bay on south side of olympia_path facing olympiasee around (8.92, 1.66)
+  if (wp.olympiasee && !baySpecs.some((b) => Math.hypot(b.cx - 8.92, b.cy - 1.66) < 0.8)) {
+    baySpecs.push(
+      snapSpecToPathAndLake(
+        'olympia_lakeside_overlook_bay',
+        8.92,
+        1.66,
+        { x: 9.35, y: 2.65 },
+        'olympia',
+        0.54,
+        0.28,
+        null
+      )
+    );
+  }
+
+  // Synthesize level lakeside overlook bay on westpark_path facing westparkPond around (2.25, 8.34)
+  if (
+    wp.westparkPond &&
+    !baySpecs.some(
+      (b) =>
+        Math.hypot(b.cx - 2.25, b.cy - 8.34) < 0.8 ||
+        distanceToPolygonEdge(b.cx, b.cy, wp.westparkPond) < 0.5
+    )
+  ) {
+    baySpecs.push(
+      snapSpecToPathAndLake(
+        'westpark_lakeside_overlook_bay',
+        2.25,
+        8.34,
+        { x: 2.35, y: 7.55 },
+        'westpark',
+        0.54,
+        0.28,
+        null
+      )
+    );
+  }
+
+  const flagMaps = getPalworldSurfaceMaps('cobble_flagstone');
+  const ashlarMaps = getPalworldSurfaceMaps('stone_ashlar');
+
+  const curbMat = new THREE.MeshStandardMaterial({
+    color: 0xeae1cf,
+    map: flagMaps?.map || ashlarMaps?.map || null,
+    bumpMap: flagMaps?.bumpMap || ashlarMaps?.bumpMap || null,
+    roughnessMap: flagMaps?.roughnessMap || ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.055,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(curbMat, { strength: 0.12, power: 2.8 });
+
+  const retainWallMat = new THREE.MeshStandardMaterial({
+    color: 0xd8ccb6,
+    map: ashlarMaps?.map || null,
+    bumpMap: ashlarMaps?.bumpMap || null,
+    roughnessMap: ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.085,
+    roughness: 0.90,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(retainWallMat, { strength: 0.11, power: 2.9 });
+  disposables.push(curbMat, retainWallMat);
+
+  const bays = [];
+  const bayObbs = [];
+
+  for (const spec of baySpecs) {
+    const { id, cx, cy, wUnits, dUnits, yaw } = spec;
+    const wM = wUnits * TILE; // ~5.4 m
+    const dM = dUnits * TILE; // ~2.8 m
+    const hwM = wM * 0.5;
+    const hdM = dM * 0.5;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+
+    const toWorldUnits = (lxM, lzM) => ({
+      wx: cx + (lxM * cosY + lzM * sinY) / TILE,
+      wy: cy + (-lxM * sinY + lzM * cosY) / TILE,
+    });
+
+    const centerGroundY = Math.max(0, getBaseElev(cx, cy, blueprint));
+    const deckY = centerGroundY + 0.088;
+    const skirtBotY = deckY - 0.85; // -0.85m stone retaining skirt on lakeward & flank sides!
+
+    // Smooth cubic-hermite path-edge blend on the inner 0.55m strip; 100% flat level deckY on main terrace
+    const evalSurfaceY = (lxM, lzM) => {
+      const rampSpanM = 0.55;
+      const distFromBack = lzM - (-hdM);
+      if (distFromBack >= rampSpanM) return deckY;
+      const t = Math.max(0, Math.min(1, 1 - distFromBack / rampSpanM));
+      const s = t * t * (3 - 2 * t);
+      const { wx, wy } = toWorldUnits(lxM, lzM);
+      const gE = getBaseElev(wx, wy, blueprint);
+      const pathLift = gE > 0.08 ? 0.098 : 0.046;
+      const pathY = gE + pathLift;
+      return deckY * (1 - s) + pathY * s;
+    };
+
+    const bayGroup = new THREE.Group();
+    bayGroup.name = id;
+    bayGroup.position.set(cx * TILE, 0, cy * TILE);
+    bayGroup.rotation.y = yaw;
+
+    // 1) Subdivided cobblestone/flagstone platform deck (14 × 8 grid) with rounded lakeward corners
+    const cornerR = 0.28;
+    const deckW = wM - 0.12;
+    const deckD = dM - 0.06;
+    const deckGeo = new THREE.PlaneGeometry(deckW, deckD, 14, 8);
+    deckGeo.rotateX(-Math.PI / 2);
+    const dPos = deckGeo.attributes.position;
+    const dUv = deckGeo.attributes.uv;
+    const maxLx = hwM - 0.06;
+    const maxLz = hdM - 0.06;
+
+    for (let i = 0; i < dPos.count; i++) {
+      let lx = dPos.getX(i);
+      let lz = dPos.getZ(i) - 0.03; // shift flush to -hdM back edge
+      // Clamp front-left & front-right vertices inside the rounded lakeward corner radius
+      const cxCorner = maxLx - cornerR;
+      const czCorner = maxLz - cornerR;
+      if (Math.abs(lx) > cxCorner && lz > czCorner) {
+        const sgn = lx >= 0 ? 1 : -1;
+        const dx = Math.abs(lx) - cxCorner;
+        const dz = lz - czCorner;
+        const r = Math.hypot(dx, dz);
+        if (r > cornerR) {
+          lx = sgn * (cxCorner + (dx / r) * cornerR);
+          lz = czCorner + (dz / r) * cornerR;
+        }
+      }
+      const sy = evalSurfaceY(lx, lz);
+      dPos.setXYZ(i, lx, sy, lz);
+      dUv.setXY(i, (lx + hwM) / 1.15, (lz + hdM) / 1.15);
+    }
+    dPos.needsUpdate = true;
+    dUv.needsUpdate = true;
+    deckGeo.computeVertexNormals();
+
+    const deckMesh = new THREE.Mesh(deckGeo, bayCobbleMat);
+    deckMesh.receiveShadow = true;
+    deckMesh.name = `${id}_cobble_deck`;
+    bayGroup.add(deckMesh);
+    disposables.push(deckGeo);
+
+    // 2) Continuous U-shaped perimeter polyline around (-X left -> rounded corner -> +Z lakeward -> rounded corner -> +X right)
+    const uPts = [];
+    const sideSteps = 6;
+    const arcSteps = 4;
+    const frontSteps = 10;
+    const zCorner = hdM - cornerR;
+    const xCorner = hwM - cornerR;
+
+    for (let s = 0; s <= sideSteps; s++) {
+      const z = -hdM + ((zCorner - (-hdM)) * s) / sideSteps;
+      uPts.push({ x: -hwM, z, nx: -1, nz: 0 });
+    }
+    for (let s = 1; s <= arcSteps; s++) {
+      const a = Math.PI - (Math.PI * 0.5 * s) / arcSteps;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      uPts.push({ x: -xCorner + c * cornerR, z: zCorner + sn * cornerR, nx: c, nz: sn });
+    }
+    for (let s = 1; s < frontSteps; s++) {
+      const x = -xCorner + (2 * xCorner * s) / frontSteps;
+      uPts.push({ x, z: hdM, nx: 0, nz: 1 });
+    }
+    for (let s = 0; s <= arcSteps; s++) {
+      const a = Math.PI * 0.5 - (Math.PI * 0.5 * s) / arcSteps;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      uPts.push({ x: xCorner + c * cornerR, z: zCorner + sn * cornerR, nx: c, nz: sn });
+    }
+    for (let s = 1; s <= sideSteps; s++) {
+      const z = zCorner - ((zCorner - (-hdM)) * s) / sideSteps;
+      uPts.push({ x: hwM, z, nx: 1, nz: 0 });
+    }
+
+    // Build raised pale-granite outer curb ring (+0.052m proud) & -0.85m battered stone retaining skirt
+    const curbPos = [];
+    const curbUv = [];
+    const curbIdx = [];
+    const wallPos = [];
+    const wallUv = [];
+    const wallIdx = [];
+
+    const CURB_K = 4;
+    const curbD = [-0.20, -0.17, 0.06, 0.09];
+    const curbLift = [-0.025, 0.052, 0.048, -0.020];
+    const curbV = [0.0, 0.08, 0.31, 0.40];
+
+    const WALL_K = 2;
+    let uArcM = 0;
+    for (let i = 0; i < uPts.length; i++) {
+      const pt = uPts[i];
+      if (i > 0) uArcM += Math.hypot(pt.x - uPts[i - 1].x, pt.z - uPts[i - 1].z);
+      const surfY = evalSurfaceY(pt.x, pt.z);
+      const uC = uArcM / 1.4;
+      const uW = uArcM / 2.2;
+
+      for (let k = 0; k < CURB_K; k++) {
+        curbPos.push(pt.x + pt.nx * curbD[k], surfY + curbLift[k], pt.z + pt.nz * curbD[k]);
+        curbUv.push(uC, curbV[k]);
+      }
+
+      // Retaining skirt top tucked inside curb lip -> battered base at deckY - 0.85m
+      wallPos.push(pt.x + pt.nx * 0.07, surfY - 0.005, pt.z + pt.nz * 0.07);
+      wallUv.push(uW, 0.0);
+      wallPos.push(pt.x + pt.nx * 0.18, skirtBotY, pt.z + pt.nz * 0.18);
+      wallUv.push(uW, (surfY - skirtBotY) / 2.2);
+
+      if (i < uPts.length - 1) {
+        const cA = i * CURB_K;
+        const cB = (i + 1) * CURB_K;
+        for (let k = 0; k < CURB_K - 1; k++) {
+          const a = cA + k;
+          const b = cA + k + 1;
+          const c = cB + k + 1;
+          const d = cB + k;
+          curbIdx.push(a, b, c, a, c, d);
+        }
+
+        const wA = i * WALL_K;
+        const wB = (i + 1) * WALL_K;
+        wallIdx.push(wA, wA + 1, wB + 1, wA, wB + 1, wB);
+      }
+    }
+
+    const curbGeo = new THREE.BufferGeometry();
+    curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
+    curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(curbUv, 2));
+    curbGeo.setIndex(curbIdx);
+    curbGeo.computeVertexNormals();
+
+    const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+    curbMesh.castShadow = true;
+    curbMesh.receiveShadow = true;
+    curbMesh.name = `${id}_granite_curb`;
+    bayGroup.add(curbMesh);
+    disposables.push(curbGeo);
+
+    const wallGeo = new THREE.BufferGeometry();
+    wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+    wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
+    wallGeo.setIndex(wallIdx);
+    wallGeo.computeVertexNormals();
+
+    const wallMesh = new THREE.Mesh(wallGeo, retainWallMat);
+    wallMesh.castShadow = true;
+    wallMesh.receiveShadow = true;
+    wallMesh.name = `${id}_retaining_skirt`;
+    bayGroup.add(wallMesh);
+    disposables.push(wallGeo);
+
+    grp.add(bayGroup);
+
+    const obb = createObb(cx, cy, wUnits, dUnits, yaw, { id, deckY });
+    bayObbs.push(obb);
+
+    // Precompute world positions for the lakeside bench + trash bin + park lamp directly on the level paved bay
+    const benchWorld = toWorldUnits(0.0, 0.16);
+    const binWorld = toWorldUnits(1.52, 0.14);
+    const lampWorld = toWorldUnits(-1.82, 0.14);
+    bays.push({
+      id,
+      cx,
+      cy,
+      wUnits,
+      dUnits,
+      yaw,
+      deckY,
+      obb,
+      ensemble: [
+        { kind: 'sp_park_bench', x: benchWorld.wx, y: benchWorld.wy, yaw },
+        { kind: 'sp_trash_bin', x: binWorld.wx, y: binWorld.wy, yaw },
+        { kind: 'sp_park_lamp', x: lampWorld.wx, y: lampWorld.wy, yaw },
+      ],
+    });
+  }
+
+  return {
+    group: grp,
+    overlookBayCount: bays.length,
+    bays,
+    bayObbs,
+    disposables,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 8c. Level Paved Stone Plateaus under Wooden Pergolas (`buildParkPergolaPlateaus3D`)
+// ---------------------------------------------------------------------------
+function buildParkPergolaPlateaus3D(blueprint, bayCobbleMat) {
+  const grp = new THREE.Group();
+  grp.name = 'ParkPergolaPlateaus3D';
+  const disposables = [];
+
+  const rawList =
+    Array.isArray(blueprint.parkPergolaPlateaus) && blueprint.parkPergolaPlateaus.length > 0
+      ? blueprint.parkPergolaPlateaus
+      : [
+          { id: 'pergola_olympiapark', parkId: 'olympiapark', name: 'Olympiaberg-Pergola', cx: 8.72, cy: 1.04, radius: 0.32 },
+          { id: 'pergola_westpark', parkId: 'westpark', name: 'Westpark-Pergola', cx: 0.85, cy: 7.05, radius: 0.32 },
+          { id: 'pergola_allianz', parkId: 'allianz_stadionpark', name: 'Allianz-Park-Pergola', cx: 25.55, cy: 13.72, radius: 0.32 },
+        ];
+
+  const flagMaps = getPalworldSurfaceMaps('cobble_flagstone');
+  const ashlarMaps = getPalworldSurfaceMaps('stone_ashlar');
+
+  const curbMat = new THREE.MeshStandardMaterial({
+    color: 0xeae1cf,
+    map: flagMaps?.map || ashlarMaps?.map || null,
+    bumpMap: flagMaps?.bumpMap || ashlarMaps?.bumpMap || null,
+    roughnessMap: flagMaps?.roughnessMap || ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.055,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(curbMat, { strength: 0.12, power: 2.8 });
+
+  const retainWallMat = new THREE.MeshStandardMaterial({
+    color: 0xd8ccb6,
+    map: ashlarMaps?.map || null,
+    bumpMap: ashlarMaps?.bumpMap || null,
+    roughnessMap: ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.085,
+    roughness: 0.90,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(retainWallMat, { strength: 0.11, power: 2.9 });
+  disposables.push(curbMat, retainWallMat);
+
+  const plateaus = [];
+  const SEGS = 16; // Smooth octagonal-rounded cobblestone patio ring
+
+  for (let i = 0; i < rawList.length; i++) {
+    const p = rawList[i];
+    if (!p) continue;
+    const cx = p.cx ?? p.x;
+    const cy = p.cy ?? p.y;
+    const radius = Number.isFinite(p.radius) ? p.radius : 0.32;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+
+    const id = p.id || `pergola_plateau_${i + 1}`;
+    const rM = radius * TILE; // ~3.20 m radius (6.40 m diameter)
+    const centerGroundY = Math.max(0, getBaseElev(cx, cy, blueprint));
+    const deckY = centerGroundY + 0.075;
+    const skirtBotY = deckY - 0.95; // -0.95 m retaining skirt so zero edge ever floats on hillside slopes!
+
+    const pGroup = new THREE.Group();
+    pGroup.name = id;
+    pGroup.position.set(cx * TILE, 0, cy * TILE);
+
+    // 1) Level 16-sided cobblestone stone patio cap with world-meter UVs matching bayCobbleMat
+    const capGeo = new THREE.CircleGeometry(rM, SEGS);
+    capGeo.rotateX(-Math.PI / 2);
+    const cPos = capGeo.attributes.position;
+    const cUv = capGeo.attributes.uv;
+    for (let vi = 0; vi < cPos.count; vi++) {
+      const lx = cPos.getX(vi);
+      const lz = cPos.getZ(vi);
+      cPos.setY(vi, deckY);
+      cUv.setXY(vi, (lx + rM) / 1.15, (lz + rM) / 1.15);
+    }
+    cPos.needsUpdate = true;
+    cUv.needsUpdate = true;
+    capGeo.computeVertexNormals();
+
+    const capMesh = new THREE.Mesh(capGeo, bayCobbleMat);
+    capMesh.receiveShadow = true;
+    capMesh.name = `${id}_cobble_patio`;
+    pGroup.add(capMesh);
+    disposables.push(capGeo);
+
+    // 2) Closed rounded pale-granite coping curb ring (+0.048m proud) & -0.95m battered stone retaining skirt
+    const curbPos = [];
+    const curbUv = [];
+    const curbIdx = [];
+    const wallPos = [];
+    const wallUv = [];
+    const wallIdx = [];
+
+    const CURB_K = 4;
+    const curbD = [-0.18, -0.15, 0.06, 0.10];
+    const curbLift = [-0.025, 0.050, 0.046, -0.020];
+    const curbV = [0.0, 0.08, 0.31, 0.40];
+    const WALL_K = 2;
+    const ringLenM = 2 * Math.PI * rM;
+
+    for (let s = 0; s <= SEGS; s++) {
+      const ang = (s / SEGS) * Math.PI * 2;
+      const nx = Math.cos(ang);
+      const nz = Math.sin(ang);
+      const px = nx * rM;
+      const pz = nz * rM;
+      const arcM = (s / SEGS) * ringLenM;
+      const uC = arcM / 1.4;
+      const uW = arcM / 2.2;
+
+      for (let k = 0; k < CURB_K; k++) {
+        curbPos.push(px + nx * curbD[k], deckY + curbLift[k], pz + nz * curbD[k]);
+        curbUv.push(uC, curbV[k]);
+      }
+
+      // Retaining skirt top tucked inside curb lip -> battered base at deckY - 0.95m
+      wallPos.push(px + nx * 0.07, deckY - 0.005, pz + nz * 0.07);
+      wallUv.push(uW, 0.0);
+      wallPos.push(px + nx * 0.20, skirtBotY, pz + nz * 0.20);
+      wallUv.push(uW, (deckY - skirtBotY) / 2.2);
+
+      if (s < SEGS) {
+        const cA = s * CURB_K;
+        const cB = (s + 1) * CURB_K;
+        for (let k = 0; k < CURB_K - 1; k++) {
+          curbIdx.push(cA + k, cB + k, cB + k + 1, cA + k, cB + k + 1, cA + k + 1);
+        }
+        const wA = s * WALL_K;
+        const wB = (s + 1) * WALL_K;
+        wallIdx.push(wA, wB, wB + 1, wA, wB + 1, wA + 1);
+      }
+    }
+
+    const curbGeo = new THREE.BufferGeometry();
+    curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
+    curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(curbUv, 2));
+    curbGeo.setIndex(curbIdx);
+    curbGeo.computeVertexNormals();
+
+    const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+    curbMesh.castShadow = true;
+    curbMesh.receiveShadow = true;
+    curbMesh.name = `${id}_granite_curb`;
+    pGroup.add(curbMesh);
+    disposables.push(curbGeo);
+
+    const wallGeo = new THREE.BufferGeometry();
+    wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+    wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
+    wallGeo.setIndex(wallIdx);
+    wallGeo.computeVertexNormals();
+
+    const wallMesh = new THREE.Mesh(wallGeo, retainWallMat);
+    wallMesh.castShadow = true;
+    wallMesh.receiveShadow = true;
+    wallMesh.name = `${id}_retaining_skirt`;
+    pGroup.add(wallMesh);
+    disposables.push(wallGeo);
+
+    grp.add(pGroup);
+    plateaus.push({ id, parkId: p.parkId || null, cx, cy, radius, deckY });
+  }
+
+  return {
+    group: grp,
+    pergolaPlateauCount: plateaus.length,
+    plateaus,
+    disposables,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 9. SimplePoly Urban Procedural Fallback Meshes + GLB Normalizers
+// ---------------------------------------------------------------------------
+function buildProceduralSimplePolyFence(kind = 'picket_fence') {
+  const g = new THREE.Group();
+  if (kind === 'trimmed_hedge') {
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4aa33d, roughness: 0.86, metalness: 0.0 });
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x67c44c, roughness: 0.84, metalness: 0.0 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x7c5c3c, roughness: 0.94, metalness: 0.0 });
+
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.12, 0.44), soilMat);
+    soil.position.y = 0.01;
+    g.add(soil);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.76, 0.50), leafMat);
+    body.position.y = 0.42;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.16, 0.40), crownMat);
+    crown.position.y = 0.84;
+    crown.castShadow = true;
+    crown.receiveShadow = true;
+    g.add(crown);
+  } else {
+    // Crisp white/cream SimplePoly beveled wooden picket fence (unit 1.0m span along X)
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.82, metalness: 0.0 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xe6dac4, roughness: 0.84, metalness: 0.0 });
+
+    for (const px of [-0.47, 0.47]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.085, 1.02, 0.085), woodMat);
+      post.position.set(px, 0.45, 0);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      g.add(post);
+
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.09, 4), capMat);
+      cap.rotation.y = Math.PI * 0.25;
+      cap.position.set(px, 1.005, 0);
+      g.add(cap);
+    }
+
+    for (const ry of [0.26, 0.68]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.065, 0.045), capMat);
+      rail.position.set(0, ry, 0);
+      rail.castShadow = true;
+      g.add(rail);
+    }
+
+    const pickets = 6;
+    for (let i = 0; i < pickets; i++) {
+      const x = -0.35 + (0.70 * i) / (pickets - 1);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.88, 0.028), woodMat);
+      slat.position.set(x, 0.42, 0.024);
+      slat.castShadow = true;
+      slat.receiveShadow = true;
+      g.add(slat);
+
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.08, 4), woodMat);
+      tip.rotation.y = Math.PI * 0.25;
+      tip.scale.set(1.0, 1.0, 0.45);
+      tip.position.set(x, 0.90, 0.024);
+      g.add(tip);
+    }
+  }
+  applyPalworldStyle(g, 'prop');
+  return g;
+}
+
+function normalizeFenceProtoToUnitX(scene, targetHeight = 0.95) {
+  const probe = scene.clone(true);
+  probe.updateMatrixWorld(true);
+  const box0 = new THREE.Box3().setFromObject(probe);
+  const sz0 = box0.getSize(new THREE.Vector3());
+
+  const inner = scene.clone(true);
+  if (sz0.z > sz0.x * 1.15) {
+    inner.rotation.y = Math.PI * 0.5;
+  }
+  inner.updateMatrixWorld(true);
+  const box1 = new THREE.Box3().setFromObject(inner);
+  const sz1 = box1.getSize(new THREE.Vector3());
+  const ctr1 = box1.getCenter(new THREE.Vector3());
+
+  const sx = sz1.x > 1e-4 ? 1.02 / sz1.x : 1.0;
+  const sy = sz1.y > 1e-4 ? targetHeight / sz1.y : 1.0;
+  const sz = sy;
+
+  const wrapper = new THREE.Group();
+  inner.scale.set(sx, sy, sz);
+  inner.position.set(-ctr1.x * sx, -box1.min.y * sy - 0.03, -ctr1.z * sz);
+  wrapper.add(inner);
+  return wrapper;
+}
+
+function buildProceduralSimplePolyProp(kind) {
+  const g = new THREE.Group();
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2f3844, roughness: 0.42, metalness: 0.35 });
+  const timberMat = new THREE.MeshStandardMaterial({ color: 0xc58b4e, roughness: 0.82, metalness: 0.0 });
+  const graniteMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c2, roughness: 0.88, metalness: 0.0 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 0.94, metalness: 0.0 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4ea840, roughness: 0.85, metalness: 0.0 });
+
+  if (kind === 'sp_park_bench') {
+    // 1.85m wide SimplePoly timber-slat & cast-iron park bench facing +Z
+    for (const lx of [-0.74, 0.74]) {
+      const legF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.08), ironMat);
+      legF.position.set(lx, 0.20, 0.20);
+      const legB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 0.08), ironMat);
+      legB.position.set(lx, 0.40, -0.22);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.50), ironMat);
+      arm.position.set(lx, 0.62, -0.02);
+      g.add(legF, legB, arm);
+    }
+    for (let s = 0; s < 3; s++) {
+      const seatSlat = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.055, 0.13), timberMat);
+      seatSlat.position.set(0, 0.45, -0.14 + s * 0.16);
+      g.add(seatSlat);
+    }
+    for (let s = 0; s < 2; s++) {
+      const backSlat = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.13, 0.05), timberMat);
+      backSlat.position.set(0, 0.66 + s * 0.16, -0.22);
+      g.add(backSlat);
+    }
+  } else if (kind === 'sp_trash_bin') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.14, 10), graniteMat);
+    base.position.y = 0.03;
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.20, 0.64, 10), timberMat);
+    drum.position.y = 0.40;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.08, 10), ironMat);
+    rim.position.y = 0.74;
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.25, 0.14, 10), ironMat);
+    dome.position.y = 0.85;
+    g.add(base, drum, rim, dome);
+  } else if (kind === 'sp_park_lamp') {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 0.46, 8), ironMat);
+    plinth.position.y = 0.18;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.095, 2.95, 8), ironMat);
+    pole.position.y = 1.84;
+    const lanternGlow = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.14, 0.42, 6),
+      new THREE.MeshBasicMaterial({ color: 0xfff0b8 })
+    );
+    lanternGlow.name = 'lamp_bulb_glow';
+    lanternGlow.position.y = 3.46;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.24, 6), ironMat);
+    cap.position.y = 3.76;
+    g.add(plinth, pole, lanternGlow, cap);
+  } else if (kind === 'sp_flowerbed_round') {
+    const curb = new THREE.Mesh(new THREE.CylinderGeometry(1.30, 1.36, 0.44, 18), graniteMat);
+    curb.position.y = 0.16;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.14, 16), soilMat);
+    soil.position.y = 0.34;
+    g.add(curb, soil);
+    const bloomColors = [0xf472b6, 0xfacc15, 0xfb7185, 0x38bdf8, 0xc084fc];
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      const r = i === 0 ? 0 : 0.62;
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(i === 0 ? 0.40 : 0.30, 0), leafMat);
+      bush.position.set(Math.cos(ang) * r, 0.50, Math.sin(ang) * r);
+      const bloom = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.16, 0),
+        new THREE.MeshStandardMaterial({ color: bloomColors[i % bloomColors.length], roughness: 0.72 })
+      );
+      bloom.position.set(Math.cos(ang) * r, 0.72, Math.sin(ang) * r);
+      g.add(bush, bloom);
+    }
+  } else if (kind === 'sp_flowerbed_rect') {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.44, 1.24), graniteMat);
+    curb.position.y = 0.16;
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.12, 0.96), soilMat);
+    soil.position.y = 0.35;
+    g.add(curb, soil);
+    const bloomColors = [0xfacc15, 0xf43f5e, 0xa855f7, 0x38bdf8];
+    for (let i = 0; i < 4; i++) {
+      const ox = -0.82 + i * 0.55;
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), leafMat);
+      bush.position.set(ox, 0.52, (i % 2 === 0 ? 1 : -1) * 0.10);
+      const bloom = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.17, 0),
+        new THREE.MeshStandardMaterial({ color: bloomColors[i], roughness: 0.72 })
+      );
+      bloom.position.set(ox, 0.74, 0);
+      g.add(bush, bloom);
+    }
+  } else if (kind === 'sp_pergola_gazebo') {
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x4b778d, roughness: 0.78, metalness: 0.08 });
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.28, 0.30, 6), graniteMat);
+    deck.position.y = 0.07;
+    g.add(deck);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = Math.cos(a) * 1.82;
+      const pz = Math.sin(a) * 1.82;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.45, 8), timberMat);
+      post.position.set(px, 1.38, pz);
+      g.add(post);
+      if (i !== 0 && i !== 3) {
+        const na = ((i + 1) / 6) * Math.PI * 2;
+        const mx = (px + Math.cos(na) * 1.82) * 0.5;
+        const mz = (pz + Math.sin(na) * 1.82) * 0.5;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.09, 0.08), timberMat);
+        rail.position.set(mx, 0.92, mz);
+        rail.rotation.y = -a - Math.PI / 3;
+        g.add(rail);
+      }
+    }
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 0.16, 6), timberMat);
+    ring.position.y = 2.62;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.42, 1.15, 6), roofMat);
+    roof.position.y = 3.24;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), graniteMat);
+    finial.position.y = 3.86;
+    g.add(ring, roof, finial);
+  } else if (kind === 'sp_drinking_fountain') {
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x38d9d0, roughness: 0.18, metalness: 0.1 });
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.22, 10), graniteMat);
+    foot.position.y = 0.06;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.78, 10), graniteMat);
+    ped.position.y = 0.52;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.20, 0.22, 12), graniteMat);
+    bowl.position.y = 0.96;
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.04, 12), waterMat);
+    pool.position.y = 1.06;
+    const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 6), ironMat);
+    tap.position.set(0, 1.14, -0.06);
+    g.add(foot, ped, bowl, pool, tap);
+  } else if (kind === 'sp_park_bollard') {
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 });
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.16, 10), graniteMat);
+    foot.position.y = 0.03;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.135, 0.72, 10), ironMat);
+    body.position.y = 0.44;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.126, 0.126, 0.08, 10), bandMat);
+    band.position.y = 0.66;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), ironMat);
+    dome.position.y = 0.80;
+    g.add(foot, body, band, dome);
+  } else if (kind === 'sp_bus_shelter') {
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x8ad4f5,
+      roughness: 0.18,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.48,
+    });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.14, 1.45), graniteMat);
+    base.position.y = 0.01;
+    for (const px of [-1.52, 1.52]) {
+      for (const pz of [-0.56, 0.52]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.42, 0.10), ironMat);
+        post.position.set(px, 1.24, pz);
+        g.add(post);
+      }
+    }
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(2.96, 1.95, 0.05), glassMat);
+    backGlass.position.set(0, 1.22, -0.56);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.14, 1.68), ironMat);
+    roof.position.set(0, 2.48, 0.02);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.08, 0.42), timberMat);
+    bench.position.set(0, 0.48, -0.30);
+    g.add(base, backGlass, roof, bench);
+  }
+
+  applyPalworldStyle(g, 'prop');
+  return g;
+}
+
+function normalizeSimplePolyPropProto(scene, kind, spec) {
+  const probe = scene.clone(true);
+  probe.updateMatrixWorld(true);
+  const box0 = new THREE.Box3().setFromObject(probe);
+  const sz0 = box0.getSize(new THREE.Vector3());
+
+  const inner = scene.clone(true);
+  const isWideOriented =
+    kind === 'sp_park_bench' || kind === 'sp_flowerbed_rect' || kind === 'sp_bus_shelter';
+  if (isWideOriented && sz0.z > sz0.x * 1.15) {
+    inner.rotation.y = Math.PI * 0.5;
+  }
+  inner.updateMatrixWorld(true);
+  const box1 = new THREE.Box3().setFromObject(inner);
+  const sz1 = box1.getSize(new THREE.Vector3());
+  const ctr1 = box1.getCenter(new THREE.Vector3());
+
+  // Coordinate with Subagent 1's -0.80..-0.95m underground granite skirts (y = 0.0 exact ground datum!)
+  const hasUndergroundSkirt = box1.min.y < -0.15;
+  const aboveGroundH = hasUndergroundSkirt ? Math.max(0.1, box1.max.y) : sz1.y;
+
+  let factor = 1.0;
+  if (spec.height && aboveGroundH > 1e-4) {
+    factor = spec.height / aboveGroundH;
+  } else if (spec.width && Math.max(sz1.x, sz1.z) > 1e-4) {
+    factor = spec.width / Math.max(sz1.x, sz1.z);
+  }
+
+  const groundOffsetY = hasUndergroundSkirt ? 0.0 : -box1.min.y * factor;
+  const wrapper = new THREE.Group();
+  inner.scale.setScalar(factor);
+  inner.position.set(-ctr1.x * factor, groundOffsetY, -ctr1.z * factor);
+  wrapper.add(inner);
+
+  const outSize = new THREE.Vector3(sz1.x * factor, aboveGroundH * factor, sz1.z * factor);
+  return { wrapper, size: outSize, hasUndergroundSkirt };
+}
+
+// ---------------------------------------------------------------------------
+// 10. Phase 4.1 — Property Fences & Trimmed Hedges with 5-Point Road Guard
+// ---------------------------------------------------------------------------
+function synthesizeDefaultPropertyFences(blueprint, env) {
+  const out = [];
+  const houses = [
+    ...(blueprint.residentialHouses || []),
+    ...(blueprint.rowHouses || []),
+  ];
+
+  for (let i = 0; i < houses.length; i++) {
+    const h = houses[i];
+    const wx = h.wx ?? h.cx;
+    const wy = h.wy ?? h.cy;
+    if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+
+    const reg = h.region || 'munich';
+    const kind =
+      reg === 'heidelberg' || reg === 'deggendorf_wald' || i % 3 === 0
+        ? 'picket_fence'
+        : 'trimmed_hedge';
+
+    const yaw = h.yaw || 0;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const hw = (h.footprintW || 0.88) * 0.5 + 0.16;
+    const hd = (h.footprintD || 0.62) * 0.5 + 0.16;
+
+    const toWorld = (lx, lz) => ({
+      x: wx + lx * cy + lz * sy,
+      y: wy - lx * sy + lz * cy,
+    });
+
+    // Rear garden boundary (-Z in local house frame, opposite front entrance +Z) + rear-half side wings
+    const pBL = toWorld(-hw, -hd);
+    const pBR = toWorld(hw, -hd);
+    const pML = toWorld(-hw, 0.05);
+    const pMR = toWorld(hw, 0.05);
+
+    if (!env.isNearAnyDoor(pBL.x, pBL.y, 0.35) && !env.isNearAnyDoor(pBR.x, pBR.y, 0.35)) {
+      out.push({ x1: pBL.x, y1: pBL.y, x2: pBR.x, y2: pBR.y, kind });
+    }
+    if (!env.isNearAnyDoor(pML.x, pML.y, 0.35)) {
+      out.push({ x1: pBL.x, y1: pBL.y, x2: pML.x, y2: pML.y, kind });
+    }
+    if (!env.isNearAnyDoor(pMR.x, pMR.y, 0.35)) {
+      out.push({ x1: pBR.x, y1: pBR.y, x2: pMR.x, y2: pMR.y, kind });
+    }
+  }
+
+  // Removed isolated open-grass hedge strips so no hedge ever floats without framing a parcel or bay.
+  return out;
+}
+
+function expandRawFenceSpecs(rawFences) {
+  const segs = [];
+  for (const item of rawFences) {
+    if (!item) continue;
+    const rawKind = String(item.kind || 'picket_fence').toLowerCase();
+    const kind = rawKind.includes('hedge') ? 'trimmed_hedge' : 'picket_fence';
+
+    const pts = item.points || item.controlPoints;
+    if (Array.isArray(pts) && pts.length >= 2) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = ptXY(pts[i]);
+        const b = ptXY(pts[i + 1]);
+        segs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind });
+      }
+      if (item.closed && pts.length >= 3) {
+        const a = ptXY(pts[pts.length - 1]);
+        const b = ptXY(pts[0]);
+        segs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind });
+      }
+      continue;
+    }
+
+    const x1 = item.x1 ?? item.ax ?? item.start?.[0] ?? item.start?.x ?? item.from?.[0] ?? item.from?.x;
+    const y1 = item.y1 ?? item.ay ?? item.start?.[1] ?? item.start?.y ?? item.from?.[1] ?? item.from?.y;
+    const x2 = item.x2 ?? item.bx ?? item.end?.[0] ?? item.end?.x ?? item.to?.[0] ?? item.to?.x;
+    const y2 = item.y2 ?? item.by ?? item.end?.[1] ?? item.end?.y ?? item.to?.[1] ?? item.to?.y;
+    if ([x1, y1, x2, y2].every(Number.isFinite)) {
+      segs.push({ x1, y1, x2, y2, kind });
+    }
+  }
+  return segs;
+}
+
+function buildPropertyFences3D(blueprint, gltfLoader, env) {
+  const grp = new THREE.Group();
+  grp.name = 'SimplePolyPropertyFences3D';
+
+  const bpFences = Array.isArray(blueprint.propertyFences) && blueprint.propertyFences.length > 0
+    ? expandRawFenceSpecs(blueprint.propertyFences)
+    : synthesizeDefaultPropertyFences(blueprint, env);
+
+  // CRITICAL PHASE 4.1 5-POINT ROAD & SIDEWALK SAFETY FILTER
+  const isPointOnRoadOrSidewalk = (px, py) => {
+    if (env.isOnAnyRoadExact(px, py, 0.08)) return true;
+    if (env.isNearRoadOrSidewalkExact(px, py, 0.08)) return true;
+    if (env.spatialField) {
+      if (env.spatialField.isOnRoad(px, py) || env.spatialField.isSidewalk(px, py)) return true;
+      for (const [ox, oy] of [[0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08]]) {
+        if (env.spatialField.isOnRoad(px + ox, py + oy) || env.spatialField.isSidewalk(px + ox, py + oy)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const isFencePanelSafe5Pt = (x1, y1, x2, y2) => {
+    for (let k = 0; k <= 4; k++) {
+      const t = k * 0.25;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      if (px < 0.40 || px > WORLD_UNITS_W - 0.40 || py < 0.40 || py > WORLD_UNITS_H - 0.40) return false;
+      if (isPointOnRoadOrSidewalk(px, py)) return false;
+      if (env.spatialField) {
+        if (env.spatialField.isWaterExact(px, py)) return false;
+        if (env.spatialField.containsAnyBuilding(px, py, 0.04)) return false;
+      }
+      if (env.isOnRailBed(px, py, 0.36)) return false;
+      if (env.isOnPlaza(px, py, 0.04)) return false;
+      if (env.isOnAnyApron(px, py, 0.08)) return false;
+      if (env.isOnParkPath(px, py, 0.08)) return false;
+      if (env.isOnOverlookBay && env.isOnOverlookBay(px, py, 0.08)) return false;
+      if (env.isNearAnyDoor(px, py, 0.34)) return false;
+    }
+    return true;
+  };
+
+  const fallbackProtos = {
+    picket_fence: buildProceduralSimplePolyFence('picket_fence'),
+    trimmed_hedge: buildProceduralSimplePolyFence('trimmed_hedge'),
+  };
+
+  const slotsByKind = { picket_fence: [], trimmed_hedge: [] };
+  const placedPanels = [];
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const tVec = new THREE.Vector3();
+  const sVec = new THREE.Vector3();
+  const uVec = new THREE.Vector3();
+  const rotMat = new THREE.Matrix4();
+
+  for (const seg of bpFences) {
+    const totalUnits = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+    if (totalUnits < 0.12) continue;
+
+    // Subdivide into ~0.22 unit (~2.2m) panels so long fences trim cleanly before roads & hug curved hills
+    const panelCount = Math.max(1, Math.round(totalUnits / 0.22));
+    for (let p = 0; p < panelCount; p++) {
+      const t0 = p / panelCount;
+      const t1 = (p + 1) / panelCount;
+      const ax = seg.x1 + (seg.x2 - seg.x1) * t0;
+      const ay = seg.y1 + (seg.y2 - seg.y1) * t0;
+      const bx = seg.x1 + (seg.x2 - seg.x1) * t1;
+      const by = seg.y1 + (seg.y2 - seg.y1) * t1;
+
+      if (!isFencePanelSafe5Pt(ax, ay, bx, by)) continue;
+
+      // Deduplicate nearly identical overlapping parcel edges between neighboring houses
+      const mx = (ax + bx) * 0.5;
+      const my = (ay + by) * 0.5;
+      if (placedPanels.some((q) => Math.hypot(q.mx - mx, q.my - my) < 0.11)) continue;
+
+      const y1 = getBaseElev(ax, ay, blueprint);
+      const y2 = getBaseElev(bx, by, blueprint);
+      const yMid = getBaseElev(mx, my, blueprint);
+      const sagGuard = Math.max(0, (y1 + y2) * 0.5 - yMid);
+      const sinkM = 0.035 + sagGuard;
+
+      const axM = ax * TILE;
+      const azM = ay * TILE;
+      const bxM = bx * TILE;
+      const bzM = by * TILE;
+      const dxM = bxM - axM;
+      const dzM = bzM - azM;
+      const horizLen = Math.hypot(dxM, dzM);
+      if (horizLen < 0.45) continue;
+
+      const dyM = y2 - y1;
+      const segLen3D = Math.hypot(horizLen, dyM);
+      const pitch = Math.atan2(dyM, horizLen);
+
+      tVec.set(dxM, dyM, dzM).normalize();
+      sVec.crossVectors(tVec, upVec);
+      if (sVec.lengthSq() < 1e-6) sVec.set(0, 0, 1);
+      else sVec.normalize();
+      uVec.crossVectors(sVec, tVec).normalize();
+      rotMat.makeBasis(tVec, uVec, sVec);
+
+      const panelSlot = new THREE.Group();
+      panelSlot.position.set((axM + bxM) * 0.5, (y1 + y2) * 0.5 - sinkM, (azM + bzM) * 0.5);
+      panelSlot.quaternion.setFromRotationMatrix(rotMat);
+      panelSlot.scale.set(segLen3D, 1.0, 1.0);
+      panelSlot.userData.fencePitch = pitch;
+      panelSlot.userData.fenceKind = seg.kind;
+
+      const fb = fallbackProtos[seg.kind].clone(true);
+      panelSlot.add(fb);
+      grp.add(panelSlot);
+
+      slotsByKind[seg.kind].push(panelSlot);
+      placedPanels.push({
+        ax,
+        ay,
+        bx,
+        by,
+        mx,
+        my,
+        minX: Math.min(ax, bx),
+        maxX: Math.max(ax, bx),
+        minY: Math.min(ay, by),
+        maxY: Math.max(ay, by),
+        kind: seg.kind,
+      });
+    }
+  }
+
+  // Upgrade procedural panels seamlessly to Subagent A's SimplePoly Urban GLBs when available
+  if (gltfLoader) {
+    const fenceSpecs = [
+      { kind: 'picket_fence', file: 'sp_picket_fence.glb', targetH: 0.96 },
+      { kind: 'trimmed_hedge', file: 'sp_trimmed_hedge.glb', targetH: 0.92 },
+    ];
+    for (const fs of fenceSpecs) {
+      const list = slotsByKind[fs.kind];
+      if (!list || list.length === 0) continue;
+      gltfLoader.load(
+        `./assets/models/simplepoly_urban/${fs.file}`,
+        (gltf) => {
+          applyPalworldStyle(gltf.scene, 'prop');
+          const unitProto = normalizeFenceProtoToUnitX(gltf.scene, fs.targetH);
+          for (let i = 0; i < list.length; i++) {
+            const slot = list[i];
+            while (slot.children.length > 0) slot.remove(slot.children[0]);
+            slot.add(unitProto.clone(true));
+          }
+        },
+        undefined,
+        () => {}
+      );
+    }
+  }
+
+  // Self-verify 5-point road/sidewalk clearance across every placed panel
+  let fencesOnRoadOrSidewalk = 0;
+  for (const pn of placedPanels) {
+    let bad = false;
+    for (let k = 0; k <= 4; k++) {
+      const t = k * 0.25;
+      const px = pn.ax + (pn.bx - pn.ax) * t;
+      const py = pn.ay + (pn.by - pn.ay) * t;
+      if (
+        env.isOnAnyRoadExact(px, py, 0.08) ||
+        (env.spatialField && (env.spatialField.isOnRoad(px, py) || env.spatialField.isSidewalk(px, py)))
+      ) {
+        bad = true;
+        break;
+      }
+    }
+    if (bad) fencesOnRoadOrSidewalk++;
+  }
+
+  return {
+    group: grp,
+    propertyFenceCount: placedPanels.length,
+    fencesOnRoadOrSidewalk,
+    placedPanels,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 11. Phase 4.3 & 4.4 + Remediation 2.2 — SimplePoly Urban Park Furniture,
+//     8-Point Perimeter Seating, Procedural Granite Skirt Guard & Overlook Bays
+// ---------------------------------------------------------------------------
+const SIMPLEPOLY_PROP_SPECS = {
+  sp_park_bench: {
+    file: 'sp_park_bench.glb',
+    width: 1.85,
+    clearR: 0.20,
+    exR: 0.20,
+    obbW: 0.20,
+    obbD: 0.10,
+    curbed: false,
+  },
+  sp_trash_bin: {
+    file: 'sp_trash_bin.glb',
+    height: 0.90,
+    clearR: 0.12,
+    exR: 0.13,
+    curbed: false,
+  },
+  sp_park_lamp: {
+    file: 'sp_park_lamp.glb',
+    height: 3.80,
+    clearR: 0.12,
+    exR: 0.13,
+    hasBulb: true,
+    curbed: false,
+  },
+  sp_flowerbed_round: {
+    file: 'sp_flowerbed_round.glb',
+    width: 2.60,
+    clearR: 0.26,
+    exR: 0.24,
+    curbed: true,
+  },
+  sp_flowerbed_rect: {
+    file: 'sp_flowerbed_rect.glb',
+    width: 2.60,
+    clearR: 0.26,
+    exR: 0.24,
+    obbW: 0.27,
+    obbD: 0.13,
+    curbed: true,
+  },
+  sp_pergola_gazebo: {
+    file: 'sp_pergola_gazebo.glb',
+    width: 4.30,
+    clearR: 0.38,
+    exR: 0.38,
+    obbW: 0.44,
+    obbD: 0.36,
+    curbed: true,
+  },
+  sp_drinking_fountain: {
+    file: 'sp_drinking_fountain.glb',
+    height: 1.15,
+    clearR: 0.16,
+    exR: 0.13,
+    curbed: true,
+  },
+  sp_park_bollard: {
+    file: 'sp_park_bollard.glb',
+    height: 0.88,
+    clearR: 0.10,
+    exR: 0.13,
+    curbed: false,
+  },
+  sp_bus_shelter: {
+    file: 'sp_bus_shelter.glb',
+    width: 3.35,
+    clearR: 0.26,
+    exR: 0.28,
+    obbW: 0.35,
+    obbD: 0.15,
+    curbed: true,
+  },
+};
+
+function normalizeSimplePolyKind(rawKind) {
+  const k = String(rawKind || '').toLowerCase().trim();
+  if (SIMPLEPOLY_PROP_SPECS[k]) return k;
+  const withPrefix = k.startsWith('sp_') ? k : `sp_${k}`;
+  if (SIMPLEPOLY_PROP_SPECS[withPrefix]) return withPrefix;
+  if (k.includes('bench')) return 'sp_park_bench';
+  if (k.includes('trash') || k.includes('bin')) return 'sp_trash_bin';
+  if (k.includes('lamp')) return 'sp_park_lamp';
+  if (k.includes('flower') && k.includes('rect')) return 'sp_flowerbed_rect';
+  if (k.includes('flower')) return 'sp_flowerbed_round';
+  if (k.includes('pergola') || k.includes('gazebo')) return 'sp_pergola_gazebo';
+  if (k.includes('fountain') || k.includes('drink')) return 'sp_drinking_fountain';
+  if (k.includes('bollard')) return 'sp_park_bollard';
+  if (k.includes('shelter') || k.includes('bus')) return 'sp_bus_shelter';
+  return null;
+}
+
+function buildPropFoundationSkirtCollar(kind, yBot, skirtMat, terraceTopMat, disposables) {
+  const collarGroup = new THREE.Group();
+  collarGroup.name = `${kind}_granite_skirt_collar`;
+  collarGroup.userData.isFoundationSkirt = true;
+
+  const addSkirtMesh = (geo, mat, px = 0, py = 0, pz = 0, ry = 0) => {
+    ensureArchitecturalUVs(geo, 1.0, 2.0);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    if (ry) m.rotation.y = ry;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    collarGroup.add(m);
+    disposables.push(geo);
+  };
+
+  if (kind === 'sp_flowerbed_round') {
+    // Matches sp_flowerbed_round.glb exact 8-sided octagonal pale-granite planter wall (rotation.y = PI / 8)
+    const yTop = 0.18;
+    const h = Math.max(0.25, yTop - yBot);
+    const geo = new THREE.CylinderGeometry(1.385, 1.44, h, 8);
+    addSkirtMesh(geo, skirtMat, 0, (yTop + yBot) * 0.5, 0, Math.PI / 8);
+  } else if (kind === 'sp_flowerbed_rect') {
+    const yTop = 0.18;
+    const h = Math.max(0.25, yTop - yBot);
+    const geo = new THREE.BoxGeometry(2.58, h, 1.08);
+    addSkirtMesh(geo, skirtMat, 0, (yTop + yBot) * 0.5, 0);
+  } else if (kind === 'sp_pergola_gazebo') {
+    // 4 matching pale-granite corner pier skirts under the 4 pergola pillar bases + level stone pavilion terrace
+    const yPierTop = 0.18;
+    const hPier = Math.max(0.25, yPierTop - yBot);
+    for (const sx of [-1.905, 1.905]) {
+      for (const sz of [-1.463, 1.463]) {
+        const pierGeo = new THREE.BoxGeometry(0.52, hPier, 0.52);
+        addSkirtMesh(pierGeo, skirtMat, sx, (yPierTop + yBot) * 0.5, sz);
+      }
+    }
+    const yTerrTop = 0.055;
+    const hTerr = Math.max(0.22, yTerrTop - yBot);
+    const terrGeo = new THREE.BoxGeometry(4.36, hTerr, 3.46);
+    addSkirtMesh(terrGeo, terraceTopMat, 0, (yTerrTop + yBot) * 0.5, 0);
+  } else if (kind === 'sp_bus_shelter') {
+    const yTop = 0.16;
+    const h = Math.max(0.24, yTop - yBot);
+    const geo = new THREE.BoxGeometry(3.38, h, 1.28);
+    addSkirtMesh(geo, skirtMat, 0, (yTop + yBot) * 0.5, -0.03);
+  } else if (kind === 'sp_drinking_fountain') {
+    const yTop = 0.18;
+    const h = Math.max(0.24, yTop - yBot);
+    const geo = new THREE.CylinderGeometry(0.41, 0.46, h, 8);
+    addSkirtMesh(geo, skirtMat, 0, (yTop + yBot) * 0.5, 0, Math.PI / 8);
+  } else if (kind === 'sp_park_bench') {
+    const yTop = 0.045;
+    const h = Math.max(0.20, yTop - yBot);
+    const geo = new THREE.BoxGeometry(1.92, h, 0.82);
+    addSkirtMesh(geo, terraceTopMat, 0, (yTop + yBot) * 0.5, -0.02);
+  } else {
+    // sp_park_lamp, sp_trash_bin, sp_park_bollard pedestal collar
+    const baseR = kind === 'sp_park_bollard' ? 0.16 : 0.27;
+    const yTop = 0.075;
+    const h = Math.max(0.20, yTop - yBot);
+    const geo = new THREE.CylinderGeometry(baseR, baseR + 0.05, h, 8);
+    addSkirtMesh(geo, skirtMat, 0, (yTop + yBot) * 0.5, 0, Math.PI / 8);
+  }
+
+  return collarGroup;
+}
+
+function buildSimplePolyParkFurniture3D(blueprint, gltfLoader, env) {
+  const grp = new THREE.Group();
+  grp.name = 'SimplePolyUrbanParkFurniture3D';
+  const disposables = [];
+
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff0b5 });
+  const bulbGeo = new THREE.SphereGeometry(0.095, 8, 6);
+
+  const ashlarMaps = getPalworldSurfaceMaps('stone_ashlar');
+  const flagMaps = getPalworldSurfaceMaps('cobble_flagstone');
+  const skirtGraniteMat = new THREE.MeshStandardMaterial({
+    color: 0xe7dfd2,
+    map: ashlarMaps?.map || null,
+    bumpMap: ashlarMaps?.bumpMap || null,
+    roughnessMap: ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.065,
+    roughness: 0.87,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(skirtGraniteMat, { strength: 0.12, power: 2.8 });
+
+  const skirtTerraceMat = new THREE.MeshStandardMaterial({
+    color: 0xe3d8c5,
+    map: flagMaps?.map || ashlarMaps?.map || null,
+    bumpMap: flagMaps?.bumpMap || ashlarMaps?.bumpMap || null,
+    roughnessMap: flagMaps?.roughnessMap || ashlarMaps?.roughnessMap || null,
+    bumpScale: 0.055,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+  attachPalworldRimShader(skirtTerraceMat, { strength: 0.11, power: 2.8 });
+  disposables.push(bulbMat, bulbGeo, skirtGraniteMat, skirtTerraceMat);
+
+  const fallbackCache = new Map();
+  const getFallback = (kind) => {
+    if (!fallbackCache.has(kind)) {
+      fallbackCache.set(kind, buildProceduralSimplePolyProp(kind));
+    }
+    return fallbackCache.get(kind);
+  };
+
+  const placed = [];
+  let skirtGuardCount = 0;
+  const slotsByKind = new Map();
+  for (const k of Object.keys(SIMPLEPOLY_PROP_SPECS)) slotsByKind.set(k, []);
+
+  const overlookBays = env.overlookBays || [];
+  const isNearOverlookBay = (wx, wy, distUnits = 0.55) => {
+    for (let i = 0; i < overlookBays.length; i++) {
+      const b = overlookBays[i];
+      if (Math.hypot(wx - b.cx, wy - b.cy) < distUnits) return true;
+      if (obbContainsPoint(b.obb, wx, wy, 0.14)) return true;
+    }
+    return false;
+  };
+
+  const canPlaceParkItem = (
+    wx,
+    wy,
+    kind,
+    { allowPlaza = false, allowRoadEdge = false, allowOverlookBay = false, minSpacing = 0.24 } = {}
+  ) => {
+    const spec = SIMPLEPOLY_PROP_SPECS[kind];
+    if (!spec) return false;
+    if (wx < 0.45 || wx > WORLD_UNITS_W - 0.45 || wy < 0.45 || wy > WORLD_UNITS_H - 0.45) return false;
+    if (!allowOverlookBay && isNearOverlookBay(wx, wy, kind === 'sp_park_bench' ? 0.80 : 0.48)) {
+      return false;
+    }
+    if (!allowOverlookBay && env.isNearLakeShoreCoping && env.isNearLakeShoreCoping(wx, wy, spec.clearR + 0.06)) {
+      return false;
+    }
+    if (env.spatialField) {
+      if (!allowOverlookBay && env.spatialField.isWaterExact(wx, wy)) return false;
+      if (env.spatialField.isOnRoad(wx, wy)) return false;
+      if (!allowPlaza && !allowRoadEdge && env.spatialField.isSidewalk(wx, wy)) return false;
+      if (env.spatialField.containsAnyBuilding(wx, wy, spec.clearR + 0.08)) return false;
+    }
+    if (!allowPlaza && !allowRoadEdge && env.isNearRoadOrSidewalkExact(wx, wy, 0.08)) return false;
+    if (allowRoadEdge && env.isNearRoadAsphaltExact(wx, wy, (spec.clearR || 0.2) + 0.24)) return false;
+    if (allowPlaza && env.isNearRoadAsphaltExact(wx, wy, 0.28)) return false;
+    if (env.isOnRailBed(wx, wy, 0.38)) return false;
+    if (env.isOnAnyApron(wx, wy, 0.14)) return false;
+    if (env.isNearAnyDoor(wx, wy, 0.45)) return false;
+    if (!allowOverlookBay && env.isOnParkPath(wx, wy, 0.05)) return false;
+    if (!env.isPropClear(wx, wy, Math.max(0.24, spec.clearR), minSpacing)) return false;
+    for (let i = 0; i < placed.length; i++) {
+      if (Math.hypot(wx - placed[i].x, wy - placed[i].y) < minSpacing) return false;
+    }
+    return true;
+  };
+
+  const commitItem = (kind, wx, wy, yaw = 0, scale = 1.0, opts = {}) => {
+    const spec = SIMPLEPOLY_PROP_SPECS[kind];
+    if (!spec) return false;
+    const onPlaza = Boolean(opts === true || opts?.onPlaza);
+    const overlookBayY = Number.isFinite(opts?.overlookBayY) ? opts.overlookBayY : null;
+    const pergolaPlateauY = Number.isFinite(opts?.pergolaPlateauY) ? opts.pergolaPlateauY : null;
+    const levelDeckY = overlookBayY !== null ? overlookBayY : pergolaPlateauY;
+
+    let seatY;
+    let minPerimY;
+    let maxPerimY;
+    let elevSpread = 0;
+    let benchRoll = 0;
+
+    if (levelDeckY !== null) {
+      // Flat, level seating directly on the Paved Overlook Bay or Pergola Stone Plateau deck
+      seatY = levelDeckY;
+      minPerimY = levelDeckY;
+      maxPerimY = levelDeckY;
+    } else {
+      // Runtime 8-Point Perimeter Seating around the prop's horizontal radius
+      const centerY = getBaseElev(wx, wy, blueprint);
+      const rWorld = ((spec.width ? spec.width * 0.48 : 0.45) * scale) / TILE;
+      minPerimY = centerY;
+      maxPerimY = centerY;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const pe = getBaseElev(wx + Math.cos(ang) * rWorld, wy + Math.sin(ang) * rWorld, blueprint);
+        if (pe < minPerimY) minPerimY = pe;
+        if (pe > maxPerimY) maxPerimY = pe;
+      }
+      elevSpread = maxPerimY - minPerimY;
+
+      if (onPlaza) {
+        seatY = centerY + 0.042;
+      } else if (spec.curbed) {
+        seatY = elevSpread > 0.04 ? Math.min(centerY, maxPerimY - 0.05) : centerY;
+      } else {
+        seatY = elevSpread > 0.04 ? Math.min(centerY, maxPerimY - 0.04) : centerY - 0.005;
+      }
+
+      // For sp_park_bench beside a sloped path, gently tilt along its long axis (<= 0.10 rad)
+      if (kind === 'sp_park_bench' && !onPlaza) {
+        const halfSpanU = (0.78 * scale) / TILE;
+        const cy = Math.cos(yaw || 0);
+        const sy = Math.sin(yaw || 0);
+        const eLeft = getBaseElev(wx - halfSpanU * cy, wy + halfSpanU * sy, blueprint);
+        const eRight = getBaseElev(wx + halfSpanU * cy, wy - halfSpanU * sy, blueprint);
+        const rawRoll = Math.atan2(eRight - eLeft, 1.56 * scale);
+        benchRoll = Math.max(-0.10, Math.min(0.10, rawRoll));
+      }
+    }
+
+    const slot = new THREE.Group();
+    slot.name = `${kind}_${placed.length + 1}`;
+    slot.position.set(wx * TILE, seatY, wy * TILE);
+    slot.rotation.order = 'YXZ';
+    slot.rotation.y = yaw || 0;
+    if (benchRoll !== 0) slot.rotation.z = benchRoll;
+    if (scale !== 1.0) slot.scale.setScalar(scale);
+
+    // Procedural Stone Foundation Skirt Guard whenever seatY - minPerimY > 0.03!
+    // (Skipped on plazas, overlook bays, and pergola stone plateaus which have their own -0.95m retaining walls!)
+    if (!onPlaza && levelDeckY === null && seatY - minPerimY > 0.03) {
+      const ySkirtBot = -(seatY - minPerimY + 0.55) / Math.max(0.5, scale);
+      const collar = buildPropFoundationSkirtCollar(
+        kind,
+        ySkirtBot,
+        skirtGraniteMat,
+        skirtTerraceMat,
+        disposables
+      );
+      slot.add(collar);
+      skirtGuardCount++;
+    }
+
+    // Separate modelHolder group so async GLB swap preserves the permanent foundation skirt collar!
+    const modelHolder = new THREE.Group();
+    modelHolder.name = `${kind}_model`;
+    modelHolder.add(getFallback(kind).clone(true));
+    slot.add(modelHolder);
+    grp.add(slot);
+
+    slotsByKind.get(kind).push(modelHolder);
+
+    const obb =
+      spec.obbW && spec.obbD
+        ? createObb(wx, wy, spec.obbW * scale, spec.obbD * scale, yaw || 0)
+        : null;
+    placed.push({
+      kind,
+      x: wx,
+      y: wy,
+      yaw: yaw || 0,
+      scale,
+      exR: (spec.exR || 0.14) * scale,
+      obb,
+    });
+    env.registerPlacedProp(wx, wy);
+    return true;
+  };
+
+  const findMatchingOverlookBay = (item, wx, wy) => {
+    if (item?.bayId) {
+      const byId = overlookBays.find((b) => b.id === item.bayId);
+      if (byId) return byId;
+    }
+    for (let i = 0; i < overlookBays.length; i++) {
+      const b = overlookBays[i];
+      if (obbContainsPoint(b.obb, wx, wy, item?.onOverlookBay ? 0.10 : 0.03)) return b;
+    }
+    return null;
+  };
+
+  const pergolaPlateaus = env.pergolaPlateaus || [];
+  const findMatchingPergolaPlateau = (wx, wy) => {
+    for (let i = 0; i < pergolaPlateaus.length; i++) {
+      const pp = pergolaPlateaus[i];
+      if (Math.hypot(wx - pp.cx, wy - pp.cy) <= (pp.radius || 0.32) + 0.16) return pp;
+    }
+    return null;
+  };
+
+  // 1) Explicit `blueprint.parkFurniture || []` (including curated `onOverlookBay: true` ensembles!)
+  const populatedBayIds = new Set();
+  const populatedPlateauIds = new Set();
+  for (const item of blueprint.parkFurniture || []) {
+    const kind = normalizeSimplePolyKind(item?.kind || item?.modelKey);
+    const wx = item?.x ?? item?.wx ?? item?.cx;
+    const wy = item?.y ?? item?.wy ?? item?.cy;
+    if (!kind || !Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+
+    const matchedBay = findMatchingOverlookBay(item, wx, wy);
+    if (matchedBay) {
+      commitItem(kind, wx, wy, item.yaw || 0, item.scale || 1.0, { overlookBayY: matchedBay.deckY });
+      if (kind === 'sp_park_bench') populatedBayIds.add(matchedBay.id);
+      continue;
+    }
+
+    if (kind === 'sp_pergola_gazebo') {
+      const matchedPlateau = findMatchingPergolaPlateau(wx, wy);
+      if (matchedPlateau) {
+        commitItem(kind, matchedPlateau.cx, matchedPlateau.cy, item.yaw || 0, item.scale || 1.0, {
+          pergolaPlateauY: matchedPlateau.deckY,
+        });
+        populatedPlateauIds.add(matchedPlateau.id);
+        continue;
+      }
+    }
+
+    // Skip any lakeside bench/bin squeezed on a narrow grass strip next to water
+    if (
+      (kind === 'sp_park_bench' || kind === 'sp_trash_bin') &&
+      env.isNearAnyWaterEdge &&
+      env.isNearAnyWaterEdge(wx, wy, 0.26)
+    ) {
+      continue;
+    }
+    const onPlz = env.isOnPlaza(wx, wy, 0.02);
+    if (canPlaceParkItem(wx, wy, kind, { allowPlaza: onPlz, allowRoadEdge: kind === 'sp_bus_shelter', minSpacing: 0.14 })) {
+      commitItem(kind, wx, wy, item.yaw || 0, item.scale || 1.0, { onPlaza: onPlz });
+    }
+  }
+
+  // 1b) Ensure EVERY Paved Overlook Bay has its flat paved bench + trash bin + park lamp ensemble!
+  for (const bay of overlookBays) {
+    if (populatedBayIds.has(bay.id)) continue;
+    for (const item of bay.ensemble || []) {
+      commitItem(item.kind, item.x, item.y, item.yaw, 1.0, { overlookBayY: bay.deckY });
+    }
+  }
+
+  // 2) Ensure EVERY `parkPergolaPlateaus` stone patio has a wooden `sp_pergola_gazebo` centered dead-level on top
+  const defaultPlateauYaws = {
+    pergola_olympiapark: 0,
+    pergola_westpark: Math.PI * 0.35,
+    pergola_allianz: 0,
+  };
+  for (const pp of pergolaPlateaus) {
+    if (populatedPlateauIds.has(pp.id)) continue;
+    commitItem('sp_pergola_gazebo', pp.cx, pp.cy, defaultPlateauYaws[pp.id] ?? 0, 1.0, {
+      pergolaPlateauY: pp.deckY,
+    });
+    populatedPlateauIds.add(pp.id);
+  }
+
+  // 3) Raised Granite-Curbed Flowerbeds (`sp_flowerbed_round` & `sp_flowerbed_rect`)
+  //    in Olympiapark, Westpark, Marienplatz, Schlossgarten Heidelberg & Allianz-Stadionpark!
+  const flowerbedCandidates = [
+    // Olympiapark
+    { kind: 'sp_flowerbed_rect', x: 9.68, y: 1.25, yaw: 0.16 },
+    { kind: 'sp_flowerbed_round', x: 10.12, y: 1.42, yaw: 0 },
+    // Westpark
+    { kind: 'sp_flowerbed_round', x: 1.15, y: 7.45, yaw: 0 },
+    { kind: 'sp_flowerbed_rect', x: 3.35, y: 8.15, yaw: -0.15 },
+    // Marienplatz (pedestrian plaza flanking Frauenkirche & fountain)
+    { kind: 'sp_flowerbed_round', x: 14.42, y: 7.98, yaw: 0, plaza: true },
+    { kind: 'sp_flowerbed_round', x: 16.48, y: 7.98, yaw: 0, plaza: true },
+    { kind: 'sp_flowerbed_rect', x: 15.45, y: 9.28, yaw: 0, plaza: true },
+    // Schlossgarten Heidelberg
+    { kind: 'sp_flowerbed_round', x: 3.85, y: 1.25, yaw: 0 },
+    { kind: 'sp_flowerbed_rect', x: 1.62, y: 1.25, yaw: 0.12 },
+    // Allianz-Stadionpark
+    { kind: 'sp_flowerbed_round', x: 24.92, y: 10.12, yaw: 0 },
+    { kind: 'sp_flowerbed_rect', x: 24.95, y: 12.98, yaw: Math.PI * 0.5 },
+  ];
+  for (const fb of flowerbedCandidates) {
+    const onPlz = Boolean(fb.plaza || env.isOnPlaza(fb.x, fb.y, 0.02));
+    if (canPlaceParkItem(fb.x, fb.y, fb.kind, { allowPlaza: onPlz, minSpacing: 0.34 })) {
+      commitItem(fb.kind, fb.x, fb.y, fb.yaw, 1.0, { onPlaza: onPlz });
+    }
+  }
+
+  // 4) Deterministic Path-Side Park Ensembles along Curved 3D Park Paths
+  //    (Never on cramped waterfront strips — lakeside benches stand on Paved Overlook Bays!)
+  for (let rIdx = 0; rIdx < env.parkPathRuns.length; rIdx++) {
+    const run = env.parkPathRuns[rIdx];
+    const pts = run.points;
+    const norms = run.normals;
+    if (pts.length < 5) continue;
+
+    // Entrance bollards & drinking fountain near start of major park paths
+    if (pts.length >= 6) {
+      const pStart = pts[1];
+      const nStart = norms[1];
+      const bollOff = run.halfWidth + 0.09;
+      for (const sgn of [-1, 1]) {
+        const bx = pStart.x + nStart.x * bollOff * sgn;
+        const by = pStart.y + nStart.y * bollOff * sgn;
+        if (canPlaceParkItem(bx, by, 'sp_park_bollard', { minSpacing: 0.16 })) {
+          commitItem('sp_park_bollard', bx, by, 0);
+        }
+      }
+      const fntIdx = Math.min(pts.length - 2, 4);
+      const pFnt = pts[fntIdx];
+      const nFnt = norms[fntIdx];
+      for (const sgn of [1, -1]) {
+        const fx = pFnt.x + nFnt.x * (run.halfWidth + 0.14) * sgn;
+        const fy = pFnt.y + nFnt.y * (run.halfWidth + 0.14) * sgn;
+        if (rIdx % 2 === 0 && canPlaceParkItem(fx, fy, 'sp_drinking_fountain', { minSpacing: 0.22 })) {
+          commitItem('sp_drinking_fountain', fx, fy, Math.atan2(pFnt.x - fx, pFnt.y - fy));
+          break;
+        }
+      }
+    }
+
+    // Spaced bench + trash bin + park lamp ensembles along the curved walkway (away from water edges)
+    const stride = Math.max(7, Math.floor(pts.length / 3));
+    for (let idx = 5; idx < pts.length - 3; idx += stride) {
+      const p = pts[idx];
+      const nr = norms[idx];
+      const pNext = pts[Math.min(pts.length - 1, idx + 1)];
+      const pPrev = pts[Math.max(0, idx - 1)];
+      const tx = pNext.x - pPrev.x;
+      const ty = pNext.y - pPrev.y;
+      const tLen = Math.hypot(tx, ty) || 1;
+      const utx = tx / tLen;
+      const uty = ty / tLen;
+
+      const sidePref = (idx + rIdx) % 2 === 0 ? 1 : -1;
+      for (const side of [sidePref, -sidePref]) {
+        const benchOff = run.halfWidth + 0.12;
+        const bx = p.x + nr.x * benchOff * side;
+        const by = p.y + nr.y * benchOff * side;
+        if (env.isNearAnyWaterEdge && env.isNearAnyWaterEdge(bx, by, 0.30)) continue;
+        if (!canPlaceParkItem(bx, by, 'sp_park_bench', { minSpacing: 0.28 })) continue;
+
+        // Orient bench front (+Z) directly toward the curved park walkway!
+        const benchYaw = Math.atan2(p.x - bx, p.y - by);
+        commitItem('sp_park_bench', bx, by, benchYaw);
+
+        // Pair with trash bin (~1.4m along path tangent)
+        const binX = bx + utx * 0.15;
+        const binY = by + uty * 0.15;
+        if (
+          (!env.isNearAnyWaterEdge || !env.isNearAnyWaterEdge(binX, binY, 0.26)) &&
+          canPlaceParkItem(binX, binY, 'sp_trash_bin', { minSpacing: 0.13 })
+        ) {
+          commitItem('sp_trash_bin', binX, binY, benchYaw);
+        }
+
+        // Pair with warm emissive park lamp (~1.7m on opposite tangent side)
+        const lampX = bx - utx * 0.18;
+        const lampY = by - uty * 0.18;
+        if (
+          (!env.isNearAnyWaterEdge || !env.isNearAnyWaterEdge(lampX, lampY, 0.26)) &&
+          canPlaceParkItem(lampX, lampY, 'sp_park_lamp', { minSpacing: 0.15 })
+        ) {
+          commitItem('sp_park_lamp', lampX, lampY, benchYaw);
+        }
+        break;
+      }
+    }
+  }
+
+  // 5) Scenic Transit `sp_bus_shelter` Stops neatly behind major boulevard outer sidewalks
+  const shelterCandidates = [
+    { x: 8.85, y: 3.44, yaw: 0.04 },            // Olympia-Allee park side facing boulevard
+    { x: 26.62, y: 10.18, yaw: Math.PI * 0.5 }, // Ost-Allee / Allianz-Stadionpark facing east
+    { x: 3.28, y: 7.42, yaw: Math.PI * 0.5 },   // Westpark-Allee park edge facing boulevard
+    { x: 26.62, y: 6.25, yaw: Math.PI * 0.5 },  // Ost-Allee Isarauen facing east
+  ];
+  let sheltersPlaced = 0;
+  for (const sh of shelterCandidates) {
+    if (sheltersPlaced >= 3) break;
+    if (canPlaceParkItem(sh.x, sh.y, 'sp_bus_shelter', { allowRoadEdge: true, minSpacing: 0.34 })) {
+      commitItem('sp_bus_shelter', sh.x, sh.y, sh.yaw);
+      sheltersPlaced++;
+    }
+  }
+
+  // 6) Load real `SimplePoly Urban` Blender GLBs and swap them into each slot's modelHolder (preserving skirt collars!)
+  if (gltfLoader) {
+    for (const [kind, spec] of Object.entries(SIMPLEPOLY_PROP_SPECS)) {
+      const holders = slotsByKind.get(kind);
+      if (!holders || holders.length === 0) continue;
+      gltfLoader.load(
+        `./assets/models/simplepoly_urban/${spec.file}`,
+        (gltf) => {
+          applyPalworldStyle(gltf.scene, 'prop');
+          const { wrapper, size } = normalizeSimplePolyPropProto(gltf.scene, kind, spec);
+          if (spec.hasBulb) {
+            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            bulb.name = 'sp_park_lamp_bulb';
+            bulb.position.set(0, size.y * 0.90, 0);
+            wrapper.add(bulb);
+          }
+          for (let i = 0; i < holders.length; i++) {
+            const holder = holders[i];
+            while (holder.children.length > 0) holder.remove(holder.children[0]);
+            holder.add(wrapper.clone(true));
+          }
+        },
+        undefined,
+        () => {}
+      );
+    }
+  }
+
+  return {
+    group: grp,
+    simplePolyPropsPlaced: placed.length,
+    skirtGuardCount,
+    placedItems: placed,
+    disposables,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Main Export
 // ---------------------------------------------------------------------------
 export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null) {
@@ -1773,8 +4429,11 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
 
   const groundBumpTex = createGroundMicroBumpTexture(56, 36);
 
-  const groundGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, 1, 1);
+  // 1.0 m cells (380×240) so lake beds, shore rims, and sloped path channels stay crisp with zero chording!
+  const groundGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, 380, 240);
   groundGeo.rotateX(-Math.PI / 2);
+  let maxElev = 0;
+
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundTex,
     bumpMap: groundBumpTex,
@@ -1856,10 +4515,10 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     group.add(pg);
   }
 
-  // 5. Shared Exclusion Precomputation for Grass, Wildflowers & Nature Props
+  // 5. Shared Exclusion Precomputation for Paths, Overlook Bays, Fences, Props, Grass & Wildflowers
   const roadBoxes = (blueprint.roadSplines || []).map((r) => {
     const pts = r._table?.points || [];
-    const pad = (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.16) + 0.18;
+    const pad = (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.16) + 0.32;
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -1871,8 +4530,35 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
       if (p.y - pad < minY) minY = p.y - pad;
       if (p.y + pad > maxY) maxY = p.y + pad;
     }
-    return { pts, hw: (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.16) + 0.06, minX, maxX, minY, maxY, isRoundabout: !!r.isRoundabout };
+    return {
+      pts,
+      asphaltHw: r.halfWidth || 0.3,
+      exactSwHw: (r.halfWidth || 0.3) + (r.sidewalkWidth ?? 0),
+      hw: (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.16) + 0.06,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      isRoundabout: !!r.isRoundabout,
+    };
   });
+
+  const culdesacDiscs = [
+    ...(blueprint.roundabouts || [])
+      .filter((rb) => rb && rb.isSwmCuldesac && Number.isFinite(rb.cx ?? rb.x) && Number.isFinite(rb.cy ?? rb.y))
+      .map((rb) => ({
+        cx: rb.cx ?? rb.x,
+        cy: rb.cy ?? rb.y,
+        outerR: (rb.radius || 0.4) + (rb.halfWidth || 0.25) + (rb.sidewalkWidth || 0.14),
+      })),
+    ...(blueprint.culDeSacCircles || [])
+      .filter((cd) => cd && Number.isFinite(cd.cx ?? cd.x) && Number.isFinite(cd.cy ?? cd.y))
+      .map((cd) => ({
+        cx: cd.cx ?? cd.x,
+        cy: cd.cy ?? cd.y,
+        outerR: (cd.radius || 0.52) + (cd.sidewalkWidth || 0.16),
+      })),
+  ];
 
   const railPts = blueprint.railSpline?._table?.points || [];
   let railMinX = Infinity;
@@ -1887,31 +4573,124 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     if (p.y > railMaxY) railMaxY = p.y;
   }
 
-  const plazas = (blueprint.plazas || []).map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
+  // Collect all plazas (MARIENPLATZ, Deggendorf, Schwabing, OKTOBERFEST_PLAZA, SCHLOSS_PLAZA, ALLIANZ_ESPLANADE, HEIDELBERG_COBBLE_PLAZAS, CAFE_SCHWABING_TERRACE)
+  const rawPlazaPolys = [...(blueprint.plazas || [])];
+  for (const namedPlz of [
+    blueprint.schlossPlaza,
+    blueprint.oktoberfestPlaza,
+    blueprint.allianzEsplanade,
+    blueprint.cafeSchwabingTerrace,
+    ...(blueprint.heidelbergCobblePlazas || []),
+  ]) {
+    const p = namedPlz?.polygon || namedPlz;
+    if (p && !rawPlazaPolys.includes(p)) rawPlazaPolys.push(p);
+  }
+  const plazas = rawPlazaPolys.filter(Boolean).map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
+  const heidelbergCobbleEntries = (blueprint.heidelbergCobblePlazas || [])
+    .map((p) => p?.polygon || p)
+    .filter(Boolean)
+    .map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
+
   const beachBounds = wp.crescentBeach ? computePolyBounds(wp.crescentBeach) : null;
   const spitBounds = wp.westSandSpit ? computePolyBounds(wp.westSandSpit) : null;
   const gravelEntries = (wp.isarGravelBanks || []).map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
   const museumBounds = wp.museumsInsel ? computePolyBounds(wp.museumsInsel) : null;
+  const algarveBounds = wp.algarveLand ? computePolyBounds(wp.algarveLand) : null;
 
-  const apronObbs = (blueprint.buildingAprons || []).map((ap) => {
-    const cy = Math.cos(ap.yaw || 0);
-    const sy = Math.sin(ap.yaw || 0);
-    return {
-      cx: ap.cx,
-      cy: ap.cy,
-      hw: (ap.w || 0.4) * 0.5,
-      hd: (ap.d || 0.4) * 0.5,
-      ux: cy,
-      uy: -sy,
-      vx: sy,
-      vy: cy,
-      yaw: ap.yaw || 0,
-    };
-  });
+  const lakeEntries = [wp.olympiasee, wp.westparkPond]
+    .filter(Boolean)
+    .map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
+  const riverAndSeaEntries = [
+    wp.isar,
+    ...(Array.isArray(wp.straitAndSea) ? wp.straitAndSea : wp.straitAndSea ? [wp.straitAndSea] : []),
+  ]
+    .filter(Boolean)
+    .map((p) => ({ poly: p, bounds: computePolyBounds(p) }));
 
-  const isOnAnyApron = (wx, wy, pad = 0.12) => {
+  const pierObbs = (blueprint.piers || [])
+    .filter((pr) => Number.isFinite(pr?.x) && Number.isFinite(pr?.y))
+    .map((pr) => createObb(pr.x, pr.y, pr.width || 0.34, pr.length || 1.2, pr.yaw || 0));
+
+  const apronSource = blueprint.buildingAprons || blueprint.buildingEntrances || [];
+  const apronObbs = apronSource.map((ap) =>
+    createObb(ap.cx, ap.cy, ap.w || 0.4, ap.d || 0.4, ap.yaw || 0)
+  );
+
+  // Explicit OBBs for EVERY Special Building, Landmark, Residential House & Row House
+  const allBuildingObbs = [];
+  const registerBuildingList = (list, defW, defD, skipOffshore = false) => {
+    for (const b of list || []) {
+      if (!b) continue;
+      if (skipOffshore && (b.isOffshore || b.id === 'barranco_sea_arch')) continue;
+      const bx = b.wx ?? b.cx ?? b.x;
+      const by = b.wy ?? b.cy ?? b.y;
+      if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+      const fw = b.footprintW || defW;
+      const fd = b.footprintD || defD;
+      const yaw = b.yaw || 0;
+      const rad = Math.hypot(fw, fd) * 0.5;
+      allBuildingObbs.push({
+        obb: createObb(bx, by, fw, fd, yaw),
+        minX: bx - rad,
+        maxX: bx + rad,
+        minY: by - rad,
+        maxY: by + rad,
+      });
+    }
+  };
+  registerBuildingList(blueprint.specialBuildings, 1.2, 0.95, false);
+  registerBuildingList(blueprint.landmarks, 1.4, 1.0, true);
+  registerBuildingList(blueprint.residentialHouses, 0.92, 0.7, false);
+  registerBuildingList(blueprint.rowHouses, 0.92, 0.7, false);
+
+  const isInsideAnyBuildingObb = (wx, wy, pad = 0.22) => {
+    for (let i = 0; i < allBuildingObbs.length; i++) {
+      const entry = allBuildingObbs[i];
+      if (
+        wx < entry.minX - pad ||
+        wx > entry.maxX + pad ||
+        wy < entry.minY - pad ||
+        wy > entry.maxY + pad
+      ) {
+        continue;
+      }
+      if (obbContainsPoint(entry.obb, wx, wy, pad)) return true;
+    }
+    if (spatialField && spatialField.containsAnyBuilding(wx, wy, pad)) return true;
+    return false;
+  };
+
+  const doorAndPortalPts = [];
+  for (const b of blueprint.specialBuildings || []) {
+    if (Number.isFinite(b.doorX) && Number.isFinite(b.doorY)) doorAndPortalPts.push({ x: b.doorX, y: b.doorY });
+  }
+  for (const h of blueprint.residentialHouses || []) {
+    if (Number.isFinite(h.doorX) && Number.isFinite(h.doorY)) doorAndPortalPts.push({ x: h.doorX, y: h.doorY });
+  }
+  for (const p of blueprint.subwayPortals || []) {
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) doorAndPortalPts.push({ x: p.x, y: p.y });
+    if (Number.isFinite(p.arrivalX) && Number.isFinite(p.arrivalY)) {
+      doorAndPortalPts.push({ x: p.arrivalX, y: p.arrivalY });
+    }
+  }
+
+  const isNearAnyDoor = (wx, wy, pad = 0.42) => {
+    for (let i = 0; i < doorAndPortalPts.length; i++) {
+      if (Math.hypot(wx - doorAndPortalPts[i].x, wy - doorAndPortalPts[i].y) < pad) return true;
+    }
+    return false;
+  };
+
+  const isOnAnyApron = (wx, wy, pad = 0.15) => {
     for (let i = 0; i < apronObbs.length; i++) {
       if (obbContainsPoint(apronObbs[i], wx, wy, pad)) return true;
+    }
+    return false;
+  };
+
+  const isOnAnyPier = (wx, wy, pad = 0.08) => {
+    for (let i = 0; i < pierObbs.length; i++) {
+      if (obbContainsPoint(pierObbs[i], wx, wy, pad)) return true;
     }
     return false;
   };
@@ -1922,6 +4701,32 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
       if (wx < rb.minX - extra || wx > rb.maxX + extra || wy < rb.minY - extra || wy > rb.maxY + extra) continue;
       if (projectPointToPolyline(wx, wy, rb.pts).dist <= rb.hw + extra) return true;
     }
+    for (let i = 0; i < culdesacDiscs.length; i++) {
+      const cd = culdesacDiscs[i];
+      if (Math.hypot(wx - cd.cx, wy - cd.cy) <= cd.outerR + extra) return true;
+    }
+    return false;
+  };
+
+  const isNearRoadOrSidewalkExact = (wx, wy, extra = 0) => {
+    for (let i = 0; i < roadBoxes.length; i++) {
+      const rb = roadBoxes[i];
+      if (wx < rb.minX - extra || wx > rb.maxX + extra || wy < rb.minY - extra || wy > rb.maxY + extra) continue;
+      if (projectPointToPolyline(wx, wy, rb.pts).dist <= rb.exactSwHw + extra) return true;
+    }
+    for (let i = 0; i < culdesacDiscs.length; i++) {
+      const cd = culdesacDiscs[i];
+      if (Math.hypot(wx - cd.cx, wy - cd.cy) <= cd.outerR + extra) return true;
+    }
+    return false;
+  };
+
+  const isNearRoadAsphaltExact = (wx, wy, extra = 0) => {
+    for (let i = 0; i < roadBoxes.length; i++) {
+      const rb = roadBoxes[i];
+      if (wx < rb.minX - extra || wx > rb.maxX + extra || wy < rb.minY - extra || wy > rb.maxY + extra) continue;
+      if (projectPointToPolyline(wx, wy, rb.pts).dist <= rb.asphaltHw + extra) return true;
+    }
     return false;
   };
 
@@ -1931,19 +4736,409 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     return projectPointToPolyline(wx, wy, railPts).dist <= margin;
   };
 
-  const isOnPlaza = (wx, wy, pad = 0.08) => {
+  // True expanded-polygon plaza check (blocks interior AND outer margin <= pad!)
+  const isOnPlaza = (wx, wy, pad = 0.12) => {
     for (let i = 0; i < plazas.length; i++) {
-      if (pointInPolyFast(wx, wy, plazas[i].poly, plazas[i].bounds, pad)) return true;
+      const { poly, bounds } = plazas[i];
+      if (
+        wx < bounds.minX - pad ||
+        wx > bounds.maxX + pad ||
+        wy < bounds.minY - pad ||
+        wy > bounds.maxY + pad
+      ) {
+        continue;
+      }
+      if (pointInPolygon(wx, wy, poly)) return true;
+      if (pad > 0 && distanceToPolygonEdge(wx, wy, poly) <= pad) return true;
     }
     return false;
   };
 
-  const isValidGreenLand = (wx, wy, { buildingPad = 0.20, roadExtra = 0.02, allowSpitEdge = false } = {}) => {
-    if (wx < 0.35 || wx > WORLD_UNITS_W - 0.35 || wy < 0.35 || wy > WORLD_UNITS_H - 0.35) return false;
+  // Lake shoreline coping rim check (`olympiasee` & `westparkPond` interior + edge band < margin)
+  const isNearLakeShoreCoping = (wx, wy, margin = 0.12) => {
+    for (let i = 0; i < lakeEntries.length; i++) {
+      const { poly, bounds } = lakeEntries[i];
+      if (
+        wx < bounds.minX - margin ||
+        wx > bounds.maxX + margin ||
+        wy < bounds.minY - margin ||
+        wy > bounds.maxY + margin
+      ) {
+        continue;
+      }
+      if (pointInPolygon(wx, wy, poly)) return true;
+      if (distanceToPolygonEdge(wx, wy, poly) < margin) return true;
+    }
+    return false;
+  };
+
+  const isOnDryIsland = (wx, wy) => {
+    if (wp.museumsInsel && pointInPolyFast(wx, wy, wp.museumsInsel, museumBounds)) return true;
+    if (wp.westSandSpit && pointInPolyFast(wx, wy, wp.westSandSpit, spitBounds)) return true;
+    if (wp.algarveLand && pointInPolyFast(wx, wy, wp.algarveLand, algarveBounds)) return true;
+    if (wp.crescentBeach && pointInPolyFast(wx, wy, wp.crescentBeach, beachBounds)) return true;
+    for (let i = 0; i < gravelEntries.length; i++) {
+      if (pointInPolyFast(wx, wy, gravelEntries[i].poly, gravelEntries[i].bounds)) return true;
+    }
+    return false;
+  };
+
+  const isNearAnyWaterEdge = (wx, wy, margin = 0.26) => {
+    if (isNearLakeShoreCoping(wx, wy, margin)) return true;
+    if (spatialField && spatialField.isWaterExact(wx, wy)) return true;
+    for (let i = 0; i < riverAndSeaEntries.length; i++) {
+      const { poly, bounds } = riverAndSeaEntries[i];
+      if (
+        wx < bounds.minX - margin ||
+        wx > bounds.maxX + margin ||
+        wy < bounds.minY - margin ||
+        wy > bounds.maxY + margin
+      ) {
+        continue;
+      }
+      if (!isOnDryIsland(wx, wy) && pointInPolygon(wx, wy, poly)) return true;
+      if (distanceToPolygonEdge(wx, wy, poly) < margin && !isOnDryIsland(wx, wy)) return true;
+    }
+    return false;
+  };
+
+  const isInWaterExact = (wx, wy) => {
+    if (spatialField && spatialField.isWaterExact(wx, wy)) return true;
+    for (let i = 0; i < lakeEntries.length; i++) {
+      if (pointInPolyFast(wx, wy, lakeEntries[i].poly, lakeEntries[i].bounds)) return true;
+    }
+    if (!isOnDryIsland(wx, wy)) {
+      for (let i = 0; i < riverAndSeaEntries.length; i++) {
+        if (pointInPolyFast(wx, wy, riverAndSeaEntries[i].poly, riverAndSeaEntries[i].bounds)) return true;
+      }
+    }
+    return false;
+  };
+
+  // 5b. Smooth Terrain-Conforming 3D Curved Park Pathways (1.9m-2.36m slimmed width, 3D arc-length cobble UVs)
+  const parkPathsBuilt = buildCurvedParkPaths3D(blueprint, {
+    spatialField,
+    isInWaterExact,
+    isInsideAnyBuildingObb,
+    isNearRoadOrSidewalkExact,
+    isNearRoadAsphaltExact,
+    isOnRailBed,
+    isOnPlaza: (x, y, p) => isOnPlaza(x, y, p),
+    isOnAnyApron: (x, y, p) => isOnAnyApron(x, y, p),
+  });
+  group.add(parkPathsBuilt.group);
+  disposables.push(...parkPathsBuilt.disposables);
+
+  const parkPathBoxes = parkPathsBuilt.renderedRuns.map((run) => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const pad = run.halfWidth + 0.32;
+    for (let i = 0; i < run.points.length; i++) {
+      const p = run.points[i];
+      if (p.x - pad < minX) minX = p.x - pad;
+      if (p.x + pad > maxX) maxX = p.x + pad;
+      if (p.y - pad < minY) minY = p.y - pad;
+      if (p.y + pad > maxY) maxY = p.y + pad;
+    }
+    return { pts: run.points, hw: run.halfWidth, minX, maxX, minY, maxY };
+  });
+
+  const isOnParkPath = (wx, wy, extra = 0.11) => {
+    for (let i = 0; i < parkPathBoxes.length; i++) {
+      const pb = parkPathBoxes[i];
+      if (wx < pb.minX - extra || wx > pb.maxX + extra || wy < pb.minY - extra || wy > pb.maxY + extra) continue;
+      if (projectPointToPolyline(wx, wy, pb.pts).dist <= pb.hw + extra) return true;
+    }
+    return false;
+  };
+
+  // 5c. Level Paved Park Bench Overlook Bays (`buildParkOverlookBays3D`)
+  const overlookBaysBuilt = buildParkOverlookBays3D(
+    blueprint,
+    parkPathsBuilt.renderedRuns,
+    parkPathsBuilt.bayCobbleMat
+  );
+  group.add(overlookBaysBuilt.group);
+  disposables.push(...overlookBaysBuilt.disposables);
+
+  const bayObbs = overlookBaysBuilt.bayObbs;
+  const bayBoundsList = overlookBaysBuilt.bays.map((b) => {
+    const rad = Math.hypot(b.wUnits, b.dUnits) * 0.5 + 0.18;
+    return { obb: b.obb, minX: b.cx - rad, maxX: b.cx + rad, minY: b.cy - rad, maxY: b.cy + rad };
+  });
+  const isOnOverlookBay = (wx, wy, pad = 0.12) => {
+    for (let i = 0; i < bayObbs.length; i++) {
+      if (obbContainsPoint(bayObbs[i], wx, wy, pad)) return true;
+    }
+    return false;
+  };
+
+  // 5c-bis. Level Octagonal/16-Sided Stone Plateaus under ALL Wooden Pergolas (`buildParkPergolaPlateaus3D`)
+  const pergolaPlateausBuilt = buildParkPergolaPlateaus3D(blueprint, parkPathsBuilt.bayCobbleMat);
+  group.add(pergolaPlateausBuilt.group);
+  disposables.push(...pergolaPlateausBuilt.disposables);
+
+  const pergolaPlateaus = pergolaPlateausBuilt.plateaus;
+  const isOnPergolaPlateau = (wx, wy, pad = 0.12) => {
+    for (let i = 0; i < pergolaPlateaus.length; i++) {
+      const pp = pergolaPlateaus[i];
+      const lim = (pp.radius || 0.32) + pad;
+      const dx = wx - pp.cx;
+      const dy = wy - pp.cy;
+      if (dx * dx + dy * dy <= lim * lim) return true;
+    }
+    return false;
+  };
+
+  // 5c-ter. Displace High-Res 380×240 Terrain Mesh using getTerrainMeshElevation (-0.55m lake basins)
+  //         + smooth subtle -0.035m channel depression directly underneath sloped parkPaths,
+  //         overlookBays, pergolaPlateaus & heidelbergCobblePlazas so terrain triangles NEVER poke through!
+  {
+    const CHANNEL_DEPTH_M = 0.035;
+    const FEATHER_U = 0.08;
+    const smoothFalloff = (d, inner, outer) => {
+      if (d <= inner) return 1.0;
+      if (d >= outer) return 0.0;
+      const t = (d - inner) / (outer - inner);
+      return 1.0 - t * t * (3.0 - 2.0 * t);
+    };
+
+    const posAttr = groundGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const lx = posAttr.getX(i);
+      const lz = posAttr.getZ(i);
+      const wx = (lx + WORLD_W * 0.5) / TILE;
+      const wy = (lz + WORLD_H * 0.5) / TILE;
+      let elev = getMeshElev(wx, wy, blueprint);
+
+      if (elev >= 0.0 && !isInWaterExact(wx, wy)) {
+        let depress = 0.0;
+
+        for (let k = 0; k < parkPathBoxes.length; k++) {
+          const pb = parkPathBoxes[k];
+          if (wx < pb.minX || wx > pb.maxX || wy < pb.minY || wy > pb.maxY) continue;
+          const d = projectPointToPolyline(wx, wy, pb.pts).dist;
+          const w = smoothFalloff(d, pb.hw, pb.hw + FEATHER_U);
+          if (w > depress) depress = w;
+        }
+        if (depress < 1.0) {
+          for (let k = 0; k < bayBoundsList.length; k++) {
+            const bb = bayBoundsList[k];
+            if (wx < bb.minX || wx > bb.maxX || wy < bb.minY || wy > bb.maxY) continue;
+            if (obbContainsPoint(bb.obb, wx, wy, 0.02)) {
+              depress = 1.0;
+              break;
+            }
+            if (obbContainsPoint(bb.obb, wx, wy, 0.08) && depress < 0.55) depress = 0.55;
+          }
+        }
+        if (depress < 1.0) {
+          for (let k = 0; k < pergolaPlateaus.length; k++) {
+            const pp = pergolaPlateaus[k];
+            const d = Math.hypot(wx - pp.cx, wy - pp.cy);
+            const r = pp.radius || 0.32;
+            const w = smoothFalloff(d, r, r + 0.07);
+            if (w > depress) depress = w;
+          }
+        }
+        if (depress < 1.0) {
+          for (let k = 0; k < heidelbergCobbleEntries.length; k++) {
+            const he = heidelbergCobbleEntries[k];
+            if (
+              wx < he.bounds.minX - 0.08 ||
+              wx > he.bounds.maxX + 0.08 ||
+              wy < he.bounds.minY - 0.08 ||
+              wy > he.bounds.maxY + 0.08
+            ) {
+              continue;
+            }
+            if (pointInPolygon(wx, wy, he.poly)) {
+              depress = 1.0;
+              break;
+            }
+            const edgeD = distanceToPolygonEdge(wx, wy, he.poly);
+            const w = smoothFalloff(edgeD, 0.0, 0.08);
+            if (w > depress) depress = w;
+          }
+        }
+
+        if (depress > 0.0) {
+          elev -= CHANNEL_DEPTH_M * depress;
+        }
+      }
+
+      posAttr.setY(i, elev);
+      if (elev > maxElev) maxElev = elev;
+    }
+    posAttr.needsUpdate = true;
+    groundGeo.computeVertexNormals();
+    groundGeo.computeBoundingSphere();
+  }
+
+  // 5d. Property Fences & Hedges + SimplePoly Urban Park Furniture (constructed BEFORE Section 6 grass/wildflowers!)
+  let naturePropsLoaded = 0;
+  const existingTreePts = (blueprint.trees || []).map((t) => ({ x: t.x ?? t.wx, y: t.y ?? t.wy }));
+  const placedPropPts = [];
+  for (const sf of blueprint.streetFurniture || []) {
+    if (Number.isFinite(sf?.x) && Number.isFinite(sf?.y) && (sf.kind === 'fountain' || sf.kind === 'bench')) {
+      placedPropPts.push({ x: sf.x, y: sf.y });
+    }
+  }
+
+  const isPropClear = (wx, wy, minTree = 0.28, minProp = 0.36) => {
+    for (let i = 0; i < existingTreePts.length; i++) {
+      if (Math.hypot(wx - existingTreePts[i].x, wy - existingTreePts[i].y) < minTree) return false;
+    }
+    for (let i = 0; i < placedPropPts.length; i++) {
+      if (Math.hypot(wx - placedPropPts[i].x, wy - placedPropPts[i].y) < minProp) return false;
+    }
+    return true;
+  };
+
+  const sharedParkEnv = {
+    spatialField,
+    isOnAnyRoadExact,
+    isNearRoadOrSidewalkExact,
+    isNearRoadAsphaltExact,
+    isOnRailBed,
+    isOnPlaza,
+    isOnAnyApron,
+    isOnParkPath: (x, y, extra = 0.05) => isOnParkPath(x, y, extra),
+    isOnOverlookBay,
+    isOnPergolaPlateau,
+    isNearLakeShoreCoping,
+    isNearAnyWaterEdge,
+    isNearAnyDoor,
+    isPropClear,
+    parkPathRuns: parkPathsBuilt.renderedRuns,
+    overlookBays: overlookBaysBuilt.bays,
+    pergolaPlateaus,
+    registerPlacedProp: (wx, wy) => {
+      placedPropPts.push({ x: wx, y: wy });
+    },
+  };
+
+  const propertyFencesBuilt = buildPropertyFences3D(blueprint, gltfLoader, sharedParkEnv);
+  group.add(propertyFencesBuilt.group);
+
+  const simplePolyBuilt = buildSimplePolyParkFurniture3D(blueprint, gltfLoader, sharedParkEnv);
+  group.add(simplePolyBuilt.group);
+  disposables.push(...simplePolyBuilt.disposables);
+
+  // 5e. Unified Strict Exclusion Zones for 3D Grass Tufts & Wildflowers
+  const fencePanels = propertyFencesBuilt.placedPanels || [];
+  const isNearAnyFenceSegment = (wx, wy, minDist = 0.11) => {
+    const minDistSq = minDist * minDist;
+    for (let i = 0; i < fencePanels.length; i++) {
+      const fp = fencePanels[i];
+      if (
+        wx < fp.minX - minDist ||
+        wx > fp.maxX + minDist ||
+        wy < fp.minY - minDist ||
+        wy > fp.maxY + minDist
+      ) {
+        continue;
+      }
+      const dx = fp.bx - fp.ax;
+      const dy = fp.by - fp.ay;
+      const lenSq = dx * dx + dy * dy;
+      const t =
+        lenSq > 1e-10
+          ? Math.max(0, Math.min(1, ((wx - fp.ax) * dx + (wy - fp.ay) * dy) / lenSq))
+          : 0;
+      const px = fp.ax + dx * t;
+      const py = fp.ay + dy * t;
+      const dSq = (wx - px) * (wx - px) + (wy - py) * (wy - py);
+      if (dSq < minDistSq) return true;
+    }
+    return false;
+  };
+
+  const propExclusions = [];
+  for (const sp of simplePolyBuilt.placedItems || []) {
+    const baseR = sp.exR || 0.13;
+    const obbPad = 0.08;
+    const boundR = sp.obb
+      ? Math.max(baseR + 0.08, Math.hypot(sp.obb.w, sp.obb.d) * 0.5 + obbPad + 0.04)
+      : baseR + 0.08;
+    propExclusions.push({
+      x: sp.x,
+      y: sp.y,
+      r: baseR + 0.08,
+      boundR,
+      obb: sp.obb || null,
+      obbPad,
+    });
+  }
+  for (const sf of blueprint.streetFurniture || []) {
+    if (!sf || !Number.isFinite(sf.x) || !Number.isFinite(sf.y)) continue;
+    let baseR = 0.13;
+    if (sf.kind === 'fountain') baseR = 0.26;
+    else if (sf.kind === 'beach_umbrella') baseR = 0.22;
+    else if (sf.kind === 'bench') baseR = 0.20;
+    const r = baseR + 0.08;
+    propExclusions.push({ x: sf.x, y: sf.y, r, boundR: r, obb: null, obbPad: 0 });
+  }
+  for (const t of blueprint.trees || []) {
+    const tx = t?.x ?? t?.wx;
+    const ty = t?.y ?? t?.wy;
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+    const r = Math.max(0.14, (t.radius || 0.10) + 0.08);
+    propExclusions.push({ x: tx, y: ty, r, boundR: r, obb: null, obbPad: 0 });
+  }
+
+  const isInAnyPropExclusion = (wx, wy) => {
+    for (let i = 0; i < propExclusions.length; i++) {
+      const pe = propExclusions[i];
+      const dx = wx - pe.x;
+      const dy = wy - pe.y;
+      if (Math.abs(dx) > pe.boundR || Math.abs(dy) > pe.boundR) continue;
+      if (dx * dx + dy * dy < pe.r * pe.r) return true;
+      if (pe.obb && obbContainsPoint(pe.obb, wx, wy, pe.obbPad)) return true;
+    }
+    return false;
+  };
+
+  // Exact check verifying ALL Strict Exclusion Zones (ZERO grass clipping anywhere!)
+  const isInGrassExclusionZone = (wx, wy, { buildingPad = 0.22, roadMargin = 0.14 } = {}) => {
     if (spatialField) {
-      if (spatialField.isWaterExact(wx, wy)) return false;
-      if (spatialField.isOnRoad(wx, wy) || spatialField.isSidewalk(wx, wy)) return false;
-      if (spatialField.containsAnyBuilding(wx, wy, buildingPad)) return false;
+      if (spatialField.isWaterExact(wx, wy)) return true;
+      if (spatialField.isOnRoad(wx, wy) || spatialField.isSidewalk(wx, wy)) return true;
+    }
+    // 1) Every roadSpline & culDeSacCircle (halfWidth/radius + sidewalkWidth + 0.14u >= 0.08u outside curb!)
+    if (isNearRoadOrSidewalkExact(wx, wy, Math.max(0.14, roadMargin))) return true;
+    // 2) Every rendered parkPath (halfWidth + 0.11u >= 0.08u outside path curb!)
+    if (isOnParkPath(wx, wy, 0.11)) return true;
+    // 3) Every parkOverlookBay OBB (+ 0.12u >= 0.09u margin) & EVERY parkPergolaPlateau (radius + 0.12u)
+    if (isOnOverlookBay(wx, wy, 0.12)) return true;
+    if (isOnPergolaPlateau(wx, wy, 0.12)) return true;
+    // 4) Every plaza including heidelbergCobblePlazas, cafeSchwabingTerrace & oktoberfestPlaza (+ 0.12u >= 0.08u)
+    if (isOnPlaza(wx, wy, 0.12)) return true;
+    // 5) Every buildingApron / modeled 3D entrance walkway OBB (+ 0.15u >= 0.08u) + doorway threshold
+    if (isOnAnyApron(wx, wy, 0.15)) return true;
+    if (isNearAnyDoor(wx, wy, 0.22)) return true;
+    // 6) Every placed SimplePoly park prop, streetFurniture item & tree trunk (+ 0.08u)
+    if (isInAnyPropExclusion(wx, wy)) return true;
+    // 7) Every propertyFence / trimmed_hedge segment (dist < 0.11u >= 0.08u)
+    if (isNearAnyFenceSegment(wx, wy, 0.11)) return true;
+    // 8) ALL waterPolygons + 0.14u (1.4m) shoreline coping rim safety buffer + piers
+    if (isNearLakeShoreCoping(wx, wy, 0.14)) return true;
+    if (isNearAnyWaterEdge(wx, wy, 0.14)) return true;
+    if (isOnAnyPier(wx, wy, 0.08)) return true;
+    // 9) Every Special Building, Landmark, Residential House & Row House OBB (+ 0.22u margin)
+    if (isInsideAnyBuildingObb(wx, wy, Math.max(0.22, buildingPad))) return true;
+    return false;
+  };
+
+  const isValidGreenLand = (wx, wy, { buildingPad = 0.22, roadExtra = 0.14, allowSpitEdge = false } = {}) => {
+    if (wx < 0.35 || wx > WORLD_UNITS_W - 0.35 || wy < 0.35 || wy > WORLD_UNITS_H - 0.35) return false;
+    if (isInGrassExclusionZone(wx, wy, { buildingPad, roadMargin: roadExtra })) return false;
+    // Exclude river/sea water polygons even when spatialField is null
+    for (let i = 0; i < riverAndSeaEntries.length; i++) {
+      const { poly, bounds } = riverAndSeaEntries[i];
+      if (!isOnDryIsland(wx, wy) && pointInPolyFast(wx, wy, poly, bounds)) return false;
     }
     // Exclude open crescent beach sand
     if (wp.crescentBeach && pointInPolyFast(wx, wy, wp.crescentBeach, beachBounds)) return false;
@@ -1958,14 +5153,12 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     if (wp.museumsInsel && pointInPolyFast(wx, wy, wp.museumsInsel, museumBounds)) {
       if (wy > 8.95 && wy < 10.3) return false;
     }
-    if (isOnPlaza(wx, wy, 0.08)) return false;
-    if (isOnAnyApron(wx, wy, 0.12)) return false;
     if (isOnRailBed(wx, wy, 0.38)) return false;
-    if (isOnAnyRoadExact(wx, wy, roadExtra)) return false;
     return true;
   };
 
   // 6. Dense Wind-Swaying 7-Blade Grass Carpets (4,500) & 3-Stem Wildflowers (900)
+  //    (Runs AFTER park paths, overlook bays, fences, SimplePoly furniture & lake shorelines!)
   const grassTarget = 4500;
   const flowerTarget = 900;
 
@@ -2020,9 +5213,10 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   const flowerPalette = [0xf9a8d4, 0xfde047, 0xbae6fd, 0xe9d5ff].map((h) => new THREE.Color(h));
   const parkList = blueprint.parkZones || [];
 
+  const placedFoliageCoords = [];
   let gi = 0;
   let fi = 0;
-  const maxAttempts = 55000;
+  const maxAttempts = 85000;
   for (let attempt = 0; attempt < maxAttempts && (gi < grassTarget || fi < flowerTarget); attempt++) {
     let wx;
     let wy;
@@ -2038,13 +5232,13 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
       wy = 0.4 + rand() * (WORLD_UNITS_H - 0.8);
     }
 
-    if (!isValidGreenLand(wx, wy, { buildingPad: 0.20, roadExtra: 0.02, allowSpitEdge: true })) continue;
+    if (!isValidGreenLand(wx, wy, { buildingPad: 0.22, roadExtra: 0.14, allowSpitEdge: true })) continue;
 
     // Subtle organic meadow clumpiness using value modulation
     const patch = Math.sin(wx * 0.72) * Math.cos(wy * 0.68);
     if (gi < grassTarget) {
       const sc = 0.84 + rand() * 0.56;
-      dummy.position.set(wx * TILE, 0, wy * TILE);
+      dummy.position.set(wx * TILE, getBaseElev(wx, wy, blueprint), wy * TILE);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
       dummy.scale.set(sc, sc * (0.88 + rand() * 0.32), sc);
       dummy.updateMatrix();
@@ -2060,21 +5254,39 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
         tmpColor.setRGB(0.86 + rand() * 0.16, 0.92 + rand() * 0.12, 0.84 + rand() * 0.14);
       }
       grassInst.setColorAt(gi, tmpColor);
+      placedFoliageCoords.push({ x: wx, y: wy });
       gi++;
     }
 
-    // Natural meadow flower patches (avoid dense forest interior)
-    const allowFlower = fi < flowerTarget && rand() < (patch > 0.05 ? 0.30 : 0.14) && !(wx > 31.5 && wy < 9.5 && rand() < 0.7);
+    // Natural meadow flower patches (re-verify jittered fwx/fwy against all strict exclusion zones!)
+    const allowFlower =
+      fi < flowerTarget &&
+      rand() < (patch > 0.05 ? 0.30 : 0.14) &&
+      !(wx > 31.5 && wy < 9.5 && rand() < 0.7);
     if (allowFlower) {
       const fsc = 0.86 + rand() * 0.44;
-      dummy.position.set((wx + (rand() - 0.5) * 0.06) * TILE, 0, (wy + (rand() - 0.5) * 0.06) * TILE);
-      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-      dummy.scale.setScalar(fsc);
-      dummy.updateMatrix();
-      stemInst.setMatrixAt(fi, dummy.matrix);
-      petalInst.setMatrixAt(fi, dummy.matrix);
-      petalInst.setColorAt(fi, flowerPalette[(fi + (patch > 0 ? 1 : 0)) % flowerPalette.length]);
-      fi++;
+      const fwx = wx + (rand() - 0.5) * 0.06;
+      const fwy = wy + (rand() - 0.5) * 0.06;
+      if (isValidGreenLand(fwx, fwy, { buildingPad: 0.22, roadExtra: 0.14, allowSpitEdge: true })) {
+        dummy.position.set(fwx * TILE, getBaseElev(fwx, fwy, blueprint), fwy * TILE);
+        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        dummy.scale.setScalar(fsc);
+        dummy.updateMatrix();
+        stemInst.setMatrixAt(fi, dummy.matrix);
+        petalInst.setMatrixAt(fi, dummy.matrix);
+        petalInst.setColorAt(fi, flowerPalette[(fi + (patch > 0 ? 1 : 0)) % flowerPalette.length]);
+        placedFoliageCoords.push({ x: fwx, y: fwy });
+        fi++;
+      }
+    }
+  }
+
+  // Audit every placed grass tuft & wildflower instance against strict exclusion zones
+  let grassInExclusionZones = 0;
+  for (let i = 0; i < placedFoliageCoords.length; i++) {
+    const pt = placedFoliageCoords[i];
+    if (isInGrassExclusionZone(pt.x, pt.y)) {
+      grassInExclusionZones++;
     }
   }
 
@@ -2090,7 +5302,7 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   group.add(grassInst, stemInst, petalInst);
   disposables.push(tuftGeo, tuftMat, stemGeo, stemMat, petalGeo, petalMat);
 
-  // 7. Real 3D Trees + Soft Ground AO Discs
+  // 7. Real 3D Trees + Terrain-Conformed Soft Ground AO Discs
   let treeCount = 0;
   const treesByKey = new Map();
   for (const t of blueprint.trees || []) {
@@ -2100,8 +5312,20 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
     const tx = t.x ?? t.wx;
     const ty = t.y ?? t.wy;
     if (Number.isFinite(tx) && Number.isFinite(ty)) {
-      const ao = createSoftGroundAoDisc(1.85, 1.85, 0.28);
-      ao.position.set(tx * TILE, 0.035, ty * TILE);
+      const tElev = getBaseElev(tx, ty, blueprint);
+      const ao = createSoftGroundAoDisc(1.85, 1.85, 0.26);
+      if (tElev > 0.04 && ao.geometry?.attributes?.position) {
+        const aoPos = ao.geometry.attributes.position;
+        for (let vi = 0; vi < aoPos.count; vi++) {
+          const lx = aoPos.getX(vi);
+          const lz = aoPos.getZ(vi);
+          aoPos.setY(vi, getBaseElev(tx + lx / TILE, ty + lz / TILE, blueprint) - tElev + 0.035);
+        }
+        aoPos.needsUpdate = true;
+        ao.position.set(tx * TILE, tElev, ty * TILE);
+      } else {
+        ao.position.set(tx * TILE, tElev + 0.035, ty * TILE);
+      }
       group.add(ao);
     }
   }
@@ -2114,10 +5338,12 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
           const proto = gltf.scene;
           applyPalworldStyle(proto, 'nature', { rimStrength: 0.14 });
           for (const it of items) {
+            const tx = it.x ?? it.wx;
+            const ty = it.y ?? it.wy;
             const inst = proto.clone(true);
             const s = (it.scale || 1.0) * (modelKey.includes('palm') ? 1.08 : 1.0);
             inst.scale.setScalar(s);
-            inst.position.set((it.x ?? it.wx) * TILE, 0, (it.y ?? it.wy) * TILE);
+            inst.position.set(tx * TILE, getBaseElev(tx, ty, blueprint), ty * TILE);
             inst.rotation.y = it.yaw || 0;
             group.add(inst);
             treeCount++;
@@ -2129,32 +5355,20 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
     }
   }
 
-  // 8. Nature Props (bush_flowers, flowers_clump, rock & offshore sea-stack clusters)
-  let naturePropsLoaded = 0;
-  const existingTreePts = (blueprint.trees || []).map((t) => ({ x: t.x ?? t.wx, y: t.y ?? t.wy }));
-  const placedPropPts = [];
-
-  const isPropClear = (wx, wy, minTree = 0.28, minProp = 0.36) => {
-    for (let i = 0; i < existingTreePts.length; i++) {
-      if (Math.hypot(wx - existingTreePts[i].x, wy - existingTreePts[i].y) < minTree) return false;
-    }
-    for (let i = 0; i < placedPropPts.length; i++) {
-      if (Math.hypot(wx - placedPropPts[i].x, wy - placedPropPts[i].y) < minProp) return false;
-    }
-    return true;
-  };
+  // 8b. Nature Props (bush_flowers, flowers_clump, rock & offshore sea-stack clusters)
 
   // Seeded placement for bush_flowers (~85 total)
   const bushSpots = [];
   for (const rb of blueprint.roundabouts || []) {
+    if (rb.isSwmCuldesac) continue;
     const cx = rb.cx ?? rb.x;
     const cy = rb.cy ?? rb.y;
     if (Number.isFinite(cx) && Number.isFinite(cy)) {
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + 0.4;
-        const bx = cx + Math.cos(a) * 0.32;
-        const by = cy + Math.sin(a) * 0.32;
-        if (!spatialField?.containsAnyBuilding(bx, by, 0.1)) {
+        const bx = cx + Math.cos(a) * 0.22;
+        const by = cy + Math.sin(a) * 0.22;
+        if (!isInsideAnyBuildingObb(bx, by, 0.1)) {
           bushSpots.push({ x: bx, y: by, scale: 0.9 + rand() * 0.35, yaw: rand() * Math.PI * 2, variant: k % 2 });
           placedPropPts.push({ x: bx, y: by });
         }
@@ -2164,7 +5378,7 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   for (let attempt = 0; attempt < 18000 && bushSpots.length < 85; attempt++) {
     const wx = 0.5 + rand() * (WORLD_UNITS_W - 1.0);
     const wy = 0.5 + rand() * (WORLD_UNITS_H - 1.0);
-    if (!isValidGreenLand(wx, wy, { buildingPad: 0.28, roadExtra: 0.14 })) continue;
+    if (!isValidGreenLand(wx, wy, { buildingPad: 0.28, roadExtra: 0.16 })) continue;
     if (!isPropClear(wx, wy, 0.34, 0.65)) continue;
     bushSpots.push({ x: wx, y: wy, scale: 0.85 + rand() * 0.55, yaw: rand() * Math.PI * 2, variant: bushSpots.length % 2 });
     placedPropPts.push({ x: wx, y: wy });
@@ -2175,7 +5389,7 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   for (let attempt = 0; attempt < 18000 && clumpSpots.length < 90; attempt++) {
     const wx = 0.5 + rand() * (WORLD_UNITS_W - 1.0);
     const wy = 0.5 + rand() * (WORLD_UNITS_H - 1.0);
-    if (!isValidGreenLand(wx, wy, { buildingPad: 0.22, roadExtra: 0.08 })) continue;
+    if (!isValidGreenLand(wx, wy, { buildingPad: 0.24, roadExtra: 0.14 })) continue;
     if (!isPropClear(wx, wy, 0.24, 0.42)) continue;
     clumpSpots.push({ x: wx, y: wy, scale: 0.85 + rand() * 0.6, yaw: rand() * Math.PI * 2, variant: clumpSpots.length % 2 });
     placedPropPts.push({ x: wx, y: wy });
@@ -2230,7 +5444,8 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
         const { wrapper } = normalizeAndSeatProto(gltf.scene, targetOpts);
         for (const sp of spots) {
           const inst = wrapper.clone(true);
-          inst.position.set(sp.x * TILE, targetOpts.yOffset || 0, sp.y * TILE);
+          const pElev = getBaseElev(sp.x, sp.y, blueprint);
+          inst.position.set(sp.x * TILE, pElev + (targetOpts.yOffset || 0), sp.y * TILE);
           inst.rotation.y = sp.yaw;
           inst.scale.setScalar(sp.scale);
           group.add(inst);
@@ -2317,12 +5532,13 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
 
   // Procedural striped parasols + twin loungers immediately visible
   sfByKind.beach_umbrella.forEach((it, idx) => {
+    const uElev = getBaseElev(it.x, it.y, blueprint);
     const umb = buildBeachUmbrellaSet(idx);
-    umb.position.set(it.x * TILE, 0, it.y * TILE);
+    umb.position.set(it.x * TILE, uElev, it.y * TILE);
     umb.rotation.y = it.yaw || 0;
     group.add(umb);
     const ao = createSoftGroundAoDisc(1.55, 1.55, 0.20);
-    ao.position.set(it.x * TILE, 0.032, it.y * TILE);
+    ao.position.set(it.x * TILE, uElev + 0.032, it.y * TILE);
     group.add(ao);
     streetFurnitureLoaded++;
   });
@@ -2337,7 +5553,7 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
         const { wrapper, size } = normalizeAndSeatProto(gltf.scene, normOpts);
         for (const it of list) {
           const inst = wrapper.clone(true);
-          inst.position.set(it.x * TILE, 0, it.y * TILE);
+          inst.position.set(it.x * TILE, getBaseElev(it.x, it.y, blueprint), it.y * TILE);
           inst.rotation.y = it.yaw || 0;
           if (decorateFn) decorateFn(inst, size, it);
           group.add(inst);
@@ -2424,19 +5640,32 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
     for (const d of disposables) d.dispose?.();
   }
 
+  const stats = {
+    parkPathCount: parkPathsBuilt.parkPathCount,
+    overlookBayCount: overlookBaysBuilt.overlookBayCount,
+    pergolaPlateauCount: pergolaPlateausBuilt.pergolaPlateauCount,
+    lakeShoreSegments: shoreBuilt.lakeShoreSegments,
+    grassInExclusionZones,
+    simplePolyPropsPlaced: simplePolyBuilt.simplePolyPropsPlaced,
+    simplePolySkirtGuardCount: simplePolyBuilt.skirtGuardCount,
+    propertyFenceCount: propertyFencesBuilt.propertyFenceCount,
+    fencesOnRoadOrSidewalk: propertyFencesBuilt.fencesOnRoadOrSidewalk,
+    grassTufts: gi,
+    wildflowers: fi,
+    totalTrees: (blueprint.trees || []).length,
+    getLoadedTrees: () => treeCount,
+    quaySegments: shoreBuilt.quaySegments,
+    embankmentSegments: shoreBuilt.embankmentSegments,
+    getStreetFurnitureLoaded: () => streetFurnitureLoaded,
+    getNaturePropsLoaded: () => naturePropsLoaded,
+    maxTerrainElevationM: Number(maxElev.toFixed(2)),
+  };
+
   return {
     group,
     update,
-    counts: {
-      grassTufts: gi,
-      wildflowers: fi,
-      totalTrees: (blueprint.trees || []).length,
-      getLoadedTrees: () => treeCount,
-      quaySegments: shoreBuilt.quaySegments,
-      embankmentSegments: shoreBuilt.embankmentSegments,
-      getStreetFurnitureLoaded: () => streetFurnitureLoaded,
-      getNaturePropsLoaded: () => naturePropsLoaded,
-    },
+    stats,
+    counts: stats,
     dispose,
   };
 }

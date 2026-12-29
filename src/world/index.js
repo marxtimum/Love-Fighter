@@ -14,7 +14,12 @@ import {
   getLandmarkById,
   validateBlueprintClearance,
 } from './schema/worldBlueprint.js';
-import { getGroundElevation, getSurfaceNormal } from './schema/heightField.js';
+import {
+  getGroundElevation,
+  getTerrainBaseElevation,
+  getSurfaceNormal,
+  HILL_ZONES,
+} from './schema/heightField.js';
 import { migrateSaveToSplineWorld, BLERIOT_NEW_NAME } from './schema/saveMigration.js';
 import { getRoadGraph, findSplineGpsRoute, getRoadGraphConnectivity } from './spline/roadGraph.js';
 import { getSpatialField } from './spline/spatialField.js';
@@ -65,6 +70,7 @@ export function getPlfWorld() {
     WORLD_UNITS_H,
     TILE_SIZE_3D,
     TILE_PX_2D,
+    HILL_ZONES,
     blueprint,
     roadGraph,
     spatialField,
@@ -72,7 +78,9 @@ export function getPlfWorld() {
     pedCtrl,
     companionState,
     getGroundElevation: (wx, wy) => getGroundElevation(wx, wy, blueprint),
-    getSurfaceNormal: (wx, wy) => getSurfaceNormal(wx, wy),
+    getTerrainBaseElevation: (wx, wy) => getTerrainBaseElevation(wx, wy, blueprint),
+    getSurfaceNormal: (wx, wy) => getSurfaceNormal(wx, wy, blueprint),
+    getBarrierStats: () => (typeof spatialField.getBarrierStats === 'function' ? spatialField.getBarrierStats() : null),
     getSpecialBuildingById,
     getLandmarkById,
     findSplineGpsRoute: (fx, fy, target) => findSplineGpsRoute(fx, fy, target, roadGraph),
@@ -125,6 +133,8 @@ export {
   findSplineGpsRoute,
   getSpatialField,
   getGroundElevation,
+  getTerrainBaseElevation,
+  HILL_ZONES,
   migrateSaveToSplineWorld,
   pickPokemonHabitatSpawn,
   stepCompanionFollower,

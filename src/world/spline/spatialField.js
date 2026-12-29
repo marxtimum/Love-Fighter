@@ -1,13 +1,17 @@
-// Project Love Fighter v3.6.0 – Pre-Baked 152x96 Spatial Field, Colliders & Wall-Slide Physics
+// Project Love Fighter v3.8.0 – Pre-Baked 152x96 Spatial Field, Barrier Segment Colliders & Wall-Slide Physics
 
 import {
+  buildArcLengthTable,
   circleVsObbResolve,
   clamp,
   dist2D,
+  distanceToPolygonEdge,
   obbContainsPoint,
   obbOverlap,
+  offsetPolyline,
   pointInPolygon,
   projectPointToPolyline,
+  sampleByArcLength,
 } from './splineMath.js';
 import { getWorldBlueprint } from '../schema/worldBlueprint.js';
 
@@ -34,6 +38,49 @@ export const REGION_CODES = Object.freeze({
 
 const REGION_NAMES = ['munich', 'heidelberg', 'deggendorf_wald', 'algarve'];
 
+/**
+ * Closest point & squared distance from 2D point (px, py) to segment (x1, y1)-(x2, y2).
+ */
+export function pointToSegmentDist2D(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 1e-12 ? clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1) : 0;
+  const closestX = x1 + dx * t;
+  const closestY = y1 + dy * t;
+  const ex = px - closestX;
+  const ey = py - closestY;
+  return {
+    distSq: ex * ex + ey * ey,
+    closestX,
+    closestY,
+  };
+}
+
+function computePolylineNormals(pts) {
+  const n = pts.length;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    out[i] = { x: -dy / len, y: dx / len };
+  }
+  return out;
+}
+
+function getEffectiveBarrierRadius(radius) {
+  return radius >= 0.135
+    ? 0.25
+    : radius >= 0.115
+      ? 0.21
+      : radius >= 0.098
+        ? 0.15
+        : Math.max(radius, 0.10);
+}
+
 export function createSpatialField(bp = getWorldBlueprint()) {
   const width = bp.width || 38;
   const height = bp.height || 24;
@@ -53,10 +100,22 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   const museumsInsel = wp.museumsInsel || null;
   const westSandSpit = wp.westSandSpit || null;
 
-  // Precompute road AABBs for fast bake
+  // Precompute road AABBs, points & normals for fast bake and barrier construction
   const roads = (bp.roadSplines || []).map((r) => {
-    const pts = r._table?.points || r.controlPoints.map((p) => ({ x: p[0], y: p[1] }));
-    const pad = (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.16) + 0.35;
+    const table =
+      r._table ||
+      buildArcLengthTable(r.controlPoints || [], {
+        closed: !!r.closed,
+        samplesPerSeg: r.samplesPerSeg || 14,
+      });
+    const pts = table.points.length
+      ? table.points
+      : (r.controlPoints || []).map((p) => ({ x: p[0] ?? p.x, y: p[1] ?? p.y }));
+    const normals =
+      table.normals && table.normals.length === pts.length
+        ? table.normals
+        : computePolylineNormals(pts);
+    const pad = (r.halfWidth || 0.36) + (r.sidewalkWidth || 0.18) + 0.35;
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -67,8 +126,11 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       if (p.y - pad < minY) minY = p.y - pad;
       if (p.y + pad > maxY) maxY = p.y + pad;
     }
-    return { ...r, pts, minX, maxX, minY, maxY };
+    return { ...r, table, pts, normals, minX, maxX, minY, maxY };
   });
+
+  const bridgeRoads = roads.filter((r) => r.isBridge);
+  const nonBridgeRoads = roads.filter((r) => !r.isBridge);
 
   const railPts = bp.railSpline?._table?.points || [];
 
@@ -177,7 +239,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     y: t.y,
     r: t.radius || 0.14,
   }));
-  const propCircles = (bp.streetFurniture || [])
+  const propCircles = [...(bp.streetFurniture || []), ...(bp.parkFurniture || [])]
     .filter((f) => f.solid)
     .map((f) => ({
       id: f.id,
@@ -185,6 +247,375 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       y: f.y,
       r: f.radius || 0.15,
     }));
+
+  // ---------------------------------------------------------------------------
+  // Phase 2.1 & 4.1: Watertight Bridge Parapet, Rail Girder, Guardrail,
+  // Shoreline & Property Fence Segment Colliders + O(1) 38x24 Spatial Hash Grid
+  // ---------------------------------------------------------------------------
+  function isRawWaterPolygonPoint(px, py) {
+    if (museumsInsel && pointInPolygon(px, py, museumsInsel)) return false;
+    if (westSandSpit && pointInPolygon(px, py, westSandSpit)) return false;
+    for (let i = 0; i < gravelBanks.length; i++) {
+      if (pointInPolygon(px, py, gravelBanks[i])) return false;
+    }
+    if (wp.isar && pointInPolygon(px, py, wp.isar)) return true;
+    if (wp.olympiasee && pointInPolygon(px, py, wp.olympiasee)) return true;
+    if (wp.westparkPond && pointInPolygon(px, py, wp.westparkPond)) return true;
+    if (Array.isArray(wp.straitAndSea)) {
+      for (let i = 0; i < wp.straitAndSea.length; i++) {
+        if (pointInPolygon(px, py, wp.straitAndSea[i])) return true;
+      }
+    }
+    return false;
+  }
+
+  function isNearRawWater(px, py, marginDist = 0.28) {
+    return (
+      isRawWaterPolygonPoint(px, py) ||
+      isRawWaterPolygonPoint(px + marginDist, py) ||
+      isRawWaterPolygonPoint(px - marginDist, py) ||
+      isRawWaterPolygonPoint(px, py + marginDist) ||
+      isRawWaterPolygonPoint(px, py - marginDist)
+    );
+  }
+
+  const barrierSegments = [];
+  let bridgeParapetSegments = 0;
+  let railBridgeSegments = 0;
+  let guardrailSegments = 0;
+  let shorelineSegments = 0;
+  let propertyFenceSegments = 0;
+
+  function pushBarrierSegment(x1, y1, x2, y2, kind, id) {
+    if (Math.hypot(x2 - x1, y2 - y1) < 1e-5) return;
+    if (
+      Math.max(x1, x2) < -0.5 ||
+      Math.min(x1, x2) > width + 0.5 ||
+      Math.max(y1, y2) < -0.5 ||
+      Math.min(y1, y2) > height + 0.5
+    ) {
+      return;
+    }
+    barrierSegments.push({ x1, y1, x2, y2, kind, id });
+    if (kind === 'bridge_parapet') bridgeParapetSegments++;
+    else if (kind === 'rail_bridge') railBridgeSegments++;
+    else if (kind === 'guardrail') guardrailSegments++;
+    else if (kind === 'shoreline') shorelineSegments++;
+    else if (kind === 'property_fence') propertyFenceSegments++;
+  }
+
+  // A. Bridge Parapet Walls (kind: 'bridge_parapet')
+  for (let i = 0; i < bridgeRoads.length; i++) {
+    const rd = bridgeRoads[i];
+    if (rd.pts.length < 2) continue;
+    const wallOff = (rd.halfWidth || 0.36) + (rd.sidewalkWidth || 0.18);
+    for (const side of [1, -1]) {
+      const sideTag = side > 0 ? 'r' : 'l';
+      const wallPts = offsetPolyline(rd.pts, rd.normals, side * wallOff);
+      for (let k = 0; k < wallPts.length - 1; k++) {
+        const pA = wallPts[k];
+        const pB = wallPts[k + 1];
+        const mx = (pA.x + pB.x) * 0.5;
+        const my = (pA.y + pB.y) * 0.5;
+
+        // Open dry-land perpendicular T-junction mouths (e.g. east_coast_bridge x algarve_prom / giesinger_ring)
+        // while keeping 100% of parapet segments over water and across shoreline abutments!
+        let inDryCrossJunction = false;
+        if (!isNearRawWater(mx, my, 0.28)) {
+          const segLen = Math.hypot(pB.x - pA.x, pB.y - pA.y) || 1;
+          const btx = (pB.x - pA.x) / segLen;
+          const bty = (pB.y - pA.y) / segLen;
+          for (let j = 0; j < nonBridgeRoads.length; j++) {
+            const other = nonBridgeRoads[j];
+            if (mx < other.minX || mx > other.maxX || my < other.minY || my > other.maxY) continue;
+            const proj = projectPointToPolyline(mx, my, other.pts);
+            const clearW = (other.halfWidth || 0.36) + (other.sidewalkWidth || 0.16) + 0.06;
+            if (proj.dist <= clearW && Math.abs(btx * proj.tx + bty * proj.ty) < 0.72) {
+              inDryCrossJunction = true;
+              break;
+            }
+          }
+        }
+        if (inDryCrossJunction) continue;
+
+        pushBarrierSegment(
+          pA.x,
+          pA.y,
+          pB.x,
+          pB.y,
+          'bridge_parapet',
+          `${rd.id}_parapet_${sideTag}_${k}`
+        );
+      }
+    }
+  }
+
+  // B. Railway Bridge Girders (kind: 'rail_bridge')
+  const railSpans = Array.isArray(bp.railBridgeSpan)
+    ? bp.railBridgeSpan
+    : bp.railBridgeSpan
+      ? [bp.railBridgeSpan]
+      : [];
+  for (let si = 0; si < railSpans.length; si++) {
+    const span = railSpans[si];
+    const rawPts = span?.points || [];
+    if (rawPts.length <= 1) continue;
+    const rbPts = rawPts.map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }));
+    const rbNorms =
+      Array.isArray(span.normals) && span.normals.length === rbPts.length
+        ? span.normals
+        : computePolylineNormals(rbPts);
+    for (const side of [1, -1]) {
+      const sideTag = side > 0 ? 'r' : 'l';
+      const girderPts = offsetPolyline(rbPts, rbNorms, side * 0.30);
+      for (let k = 0; k < girderPts.length - 1; k++) {
+        pushBarrierSegment(
+          girderPts[k].x,
+          girderPts[k].y,
+          girderPts[k + 1].x,
+          girderPts[k + 1].y,
+          'rail_bridge',
+          `rail_bridge_${si}_${sideTag}_${k}`
+        );
+      }
+    }
+  }
+
+  // C. Trimmed Sand-Road Guardrails (kind: 'guardrail')
+  const nonSandNodeIds = new Set();
+  const nonSandRoads = [];
+  for (let i = 0; i < roads.length; i++) {
+    const rd = roads[i];
+    if (rd.style !== 'sand_road') {
+      nonSandRoads.push(rd);
+      for (const nid of rd.nodes || []) nonSandNodeIds.add(nid);
+    }
+  }
+
+  function touchesNonSandJunction(pt, nodeId) {
+    if (nodeId && nonSandNodeIds.has(nodeId)) return true;
+    for (let i = 0; i < nonSandRoads.length; i++) {
+      const other = nonSandRoads[i];
+      if (pt.x < other.minX || pt.x > other.maxX || pt.y < other.minY || pt.y > other.maxY) continue;
+      const proj = projectPointToPolyline(pt.x, pt.y, other.pts);
+      if (proj.dist <= (other.halfWidth || 0.36) + (other.sidewalkWidth || 0.16) + 0.16) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  for (let i = 0; i < roads.length; i++) {
+    const rd = roads[i];
+    if (rd.style !== 'sand_road' || rd.pts.length < 2) continue;
+    const totalLen = rd.table.totalLength;
+    if (totalLen <= 0.1) continue;
+
+    const rNodes = rd.nodes || [];
+    const firstNode = rNodes.length > 0 ? rNodes[0] : null;
+    const lastNode = rNodes.length > 0 ? rNodes[rNodes.length - 1] : null;
+    const trimStart = touchesNonSandJunction(rd.pts[0], firstNode) ? 0.72 : 0;
+    const trimEnd = touchesNonSandJunction(rd.pts[rd.pts.length - 1], lastNode) ? 0.72 : 0;
+
+    const s0 = trimStart;
+    const s1 = totalLen - trimEnd;
+    if (s1 - s0 <= 0.08) continue;
+
+    const sampleCount = Math.max(2, Math.ceil((s1 - s0) / 0.25));
+    const sampledPts = [];
+    const sampledNorms = [];
+    for (let k = 0; k <= sampleCount; k++) {
+      const sp = sampleByArcLength(rd.table, s0 + ((s1 - s0) * k) / sampleCount);
+      sampledPts.push({ x: sp.x, y: sp.y });
+      sampledNorms.push({ x: sp.nx, y: sp.ny });
+    }
+
+    const guardOff = (rd.halfWidth || 0.3) + (rd.sidewalkWidth || 0.08) * 0.86;
+    for (const side of [1, -1]) {
+      const sideTag = side > 0 ? 'r' : 'l';
+      const railPtsSide = offsetPolyline(sampledPts, sampledNorms, side * guardOff);
+      for (let k = 0; k < railPtsSide.length - 1; k++) {
+        pushBarrierSegment(
+          railPtsSide[k].x,
+          railPtsSide[k].y,
+          railPtsSide[k + 1].x,
+          railPtsSide[k + 1].y,
+          'guardrail',
+          `${rd.id}_guardrail_${sideTag}_${k}`
+        );
+      }
+    }
+  }
+
+  // D. Continuous Waterline / Stone Quay / Lake & Sea Shoreline Segments (kind: 'shoreline')
+  function addPolyEdges(poly, idPrefix, mode = 'default', selfPoly = null) {
+    const raw = Array.isArray(poly) ? poly : poly?.points || [];
+    if (raw.length < 3) return;
+    const pts = raw.map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }));
+    const n = pts.length;
+
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const edgeLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (edgeLen < 1e-6) continue;
+
+      // Subdivide each polygon edge into sub-segments <= 0.22 (<= 0.40 requirement)
+      const subCount = Math.max(1, Math.ceil(edgeLen / 0.22));
+      for (let s = 0; s < subCount; s++) {
+        let x1 = a.x + ((b.x - a.x) * s) / subCount;
+        let y1 = a.y + ((b.y - a.y) * s) / subCount;
+        let x2 = a.x + ((b.x - a.x) * (s + 1)) / subCount;
+        let y2 = a.y + ((b.y - a.y) * (s + 1)) / subCount;
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+
+        // 2) For straitAndSea edges: skip inside westSandSpit (+0.04 tolerance on north/south throats)
+        if (mode === 'strait' && westSandSpit) {
+          if (
+            pointInPolygon(mx, my, westSandSpit) ||
+            distanceToPolygonEdge(mx, my, westSandSpit) <= 0.04
+          ) {
+            continue;
+          }
+        }
+
+        // 3) For westSandSpit edges: skip north/south land throats, keeping wet east & west lagoon flanks
+        if (mode === 'spit') {
+          if (my <= 15.38 || my >= 17.42) continue;
+        }
+
+        // 4) For isar edges: skip inside museumsInsel & route around wet side of isarGravelBanks
+        if (mode === 'isar') {
+          if (museumsInsel && pointInPolygon(mx, my, museumsInsel)) continue;
+          if (gravelBanks.some((g) => pointInPolygon(mx, my, g))) continue;
+        }
+
+        if (mode === 'gravel') {
+          if (!wp.isar || !pointInPolygon(mx, my, wp.isar)) continue;
+          if (gravelBanks.some((g) => g !== selfPoly && pointInPolygon(mx, my, g))) continue;
+        }
+
+        // 1) Bridge clear-deck opening + exact parapet trim so bridges stay 100% open & snag-free
+        let skipForBridge = false;
+        for (let bi = 0; bi < bridgeRoads.length; bi++) {
+          const br = bridgeRoads[bi];
+          if (
+            Math.max(x1, x2) < br.minX ||
+            Math.min(x1, x2) > br.maxX ||
+            Math.max(y1, y2) < br.minY ||
+            Math.min(y1, y2) > br.maxY
+          ) {
+            continue;
+          }
+          const wallOff = (br.halfWidth || 0.36) + (br.sidewalkWidth || 0.18);
+          const clearDeck = wallOff - 0.03;
+          const projMid = projectPointToPolyline((x1 + x2) * 0.5, (y1 + y2) * 0.5, br.pts);
+          if (projMid.dist <= clearDeck) {
+            skipForBridge = true;
+            break;
+          }
+          const proj1 = projectPointToPolyline(x1, y1, br.pts);
+          const proj2 = projectPointToPolyline(x2, y2, br.pts);
+          if (proj1.dist < wallOff && proj2.dist < wallOff) {
+            skipForBridge = true;
+            break;
+          }
+          if (proj1.dist < wallOff && proj2.dist > proj1.dist + 1e-5) {
+            const tClip = clamp((wallOff - proj1.dist) / (proj2.dist - proj1.dist), 0, 1);
+            x1 += (x2 - x1) * tClip;
+            y1 += (y2 - y1) * tClip;
+          } else if (proj2.dist < wallOff && proj1.dist > proj2.dist + 1e-5) {
+            const tClip = clamp((wallOff - proj2.dist) / (proj1.dist - proj2.dist), 0, 1);
+            x2 += (x1 - x2) * tClip;
+            y2 += (y1 - y2) * tClip;
+          }
+        }
+        if (skipForBridge) continue;
+
+        pushBarrierSegment(x1, y1, x2, y2, 'shoreline', `${idPrefix}_${i}_${s}`);
+      }
+    }
+  }
+
+  if (wp.isar) addPolyEdges(wp.isar, 'shore_isar', 'isar');
+  for (let gi = 0; gi < gravelBanks.length; gi++) {
+    addPolyEdges(gravelBanks[gi], `shore_gravel_${gi}`, 'gravel', gravelBanks[gi]);
+  }
+  if (museumsInsel) addPolyEdges(museumsInsel, 'shore_museumsinsel', 'island');
+  if (wp.olympiasee) addPolyEdges(wp.olympiasee, 'shore_olympiasee', 'lake');
+  if (wp.westparkPond) addPolyEdges(wp.westparkPond, 'shore_westpark', 'lake');
+  if (Array.isArray(wp.straitAndSea)) {
+    for (let si = 0; si < wp.straitAndSea.length; si++) {
+      addPolyEdges(wp.straitAndSea[si], `shore_sea_${si}`, 'strait');
+    }
+  }
+  if (westSandSpit) addPolyEdges(westSandSpit, 'shore_spit', 'spit');
+
+  // E. Wooden Garden Property Fences (kind: 'property_fence')
+  for (let fi = 0; fi < (bp.propertyFences || []).length; fi++) {
+    const pf = bp.propertyFences[fi];
+    if (pf.kind && pf.kind !== 'picket_fence') continue;
+    const fx1 = pf.x1 ?? pf.start?.[0];
+    const fy1 = pf.y1 ?? pf.start?.[1];
+    const fx2 = pf.x2 ?? pf.end?.[0];
+    const fy2 = pf.y2 ?? pf.end?.[1];
+    if (
+      !Number.isFinite(fx1) ||
+      !Number.isFinite(fy1) ||
+      !Number.isFinite(fx2) ||
+      !Number.isFinite(fy2)
+    ) {
+      continue;
+    }
+    pushBarrierSegment(
+      fx1,
+      fy1,
+      fx2,
+      fy2,
+      'property_fence',
+      pf.id || `property_fence_${fi + 1}`
+    );
+  }
+
+  // 38 x 24 integer tile bucket spatial hash grid (AABB expanded by 0.45)
+  const tileCols = Math.max(1, Math.ceil(width));
+  const tileRows = Math.max(1, Math.ceil(height));
+  const barrierBuckets = Array.from({ length: tileCols * tileRows }, () => []);
+  const BUCKET_EXPAND = 0.45;
+
+  for (let i = 0; i < barrierSegments.length; i++) {
+    const seg = barrierSegments[i];
+    const minTx = clamp(Math.floor(Math.min(seg.x1, seg.x2) - BUCKET_EXPAND), 0, tileCols - 1);
+    const maxTx = clamp(Math.floor(Math.max(seg.x1, seg.x2) + BUCKET_EXPAND), 0, tileCols - 1);
+    const minTy = clamp(Math.floor(Math.min(seg.y1, seg.y2) - BUCKET_EXPAND), 0, tileRows - 1);
+    const maxTy = clamp(Math.floor(Math.max(seg.y1, seg.y2) + BUCKET_EXPAND), 0, tileRows - 1);
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      const rowOff = ty * tileCols;
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        barrierBuckets[rowOff + tx].push(seg);
+      }
+    }
+  }
+
+  function getBarrierBucket(wx, wy) {
+    const tx = clamp(Math.floor(wx), 0, tileCols - 1);
+    const ty = clamp(Math.floor(wy), 0, tileRows - 1);
+    return barrierBuckets[ty * tileCols + tx];
+  }
+
+  const barrierStats = Object.freeze({
+    bridgeParapetSegments,
+    railBridgeSegments,
+    shorelineSegments,
+    guardrailSegments,
+    propertyFenceSegments,
+    totalBarrierSegments: barrierSegments.length,
+  });
+
+  function getBarrierStats() {
+    return barrierStats;
+  }
 
   // Spatial helper
   const cellIndex = (wx, wy) => {
@@ -200,6 +631,17 @@ export function createSpatialField(bp = getWorldBlueprint()) {
 
   function isOnBridge(wx, wy) {
     return (getFlags(wx, wy) & FLAG_BRIDGE) !== 0;
+  }
+
+  function isOnBridgeExact(wx, wy) {
+    if (isOnBridge(wx, wy)) return true;
+    for (let i = 0; i < bridgeRoads.length; i++) {
+      const rd = bridgeRoads[i];
+      if (wx < rd.minX || wx > rd.maxX || wy < rd.minY || wy > rd.maxY) continue;
+      const p = projectPointToPolyline(wx, wy, rd.pts);
+      if (p.dist <= (rd.halfWidth || 0.36) + (rd.sidewalkWidth || 0.18) + 0.06) return true;
+    }
+    return false;
   }
 
   function isOnRoad(wx, wy) {
@@ -257,26 +699,27 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   // Exact polygon water check (finer than 0.25 grid cell)
   function isWaterExact(wx, wy) {
     // Bridges always override water!
-    if (isOnBridge(wx, wy)) return false;
-    // Also double-check bridge polyline directly for razor-sharp edge precision
-    for (let i = 0; i < roads.length; i++) {
-      const rd = roads[i];
-      if (!rd.isBridge) continue;
-      if (wx < rd.minX || wx > rd.maxX || wy < rd.minY || wy > rd.maxY) continue;
-      const p = projectPointToPolyline(wx, wy, rd.pts);
-      if (p.dist <= rd.halfWidth + rd.sidewalkWidth + 0.06) return false;
-    }
-    if (museumsInsel && pointInPolygon(wx, wy, museumsInsel)) return false;
-    if (westSandSpit && pointInPolygon(wx, wy, westSandSpit)) return false;
-    for (let i = 0; i < gravelBanks.length; i++) {
-      if (pointInPolygon(wx, wy, gravelBanks[i])) return false;
-    }
-    if (wp.isar && pointInPolygon(wx, wy, wp.isar)) return true;
-    if (wp.olympiasee && pointInPolygon(wx, wy, wp.olympiasee)) return true;
-    if (wp.westparkPond && pointInPolygon(wx, wy, wp.westparkPond)) return true;
-    if (Array.isArray(wp.straitAndSea)) {
-      for (let i = 0; i < wp.straitAndSea.length; i++) {
-        if (pointInPolygon(wx, wy, wp.straitAndSea[i])) return true;
+    if (isOnBridgeExact(wx, wy)) return false;
+    return isRawWaterPolygonPoint(wx, wy);
+  }
+
+  // 5-point hull ring water check (center + cardinal/diagonal offsets at barrierRadius * 0.75 when off-bridge)
+  function isHullInWater(wx, wy, barrierRadius) {
+    if (isWaterExact(wx, wy)) return true;
+    if (!isOnBridgeExact(wx, wy)) {
+      const ringR = barrierRadius * 0.75;
+      const diagR = ringR * Math.SQRT1_2;
+      if (
+        isWaterExact(wx + ringR, wy) ||
+        isWaterExact(wx - ringR, wy) ||
+        isWaterExact(wx, wy + ringR) ||
+        isWaterExact(wx, wy - ringR) ||
+        isWaterExact(wx + diagR, wy + diagR) ||
+        isWaterExact(wx - diagR, wy + diagR) ||
+        isWaterExact(wx + diagR, wy - diagR) ||
+        isWaterExact(wx - diagR, wy - diagR)
+      ) {
+        return true;
       }
     }
     return false;
@@ -293,9 +736,21 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     if (!Number.isFinite(wx) || !Number.isFinite(wy)) return false;
     if (wx < margin || wy < margin || wx > width - margin || wy > height - margin) return false;
 
-    if (!allowWater && isWaterExact(wx, wy)) return false;
+    const barrierRadius = getEffectiveBarrierRadius(radius);
 
-    // Check building / landmark / house / row-house OBBs
+    if (!allowWater && isHullInWater(wx, wy, barrierRadius)) return false;
+
+    // Check O(1) cell-bucketed barrier segments (bridge parapets, rail girders, guardrails, shorelines)
+    const bRadSq = barrierRadius * barrierRadius;
+    const bucket = getBarrierBucket(wx, wy);
+    for (let i = 0; i < bucket.length; i++) {
+      const seg = bucket[i];
+      if (allowWater && seg.kind === 'shoreline') continue;
+      const d = pointToSegmentDist2D(wx, wy, seg.x1, seg.y1, seg.x2, seg.y2);
+      if (d.distSq < bRadSq) return false;
+    }
+
+    // Check building / landmark / house / row-house OBBs (using raw radius so doors & alleys stay nimble)
     for (let i = 0; i < allObbs.length; i++) {
       const res = circleVsObbResolve(wx, wy, radius, allObbs[i]);
       if (res.hit) return false;
@@ -325,7 +780,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   }
 
   /**
-   * Move from (wx, wy) by (dx, dy) with substepping and iterative OBB/circle tangential slide.
+   * Move from (wx, wy) by (dx, dy) with substepping and iterative OBB/circle/barrier-segment tangential slide.
    * Returns { x, y, hit, hitId, hitKind, normalX, normalY }.
    */
   function resolveMovementWithSlide(wx, wy, dx, dy, radius = 0.09, opts = {}) {
@@ -341,7 +796,10 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       return { x: wx, y: wy, hit: false, hitId: null, hitKind: null, normalX: 0, normalY: 0 };
     }
 
-    const maxStep = Math.max(0.06, radius * 0.65);
+    const barrierRadius = getEffectiveBarrierRadius(radius);
+    const bRadSq = barrierRadius * barrierRadius;
+
+    const maxStep = Math.min(barrierRadius * 0.55, Math.max(0.05, radius * 0.65));
     const steps = Math.max(1, Math.ceil(totalMove / maxStep));
     const sx = dx / steps;
     const sy = dy / steps;
@@ -362,7 +820,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
         hitKind = 'boundary';
       }
 
-      // 3 iterations of depenetration for crisp corner wall-gliding
+      // 3 iterations of depenetration for crisp corner & parapet wall-gliding
       for (let iter = 0; iter < 3; iter++) {
         let moved = false;
 
@@ -429,17 +887,67 @@ export function createSpatialField(bp = getWorldBlueprint()) {
           }
         }
 
+        // Closest-first capsule-vs-segment barrier resolution (eliminates ghost-vertex snagging on polyline joins)
+        for (let sub = 0; sub < 3; sub++) {
+          const bucket = getBarrierBucket(nx, ny);
+          let bestSeg = null;
+          let bestDistSq = bRadSq;
+          let bestClosestX = 0;
+          let bestClosestY = 0;
+          for (let i = 0; i < bucket.length; i++) {
+            const seg = bucket[i];
+            if (allowWater && seg.kind === 'shoreline') continue;
+            const res = pointToSegmentDist2D(nx, ny, seg.x1, seg.y1, seg.x2, seg.y2);
+            if (res.distSq < bestDistSq) {
+              bestDistSq = res.distSq;
+              bestSeg = seg;
+              bestClosestX = res.closestX;
+              bestClosestY = res.closestY;
+            }
+          }
+          if (!bestSeg) break;
+
+          let ux = 0;
+          let uy = 0;
+          let pen = 0;
+          if (bestDistSq > 1e-10) {
+            const d = Math.sqrt(bestDistSq);
+            ux = (nx - bestClosestX) / d;
+            uy = (ny - bestClosestY) / d;
+            pen = barrierRadius - d;
+          } else {
+            const sdx = bestSeg.x2 - bestSeg.x1;
+            const sdy = bestSeg.y2 - bestSeg.y1;
+            const sLen = Math.hypot(sdx, sdy) || 1;
+            const pnx = -sdy / sLen;
+            const pny = sdx / sLen;
+            const sideSign = (x - bestClosestX) * pnx + (y - bestClosestY) * pny >= 0 ? 1 : -1;
+            ux = pnx * sideSign;
+            uy = pny * sideSign;
+            pen = barrierRadius;
+          }
+
+          nx += ux * pen;
+          ny += uy * pen;
+          anyHit = true;
+          hitId = bestSeg.id;
+          hitKind = bestSeg.kind;
+          normalX = ux;
+          normalY = uy;
+          moved = true;
+        }
+
         if (!moved) break;
       }
 
-      // Water guard with axis-sliding fallback
-      if (!allowWater && isWaterExact(nx, ny)) {
+      // 5-point hull ring water guard with axis-sliding fallback
+      if (!allowWater && isHullInWater(nx, ny, barrierRadius)) {
         anyHit = true;
-        hitId = 'water';
-        hitKind = 'water';
-        if (!isWaterExact(nx, y) && isPositionValid(nx, y, radius, opts)) {
+        if (!hitId) hitId = 'water';
+        if (!hitKind) hitKind = 'water';
+        if (!isHullInWater(nx, y, barrierRadius) && isPositionValid(nx, y, radius, opts)) {
           ny = y;
-        } else if (!isWaterExact(x, ny) && isPositionValid(x, ny, radius, opts)) {
+        } else if (!isHullInWater(x, ny, barrierRadius) && isPositionValid(x, ny, radius, opts)) {
           nx = x;
         } else {
           nx = x;
@@ -526,6 +1034,8 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     allObbs,
     treeCircles,
     propCircles,
+    barrierSegments,
+    getBarrierStats,
     getFlags,
     isOnRoad,
     isOnBridge,

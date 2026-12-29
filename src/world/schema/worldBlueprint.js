@@ -1,10 +1,12 @@
-// Project Love Fighter v3.6.0 – Single Source of Truth World Blueprint
+// Project Love Fighter v3.8.0 – Single Source of Truth World Blueprint
 // Organic spline road network, curved Isar & Algarve crescent beach, West Palm sand spit,
 // 2 island roundabouts + SWM cul-de-sac, 3 real road bridges, S-Bahn crossings,
-// all 41 special buildings, 10 landmarks, residential houses, row-houses, parks & props.
+// rebuilt Heidelberg Altstadt & Schlosshügel, enlarged Schloss & Allianz Arena,
+// all 41 special buildings, 10 landmarks, residential houses, property fences, entrances & parks.
 
 import {
   buildArcLengthTable,
+  clamp,
   createObb,
   createPolygon,
   dist2D,
@@ -18,22 +20,78 @@ import {
   segmentIntersection2D,
   yawFacingPoint,
 } from '../spline/splineMath.js';
-import { setHeightFieldBlueprint } from './heightField.js';
+import {
+  DEFAULT_MICRO_PLATEAUS,
+  ELEVATION_SIDEWALK,
+  getTerrainBaseElevation,
+  setHeightFieldBlueprint,
+} from './heightField.js';
 
 export const WORLD_UNITS_W = 38;
 export const WORLD_UNITS_H = 24;
 export const TILE_SIZE_3D = 10;
 export const TILE_PX_2D = 140;
 
-export const BLUEPRINT_VERSION = '3.7.0-palworld-pbr';
+export const BLUEPRINT_VERSION = '3.8.0';
 
 // ---------------------------------------------------------------------------
-// Helper to build smooth closed organic polygons from coarse control points
+// Helpers to build smooth closed organic polygons & dense 20-point perimeters
 // ---------------------------------------------------------------------------
 function smoothClosedPoly(ctrlPts, samplesPerSeg = 6) {
   const table = buildArcLengthTable(ctrlPts, { closed: true, samplesPerSeg });
   // Drop duplicate last closing vertex
   const pts = table.points.slice(0, Math.max(3, table.points.length - 1));
+  return createPolygon(pts);
+}
+
+function makeDenseRectPolygon(minX, maxX, minY, maxY, segsPerSide = 5) {
+  const pts = [];
+  for (let i = 0; i < segsPerSide; i++) {
+    const t = i / segsPerSide;
+    pts.push([Number((minX + (maxX - minX) * t).toFixed(4)), Number(minY.toFixed(4))]);
+  }
+  for (let i = 0; i < segsPerSide; i++) {
+    const t = i / segsPerSide;
+    pts.push([Number(maxX.toFixed(4)), Number((minY + (maxY - minY) * t).toFixed(4))]);
+  }
+  for (let i = 0; i < segsPerSide; i++) {
+    const t = i / segsPerSide;
+    pts.push([Number((maxX - (maxX - minX) * t).toFixed(4)), Number(maxY.toFixed(4))]);
+  }
+  for (let i = 0; i < segsPerSide; i++) {
+    const t = i / segsPerSide;
+    pts.push([Number(minX.toFixed(4)), Number((maxY - (maxY - minY) * t).toFixed(4))]);
+  }
+  return createPolygon(pts);
+}
+
+function makeDenseObbPolygon(cx, cy, w, d, yaw = 0, segsPerSide = 5) {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const toWorld = (lu, lv) => [
+    Number((cx + cos * lu + sin * lv).toFixed(4)),
+    Number((cy - sin * lu + cos * lv).toFixed(4)),
+  ];
+  const corners = [
+    toWorld(-hw, -hd),
+    toWorld(hw, -hd),
+    toWorld(hw, hd),
+    toWorld(-hw, hd),
+  ];
+  const pts = [];
+  for (let edge = 0; edge < 4; edge++) {
+    const a = corners[edge];
+    const b = corners[(edge + 1) % 4];
+    for (let i = 0; i < segsPerSide; i++) {
+      const t = i / segsPerSide;
+      pts.push([
+        Number((a[0] + (b[0] - a[0]) * t).toFixed(4)),
+        Number((a[1] + (b[1] - a[1]) * t).toFixed(4)),
+      ]);
+    }
+  }
   return createPolygon(pts);
 }
 
@@ -44,24 +102,25 @@ const ISAR_CTRL = [
   [21.1, -1.0],
   [21.3, 1.8],
   [20.6, 4.9],
-  [20.05, 7.6],
-  [19.95, 10.4],
-  [19.15, 13.0],
-  [18.6, 15.8],
-  [23.85, 15.8],
-  [24.1, 13.1],
-  [24.45, 10.5],
-  [24.35, 7.7],
+  [20.45, 7.6],
+  [20.45, 10.4],
+  [20.18, 12.95],
+  [19.68, 14.5],
+  [19.15, 15.8],
+  [24.15, 15.8],
+  [24.45, 13.1],
+  [24.74, 10.5],
+  [24.74, 7.7],
   [23.95, 4.9],
   [24.45, 1.8],
   [24.25, -1.0],
 ];
 
 const OLYMPIASEE_CTRL = [
-  [8.1, 2.55],
-  [8.75, 1.9],
-  [9.85, 1.85],
-  [10.85, 2.25],
+  [8.1, 2.58],
+  [8.75, 2.02],
+  [9.85, 1.96],
+  [10.85, 2.28],
   [11.05, 3.05],
   [10.3, 3.55],
   [9.2, 3.45],
@@ -69,50 +128,50 @@ const OLYMPIASEE_CTRL = [
 ];
 
 const WESTPARK_POND_CTRL = [
-  [1.45, 7.4],
-  [1.95, 6.95],
-  [2.85, 7.0],
-  [3.35, 7.45],
+  [1.45, 7.45],
+  [1.95, 7.18],
+  [2.85, 7.20],
+  [3.35, 7.48],
   [3.05, 8.05],
   [2.15, 8.2],
   [1.55, 7.9],
 ];
 
-// Enlarged Museumsinsel nestled inside the widened Isar channel (cx ≈ 22.20, cy ≈ 9.65)
+// Enlarged Museumsinsel nestled inside the shifted middle Isar channel (cx ≈ 22.58, cy ≈ 9.72)
 const MUSEUMS_INSEL_CTRL = [
-  [21.45, 8.65],
-  [22.2, 8.48],
-  [23.0, 8.68],
-  [23.42, 9.42],
-  [23.22, 10.38],
-  [22.25, 10.82],
-  [21.25, 10.52],
-  [20.92, 9.62],
-  [21.02, 8.95],
+  [21.38, 8.76],
+  [22.58, 8.48],
+  [23.76, 8.76],
+  [23.86, 9.42],
+  [23.66, 10.6],
+  [22.63, 11.08],
+  [21.56, 10.7],
+  [21.28, 9.62],
+  [21.32, 9.05],
 ];
 
-// Smooth natural dry sandy dune spit across the SW lagoon (x ≈ 3.20..5.30, y ≈ 14.95..18.25)
+// Smooth natural dry sandy dune spit across the SW lagoon (x ≈ 3.05..5.45, y ≈ 14.80..18.42)
 const WEST_SAND_SPIT_CTRL = [
-  [3.35, 14.85],
-  [4.25, 14.78],
-  [5.18, 14.88],
-  [5.35, 15.75],
-  [5.12, 16.75],
-  [5.28, 17.65],
-  [5.18, 18.38],
-  [4.25, 18.42],
-  [3.3, 18.32],
-  [3.18, 17.45],
-  [3.42, 16.45],
-  [3.22, 15.55],
+  [3.18, 14.82],
+  [4.25, 14.76],
+  [5.34, 14.85],
+  [5.48, 15.75],
+  [5.34, 16.75],
+  [5.45, 17.65],
+  [5.35, 18.38],
+  [4.25, 18.44],
+  [3.14, 18.34],
+  [3.04, 17.45],
+  [3.2, 16.45],
+  [3.06, 15.55],
 ];
 
 const ISAR_GRAVEL_BANKS = [
   createPolygon([
-    [20.15, 6.1],
-    [20.68, 6.25],
-    [20.6, 7.15],
-    [20.02, 7.15],
+    [20.55, 6.1],
+    [21.06, 6.25],
+    [20.98, 7.15],
+    [20.46, 7.15],
   ]),
   createPolygon([
     [23.75, 2.95],
@@ -120,16 +179,10 @@ const ISAR_GRAVEL_BANKS = [
     [24.35, 4.1],
     [23.8, 4.05],
   ]),
-  createPolygon([
-    [19.25, 12.6],
-    [19.75, 12.65],
-    [19.6, 13.7],
-    [19.0, 13.55],
-  ]),
 ];
 
 // Smooth Algarve Strait + west/east ocean wraps + crescent ocean south of Praia do Barranco
-// Northern Algarve shoreline lifted to y ≈ 17.55..17.65 so coastal villas & Strand-Villa sit cleanly on dry land.
+// Northern Algarve shoreline lifted to y ≈ 17.36..17.42 so widened algarve_prom, roundabouts & villas sit cleanly on dry land.
 const STRAIT_AND_FLANKS_POLY = createPolygon([
   [-1.0, 15.32],
   [3.0, 15.22],
@@ -145,18 +198,18 @@ const STRAIT_AND_FLANKS_POLY = createPolygon([
   [39.0, 25.0],
   [35.65, 25.0],
   [35.7, 20.55],
-  [35.65, 19.25],
-  [35.42, 18.2],
-  [34.65, 17.65],
-  [30.5, 17.58],
-  [25.5, 17.55],
-  [21.0, 17.62],
-  [16.5, 17.65],
-  [11.5, 17.6],
-  [6.5, 17.56],
-  [3.15, 17.62],
-  [2.35, 18.25],
-  [2.15, 19.35],
+  [35.68, 19.25],
+  [35.48, 18.12],
+  [34.75, 17.42],
+  [30.5, 17.38],
+  [25.5, 17.36],
+  [21.0, 17.4],
+  [16.5, 17.42],
+  [11.5, 17.38],
+  [6.5, 17.36],
+  [3.05, 17.42],
+  [2.28, 18.15],
+  [2.12, 19.35],
   [2.05, 20.55],
   [2.1, 25.0],
   [-1.0, 25.0],
@@ -185,13 +238,13 @@ const SOUTH_SEA_POLY = createPolygon([
 const CRESCENT_BEACH_POLY = smoothClosedPoly(
   [
     [2.35, 19.75],
-    [4.25, 19.72],
-    [7.5, 19.52],
-    [12.0, 19.62],
+    [4.25, 19.75],
+    [7.5, 19.6],
+    [12.0, 19.64],
     [18.5, 19.7],
-    [25.0, 19.62],
-    [29.8, 19.52],
-    [33.8, 19.68],
+    [25.0, 19.64],
+    [29.8, 19.6],
+    [33.8, 19.72],
     [35.35, 19.85],
     [35.35, 20.5],
     [31.5, 20.86],
@@ -207,15 +260,15 @@ const CRESCENT_BEACH_POLY = smoothClosedPoly(
 // Algarve landmass polygon for region classification & coastal sand strips
 const ALGARVE_LAND_POLY = smoothClosedPoly(
   [
-    [2.35, 18.25],
-    [3.4, 17.64],
-    [7.5, 17.56],
-    [13.5, 17.62],
-    [19.5, 17.62],
-    [25.5, 17.56],
-    [31.0, 17.58],
-    [34.65, 17.66],
-    [35.42, 18.28],
+    [2.28, 18.15],
+    [3.25, 17.42],
+    [7.5, 17.36],
+    [13.5, 17.4],
+    [19.5, 17.4],
+    [25.5, 17.36],
+    [31.0, 17.38],
+    [34.75, 17.42],
+    [35.48, 18.18],
     [35.62, 20.5],
     [31.2, 20.9],
     [25.8, 21.25],
@@ -258,31 +311,32 @@ export const WATER_POLYGONS = {
 // ---------------------------------------------------------------------------
 export const ROAD_NODES = {
   // NW / Heidelberg / Olympia / Schwabing
-  N_HD_NW: [3.9, 2.45],
-  N_SPUR_HELMUT: [3.25, 2.0],
-  N_WEST_N: [4.25, 5.2],
-  N_WEST_TOP: [7.6, 4.55],
-  N_OLYMPIA_S: [9.7, 4.25],
+  N_HD_SCHLOSS_JCT: [4.25, 3.35],
+  N_HD_N: [4.42, 2.58],
+  N_BLERIOT_W: [6.00, 4.55],
+  N_SCHLOSS_HOF: [2.52, 3.35],
+  N_POLARLICHT: [2.66, 1.48],
+  N_WEST_N: [4.25, 4.65],
+  N_OLYMPIA_S: [9.45, 4.35],
   N_TUM: [12.35, 3.9],
   N_SCHWAB_N: [15.45, 3.85],
   N_SIEGESTOR: [15.45, 5.55],
 
-  // Clean Marienplatz oval (cx = 15.45, cy = 8.55, rx = 1.95, ry = 1.45)
+  // Clean Marienplatz oval (cx = 15.45, cy = 8.55, rx = 1.95, ry = 1.45) + dedicated perpendicular NW junction
   N_MARIEN_N: [15.45, 7.1],
   N_MARIEN_E: [17.4, 8.55],
   N_MARIEN_S: [15.45, 10.0],
   N_MARIEN_W: [13.5, 8.55],
+  N_MARIEN_NW: [14.071, 7.525],
 
   // West Spine, Sendling & Lotus-Bistro dual north-south streets
   N_WEST_605: [4.25, 6.05],
-  N_SPUR_SP_W: [3.35, 6.05],
+  N_SPUR_SP_W: [2.75, 6.05],
   N_WEST_MID: [4.25, 8.55],
-  N_WEST_1015: [4.25, 10.15],
-  N_SPUR_OKT: [3.4, 10.15],
   N_WEST_SH: [4.25, 13.75],
 
-  N_SEND_N_W: [9.45, 5.85],
-  N_SEND_N_E: [12.25, 6.2],
+  N_SEND_N_W: [9.45, 6.05],
+  N_SEND_N_E: [12.25, 6.18],
   N_MEDIA_MID: [9.45, 8.55],
   N_SEND_MID: [12.25, 8.55],
 
@@ -291,17 +345,17 @@ export const ROAD_NODES = {
   N_SH_MEDIA: [9.45, 12.95],
   N_SH_SEND: [12.25, 12.95],
   N_SH_E: [16.4, 12.95],
-  N_SWM_CD_W: [18.31, 12.95],
-  N_SWM_CD_E: [18.99, 12.95],
+  N_SWM_CD_W: [18.2, 12.95],
+  N_SWM_CD_E: [19.0, 12.95],
 
   // Brücke 1: Tivoli Bridge
   N_ISAR_NW: [19.6, 5.1],
   N_ISAR_NE: [24.9, 5.1],
 
   // Brücke 2: Split Ludwigsbrücke across dry Museumsinsel
-  N_ISAR_MW: [19.35, 9.42],
-  N_MI_W: [21.05, 9.42],
-  N_MI_E: [23.35, 9.42],
+  N_ISAR_MW: [20.4, 9.42],
+  N_MI_W: [21.42, 9.42],
+  N_MI_E: [23.72, 9.42],
   N_ISAR_ME: [24.85, 9.42],
 
   // Straight unbroken East Axis (x = 27.60)
@@ -309,8 +363,6 @@ export const ROAD_NODES = {
   N_OST_855: [27.6, 8.55],
   N_OST_942: [27.6, 9.42],
   N_OST_1065: [27.6, 10.65],
-  N_OST_1145: [27.6, 11.45],
-  N_SPUR_ALLIANZ: [26.85, 11.45],
   N_OST_1425: [27.6, 14.25],
 
   // Giesinger Wohnring (SE)
@@ -323,16 +375,16 @@ export const ROAD_NODES = {
   N_HUNDING: [33.55, 7.75],
 
   // Algarve Promenade (y = 18.95) + 2 island roundabouts + Brücke 3
-  N_ALG_RB_W_N: [4.25, 18.27],
-  N_ALG_RB_W_E: [4.93, 18.95],
+  N_ALG_RB_W_N: [4.25, 18.19],
+  N_ALG_RB_W_E: [5.01, 18.95],
   N_BR_SE: [27.6, 18.95],
-  N_ALG_RB_E_W: [31.67, 18.95],
-  N_ALG_RB_E_E: [33.03, 18.95],
-  N_SPUR_AYAHUASCA: [33.52, 18.95],
+  N_ALG_RB_E_W: [31.59, 18.95],
+  N_ALG_RB_E_E: [33.11, 18.95],
+  N_SPUR_AYAHUASCA: [33.62, 18.95],
 };
 
 // ---------------------------------------------------------------------------
-// Roundabouts & Cul-de-sac Specs
+// Roundabouts, Cul-de-sac Specs & Flared Junctions
 // ---------------------------------------------------------------------------
 export const ROUNDABOUTS = [
   {
@@ -340,8 +392,10 @@ export const ROUNDABOUTS = [
     name: 'West-Kreisel',
     cx: 4.25,
     cy: 18.95,
-    radius: 0.68,
-    islandRadius: 0.3,
+    radius: 0.76,
+    islandRadius: 0.33,
+    halfWidth: 0.32,
+    sidewalkWidth: 0.16,
     isSwmCuldesac: false,
   },
   {
@@ -349,18 +403,46 @@ export const ROUNDABOUTS = [
     name: 'Ost-Kreisel',
     cx: 32.35,
     cy: 18.95,
-    radius: 0.68,
-    islandRadius: 0.3,
+    radius: 0.76,
+    islandRadius: 0.33,
+    halfWidth: 0.32,
+    sidewalkWidth: 0.16,
     isSwmCuldesac: false,
   },
   {
     id: 'swm_culdesac',
     name: 'SWM-Wendehammer',
-    cx: 18.65,
+    cx: 18.6,
     cy: 12.95,
-    radius: 0.34,
-    islandRadius: 0.14,
+    radius: 0.4,
+    islandRadius: 0.16,
+    halfWidth: 0.25,
+    sidewalkWidth: 0.14,
     isSwmCuldesac: true,
+  },
+];
+
+export const CUL_DE_SAC_CIRCLES = [
+  {
+    id: 'wendehammer_spielplatz_west',
+    name: 'Wendehammer Spielplatz West',
+    cx: 2.75,
+    cy: 6.05,
+    radius: 0.52,
+    roadId: 'spur_spielplatz_w',
+    sidewalkWidth: 0.16,
+  },
+];
+
+export const FLARED_JUNCTIONS = [
+  {
+    id: 'flare_bav_forest_n_ost_855',
+    nodeId: 'N_OST_855',
+    roadId: 'bav_forest',
+    x: 27.6,
+    y: 8.55,
+    radius: 0.72,
+    isFlaredJunction: true,
   },
 ];
 
@@ -390,13 +472,21 @@ function makeRoad(spec) {
           ? 0.0
           : spec.style === 'sand_road'
             ? 0.08
-            : spec.style === 'promenade'
-              ? 0.16
-              : 0.16,
+            : spec.style === 'cobble_street'
+              ? 0.14
+              : spec.style === 'promenade' || spec.style === 'boulevard'
+                ? 0.2
+                : 0.19,
     lanes: spec.lanes || 2,
     speedLimit:
       spec.speedLimit ||
-      (spec.style === 'boulevard' ? 55 : spec.style === 'country' ? 60 : spec.style === 'sand_road' ? 30 : 40),
+      (spec.style === 'boulevard'
+        ? 55
+        : spec.style === 'country'
+          ? 60
+          : spec.style === 'sand_road' || spec.style === 'cobble_street'
+            ? 30
+            : 40),
     isBridge: !!(spec.isBridge || spec.style === 'bridge'),
     _table: table,
   };
@@ -408,8 +498,8 @@ const RAW_ROAD_SPECS = [
     id: 'algarve_prom',
     name: 'Algarve-Promenade Praia do Barranco',
     style: 'promenade',
-    halfWidth: 0.32,
-    sidewalkWidth: 0.18,
+    halfWidth: 0.42,
+    sidewalkWidth: 0.2,
     speedLimit: 35,
     nodes: ['N_ALG_RB_W_E', 'N_BR_SE', 'N_ALG_RB_E_W'],
     controlPoints: [
@@ -430,11 +520,11 @@ const RAW_ROAD_SPECS = [
     isRoundabout: true,
     roundaboutId: 'west_roundabout',
     closed: true,
-    halfWidth: 0.24,
-    sidewalkWidth: 0.14,
+    halfWidth: 0.32,
+    sidewalkWidth: 0.16,
     speedLimit: 25,
     nodes: ['N_ALG_RB_W_N', 'N_ALG_RB_W_E'],
-    controlPoints: makeCircleControlPoints(4.25, 18.95, 0.68, 8),
+    controlPoints: makeCircleControlPoints(4.25, 18.95, 0.76, 8),
     samplesPerSeg: 10,
   },
   // Roundabout 2: Ost-Kreisel
@@ -445,11 +535,11 @@ const RAW_ROAD_SPECS = [
     isRoundabout: true,
     roundaboutId: 'east_roundabout',
     closed: true,
-    halfWidth: 0.24,
-    sidewalkWidth: 0.14,
+    halfWidth: 0.32,
+    sidewalkWidth: 0.16,
     speedLimit: 25,
     nodes: ['N_ALG_RB_E_W', 'N_ALG_RB_E_E'],
-    controlPoints: makeCircleControlPoints(32.35, 18.95, 0.68, 8),
+    controlPoints: makeCircleControlPoints(32.35, 18.95, 0.76, 8),
     samplesPerSeg: 10,
   },
   // SWM Mini Cul-de-sac
@@ -461,11 +551,11 @@ const RAW_ROAD_SPECS = [
     isSwmCuldesac: true,
     roundaboutId: 'swm_culdesac',
     closed: true,
-    halfWidth: 0.2,
-    sidewalkWidth: 0.12,
+    halfWidth: 0.25,
+    sidewalkWidth: 0.14,
     speedLimit: 20,
     nodes: ['N_SWM_CD_W', 'N_SWM_CD_E'],
-    controlPoints: makeCircleControlPoints(18.65, 12.95, 0.34, 8),
+    controlPoints: makeCircleControlPoints(18.6, 12.95, 0.4, 8),
     samplesPerSeg: 10,
   },
   // Natural West Spit Sand Road (NOT a bridge!)
@@ -474,8 +564,8 @@ const RAW_ROAD_SPECS = [
     name: 'West-Palmen-Dünenweg',
     style: 'sand_road',
     isBridge: false,
-    halfWidth: 0.28,
-    sidewalkWidth: 0.08,
+    halfWidth: 0.32,
+    sidewalkWidth: 0.1,
     speedLimit: 30,
     nodes: ['N_WEST_SH', 'N_ALG_RB_W_N'],
     controlPoints: [
@@ -490,16 +580,16 @@ const RAW_ROAD_SPECS = [
     id: 'ost_allee',
     name: 'Ost-Allee',
     style: 'boulevard',
-    halfWidth: 0.3,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.42,
+    sidewalkWidth: 0.2,
     speedLimit: 50,
-    nodes: ['N_OST_510', 'N_OST_855', 'N_OST_942', 'N_OST_1065', 'N_OST_1145', 'N_OST_1425'],
+    nodes: ['N_OST_510', 'N_OST_855', 'N_OST_942', 'N_OST_1065', 'N_OST_1425'],
     controlPoints: [
       ROAD_NODES.N_OST_510,
       ROAD_NODES.N_OST_855,
       ROAD_NODES.N_OST_942,
       ROAD_NODES.N_OST_1065,
-      ROAD_NODES.N_OST_1145,
+      [27.6, 11.75],
       [27.6, 12.85],
       ROAD_NODES.N_OST_1425,
     ],
@@ -511,8 +601,8 @@ const RAW_ROAD_SPECS = [
     style: 'bridge',
     isBridge: true,
     bridgeCrown: 0.38,
-    halfWidth: 0.32,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 55,
     nodes: ['N_OST_1425', 'N_BR_SE'],
     controlPoints: [ROAD_NODES.N_OST_1425, [27.6, 15.85], [27.6, 17.4], ROAD_NODES.N_BR_SE],
@@ -524,8 +614,8 @@ const RAW_ROAD_SPECS = [
     style: 'bridge',
     isBridge: true,
     bridgeCrown: 0.36,
-    halfWidth: 0.32,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 45,
     nodes: ['N_ISAR_NW', 'N_ISAR_NE'],
     controlPoints: [ROAD_NODES.N_ISAR_NW, [22.25, 5.1], ROAD_NODES.N_ISAR_NE],
@@ -534,8 +624,8 @@ const RAW_ROAD_SPECS = [
     id: 'tivoli_west_ave',
     name: 'Tivolistraße West',
     style: 'boulevard',
-    halfWidth: 0.32,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.42,
+    sidewalkWidth: 0.2,
     speedLimit: 45,
     nodes: ['N_SCHWAB_N', 'N_ISAR_NW'],
     controlPoints: [ROAD_NODES.N_SCHWAB_N, [17.55, 4.45], ROAD_NODES.N_ISAR_NW],
@@ -544,22 +634,28 @@ const RAW_ROAD_SPECS = [
     id: 'tivoli_east_link',
     name: 'Tivolistraße Ost',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 45,
     nodes: ['N_ISAR_NE', 'N_OST_510'],
     controlPoints: [ROAD_NODES.N_ISAR_NE, [26.25, 5.1], ROAD_NODES.N_OST_510],
   },
-  // Brücke 2: Split Ludwigsbrücke across dry Museumsinsel (zero parapet blocking Deutsches Museum!)
+  // Brücke 2: Split Ludwigsbrücke across dry Museumsinsel (clean mainland separation from S-Bahn crossing!)
   {
     id: 'marien_ludwigs_link',
     name: 'Tal & Zweibrückenstraße',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_MARIEN_E', 'N_ISAR_MW'],
-    controlPoints: [ROAD_NODES.N_MARIEN_E, [18.38, 8.98], ROAD_NODES.N_ISAR_MW],
+    controlPoints: [
+      ROAD_NODES.N_MARIEN_E,
+      [18.02, 9.28],
+      [18.52, 9.42],
+      [19.55, 9.42],
+      ROAD_NODES.N_ISAR_MW,
+    ],
   },
   {
     id: 'ludwigs_bridge_west',
@@ -567,22 +663,22 @@ const RAW_ROAD_SPECS = [
     style: 'bridge',
     isBridge: true,
     bridgeCrown: 0.28,
-    halfWidth: 0.3,
-    sidewalkWidth: 0.14,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_ISAR_MW', 'N_MI_W'],
-    controlPoints: [ROAD_NODES.N_ISAR_MW, [20.2, 9.42], ROAD_NODES.N_MI_W],
+    controlPoints: [ROAD_NODES.N_ISAR_MW, [20.91, 9.42], ROAD_NODES.N_MI_W],
   },
   {
     id: 'museumsinsel_ave',
     name: 'Museumsinsel-Allee',
     style: 'street',
     isBridge: false,
-    halfWidth: 0.26,
-    sidewalkWidth: 0.12,
+    halfWidth: 0.34,
+    sidewalkWidth: 0.15,
     speedLimit: 30,
     nodes: ['N_MI_W', 'N_MI_E'],
-    controlPoints: [ROAD_NODES.N_MI_W, [22.2, 9.42], ROAD_NODES.N_MI_E],
+    controlPoints: [ROAD_NODES.N_MI_W, [22.57, 9.42], ROAD_NODES.N_MI_E],
   },
   {
     id: 'ludwigs_bridge_east',
@@ -590,32 +686,33 @@ const RAW_ROAD_SPECS = [
     style: 'bridge',
     isBridge: true,
     bridgeCrown: 0.28,
-    halfWidth: 0.3,
-    sidewalkWidth: 0.14,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_MI_E', 'N_ISAR_ME'],
-    controlPoints: [ROAD_NODES.N_MI_E, [24.1, 9.42], ROAD_NODES.N_ISAR_ME],
+    controlPoints: [ROAD_NODES.N_MI_E, [24.28, 9.42], ROAD_NODES.N_ISAR_ME],
   },
   {
     id: 'ludwigs_ost_link',
     name: 'Rosenheimer Straße West',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_ISAR_ME', 'N_OST_942'],
     controlPoints: [ROAD_NODES.N_ISAR_ME, [26.25, 9.42], ROAD_NODES.N_OST_942],
   },
-  // Clean Marienplatz oval (centered at 15.45, 8.55; Frauenkirche inside!)
+  // Clean Marienplatz oval (centered at 15.45, 8.55; Frauenkirche inside; tagged isTrafficRing: true!)
   {
     id: 'marien_ring',
     name: 'Altstadt- & Marienplatz-Ring',
     style: 'street',
+    isTrafficRing: true,
     closed: true,
-    halfWidth: 0.3,
-    sidewalkWidth: 0.18,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 35,
-    nodes: ['N_MARIEN_N', 'N_MARIEN_E', 'N_MARIEN_S', 'N_MARIEN_W'],
+    nodes: ['N_MARIEN_N', 'N_MARIEN_E', 'N_MARIEN_S', 'N_MARIEN_W', 'N_MARIEN_NW'],
     controlPoints: [
       ROAD_NODES.N_MARIEN_N,
       [16.829, 7.525],
@@ -624,7 +721,7 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_MARIEN_S,
       [14.071, 9.575],
       ROAD_NODES.N_MARIEN_W,
-      [14.071, 7.525],
+      ROAD_NODES.N_MARIEN_NW,
     ],
     samplesPerSeg: 12,
   },
@@ -633,7 +730,7 @@ const RAW_ROAD_SPECS = [
     id: 'ludwig_blvd',
     name: 'Ludwig- & Leopoldstraße',
     style: 'boulevard',
-    halfWidth: 0.36,
+    halfWidth: 0.42,
     sidewalkWidth: 0.2,
     speedLimit: 50,
     nodes: ['N_MARIEN_N', 'N_SIEGESTOR', 'N_SCHWAB_N'],
@@ -644,8 +741,8 @@ const RAW_ROAD_SPECS = [
     id: 'sendling_mid_link',
     name: 'Sendlinger Querspange',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_WEST_MID', 'N_MEDIA_MID', 'N_SEND_MID', 'N_MARIEN_W'],
     controlPoints: [
@@ -657,18 +754,19 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_MARIEN_W,
     ],
   },
-  // Left street beside Lotus-Bistro extended south across S-Bahn rail tracks to south_harbor!
+  // Left street beside Lotus-Bistro extended north to N_OLYMPIA_S & south across S-Bahn rail tracks to south_harbor!
   {
     id: 'media_west_ns',
     name: 'Westliche Viehhofstraße',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
-    nodes: ['N_SEND_N_W', 'N_MEDIA_MID', 'N_SH_MEDIA'],
+    nodes: ['N_OLYMPIA_S', 'N_SEND_N_W', 'N_MEDIA_MID', 'N_SH_MEDIA'],
     controlPoints: [
+      ROAD_NODES.N_OLYMPIA_S,
       ROAD_NODES.N_SEND_N_W,
-      [9.45, 7.2],
+      [9.45, 7.3],
       ROAD_NODES.N_MEDIA_MID,
       [9.45, 10.2],
       [9.45, 11.7],
@@ -680,8 +778,8 @@ const RAW_ROAD_SPECS = [
     id: 'sendling_tor_str',
     name: 'Sendlinger-Tor-Straße',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
     nodes: ['N_SEND_N_E', 'N_SEND_MID', 'N_SH_SEND'],
     controlPoints: [
@@ -698,8 +796,8 @@ const RAW_ROAD_SPECS = [
     id: 'south_harbor',
     name: 'Südhafen- & Schlachthofstraße',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 45,
     nodes: ['N_WEST_SH', 'N_SH_76', 'N_SH_MEDIA', 'N_SH_SEND', 'N_SH_E', 'N_SWM_CD_W'],
     controlPoints: [
@@ -719,48 +817,49 @@ const RAW_ROAD_SPECS = [
     id: 'west_spine',
     name: 'Westpark- & Theresien-Allee',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 40,
-    nodes: ['N_WEST_N', 'N_WEST_605', 'N_WEST_MID', 'N_WEST_1015', 'N_WEST_SH'],
+    nodes: ['N_WEST_N', 'N_WEST_605', 'N_WEST_MID', 'N_WEST_SH'],
     controlPoints: [
       ROAD_NODES.N_WEST_N,
       ROAD_NODES.N_WEST_605,
       ROAD_NODES.N_WEST_MID,
-      ROAD_NODES.N_WEST_1015,
-      [4.25, 11.95],
+      [4.25, 11.15],
       ROAD_NODES.N_WEST_SH,
     ],
   },
-  // Sendling North connecting West Spine -> Media West NS -> Sendling Tor Str -> Marien Ring N
+  // Sendling North connecting cleanly at 90° radial outward normal into N_MARIEN_NW (zero acute pinch with ludwig_blvd!)
   {
     id: 'sendling_north',
     name: 'Landsberger Straße',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 45,
-    nodes: ['N_WEST_N', 'N_SEND_N_W', 'N_SEND_N_E', 'N_MARIEN_N'],
+    nodes: ['N_WEST_605', 'N_SEND_N_W', 'N_SEND_N_E', 'N_MARIEN_NW'],
     controlPoints: [
-      ROAD_NODES.N_WEST_N,
-      [6.85, 5.5],
+      ROAD_NODES.N_WEST_605,
+      [6.85, 6.08],
       ROAD_NODES.N_SEND_N_W,
       ROAD_NODES.N_SEND_N_E,
-      [13.85, 6.45],
-      ROAD_NODES.N_MARIEN_N,
+      [13.42, 6.65],
+      ROAD_NODES.N_MARIEN_NW,
     ],
   },
-  // Maxvorstadt Olympia Ave
+  // Bleriot- & Olympia-Allee Boulevard starting at N_BLERIOT_W [6.00, 4.55] -> N_SCHWAB_N
+  // (NW chord N_WEST_N -> N_BLERIOT_W dissolved so ladenburger_str is the single continuous NW street!)
   {
     id: 'olympia_ave',
-    name: 'Maxvorstadt-Olympia-Allee',
+    name: 'Bleriot- & Olympia-Allee',
     style: 'boulevard',
-    halfWidth: 0.32,
-    sidewalkWidth: 0.16,
-    speedLimit: 45,
-    nodes: ['N_WEST_TOP', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
+    halfWidth: 0.42,
+    sidewalkWidth: 0.2,
+    speedLimit: 50,
+    nodes: ['N_BLERIOT_W', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
     controlPoints: [
-      ROAD_NODES.N_WEST_TOP,
+      ROAD_NODES.N_BLERIOT_W,
+      [7.72, 4.45],
       ROAD_NODES.N_OLYMPIA_S,
       [11.0, 4.1],
       ROAD_NODES.N_TUM,
@@ -768,29 +867,65 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_SCHWAB_N,
     ],
   },
-  // Heidelberg Altstadt Curve
+  // Single continuous Northwest Street: Ladenburger Straße from N_WEST_N [4.25, 4.65] north through Heidelberg,
+  // curving smoothly east past Dr. Buch & Ladenburger Str. 80 (Christiane) and south past Bleriotstr. 45 into N_BLERIOT_W!
   {
-    id: 'hd_curve',
-    name: 'Heidelberger Altstadt-Kurve',
+    id: 'ladenburger_str',
+    name: 'Ladenburger Straße',
     style: 'street',
-    halfWidth: 0.26,
-    sidewalkWidth: 0.14,
+    halfWidth: 0.34,
+    sidewalkWidth: 0.17,
     speedLimit: 35,
-    nodes: ['N_HD_NW', 'N_WEST_N', 'N_WEST_TOP'],
+    samplesPerSeg: 18,
+    nodes: ['N_WEST_N', 'N_HD_SCHLOSS_JCT', 'N_HD_N', 'N_BLERIOT_W'],
     controlPoints: [
-      ROAD_NODES.N_HD_NW,
-      [3.85, 3.85],
       ROAD_NODES.N_WEST_N,
-      [5.9, 4.95],
-      ROAD_NODES.N_WEST_TOP,
+      ROAD_NODES.N_HD_SCHLOSS_JCT,
+      ROAD_NODES.N_HD_N,
+      [5.18, 2.22],
+      [5.68, 2.40],
+      [5.86, 3.18],
+      ROAD_NODES.N_BLERIOT_W,
     ],
   },
-  // Bavarian Forest Loop (NE)
+  // Cobblestone Castle Ramp up Schlosshügel all the way across SCHLOSS_PLAZA to Torturm portal [2.52, 3.35]
+  {
+    id: 'schloss_auffahrt',
+    name: 'Schlossberg-Auffahrt',
+    style: 'cobble_street',
+    halfWidth: 0.30,
+    sidewalkWidth: 0.12,
+    speedLimit: 25,
+    samplesPerSeg: 18,
+    nodes: ['N_HD_SCHLOSS_JCT', 'N_SCHLOSS_HOF'],
+    controlPoints: [
+      ROAD_NODES.N_HD_SCHLOSS_JCT,
+      [3.38, 3.35],
+      ROAD_NODES.N_SCHLOSS_HOF,
+    ],
+  },
+  // Cobblestone Mountain Trail up Polarlicht-Anhöhe all the way into Helmut (Endboss)'s front veranda steps [2.66, 1.48]
+  {
+    id: 'polarlicht_weg',
+    name: 'Polarlicht-Bergweg',
+    style: 'cobble_street',
+    halfWidth: 0.28,
+    sidewalkWidth: 0.10,
+    speedLimit: 25,
+    samplesPerSeg: 18,
+    nodes: ['N_HD_N', 'N_POLARLICHT'],
+    controlPoints: [
+      ROAD_NODES.N_HD_N,
+      [3.54, 2.03],
+      ROAD_NODES.N_POLARLICHT,
+    ],
+  },
+  // Bavarian Forest Loop (NE) with smooth flared entry into N_OST_855
   {
     id: 'bav_forest',
     name: 'Bayerwald-Panorama-Landstraße',
     style: 'country',
-    halfWidth: 0.26,
+    halfWidth: 0.33,
     sidewalkWidth: 0.0,
     speedLimit: 60,
     nodes: ['N_OST_510', 'N_THERME', 'N_AIRPORT_OST', 'N_WERNER', 'N_HUNDING', 'N_OST_855'],
@@ -804,6 +939,7 @@ const RAW_ROAD_SPECS = [
       [34.38, 6.2],
       ROAD_NODES.N_HUNDING,
       [31.1, 8.35],
+      [29.15, 8.53],
       ROAD_NODES.N_OST_855,
     ],
   },
@@ -812,8 +948,8 @@ const RAW_ROAD_SPECS = [
     id: 'giesinger_ring',
     name: 'Giesinger Wohnring',
     style: 'street',
-    halfWidth: 0.28,
-    sidewalkWidth: 0.16,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 35,
     nodes: ['N_OST_1065', 'N_GIESING_E', 'N_OST_1425'],
     controlPoints: [
@@ -826,52 +962,22 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_OST_1425,
     ],
   },
-  // Short clean access spurs
-  {
-    id: 'spur_oktoberfest',
-    name: 'Theresienwiese-Zufahrt',
-    style: 'street',
-    halfWidth: 0.22,
-    sidewalkWidth: 0.12,
-    speedLimit: 25,
-    nodes: ['N_WEST_1015', 'N_SPUR_OKT'],
-    controlPoints: [ROAD_NODES.N_WEST_1015, ROAD_NODES.N_SPUR_OKT],
-  },
+  // Short clean access spurs (spur_oktoberfest, spur_helmut & spur_allianz removed in favor of continuous plazas & streets!)
   {
     id: 'spur_spielplatz_w',
     name: 'Westpark-Spielplatz-Weg',
     style: 'street',
-    halfWidth: 0.2,
-    sidewalkWidth: 0.12,
+    halfWidth: 0.28,
+    sidewalkWidth: 0.16,
     speedLimit: 20,
     nodes: ['N_WEST_605', 'N_SPUR_SP_W'],
-    controlPoints: [ROAD_NODES.N_WEST_605, ROAD_NODES.N_SPUR_SP_W],
-  },
-  {
-    id: 'spur_helmut',
-    name: 'Polarlicht-Zufahrt',
-    style: 'country',
-    halfWidth: 0.2,
-    sidewalkWidth: 0.0,
-    speedLimit: 30,
-    nodes: ['N_HD_NW', 'N_SPUR_HELMUT'],
-    controlPoints: [ROAD_NODES.N_HD_NW, ROAD_NODES.N_SPUR_HELMUT],
-  },
-  {
-    id: 'spur_allianz',
-    name: 'Allianz-Arena-Esplanade',
-    style: 'street',
-    halfWidth: 0.24,
-    sidewalkWidth: 0.12,
-    speedLimit: 30,
-    nodes: ['N_OST_1145', 'N_SPUR_ALLIANZ'],
-    controlPoints: [ROAD_NODES.N_OST_1145, ROAD_NODES.N_SPUR_ALLIANZ],
+    controlPoints: [ROAD_NODES.N_WEST_605, [3.45, 6.05], ROAD_NODES.N_SPUR_SP_W],
   },
   {
     id: 'spur_ayahuasca',
     name: 'Retreat-Zufahrt Barranco',
     style: 'sand_road',
-    halfWidth: 0.2,
+    halfWidth: 0.24,
     sidewalkWidth: 0.08,
     speedLimit: 25,
     nodes: ['N_ALG_RB_E_E', 'N_SPUR_AYAHUASCA'],
@@ -883,15 +989,18 @@ export const ROAD_SPLINES = RAW_ROAD_SPECS.map(makeRoad);
 
 // ---------------------------------------------------------------------------
 // Dedicated 100% Building-Free Curved Munich S-Bahn Rail Spline
+// Untangled east of Bank & Careteria so it crosses marien_ludwigs_link cleanly on flat mainland asphalt at (19.38, 9.42),
+// well west of ludwigs_bridge_west abutment (20.40) and east of Careteria/Bank!
 // ---------------------------------------------------------------------------
 const RAIL_CTRL_POINTS = [
   [26.55, -0.5],
   [26.4, 2.2],
   [26.15, 3.85],
-  [25.1, 6.2],
-  [22.35, 7.15],
-  [19.95, 7.95],
-  [19.55, 10.65],
+  [25.35, 6.2],
+  [22.6, 7.15],
+  [19.72, 8.05],
+  [19.38, 9.42],
+  [19.16, 10.78],
   [18.55, 11.78],
   [14.55, 11.98],
   [10.85, 12.01],
@@ -908,14 +1017,14 @@ export const RAIL_SPLINE = {
   _table: RAIL_TABLE,
 };
 
-// Rail bridge span covering the Isar crossing (x = 20.4..24.1, y = 6.2..8.1)
+// Rail bridge span covering the Isar crossing (x = 20.4..24.7, y = 6.2..8.1)
 function computeRailBridgeSpan(table) {
   let fromS = Infinity;
   let toS = -Infinity;
   const pts = [];
   for (let i = 0; i < table.points.length; i++) {
     const p = table.points[i];
-    const inBox = p.x >= 20.4 && p.x <= 24.1 && p.y >= 6.2 && p.y <= 8.1;
+    const inBox = p.x >= 20.4 && p.x <= 24.65 && p.y >= 6.2 && p.y <= 8.1;
     const inRiver = pointInPolygon(p.x, p.y, WATER_POLYGONS.isar);
     if (inBox || (inRiver && p.y >= 5.5 && p.y <= 8.5)) {
       const s = table.lengths[i];
@@ -961,6 +1070,8 @@ function computeRailCrossings(roads, rail) {
           y: Number(hit.y.toFixed(3)),
           roadAngle: Number(roadAngle.toFixed(4)),
           railAngle: Number(railAngle.toFixed(4)),
+          roadHalfWidth: road.halfWidth,
+          roadSidewalkWidth: road.sidewalkWidth,
         });
       }
     }
@@ -982,28 +1093,30 @@ export const SBAHN_STATION = {
   yaw: 0,
 };
 
-// Two walkable [U] Subway Portals (strictly off rail, off water, off buildings)
+// Two walkable [U] Subway Portals aligned directly onto front street sidewalks facing street
 export const SUBWAY_PORTALS = [
   {
     id: 'westpark',
     name: 'U-Bahn Westpark',
     shortLabel: 'U Westpark',
-    x: 6.95,
-    y: 7.45,
-    arrivalX: 6.95,
-    arrivalY: 7.85,
+    x: 6.35,
+    y: 6.56,
+    yaw: Math.PI,
+    arrivalX: 6.35,
+    arrivalY: 6.46,
     tileX: 6,
-    tileY: 7,
+    tileY: 6,
   },
   {
     id: 'sendlinger_tor',
     name: 'U-Bahn Sendlinger Tor',
     shortLabel: 'U Sendlinger Tor',
-    x: 15.45,
-    y: 10.75,
-    arrivalX: 15.45,
-    arrivalY: 11.15,
-    tileX: 15,
+    x: 14.98,
+    y: 10.45,
+    yaw: Math.PI,
+    arrivalX: 14.98,
+    arrivalY: 10.33,
+    tileX: 14,
     tileY: 10,
   },
 ];
@@ -1082,7 +1195,19 @@ export const PARK_ZONES = [
       [0.4, 0.4],
       [6.4, 0.45],
       [6.2, 4.3],
-      [0.4, 4.4],
+      [0.4, 4.9],
+    ]),
+  },
+  {
+    id: 'allianz_stadionpark',
+    name: 'Allianz-Stadionpark',
+    biome: 'urban_park',
+    region: 'munich',
+    polygon: smoothClosedPoly([
+      [24.65, 10.15],
+      [26.92, 10.15],
+      [26.92, 14.75],
+      [24.45, 14.75],
     ]),
   },
   {
@@ -1127,10 +1252,10 @@ export const PARK_ZONES = [
     biome: 'urban_park',
     region: 'munich',
     polygon: smoothClosedPoly([
-      [5.9, 3.3],
-      [8.0, 3.35],
-      [8.0, 4.9],
-      [5.9, 4.9],
+      [6.45, 3.3],
+      [8.05, 3.35],
+      [8.05, 4.8],
+      [6.45, 4.8],
     ]),
   },
   {
@@ -1147,69 +1272,339 @@ export const PARK_ZONES = [
   },
 ];
 
+// Scenic curved park walkways strictly off roads, water, S-Bahn rail & buildings
 export const PARK_PATHS = [
   {
     id: 'olympia_path',
-    width: 0.16,
+    name: 'Olympiapark-Uferpromenade',
+    parkId: 'olympiapark',
+    style: 'park_gravel',
+    width: 0.18,
     points: buildArcLengthTable(
       [
-        [7.6, 4.2],
-        [7.8, 2.5],
-        [9.4, 1.4],
-        [11.4, 2.2],
-        [11.8, 3.6],
+        [8.42, 3.80],
+        [8.22, 3.35],
+        [7.98, 2.55],
+        [8.12, 1.62],
+        [8.85, 1.48],
+        [9.65, 1.52],
+        [10.45, 1.66],
+        [11.35, 2.02],
+        [11.45, 2.75],
+        [11.42, 3.45],
       ],
-      { samplesPerSeg: 10 }
+      { samplesPerSeg: 12 }
     ).points,
   },
   {
     id: 'westpark_path',
+    name: 'Westpark-Seerundweg',
+    parkId: 'westpark',
+    style: 'park_gravel',
+    width: 0.17,
+    points: buildArcLengthTable(
+      [
+        [2.75, 6.70],
+        [2.32, 6.78],
+        [1.32, 6.92],
+        [1.04, 7.65],
+        [1.38, 8.42],
+        [2.45, 8.56],
+        [3.70, 8.40],
+      ],
+      { samplesPerSeg: 12 }
+    ).points,
+  },
+  {
+    id: 'heidelberg_garden_path',
+    name: 'Schlossgarten-Panoramaweg',
+    parkId: 'heidelberg_garden',
+    style: 'cobble_walk',
+    width: 0.16,
+    points: buildArcLengthTable(
+      [
+        [3.38, 4.78],
+        [2.75, 5.06],
+        [1.95, 5.14],
+        [1.18, 5.04],
+      ],
+      { samplesPerSeg: 18 }
+    ).points,
+  },
+  {
+    id: 'isarauen_east_path',
+    name: 'Isarauen-Uferweg Ost',
+    parkId: 'isarauen_east',
+    style: 'park_gravel',
+    width: 0.16,
+    points: buildArcLengthTable(
+      [
+        [25.16, 4.24],
+        [25.06, 3.35],
+        [25.24, 2.45],
+        [25.16, 1.45],
+      ],
+      { samplesPerSeg: 12 }
+    ).points,
+  },
+  {
+    id: 'isarauen_sw_path',
+    name: 'Isarauen-Auenweg West',
+    parkId: 'isarauen_west',
+    style: 'park_gravel',
     width: 0.15,
     points: buildArcLengthTable(
       [
-        [4.2, 6.9],
-        [3.1, 6.5],
-        [1.4, 6.8],
-        [1.1, 8.1],
-        [2.9, 8.55],
-        [4.3, 8.3],
+        [19.92, 9.95],
+        [19.92, 10.65],
+        [19.84, 11.40],
+        [19.58, 12.02],
+        [19.04, 12.34],
       ],
       { samplesPerSeg: 10 }
     ).points,
   },
   {
-    id: 'isarauen_west_path',
-    width: 0.14,
+    id: 'allianz_park_path',
+    name: 'Allianz-Stadionpark-Promenade',
+    parkId: 'allianz_stadionpark',
+    style: 'paved_walk',
+    width: 0.18,
     points: buildArcLengthTable(
       [
-        [19.5, 5.5],
-        [19.7, 7.6],
-        [19.2, 9.8],
-        [18.5, 11.7],
-        [18.1, 13.7],
+        [26.68, 12.52],
+        [26.78, 13.18],
+        [26.22, 13.66],
+        [25.55, 13.72],
+        [25.88, 14.18],
+        [26.48, 14.20],
+        [27.02, 14.16],
       ],
-      { samplesPerSeg: 10 }
+      { samplesPerSeg: 12 }
     ).points,
   },
   {
     id: 'barranco_dunes_path',
+    name: 'Barranco-Dünensteg',
+    parkId: 'barranco_dunes',
+    style: 'sand_boardwalk',
     width: 0.16,
     points: buildArcLengthTable(
       [
-        [4.8, 19.2],
-        [7.8, 19.95],
-        [13.2, 20.35],
-        [18.5, 20.55],
-        [24.2, 20.3],
-        [30.0, 19.85],
-        [33.2, 19.25],
+        [5.35, 19.92],
+        [7.05, 20.18],
+        [8.85, 20.32],
+        [10.45, 20.18],
       ],
       { samplesPerSeg: 10 }
     ).points,
   },
 ];
 
-// Raised stone plazas
+// Structured pergola plateau definitions shared across 3D terrain/pads & 2D map
+export const PARK_PERGOLA_PLATEAUS = [
+  {
+    id: 'pergola_olympiapark',
+    parkId: 'olympiapark',
+    name: 'Olympiaberg-Pergola',
+    cx: 8.72,
+    cy: 1.04,
+    x: 8.72,
+    y: 1.04,
+    radius: 0.32,
+  },
+  {
+    id: 'pergola_westpark',
+    parkId: 'westpark',
+    name: 'Westpark-Pergola',
+    cx: 0.85,
+    cy: 7.05,
+    x: 0.85,
+    y: 7.05,
+    radius: 0.32,
+  },
+  {
+    id: 'pergola_allianz',
+    parkId: 'allianz_stadionpark',
+    name: 'Allianz-Park-Pergola',
+    cx: 25.55,
+    cy: 13.72,
+    x: 25.55,
+    y: 13.72,
+    radius: 0.32,
+  },
+];
+
+// Continuous Bavarian Festplatz forecourt connecting Oktoberfest tent flush to west_spine sidewalk (x = 3.89)
+const OKTOBERFEST_PLAZA_POLY = createPolygon([
+  [2.15, 9.25],
+  [3.89, 9.25],
+  [3.89, 11.05],
+  [2.15, 11.05],
+]);
+
+export const OKTOBERFEST_PLAZA = {
+  id: 'oktoberfest_plaza',
+  name: 'Theresienwiese Festplatz',
+  minX: 2.15,
+  maxX: 3.89,
+  minY: 9.25,
+  maxY: 11.05,
+  cx: 3.02,
+  cy: 10.15,
+  width: 1.74,
+  depth: 1.8,
+  archX: 3.62,
+  archY: 10.15,
+  curbX: 3.89,
+  polygon: OKTOBERFEST_PLAZA_POLY,
+  points: OKTOBERFEST_PLAZA_POLY.points,
+};
+
+// Cobblestone Schlosshof-Vorplatz directly in front of Schloss Heidelberg atop dead-level +4.65 m Schlosshügel (dense 20-point perimeter)
+// Tagged surface: 'heidelberg_cobble' so 3D & 2D render one unified warm Heidelberg cobblestone network with ZERO pale concrete plates!
+const SCHLOSS_PLAZA_POLY = makeDenseRectPolygon(2.32, 3.24, 2.68, 4.02, 5);
+SCHLOSS_PLAZA_POLY.surface = 'heidelberg_cobble';
+
+export const SCHLOSS_PLAZA = {
+  id: 'schloss_plaza',
+  name: 'Heidelberger Schlosshof-Vorplatz',
+  surface: 'heidelberg_cobble',
+  minX: 2.32,
+  maxX: 3.24,
+  minY: 2.68,
+  maxY: 4.02,
+  cx: 2.78,
+  cy: 3.35,
+  width: 0.92,
+  depth: 1.34,
+  polygon: SCHLOSS_PLAZA_POLY,
+  points: SCHLOSS_PLAZA_POLY.points,
+};
+
+export const HEIDELBERG_COBBLE_PLAZAS = [SCHLOSS_PLAZA];
+
+// Grand paved Allianz Arena Esplanade tucked 0.8 m underneath Allianz Arena's east concourse & overlapping ost_allee west sidewalk (dense 20-point perimeter)
+const ALLIANZ_ESPLANADE_POLY = makeDenseRectPolygon(26.15, 27.15, 10.95, 12.55, 5);
+
+export const ALLIANZ_ESPLANADE = {
+  id: 'allianz_esplanade',
+  name: 'Allianz-Arena-Esplanade',
+  minX: 26.15,
+  maxX: 27.15,
+  minY: 10.95,
+  maxY: 12.55,
+  cx: 26.65,
+  cy: 11.75,
+  width: 1.00,
+  depth: 1.60,
+  curbX: 26.98,
+  polygon: ALLIANZ_ESPLANADE_POLY,
+  points: ALLIANZ_ESPLANADE_POLY.points,
+};
+
+// Paved terrace plaza flush from ludwig_blvd east sidewalk (16.02) under Café Schwabing west facade (17.75)
+const CAFE_SCHWABING_TERRACE_POLY = makeDenseRectPolygon(16.02, 17.75, 5.12, 6.26, 5);
+CAFE_SCHWABING_TERRACE_POLY.surface = 'cafe_terrace';
+
+export const CAFE_SCHWABING_TERRACE = {
+  id: 'cafe_schwabing_terrace',
+  name: 'Café Schwabing Terrasse',
+  surface: 'cafe_terrace',
+  minX: 16.02,
+  maxX: 17.75,
+  minY: 5.12,
+  maxY: 6.26,
+  cx: 16.885,
+  cy: 5.69,
+  width: 1.73,
+  depth: 1.14,
+  curbX: 16.07,
+  polygon: CAFE_SCHWABING_TERRACE_POLY,
+  points: CAFE_SCHWABING_TERRACE_POLY.points,
+};
+
+// Level, granite-curbed Paved Park Bench Overlook Bays attached flush to scenic park walkways
+function buildOverlookBay(spec) {
+  const { cx, cy, w, d, yaw = 0, polyW = w, polyD = d, polyYaw = yaw } = spec;
+  const polygon = makeDenseObbPolygon(cx, cy, polyW, polyD, polyYaw, 5);
+  const obb = createObb(cx, cy, polyW, polyD, polyYaw, { id: spec.id, kind: 'overlookBay' });
+  return {
+    ...spec,
+    cx: Number(cx.toFixed(3)),
+    cy: Number(cy.toFixed(3)),
+    x: Number(cx.toFixed(3)),
+    y: Number(cy.toFixed(3)),
+    wx: Number(cx.toFixed(3)),
+    wy: Number(cy.toFixed(3)),
+    w: Number(w.toFixed(3)),
+    d: Number(d.toFixed(3)),
+    width: Number(w.toFixed(3)),
+    depth: Number(d.toFixed(3)),
+    yaw: Number(yaw.toFixed(4)),
+    obb,
+    polygon,
+    points: polygon.points,
+  };
+}
+
+export const PARK_OVERLOOK_BAYS = [
+  buildOverlookBay({
+    id: 'bay_olympiasee',
+    name: 'Olympiasee-Aussichtsbucht',
+    parkId: 'olympiapark',
+    pathId: 'olympia_path',
+    style: 'granite_paver',
+    cx: 8.95,
+    cy: 1.72,
+    w: 0.56,
+    d: 0.30,
+    yaw: 0.05,
+  }),
+  buildOverlookBay({
+    id: 'bay_westpark_pond',
+    name: 'Westpark-Seeterrasse',
+    parkId: 'westpark',
+    pathId: 'westpark_path',
+    style: 'granite_paver',
+    cx: 2.42,
+    cy: 6.94,
+    w: 0.52,
+    d: 0.28,
+    yaw: 0,
+  }),
+  buildOverlookBay({
+    id: 'bay_isarauen_west',
+    name: 'Isarauen-Uferbucht',
+    parkId: 'isarauen_west',
+    pathId: 'isarauen_sw_path',
+    style: 'granite_paver',
+    cx: 19.72,
+    cy: 11.25,
+    w: 0.30,
+    d: 0.52,
+    yaw: Math.PI * 0.5,
+    polyW: 0.52,
+    polyD: 0.30,
+    polyYaw: Math.PI * 0.5,
+  }),
+  buildOverlookBay({
+    id: 'bay_heidelberg_garden',
+    name: 'Schlossgarten-Aussichtsbucht',
+    parkId: 'heidelberg_garden',
+    pathId: 'heidelberg_garden_path',
+    style: 'cobble_paver',
+    cx: 1.38,
+    cy: 5.24,
+    w: 0.48,
+    d: 0.26,
+    yaw: Math.PI,
+  }),
+];
+
+export const MICRO_PLATEAUS = DEFAULT_MICRO_PLATEAUS.map((mp) => ({ ...mp }));
+
+// Raised stone plazas (SCHLOSS_PLAZA_POLY carries surface: 'heidelberg_cobble'; pale granite renderers should skip it!)
 export const PLAZAS = [
   smoothClosedPoly([
     [14.1, 7.8],
@@ -1229,6 +1624,10 @@ export const PLAZAS = [
     [32.1, 6.9],
     [30.3, 6.9],
   ]),
+  OKTOBERFEST_PLAZA_POLY,
+  SCHLOSS_PLAZA_POLY,
+  ALLIANZ_ESPLANADE_POLY,
+  CAFE_SCHWABING_TERRACE_POLY,
 ];
 
 // Biome-tagged Pokémon habitats strictly OFF road asphalt
@@ -1435,11 +1834,11 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'home',
     district: 'München-Sendling',
     archRegion: 'munich',
-    cx: 8.15,
-    cy: 6.95,
+    cx: 8.0,
+    cy: 7.28,
     footprintW: 1.3,
     footprintD: 0.96,
-    explicitYaw: Math.PI / 2,
+    explicitYaw: Math.PI,
     roofColor: '#10b981',
     accentColor: '#fef08a',
     npcName: 'Euer Liebesnest',
@@ -1460,7 +1859,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Landsberger Straße',
     archRegion: 'munich',
     cx: 10.85,
-    cy: 7.15,
+    cy: 7.3,
     footprintW: 1.48,
     footprintD: 1.05,
     explicitYaw: 0,
@@ -1484,7 +1883,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Maxvorstadt / Garching',
     archRegion: 'munich',
     cx: 12.6,
-    cy: 2.7,
+    cy: 2.62,
     footprintW: 1.65,
     footprintD: 1.15,
     roofColor: '#2563eb',
@@ -1529,10 +1928,11 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'home',
     district: 'München-Nord',
     archRegion: 'munich',
-    cx: 6.95,
-    cy: 3.45,
+    cx: 7.25,
+    cy: 3.25,
     footprintW: 1.55,
     footprintD: 1.0,
+    explicitYaw: 0,
     roofColor: '#f97316',
     accentColor: '#ffedd5',
     npcName: 'Rooftop-Lounge & Kuschelheim',
@@ -1552,7 +1952,7 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'event',
     district: 'Theresienwiese',
     archRegion: 'munich',
-    cx: 2.25,
+    cx: 2.15,
     cy: 10.15,
     footprintW: 1.6,
     footprintD: 1.2,
@@ -1576,11 +1976,13 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'heist',
     district: 'Altstadt / Marienplatz',
     archRegion: 'munich',
-    cx: 17.2,
-    cy: 6.3,
-    footprintW: 1.32,
-    footprintD: 0.88,
-    explicitYaw: Math.PI / 2,
+    cx: 18.45,
+    cy: 7.69,
+    footprintW: 1.26,
+    footprintD: 0.82,
+    colliderW: 1.12,
+    colliderD: 0.68,
+    explicitYaw: -1.85,
     roofColor: '#334155',
     accentColor: '#f8fafc',
     npcName: 'Bankdirektor',
@@ -1600,10 +2002,11 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'social',
     district: 'Glockenbach / Isar',
     archRegion: 'munich',
-    cx: 18,
-    cy: 10.4,
+    cx: 17.72,
+    cy: 10.6,
     footprintW: 1.28,
     footprintD: 0.92,
+    explicitYaw: Math.PI,
     roofColor: '#b45309',
     accentColor: '#fde68a',
     npcName: 'Alex, Adrian & Nessi',
@@ -1623,8 +2026,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'shop',
     district: 'Maximilianstraße',
     archRegion: 'munich',
-    cx: 16.15,
-    cy: 10.95,
+    cx: 16.25,
+    cy: 11.05,
     footprintW: 1.22,
     footprintD: 0.84,
     explicitYaw: Math.PI,
@@ -1648,7 +2051,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Euro-Industriepark',
     archRegion: 'munich',
     cx: 8.05,
-    cy: 9.85,
+    cy: 9.92,
     footprintW: 1.48,
     footprintD: 1.04,
     explicitYaw: Math.PI / 2,
@@ -1719,8 +2122,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'authority',
     district: 'Ostbahnhof',
     archRegion: 'munich',
-    cx: 29.15,
-    cy: 7.05,
+    cx: 29.28,
+    cy: 6.98,
     footprintW: 1.45,
     footprintD: 1.02,
     explicitYaw: -Math.PI / 2,
@@ -1743,8 +2146,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'underworld',
     district: 'Hinterhof Ost',
     archRegion: 'munich',
-    cx: 29.25,
-    cy: 11.75,
+    cx: 29.38,
+    cy: 11.82,
     footprintW: 1.28,
     footprintD: 0.92,
     explicitYaw: Math.PI,
@@ -1767,8 +2170,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'underworld',
     district: 'Industriegebiet Ost',
     archRegion: 'munich',
-    cx: 29.25,
-    cy: 13.25,
+    cx: 29.42,
+    cy: 13.08,
     footprintW: 1.38,
     footprintD: 0.96,
     explicitYaw: 0,
@@ -1791,10 +2194,13 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'event',
     district: 'Isarauen / Rave-Gelände',
     archRegion: 'munich',
-    cx: 18.9,
-    cy: 6.08,
-    footprintW: 1.38,
-    footprintD: 0.98,
+    cx: 18.62,
+    cy: 6.14,
+    footprintW: 1.36,
+    footprintD: 0.94,
+    colliderW: 1.20,
+    colliderD: 0.78,
+    explicitYaw: Math.PI,
     roofColor: '#0891b2',
     accentColor: '#a5f3fc',
     npcName: 'Soso, Jakl & Chris (Techno)',
@@ -1804,20 +2210,25 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Bass wummert an der Isar – Wimmel-Backstage, Jakls Drop oder der wilde Neon-Trip!“',
     introMausi: '„Glitzer im Gesicht und die halbe Crew am Start – feiert euch warm!“',
   },
-  // 17. christiane
+  // 17. christiane — CRITICAL USER RULE: House/map label is 'Ladenburger Str. 80', person Christiane stays 'Christiane'!
   {
     id: 'christiane',
-    name: 'Bei Christiane in Heidelberg (Altstadt & Schlossblick)',
-    shortName: 'Heidelberg',
-    shortLabel: 'Heidelberg',
+    name: 'Bei Christiane · Ladenburger Str. 80 (Heidelberg)',
+    shortName: 'Ladenburger Str. 80',
+    shortLabel: 'Ladenburger Str. 80',
+    addressLabel: 'Ladenburger Str. 80',
     emoji: '🎹',
     category: 'family',
-    district: 'Heidelberg (Neckar & Schloss)',
+    district: 'Heidelberg · Ladenburger Str. 80',
     archRegion: 'heidelberg',
-    cx: 5.15,
-    cy: 2.35,
-    footprintW: 1.45,
-    footprintD: 1.05,
+    cx: 5.42,
+    cy: 1.22,
+    footprintW: 1.40,
+    footprintD: 0.86,
+    colliderW: 1.26,
+    colliderD: 0.66,
+    explicitYaw: 0,
+    doorOffset: 0.44,
     roofColor: '#9333ea',
     accentColor: '#f3e8ff',
     npcName: 'Christiane',
@@ -1860,7 +2271,7 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'training',
     district: 'Barranco-Tal (Algarve / Portugal)',
     archRegion: 'tropics',
-    cx: 34.35,
+    cx: 34.48,
     cy: 18.95,
     footprintW: 1.32,
     footprintD: 0.96,
@@ -1909,7 +2320,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Erdinger Moos',
     archRegion: 'munich',
     cx: 13.55,
-    cy: 14.08,
+    cy: 14.12,
     footprintW: 1.72,
     footprintD: 1.12,
     explicitYaw: Math.PI,
@@ -1979,8 +2390,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'safehouse',
     district: 'Ostbahnhof-Hinterhof',
     archRegion: 'munich',
-    cx: 29.25,
-    cy: 9.65,
+    cx: 29.38,
+    cy: 9.52,
     footprintW: 1.24,
     footprintD: 0.82,
     explicitYaw: 0,
@@ -2028,7 +2439,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Praia do Barranco (Portugal)',
     archRegion: 'tropics',
     cx: 7.8,
-    cy: 18.08,
+    cy: 17.96,
     footprintW: 1.34,
     footprintD: 0.68,
     explicitYaw: 0,
@@ -2052,7 +2463,7 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'playground',
     district: 'Sendling-Westpark',
     archRegion: 'munich',
-    cx: 2.25,
+    cx: 1.50,
     cy: 6.05,
     footprintW: 1.28,
     footprintD: 0.92,
@@ -2148,8 +2559,8 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'market',
     district: 'Isarauen',
     archRegion: 'munich',
-    cx: 26.25,
-    cy: 6.75,
+    cx: 26.15,
+    cy: 7.65,
     footprintW: 1.36,
     footprintD: 0.92,
     explicitYaw: Math.PI / 2,
@@ -2172,11 +2583,11 @@ const SPECIAL_BUILDING_SPECS = [
     category: 'social',
     district: 'Schwabing',
     archRegion: 'munich',
-    cx: 16.85,
-    cy: 5.28,
-    footprintW: 1.18,
-    footprintD: 0.72,
-    explicitYaw: Math.PI,
+    cx: 17.12,
+    cy: 5.69,
+    footprintW: 1.12,
+    footprintD: 0.68,
+    explicitYaw: -Math.PI * 0.5,
     roofColor: '#be185d',
     accentColor: '#fde68a',
     npcName: 'Soso & Carina',
@@ -2221,10 +2632,12 @@ const SPECIAL_BUILDING_SPECS = [
     isEndboss: true,
     district: 'Nordwest-Gipfel (Polarlicht)',
     archRegion: 'alps',
-    cx: 2.35,
-    cy: 1.75,
+    cx: 2.15,
+    cy: 1.25,
     footprintW: 1.38,
-    footprintD: 1,
+    footprintD: 1.0,
+    explicitYaw: 1.15,
+    doorOffset: 0.62,
     roofColor: '#1e3a8a',
     wallColor: '#92400e',
     accentColor: '#fbbf24',
@@ -2350,7 +2763,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Schlachthofviertel',
     archRegion: 'munich',
     cx: 10.85,
-    cy: 14.05,
+    cy: 14.1,
     footprintW: 1.46,
     footprintD: 1.04,
     explicitYaw: Math.PI,
@@ -2464,12 +2877,14 @@ const LANDMARK_SPECS = [
     isPassThroughArch: true,
     cx: 15.45,
     cy: 5.55,
-    footprintW: 1.15,
-    footprintD: 0.65,
-    colliderW: 0.95,
-    colliderD: 0.5,
+    footprintW: 1.52,
+    footprintD: 0.62,
+    colliderW: 1.36,
+    colliderD: 0.50,
+    // Verified from public/assets/models/landmarks/siegestor.glb (size: [12.6, 14.1, 4.03]):
+    // At yaw = 0, the triple arch spans East-West (X) across ludwig_blvd with traffic passing N-S (Z) through the central arch.
     explicitYaw: 0,
-    height3D: 16,
+    height3D: 17.5,
     modelKey: 'landmark_siegestor',
   },
   {
@@ -2478,14 +2893,15 @@ const LANDMARK_SPECS = [
     shortName: 'Allianz Arena',
     region: 'munich',
     isLandmark: true,
-    cx: 25.8,
-    cy: 11.55,
-    footprintW: 1.78,
-    footprintD: 1.18,
-    colliderW: 1.58,
-    colliderD: 1.04,
-    explicitYaw: Math.PI / 2,
-    height3D: 14,
+    cx: 25.72,
+    cy: 11.75,
+    footprintW: 2.75,
+    footprintD: 1.98,
+    colliderW: 2.48,
+    colliderD: 1.78,
+    explicitYaw: Math.PI * 0.5,
+    doorOffset: 1.02,
+    height3D: 22,
     modelKey: 'landmark_allianz_arena',
   },
   {
@@ -2510,8 +2926,8 @@ const LANDMARK_SPECS = [
     shortName: 'Deutsches Museum',
     region: 'munich',
     isLandmark: true,
-    cx: 22.2,
-    cy: 10.22,
+    cx: 22.58,
+    cy: 10.36,
     footprintW: 1.24,
     footprintD: 0.8,
     colliderW: 1.12,
@@ -2526,8 +2942,8 @@ const LANDMARK_SPECS = [
     shortName: 'SWM Kraftwerk',
     region: 'munich',
     isLandmark: true,
-    cx: 17.65,
-    cy: 14.02,
+    cx: 17.5,
+    cy: 14.12,
     footprintW: 1.38,
     footprintD: 0.9,
     colliderW: 1.22,
@@ -2542,14 +2958,15 @@ const LANDMARK_SPECS = [
     shortName: 'Schloss Heidelberg',
     region: 'heidelberg',
     isLandmark: true,
-    cx: 1.25,
-    cy: 3.15,
-    footprintW: 1.5,
-    footprintD: 1.1,
-    colliderW: 1.32,
-    colliderD: 0.96,
-    explicitYaw: 0.4,
-    height3D: 22,
+    cx: 1.62,
+    cy: 3.35,
+    footprintW: 2.30,
+    footprintD: 1.58,
+    colliderW: 2.08,
+    colliderD: 1.42,
+    explicitYaw: Math.PI * 0.5,
+    doorOffset: 0.94,
+    height3D: 30,
     modelKey: 'landmark_heidelberger_schloss',
   },
   {
@@ -2625,6 +3042,7 @@ function canPlaceBox(cx, cy, w, d, yaw, existingObbs, opts = {}) {
     railMargin = 0.38,
     doorPad = 0.68,
     allowBeach = false,
+    region = null,
   } = opts;
 
   if (cx < 0.7 || cx > WORLD_UNITS_W - 0.7 || cy < 0.7 || cy > WORLD_UNITS_H - 0.7) return false;
@@ -2633,10 +3051,28 @@ function canPlaceBox(cx, cy, w, d, yaw, existingObbs, opts = {}) {
   // Leave SW corner (x = 0.5..2.8, y = 12.6..14.9) as natural pine grove (pinienhain_sw)
   if (cx <= 2.95 && cy >= 12.45 && cy <= 15.05) return false;
 
+  // Keep Heidelberg Schlosshügel plateau, castle axis & ramp corridor 100% open
+  if (cx <= 4.35 && cy >= 1.85 && cy <= 4.85) return false;
+
+  // Keep squeezed gap between sonebite (16.45, 2.55) and hotel (18.85, 2.95) free of filler houses
+  if (cx >= 16.6 && cx <= 18.75 && cy >= 2.15 && cy <= 4.15) return false;
+
+  // Keep Ludwigsbrücke West mainland approach & rail crossing free of filler houses
+  if (cx >= 18.9 && cx <= 20.65 && cy >= 9.2 && cy <= 10.95) return false;
+
+  // Keep Allianz Arena monumental stadium & Allianz-Stadionpark open
+  if (cx >= 24.5 && cx <= 27.05 && cy >= 10.0 && cy <= 13.85) return false;
+
+  // Keep TUM meadow flanks open (zero stray isolated house beside TUM)
+  if (cx >= 11.4 && cx <= 14.9 && cy >= 1.7 && cy <= 3.35) return false;
+
+  // Keep Spielplatz West Wendehammer turnaround clear
+  if (dist2D(cx, cy, 2.75, 6.05) < 0.85) return false;
+
   const halfDiag = Math.hypot(w, d) * 0.5;
   const obb = createObb(cx, cy, w, d, yaw);
 
-  // Check center + corners + edge midpoints against water, beach, roads+sidewalks & rail
+  // Check center + corners + edge midpoints against water, beach, plazas, parkPaths, roads+sidewalks & rail
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   const samplePts = [
@@ -2653,6 +3089,14 @@ function canPlaceBox(cx, cy, w, d, yaw, existingObbs, opts = {}) {
   for (let i = 0; i < samplePts.length; i++) {
     const [px, py] = samplePts[i];
     if (isPointInAnyWater(px, py, 0.06)) return false;
+    for (let pIdx = 0; pIdx < PLAZAS.length; pIdx++) {
+      if (pointInPolygon(px, py, PLAZAS[pIdx])) return false;
+    }
+    for (let ppIdx = 0; ppIdx < PARK_PATHS.length; ppIdx++) {
+      const pp = PARK_PATHS[ppIdx];
+      const ppp = projectPointToPolyline(px, py, pp.points);
+      if (ppp.dist < (pp.width || 0.16) * 0.5 + 0.12) return false;
+    }
     if (!allowBeach && pointInPolygon(px, py, WATER_POLYGONS.crescentBeach)) return false;
     if (!allowBeach && pointInPolygon(px, py, WATER_POLYGONS.westSandSpit)) return false;
     for (let rIdx = 0; rIdx < ROAD_SPLINES.length; rIdx++) {
@@ -2664,16 +3108,25 @@ function canPlaceBox(cx, cy, w, d, yaw, existingObbs, opts = {}) {
     if (railProj.dist < railMargin) return false;
   }
 
-  // Require houses to sit strictly along roads (clearDist <= 0.65)
+  // Require houses to sit strictly along roads (and close [0.10, 0.34] front clearance in Bayerischer Wald!)
   const rNear = distToAnyRoad(cx, cy);
-  if (!rNear || rNear.road.isBridge || rNear.clearDist > 0.65 + d * 0.5) return false;
+  if (!rNear || rNear.road.isBridge) return false;
+  const frontClear = rNear.clearDist - d * 0.5;
+  if (region === 'deggendorf_wald' || rNear.road.id === 'bav_forest') {
+    if (frontClear < 0.10 || frontClear > 0.34) return false;
+  } else if (rNear.clearDist > 0.65 + d * 0.5) {
+    return false;
+  }
 
   // Keep special doors & subway portals open
   if (isNearDoorOrPortal(cx, cy, halfDiag * 0.55 + doorPad * 0.4)) return false;
 
-  // Zero overlap against all existing OBBs
+  // Zero overlap against all existing OBBs (>= 0.24 clearance against SPECIAL_BUILDINGS & LANDMARKS!)
   for (let i = 0; i < existingObbs.length; i++) {
-    if (obbOverlap(obb, existingObbs[i], padObb)) return false;
+    const other = existingObbs[i];
+    const isMajor = other.kind === 'building' || other.kind === 'landmark';
+    const reqPad = isMajor ? Math.max(padObb, 0.24) : padObb;
+    if (obbOverlap(obb, other, reqPad)) return false;
   }
   return true;
 }
@@ -2703,93 +3156,78 @@ const RESIDENTIAL_PROFILES = [
 ];
 
 const RESIDENTIAL_CANDIDATES = [
-  // Munich Central / Schwabing / Sendling / Ost
-  { cx: 14.3, cy: 2.95, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 10.75, cy: 5.05, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 12.15, cy: 5.15, region: 'munich', w: 0.88, d: 0.66 },
-  { cx: 8.2, cy: 4.95, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 6.45, cy: 6.65, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 5.6, cy: 7.45, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 5.6, cy: 9.65, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 5.6, cy: 10.9, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 6.85, cy: 13.92, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 16.45, cy: 13.92, region: 'munich', w: 0.86, d: 0.64 },
-  { cx: 28.55, cy: 5.95, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 28.65, cy: 8.5, region: 'munich', w: 0.86, d: 0.62 },
+  // Munich Central / Schwabing / Sendling / Ost (stray isolated TUM meadow house removed; Autohaus-north explicitly faces sendling_north!)
+  { cx: 10.85, cy: 5.2, region: 'munich', w: 0.88, d: 0.62, explicitYaw: Math.PI },
+  { cx: 12.15, cy: 5.18, region: 'munich', w: 0.88, d: 0.66, explicitYaw: Math.PI },
+  { cx: 7.45, cy: 9.5, region: 'munich', w: 0.86, d: 0.6 },
+  { cx: 7.35, cy: 7.55, region: 'munich', w: 0.86, d: 0.6 },
+  { cx: 5.45, cy: 7.55, region: 'munich', w: 0.88, d: 0.64 },
+  { cx: 5.55, cy: 9.65, region: 'munich', w: 0.88, d: 0.64 },
+  { cx: 5.55, cy: 10.9, region: 'munich', w: 0.88, d: 0.64 },
+  { cx: 6.85, cy: 14.08, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 28.76, cy: 5.75, region: 'munich', w: 0.86, d: 0.62 },
+  { cx: 26.45, cy: 8.45, region: 'munich', w: 0.86, d: 0.6 },
   // Giesinger Wohnring (SE)
-  { cx: 30.8, cy: 11.78, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 32.15, cy: 11.88, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 30.8, cy: 11.82, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 32.15, cy: 11.92, region: 'munich', w: 0.9, d: 0.66 },
   { cx: 33.4, cy: 12.5, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 32.1, cy: 13.32, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 30.65, cy: 13.35, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 28.55, cy: 13.28, region: 'munich', w: 0.88, d: 0.64 },
-  // Heidelberg
-  { cx: 2.95, cy: 4.15, region: 'heidelberg', w: 0.88, d: 0.66 },
-  { cx: 5.55, cy: 4.1, region: 'heidelberg', w: 0.88, d: 0.66 },
-  // Bayerischer Wald
-  { cx: 30.45, cy: 2.95, region: 'deggendorf_wald', w: 0.92, d: 0.68 },
-  { cx: 33.85, cy: 2.85, region: 'deggendorf_wald', w: 0.92, d: 0.68 },
-  { cx: 33.1, cy: 5.75, region: 'deggendorf_wald', w: 0.9, d: 0.66 },
-  { cx: 32.65, cy: 9.25, region: 'deggendorf_wald', w: 0.9, d: 0.66 },
-  { cx: 34.9, cy: 9.05, region: 'deggendorf_wald', w: 0.9, d: 0.66 },
-  { cx: 35.45, cy: 5.75, region: 'deggendorf_wald', w: 0.9, d: 0.66 },
-  // Algarve north coastal bungalows (strictly dry between y≈17.60 shore and algarve_prom y=18.45!)
-  { cx: 9.45, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 11.2, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 12.95, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 14.7, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 16.45, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 18.2, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 19.95, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 21.7, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 23.45, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 25.2, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 28.9, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
-  { cx: 30.65, cy: 18.08, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 32.1, cy: 13.28, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 30.65, cy: 13.3, region: 'munich', w: 0.9, d: 0.66 },
+  // Heidelberg (tidy Altstadt half-timbered home Dr. Buch cleanly aligned with flush stone walkway into sidewalk!)
+  { cx: 3.98, cy: 1.22, region: 'heidelberg', w: 0.82, d: 0.56 },
+  // Bayerischer Wald (every chalet sits close [0.10, 0.34] and parallel along bav_forest!)
+  { cx: 30.84, cy: 4.82, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  { cx: 33.98, cy: 3.40, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  { cx: 35.25, cy: 5.21, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  { cx: 33.62, cy: 6.01, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  { cx: 33.62, cy: 8.60, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  { cx: 30.03, cy: 7.66, region: 'deggendorf_wald', w: 0.86, d: 0.58 },
+  // Algarve north coastal bungalows (strictly dry between y≈17.38 shore and algarve_prom north sidewalk y=18.33!)
+  { cx: 9.45, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 11.2, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 12.95, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 14.7, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 16.45, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 18.2, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 19.95, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 21.7, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 23.45, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 25.2, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 28.9, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
+  { cx: 30.65, cy: 17.96, region: 'algarve', w: 0.88, d: 0.56, explicitYaw: 0 },
 ];
 
 const ROW_HOUSE_CANDIDATES = [
-  // Munich urban frontage blocks (zero SW corner meadow houses!)
-  { cx: 14.0, cy: 3.1, region: 'munich', modelKey: 'house_row_altbau_1', w: 0.86, d: 0.6 },
-  { cx: 10.75, cy: 7.55, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.86, d: 0.6 },
+  // Munich urban frontage blocks (zero TUM meadow houses, zero SW corner meadow houses, zero squeezed hotel/sonebite or stadium houses!)
   { cx: 6.45, cy: 9.65, region: 'munich', modelKey: 'house_munich_2', w: 0.86, d: 0.6 },
   { cx: 6.45, cy: 10.95, region: 'munich', modelKey: 'house_munich_3', w: 0.86, d: 0.6 },
-  { cx: 5.55, cy: 6.25, region: 'munich', modelKey: 'house_row_altbau_1', w: 0.86, d: 0.6 },
-  { cx: 5.55, cy: 12.6, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.86, d: 0.6 },
-  { cx: 6.25, cy: 13.85, region: 'munich', modelKey: 'house_munich_1', w: 0.86, d: 0.6 },
-  { cx: 17.5, cy: 3.15, region: 'munich', modelKey: 'house_row_altbau_1', w: 0.86, d: 0.6 },
-  { cx: 28.65, cy: 9.65, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.84, d: 0.58 },
+  { cx: 5.55, cy: 12.75, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.86, d: 0.6 },
+  { cx: 5.82, cy: 14.08, region: 'munich', modelKey: 'house_munich_1', w: 0.86, d: 0.6 },
   // Giesinger Wohnring outer & inner frontage
-  { cx: 30.85, cy: 9.85, region: 'munich', modelKey: 'house_munich_1', w: 0.88, d: 0.62 },
-  { cx: 32.35, cy: 10.0, region: 'munich', modelKey: 'house_munich_2', w: 0.88, d: 0.62 },
-  { cx: 33.95, cy: 10.45, region: 'munich', modelKey: 'house_munich_3', w: 0.88, d: 0.62 },
-  { cx: 35.42, cy: 11.7, region: 'munich', modelKey: 'house_row_altbau_1', w: 0.88, d: 0.62 },
-  { cx: 35.48, cy: 13.05, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.88, d: 0.62 },
-  { cx: 34.85, cy: 14.3, region: 'munich', modelKey: 'house_munich_1', w: 0.88, d: 0.62 },
-  { cx: 33.3, cy: 14.9, region: 'munich', modelKey: 'house_munich_2', w: 0.88, d: 0.62 },
-  { cx: 31.6, cy: 14.95, region: 'munich', modelKey: 'house_munich_3', w: 0.88, d: 0.62 },
-  { cx: 29.85, cy: 14.95, region: 'munich', modelKey: 'house_wald_chalet', w: 0.88, d: 0.62 },
-  // Heidelberg Altstadt row
-  { cx: 2.85, cy: 3.15, region: 'heidelberg', modelKey: 'house_heidelberg', w: 0.86, d: 0.62 },
-  { cx: 4.85, cy: 4.15, region: 'heidelberg', modelKey: 'house_heidelberg', w: 0.86, d: 0.62 },
-  { cx: 6.45, cy: 4.05, region: 'heidelberg', modelKey: 'house_heidelberg', w: 0.86, d: 0.62 },
-  // Bayerischer Wald chalets
-  { cx: 31.3, cy: 2.95, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.9, d: 0.64 },
-  { cx: 33.15, cy: 2.9, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.9, d: 0.64 },
-  { cx: 35.4, cy: 4.65, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.9, d: 0.64 },
-  { cx: 35.25, cy: 8.15, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.9, d: 0.64 },
-  { cx: 34.45, cy: 9.25, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.9, d: 0.64 },
+  { cx: 32.55, cy: 9.95, region: 'munich', modelKey: 'house_munich_2', w: 0.88, d: 0.62 },
+  { cx: 33.95, cy: 10.4, region: 'munich', modelKey: 'house_munich_3', w: 0.88, d: 0.62 },
+  { cx: 35.48, cy: 11.7, region: 'munich', modelKey: 'house_row_altbau_1', w: 0.88, d: 0.62 },
+  { cx: 35.52, cy: 13.05, region: 'munich', modelKey: 'house_row_altbau_2', w: 0.88, d: 0.62 },
+  { cx: 34.85, cy: 14.35, region: 'munich', modelKey: 'house_munich_1', w: 0.88, d: 0.62 },
+  { cx: 33.3, cy: 14.98, region: 'munich', modelKey: 'house_munich_2', w: 0.88, d: 0.62 },
+  { cx: 31.6, cy: 15.02, region: 'munich', modelKey: 'house_munich_3', w: 0.88, d: 0.62 },
+  { cx: 29.85, cy: 15.02, region: 'munich', modelKey: 'house_wald_chalet', w: 0.88, d: 0.62 },
+  // Bayerischer Wald chalets (strictly close & parallel along bav_forest!)
+  { cx: 32.48, cy: 4.68, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.86, d: 0.58 },
+  { cx: 33.52, cy: 6.32, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.86, d: 0.58 },
+  { cx: 33.78, cy: 8.50, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.86, d: 0.58 },
+  { cx: 29.95, cy: 9.18, region: 'deggendorf_wald', modelKey: 'house_wald_chalet', w: 0.86, d: 0.58 },
   // Algarve north villas
-  { cx: 10.32, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 12.08, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 13.82, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 15.58, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 17.32, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 19.08, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 20.82, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 22.58, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 24.32, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
-  { cx: 29.78, cy: 18.08, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 10.32, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 12.08, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 13.82, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 15.58, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 17.32, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 19.08, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 20.82, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 22.58, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 24.32, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
+  { cx: 29.78, cy: 17.96, region: 'algarve', modelKey: 'house_algarve_villa', w: 0.86, d: 0.56, explicitYaw: 0 },
 ];
 
 const occupiedObbs = [
@@ -2836,6 +3274,7 @@ for (const c of RESIDENTIAL_CANDIDATES) {
       waterMargin: c.region === 'algarve' ? 0.08 : 0.12,
       railMargin: 0.38,
       allowBeach: false,
+      region: c.region,
     })
   ) {
     continue;
@@ -2896,16 +3335,21 @@ for (const c of ROW_HOUSE_CANDIDATES) {
         : 0;
   if (
     !canPlaceBox(c.cx, c.cy, c.w, c.d, yaw, occupiedObbs, {
-      padObb: 0.1,
+      padObb: 0.12,
       roadMargin: c.region === 'algarve' ? 0.04 : 0.08,
       waterMargin: c.region === 'algarve' ? 0.08 : 0.12,
       railMargin: 0.38,
       allowBeach: false,
+      region: c.region,
     })
   ) {
     continue;
   }
   rowIdx++;
+  const fx = Math.sin(yaw);
+  const fy = Math.cos(yaw);
+  const doorX = Number((c.cx + fx * (c.d * 0.5 + 0.2)).toFixed(3));
+  const doorY = Number((c.cy + fy * (c.d * 0.5 + 0.2)).toFixed(3));
   const id = `row_${c.region}_${rowIdx}`;
   const obb = createObb(c.cx, c.cy, c.w, c.d, yaw, { id, kind: 'rowHouse' });
   occupiedObbs.push(obb);
@@ -2916,6 +3360,10 @@ for (const c of ROW_HOUSE_CANDIDATES) {
     wx: Number(c.cx.toFixed(3)),
     wy: Number(c.cy.toFixed(3)),
     yaw: Number(yaw.toFixed(4)),
+    doorX,
+    doorY,
+    tileX: Math.floor(doorX),
+    tileY: Math.floor(doorY),
     footprintW: c.w,
     footprintD: c.d,
     colliderW: c.w * 0.92,
@@ -2938,10 +3386,20 @@ function inferRegion(wx, wy) {
   return 'munich';
 }
 for (const road of ROAD_SPLINES) {
-  if (road.isBridge || road.isRoundabout || road.style === 'sand_road' || road.id.startsWith('spur_')) continue;
+  if (
+    road.isBridge ||
+    road.isRoundabout ||
+    road.isTrafficRing ||
+    road.style === 'sand_road' ||
+    road.style === 'cobble_street' ||
+    road.id === 'ladenburger_str' ||
+    road.id.startsWith('spur_')
+  ) {
+    continue;
+  }
   const pts = road._table.points;
   const norms = road._table.normals;
-  for (let idx = 2; idx < pts.length - 2; idx += 3) {
+  for (let idx = 2; idx < pts.length - 2; idx += 2) {
     if (RESIDENTIAL_HOUSES.length >= 32 && ROW_HOUSES.length >= 30) break;
     const p = pts[idx];
     const n = norms[idx];
@@ -2951,20 +3409,22 @@ for (const road of ROAD_SPLINES) {
       if (!wantRes && !wantRow) break;
       const w = wantRes ? 0.84 : 0.82;
       const d = 0.58;
-      const off = road.halfWidth + road.sidewalkWidth + d * 0.5 + 0.14;
+      const off = road.halfWidth + road.sidewalkWidth + d * 0.5 + 0.16;
       const cx = p.x + n.x * sign * off;
       const cy = p.y + n.y * sign * off;
       const reg = inferRegion(cx, cy);
+      if (reg === 'heidelberg') continue; // Keep Heidelberg Altstadt uncluttered!
       if (reg === 'algarve' && cy > 18.45) continue; // Keep crescent beach & capes open!
       const yaw = yawFacingPoint(cx, cy, p.x, p.y);
       if (RESIDENTIAL_HOUSES.some((rh) => dist2D(cx, cy, rh.doorX, rh.doorY) < 0.72)) continue;
       if (
         !canPlaceBox(cx, cy, w, d, yaw, occupiedObbs, {
-          padObb: 0.12,
+          padObb: 0.14,
           roadMargin: reg === 'algarve' ? 0.04 : 0.08,
           waterMargin: reg === 'algarve' ? 0.08 : 0.12,
           railMargin: 0.38,
           allowBeach: false,
+          region: reg,
         })
       ) {
         continue;
@@ -3012,6 +3472,10 @@ for (const road of ROAD_SPLINES) {
       } else if (wantRow) {
         rowIdx++;
         const models = rowModelByRegion[reg] || rowModelByRegion.munich;
+        const fx = Math.sin(yaw);
+        const fy = Math.cos(yaw);
+        const doorX = Number((cx + fx * (d * 0.5 + 0.2)).toFixed(3));
+        const doorY = Number((cy + fy * (d * 0.5 + 0.2)).toFixed(3));
         const id = `row_${reg}_${rowIdx}`;
         const obb = createObb(cx, cy, w, d, yaw, { id, kind: 'rowHouse' });
         occupiedObbs.push(obb);
@@ -3022,6 +3486,10 @@ for (const road of ROAD_SPLINES) {
           wx: Number(cx.toFixed(3)),
           wy: Number(cy.toFixed(3)),
           yaw: Number(yaw.toFixed(4)),
+          doorX,
+          doorY,
+          tileX: Math.floor(doorX),
+          tileY: Math.floor(doorY),
           footprintW: w,
           footprintD: d,
           colliderW: w * 0.92,
@@ -3033,49 +3501,169 @@ for (const road of ROAD_SPLINES) {
   }
 }
 
+function getRegionForPoint(wx, wy) {
+  if (pointInPolygon(wx, wy, WATER_POLYGONS.algarveLand) || wy >= 17.35) return 'algarve';
+  if (wx <= 6.8 && wy <= 4.9) return 'heidelberg';
+  if (wx >= 27.6 && wy <= 10.9) return 'deggendorf_wald';
+  return 'munich';
+}
+
+// Prime heightField early so 3D doorElev / curbElev queries are exact during entrance construction
+setHeightFieldBlueprint({
+  tileSize3D: TILE_SIZE_3D,
+  waterPolygons: WATER_POLYGONS,
+  roadSplines: ROAD_SPLINES,
+  railSpline: RAIL_SPLINE,
+  plazas: PLAZAS,
+  microPlateaus: MICRO_PLATEAUS,
+});
+
 // ---------------------------------------------------------------------------
-// Building Aprons (90° connector from front door to nearest sidewalk edge)
+// Phase 4.2: Modeled 3D Building Entrances & Seamless Sidewalk Aprons (span <= 1.80, 0 disconnected doors!)
 // ---------------------------------------------------------------------------
 function buildBuildingAprons() {
-  const skipLandmarks = new Set(['frauenkirche', 'olympiaturm', 'bmw_tower']);
+  const skipLandmarks = new Set([
+    'frauenkirche',
+    'olympiaturm',
+    'bmw_tower',
+    'heidelberger_schloss',
+    'allianz_arena',
+  ]);
   const aprons = [];
   const addApron = (b, kind, width) => {
+    const bid = b.id || b.houseId;
+    const bCenterX = Number.isFinite(b.wx) ? b.wx : b.cx;
+    const bCenterY = Number.isFinite(b.wy) ? b.wy : b.cy;
+    const bDx = bCenterX - b.doorX;
+    const bDy = bCenterY - b.doorY;
+    const bLen = Math.hypot(bDx, bDy) || 1;
+    const inX = bDx / bLen;
+    const inY = bDy / bLen;
+    const outX = -inX;
+    const outY = -inY;
+
+    // Anchor back 0.26 world units inside (doorX, doorY) toward (b.wx, b.wy), tucked underneath the building wall
+    const backX = b.doorX + inX * 0.26;
+    const backY = b.doorY + inY * 0.26;
+
+    // Skip any building whose door or threshold already sits inside a stone plaza (e.g. oktoberfest, heidelberger_schloss, allianz_arena)
+    if (
+      PLAZAS.some(
+        (plz) =>
+          pointInPolygon(b.doorX, b.doorY, plz) ||
+          pointInPolygon(backX, backY, plz) ||
+          distanceToPolygonEdge(b.doorX, b.doorY, plz) <= 0.06
+      )
+    ) {
+      return;
+    }
+
     const nearest = findNearestRoadProj(b.doorX, b.doorY);
     if (!nearest) return;
     const swDist = nearest.road.halfWidth + nearest.road.sidewalkWidth;
+    const targetFrontDist = Math.max(nearest.road.halfWidth * 0.55, swDist - 0.10);
     const dx = b.doorX - nearest.x;
     const dy = b.doorY - nearest.y;
     const len = Math.hypot(dx, dy);
-    const rx = len > 1e-6 ? dx / len : 0;
-    const ry = len > 1e-6 ? dy / len : 1;
-    const edgeDist = Math.min(len, swDist);
-    const roadX = Number((nearest.x + rx * edgeDist).toFixed(3));
-    const roadY = Number((nearest.y + ry * edgeDist).toFixed(3));
-    // Unit vector pointing FROM (doorX, doorY) TOWARD the road/sidewalk edge
-    const ux = -rx;
-    const uy = -ry;
-    const backX = b.doorX - ux * 0.22;
-    const backY = b.doorY - uy * 0.22;
-    const frontX = roadX + ux * 0.08;
-    const frontY = roadY + uy * 0.08;
-    const span = Math.hypot(frontX - backX, frontY - backY);
+
+    let rawRoadX;
+    let rawRoadY;
+    let rawFrontX;
+    let rawFrontY;
+    if (len >= targetFrontDist + 0.04) {
+      const rx = dx / len;
+      const ry = dy / len;
+      const curbDist = Math.min(len, swDist);
+      rawRoadX = nearest.x + rx * curbDist;
+      rawRoadY = nearest.y + ry * curbDist;
+      rawFrontX = nearest.x + rx * targetFrontDist;
+      rawFrontY = nearest.y + ry * targetFrontDist;
+    } else {
+      rawFrontX = b.doorX + outX * 0.12;
+      rawFrontY = b.doorY + outY * 0.12;
+      rawRoadX = rawFrontX;
+      rawRoadY = rawFrontY;
+    }
+
+    const vx = rawFrontX - backX;
+    const vy = rawFrontY - backY;
+    const rawSpan = Math.hypot(vx, vy);
+    const ux = rawSpan > 1e-6 ? vx / rawSpan : outX;
+    const uy = rawSpan > 1e-6 ? vy / rawSpan : outY;
+
+    // Cap span <= 1.80 so every single building & house has an unbroken walkway into its sidewalk
+    const span = clamp(rawSpan, 0.28, 1.80);
+    const frontX = Number((backX + ux * span).toFixed(3));
+    const frontY = Number((backY + uy * span).toFixed(3));
+    const roadX = Number(rawRoadX.toFixed(3));
+    const roadY = Number(rawRoadY.toFixed(3));
     const cx = Number(((backX + frontX) * 0.5).toFixed(3));
     const cy = Number(((backY + frontY) * 0.5).toFixed(3));
-    const yaw = Number(yawFacingPoint(b.doorX, b.doorY, roadX, roadY).toFixed(4));
+    const yaw = Number(yawFacingPoint(backX, backY, frontX, frontY).toFixed(4));
+
+    const reg = b.region || b.archRegion || getRegionForPoint(cx, cy);
+    let style = 'urban_stoop';
+    if (reg === 'heidelberg' || nearest.road.style === 'cobble_street') {
+      style = 'cobble_court';
+    } else if (
+      bid === 'autohaus' ||
+      bid === 'mediamarkt' ||
+      bid === 'braukueche' ||
+      b.category === 'airport' ||
+      (kind === 'residential' && b.tier === 3)
+    ) {
+      style = 'driveway';
+    } else if (
+      kind === 'residential' ||
+      b.category === 'home' ||
+      b.category === 'family' ||
+      b.category === 'safehouse'
+    ) {
+      style = 'steps_garden';
+    }
+
+    const doorElev = Number(getTerrainBaseElevation(b.doorX, b.doorY).toFixed(3));
+    const curbBase = getTerrainBaseElevation(frontX, frontY);
+    const curbElev = Number(
+      (
+        curbBase +
+        (nearest.road.sidewalkWidth > 0 && nearest.road.style !== 'country' ? ELEVATION_SIDEWALK : 0)
+      ).toFixed(3)
+    );
+    const hasGatePillars = Boolean(
+      style === 'cobble_court' || (style === 'steps_garden' && (kind === 'special' || (b.tier || 1) >= 2))
+    );
+    const hasFrontHedge = Boolean(style === 'steps_garden' && span >= 0.46);
+
+    const surface = style === 'cobble_court' ? 'heidelberg_cobble' : style;
+
     aprons.push({
-      id: `apron_${b.id || b.houseId}`,
+      id: `apron_${bid}`,
+      buildingId: bid,
       kind,
+      region: reg,
+      style,
+      surface,
       cx,
       cy,
       x: cx,
       y: cy,
       w: Number(width.toFixed(3)),
-      d: Number(Math.max(0.28, span).toFixed(3)),
+      d: Number(span.toFixed(3)),
+      span: Number(span.toFixed(3)),
       yaw,
+      backX: Number(backX.toFixed(3)),
+      backY: Number(backY.toFixed(3)),
       doorX: b.doorX,
       doorY: b.doorY,
-      roadX,
-      roadY,
+      roadX: frontX,
+      roadY: frontY,
+      curbX: roadX,
+      curbY: roadY,
+      doorElev,
+      curbElev,
+      hasGatePillars,
+      hasFrontHedge,
     });
   };
   for (const b of SPECIAL_BUILDINGS) addApron(b, 'special', 0.44);
@@ -3084,23 +3672,201 @@ function buildBuildingAprons() {
     addApron(l, 'landmark', 0.54);
   }
   for (const h of RESIDENTIAL_HOUSES) addApron(h, 'residential', 0.28);
+  for (const h of ROW_HOUSES) addApron(h, 'rowHouse', 0.28);
   return aprons;
 }
 
 export const BUILDING_APRONS = buildBuildingAprons();
+export const BUILDING_ENTRANCES = BUILDING_APRONS;
 
 // ---------------------------------------------------------------------------
-// Trees, Palms, Street Furniture & Docks/Piers (Deterministic non-overlapping)
+// Phase 4.1: Strictly Validated Garden Property Fences & Trimmed Boxwood Hedges
+// Every segment is validated across 9 sample points (including all 5 quarter-points)
+// for continuous clearDist >= 0.18 AND quantized 0.25-cell spatialField non-sidewalk/non-road!
+// ---------------------------------------------------------------------------
+function isFenceSegmentValid(x1, y1, x2, y2, ownerId, existingFences) {
+  if (Math.hypot(x2 - x1, y2 - y1) < 0.22) return false;
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5;
+  for (let i = 0; i < existingFences.length; i++) {
+    if (dist2D(mx, my, existingFences[i].cx, existingFences[i].cy) < 0.24) return false;
+  }
+
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8;
+    const px = x1 + (x2 - x1) * t;
+    const py = y1 + (y2 - y1) * t;
+
+    if (px < 0.55 || px > WORLD_UNITS_W - 0.55 || py < 0.55 || py > WORLD_UNITS_H - 0.55) {
+      return false;
+    }
+
+    // 1) Continuous clearance >= 0.18 behind all widened Phase 1 sidewalks & roads
+    const rNear = distToAnyRoad(px, py);
+    if (!rNear || rNear.clearDist < 0.18) return false;
+
+    // 2) Exact 0.25x0.25 spatialField cell center check so spatialField.isOnRoad / isSidewalk is guaranteed false!
+    const cellX = (Math.floor(px / 0.25) + 0.5) * 0.25;
+    const cellY = (Math.floor(py / 0.25) + 0.5) * 0.25;
+    const rCell = distToAnyRoad(cellX, cellY);
+    if (!rCell || rCell.clearDist < 0.03) return false;
+
+    // 3) Clear of all stone plazas (both exact & 0.25 cell)
+    for (let pIdx = 0; pIdx < PLAZAS.length; pIdx++) {
+      const plz = PLAZAS[pIdx];
+      if (
+        pointInPolygon(px, py, plz) ||
+        pointInPolygon(cellX, cellY, plz) ||
+        distanceToPolygonEdge(px, py, plz) < 0.16
+      ) {
+        return false;
+      }
+    }
+
+    // 4) Clear of S-Bahn rail (>= 0.48), water (>= 0.20), beaches & park paths
+    if (projectPointToPolyline(px, py, RAIL_SPLINE._table.points).dist < 0.48) return false;
+    if (isPointInAnyWater(px, py, 0.20)) return false;
+    if (pointInPolygon(px, py, WATER_POLYGONS.crescentBeach)) return false;
+    if (pointInPolygon(px, py, WATER_POLYGONS.westSandSpit)) return false;
+    for (let ppIdx = 0; ppIdx < PARK_PATHS.length; ppIdx++) {
+      const pp = PARK_PATHS[ppIdx];
+      if (projectPointToPolyline(px, py, pp.points).dist < (pp.width || 0.16) * 0.5 + 0.16) {
+        return false;
+      }
+    }
+
+    // 5) Clear of all special building doors, subway portals & residential front doors (>= 0.56)
+    if (isNearDoorOrPortal(px, py, 0.58)) return false;
+    for (let hIdx = 0; hIdx < RESIDENTIAL_HOUSES.length; hIdx++) {
+      const rh = RESIDENTIAL_HOUSES[hIdx];
+      if (dist2D(px, py, rh.doorX, rh.doorY) < 0.56) return false;
+    }
+
+    // 6) Never cut through another building OBB
+    for (let oIdx = 0; oIdx < occupiedObbs.length; oIdx++) {
+      const obb = occupiedObbs[oIdx];
+      if (obb.id === ownerId) continue;
+      if (obbContainsPoint(obb, px, py, 0.06)) return false;
+    }
+  }
+  return true;
+}
+
+function buildPropertyFences() {
+  const fences = [];
+  const candidates = [...RESIDENTIAL_HOUSES, ...ROW_HOUSES];
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const h = candidates[idx];
+    const yaw = h.yaw || 0;
+    const ux = Math.cos(yaw);
+    const uy = -Math.sin(yaw);
+    const vx = Math.sin(yaw);
+    const vy = Math.cos(yaw);
+
+    const sideOut = h.footprintW * 0.5 + 0.10;
+    const backOut = h.footprintD * 0.5 + 0.24;
+    const frontV = h.footprintD * 0.06; // stops behind front facade, >= 0.65 clear of front door & sidewalk!
+
+    const toWorld = (u, v) => [h.wx + ux * u + vx * v, h.wy + uy * u + vy * v];
+    const pFL = toWorld(-sideOut, frontV);
+    const pBL = toWorld(-sideOut, -backOut);
+    const pBR = toWorld(sideOut, -backOut);
+    const pFR = toWorld(sideOut, frontV);
+
+    const preferHedge =
+      h.region === 'algarve' ||
+      (h.tier === 3 && idx % 2 === 0) ||
+      (String(h.modelKey || '').includes('altbau') && idx % 2 === 1);
+    const sideKind = preferHedge ? 'trimmed_hedge' : 'picket_fence';
+    const backKind =
+      h.region === 'algarve'
+        ? 'trimmed_hedge'
+        : idx % 3 === 1
+          ? 'trimmed_hedge'
+          : 'picket_fence';
+
+    const segSpecs = [
+      { a: pFL, b: pBL, kind: sideKind, side: 'left' },
+      { a: pBL, b: pBR, kind: backKind, side: 'back' },
+      { a: pBR, b: pFR, kind: sideKind, side: 'right' },
+    ];
+
+    const validSegs = [];
+    for (const seg of segSpecs) {
+      const [x1, y1] = seg.a;
+      const [x2, y2] = seg.b;
+      if (!isFenceSegmentValid(x1, y1, x2, y2, h.id, [...fences, ...validSegs])) continue;
+      validSegs.push({
+        houseId: h.id,
+        side: seg.side,
+        kind: seg.kind,
+        modelKey: seg.kind === 'picket_fence' ? 'sp_picket_fence' : 'sp_trimmed_hedge',
+        region: h.region,
+        x1: Number(x1.toFixed(3)),
+        y1: Number(y1.toFixed(3)),
+        x2: Number(x2.toFixed(3)),
+        y2: Number(y2.toFixed(3)),
+        start: [Number(x1.toFixed(3)), Number(y1.toFixed(3))],
+        end: [Number(x2.toFixed(3)), Number(y2.toFixed(3))],
+        cx: Number(((x1 + x2) * 0.5).toFixed(3)),
+        cy: Number(((y1 + y2) * 0.5).toFixed(3)),
+        length: Number(Math.hypot(x2 - x1, y2 - y1).toFixed(3)),
+        yaw: Number(Math.atan2(x2 - x1, y2 - y1).toFixed(4)),
+        height: seg.kind === 'picket_fence' ? 0.95 : 1.05,
+      });
+    }
+    // Require at least 2 connected sides (left+back, right+back, or full U); never emit lone orphan segments!
+    const hasBack = validSegs.some((s) => s.side === 'back');
+    if (validSegs.length < 2 || !hasBack) continue;
+    for (const s of validSegs) {
+      fences.push({ id: `fence_${fences.length + 1}`, ...s });
+    }
+  }
+  return fences;
+}
+
+export const PROPERTY_FENCES = buildPropertyFences();
+
+// ---------------------------------------------------------------------------
+// Trees, Palms, Street Furniture, SimplePoly Park Furniture & Docks/Piers
 // ---------------------------------------------------------------------------
 const rng = makeSeededRng(36002026);
 const TREES = [];
 const STREET_FURNITURE = [];
+export const PARK_FURNITURE = [];
+
+function isNearPropertyFence(x, y, pad = 0.16) {
+  for (let i = 0; i < PROPERTY_FENCES.length; i++) {
+    const f = PROPERTY_FENCES[i];
+    const dx = f.x2 - f.x1;
+    const dy = f.y2 - f.y1;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-9 ? clamp(((x - f.x1) * dx + (y - f.y1) * dy) / lenSq, 0, 1) : 0;
+    if (dist2D(x, y, f.x1 + dx * t, f.y1 + dy * t) < pad) return true;
+  }
+  return false;
+}
 
 function canPlaceCircle(x, y, r, extraPad = 0.08, { allowBeach = false } = {}) {
   if (x < 0.45 || x > WORLD_UNITS_W - 0.45 || y < 0.45 || y > WORLD_UNITS_H - 0.45) return false;
   if (isPointInAnyWater(x, y, r + 0.14)) return false;
+  for (let pIdx = 0; pIdx < PLAZAS.length; pIdx++) {
+    if (pointInPolygon(x, y, PLAZAS[pIdx])) return false;
+  }
+  for (let bIdx = 0; bIdx < PARK_OVERLOOK_BAYS.length; bIdx++) {
+    if (obbContainsPoint(PARK_OVERLOOK_BAYS[bIdx].obb, x, y, r + 0.12)) return false;
+  }
+  // Keep Schloss Heidelberg eastern forecourt & ramp sightline completely unobstructed
+  if (x >= 2.25 && x <= 4.38 && y >= 2.70 && y <= 4.00) return false;
   if (!allowBeach && pointInPolygon(x, y, WATER_POLYGONS.crescentBeach)) return false;
   if (!allowBeach && pointInPolygon(x, y, WATER_POLYGONS.westSandSpit)) return false;
+
+  for (let ppIdx = 0; ppIdx < PARK_PATHS.length; ppIdx++) {
+    const pp = PARK_PATHS[ppIdx];
+    if (projectPointToPolyline(x, y, pp.points).dist < (pp.width || 0.16) * 0.5 + r + 0.12) {
+      return false;
+    }
+  }
 
   const rInfo = distToAnyRoad(x, y);
   if (rInfo && rInfo.clearDist < r + extraPad) return false;
@@ -3109,6 +3875,7 @@ function canPlaceCircle(x, y, r, extraPad = 0.08, { allowBeach = false } = {}) {
   if (railProj.dist < r + 0.34) return false;
 
   if (isNearDoorOrPortal(x, y, r + 0.48)) return false;
+  if (isNearPropertyFence(x, y, r + 0.14)) return false;
 
   for (let i = 0; i < occupiedObbs.length; i++) {
     if (obbContainsPoint(occupiedObbs[i], x, y, r + extraPad)) return false;
@@ -3119,11 +3886,122 @@ function canPlaceCircle(x, y, r, extraPad = 0.08, { allowBeach = false } = {}) {
   return true;
 }
 
-function getRegionForPoint(wx, wy) {
-  if (pointInPolygon(wx, wy, WATER_POLYGONS.algarveLand) || wy >= 17.5) return 'algarve';
-  if (wx <= 6.8 && wy <= 4.9) return 'heidelberg';
-  if (wx >= 27.6 && wy <= 10.9) return 'deggendorf_wald';
-  return 'munich';
+// Curated SimplePoly Urban Park Furniture placed before random trees so key park vistas stay crisp!
+const PARK_FURNITURE_CANDIDATES = [
+  // 1) Olympiapark Promenade, Level Pergola Hilltop & Paved Olympiasee Overlook Bay
+  { modelKey: 'sp_pergola_gazebo', x: 8.72, y: 1.04, yaw: 0, radius: 0.28, solid: true, parkId: 'olympiapark' },
+  { modelKey: 'sp_flowerbed_round', x: 8.08, y: 1.04, yaw: 0, radius: 0.20, solid: false, parkId: 'olympiapark' },
+  { modelKey: 'sp_flowerbed_round', x: 9.36, y: 1.04, yaw: 0.25, radius: 0.20, solid: false, parkId: 'olympiapark' },
+  { modelKey: 'sp_flowerbed_rect', x: 10.24, y: 1.38, yaw: 0.12, radius: 0.22, solid: false, parkId: 'olympiapark' },
+  { modelKey: 'sp_park_bench', x: 8.95, y: 1.72, yaw: 0.05, radius: 0.12, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
+  { modelKey: 'sp_trash_bin', x: 9.14, y: 1.71, yaw: 0.05, radius: 0.08, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
+  { modelKey: 'sp_park_lamp', x: 8.75, y: 1.73, yaw: 0.05, radius: 0.07, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
+  { modelKey: 'sp_park_lamp', x: 7.78, y: 1.82, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark' },
+  { modelKey: 'sp_park_lamp', x: 9.95, y: 1.36, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark' },
+  { modelKey: 'sp_drinking_fountain', x: 7.46, y: 1.98, yaw: -0.6, radius: 0.12, solid: true, parkId: 'olympiapark' },
+
+  // 2) Westpark Lake Loop & Paved Westpark Pond Overlook Bay
+  { modelKey: 'sp_pergola_gazebo', x: 0.85, y: 7.05, yaw: Math.PI * 0.35, radius: 0.28, solid: true, parkId: 'westpark' },
+  { modelKey: 'sp_park_bench', x: 2.42, y: 6.94, yaw: 0, radius: 0.12, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
+  { modelKey: 'sp_trash_bin', x: 2.60, y: 6.94, yaw: 0, radius: 0.08, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
+  { modelKey: 'sp_park_lamp', x: 2.23, y: 6.94, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
+  { modelKey: 'sp_flowerbed_round', x: 2.35, y: 8.85, yaw: 0, radius: 0.20, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_flowerbed_rect', x: 3.18, y: 8.72, yaw: -0.15, radius: 0.22, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_park_bench', x: 1.95, y: 8.76, yaw: Math.PI, radius: 0.12, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_trash_bin', x: 1.76, y: 8.74, yaw: 0, radius: 0.08, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_park_lamp', x: 1.22, y: 8.58, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_park_lamp', x: 3.22, y: 6.62, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark' },
+  { modelKey: 'sp_drinking_fountain', x: 1.85, y: 6.52, yaw: 0, radius: 0.12, solid: true, parkId: 'westpark' },
+
+  // 3) Schlossgarten Heidelberg & Dead-Level Schlosshof Terrace (ZERO tilted-grass props!)
+  { modelKey: 'sp_flowerbed_round', x: 3.06, y: 2.75, yaw: 0, radius: 0.18, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
+  { modelKey: 'sp_flowerbed_round', x: 3.06, y: 3.95, yaw: 0, radius: 0.18, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
+  { modelKey: 'sp_park_lamp', x: 2.68, y: 2.75, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
+  { modelKey: 'sp_park_lamp', x: 2.68, y: 3.95, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
+  { modelKey: 'sp_park_lamp', x: 3.58, y: 2.83, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowNearSidewalk: true },
+  { modelKey: 'sp_park_lamp', x: 3.58, y: 3.87, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowNearSidewalk: true },
+  { modelKey: 'sp_park_bench', x: 1.38, y: 5.26, yaw: Math.PI, radius: 0.12, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
+  { modelKey: 'sp_trash_bin', x: 1.56, y: 5.26, yaw: Math.PI, radius: 0.08, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
+  { modelKey: 'sp_park_lamp', x: 1.20, y: 5.26, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
+
+  // 4) Isarauen Riverside Parks & Paved Isarauen Overlook Bay
+  { modelKey: 'sp_park_bench', x: 25.44, y: 2.55, yaw: -Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_east' },
+  { modelKey: 'sp_park_bench', x: 25.42, y: 3.55, yaw: -Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_east' },
+  { modelKey: 'sp_trash_bin', x: 25.44, y: 2.74, yaw: -Math.PI * 0.5, radius: 0.08, solid: false, parkId: 'isarauen_east' },
+  { modelKey: 'sp_park_lamp', x: 25.40, y: 1.95, yaw: 0, radius: 0.07, solid: false, parkId: 'isarauen_east' },
+  { modelKey: 'sp_flowerbed_round', x: 25.55, y: 4.05, yaw: 0, radius: 0.18, solid: false, parkId: 'isarauen_east' },
+  { modelKey: 'sp_park_bench', x: 19.76, y: 11.25, yaw: Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
+  { modelKey: 'sp_trash_bin', x: 19.76, y: 11.09, yaw: Math.PI * 0.5, radius: 0.08, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
+  { modelKey: 'sp_park_lamp', x: 19.76, y: 11.41, yaw: 0, radius: 0.07, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
+
+  // 5) Allianz-Stadionpark & Esplanade + Transit Bus Shelters
+  { modelKey: 'sp_flowerbed_rect', x: 26.82, y: 10.68, yaw: Math.PI * 0.5, radius: 0.20, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
+  { modelKey: 'sp_flowerbed_rect', x: 26.82, y: 12.82, yaw: Math.PI * 0.5, radius: 0.20, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
+  { modelKey: 'sp_park_bollard', x: 26.94, y: 11.08, yaw: 0, radius: 0.06, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
+  { modelKey: 'sp_park_bollard', x: 26.94, y: 12.42, yaw: 0, radius: 0.06, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
+  { modelKey: 'sp_pergola_gazebo', x: 25.55, y: 13.72, yaw: 0, radius: 0.28, solid: true, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_park_bench', x: 26.05, y: 14.22, yaw: Math.PI, radius: 0.12, solid: false, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_trash_bin', x: 26.25, y: 14.18, yaw: 0, radius: 0.08, solid: false, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_drinking_fountain', x: 26.52, y: 13.72, yaw: -Math.PI * 0.5, radius: 0.12, solid: true, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_park_lamp', x: 25.15, y: 14.12, yaw: 0, radius: 0.07, solid: false, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_bus_shelter', x: 26.76, y: 13.15, yaw: Math.PI * 0.5, radius: 0.18, solid: true, parkId: 'allianz_stadionpark', allowNearSidewalk: true },
+  { modelKey: 'sp_bus_shelter', x: 8.55, y: 3.68, yaw: 0, radius: 0.18, solid: true, parkId: 'olympiapark', allowNearSidewalk: true },
+];
+
+for (const cand of PARK_FURNITURE_CANDIDATES) {
+  const {
+    x,
+    y,
+    radius = 0.14,
+    allowPlazaEdge = false,
+    allowNearSidewalk = false,
+    onOverlookBay = false,
+    bayId = null,
+  } = cand;
+  if (x < 0.5 || x > WORLD_UNITS_W - 0.5 || y < 0.5 || y > WORLD_UNITS_H - 0.5) continue;
+  if (isPointInAnyWater(x, y, onOverlookBay ? 0.04 : radius + 0.12)) continue;
+  if (!allowPlazaEdge && PLAZAS.some((plz) => pointInPolygon(x, y, plz))) continue;
+  const rInfo = distToAnyRoad(x, y);
+  const minRoadClr = allowNearSidewalk || allowPlazaEdge ? 0.04 : radius + 0.08;
+  if (rInfo && rInfo.clearDist < minRoadClr) continue;
+  if (projectPointToPolyline(x, y, RAIL_SPLINE._table.points).dist < radius + 0.40) continue;
+  if (isNearDoorOrPortal(x, y, radius + 0.45)) continue;
+  if (isNearPropertyFence(x, y, radius + 0.12)) continue;
+  if (occupiedObbs.some((o) => obbContainsPoint(o, x, y, radius + 0.12))) continue;
+  const minPathClear = onOverlookBay ? 0.05 : radius * 0.5;
+  if (
+    PARK_PATHS.some(
+      (pp) => projectPointToPolyline(x, y, pp.points).dist < (pp.width || 0.16) * 0.5 + minPathClear
+    )
+  ) {
+    continue;
+  }
+  if (
+    PARK_FURNITURE.some((pf) => {
+      const reqDist = onOverlookBay && pf.onOverlookBay ? 0.15 : radius + pf.radius + 0.10;
+      return dist2D(x, y, pf.x, pf.y) < reqDist;
+    })
+  ) {
+    continue;
+  }
+
+  PARK_FURNITURE.push({
+    id: `pf_${PARK_FURNITURE.length + 1}`,
+    kind: cand.modelKey,
+    modelKey: cand.modelKey,
+    x: Number(x.toFixed(3)),
+    y: Number(y.toFixed(3)),
+    wx: Number(x.toFixed(3)),
+    wy: Number(y.toFixed(3)),
+    yaw: Number((cand.yaw || 0).toFixed(4)),
+    scale: 1.0,
+    radius,
+    solid: Boolean(cand.solid),
+    parkId: cand.parkId,
+    onOverlookBay: Boolean(onOverlookBay),
+    bayId,
+    region: getRegionForPoint(x, y),
+  });
 }
 
 // Park & Forest trees
@@ -3138,6 +4016,7 @@ for (let i = 0; i < 60 && TREES.length < 18; i++) {
   const y = 12.65 + rng() * 2.15;
   const r = 0.15;
   if (!canPlaceCircle(x, y, r, 0.18)) continue;
+  if (PARK_FURNITURE.some((pf) => dist2D(x, y, pf.x, pf.y) < r + pf.radius + 0.18)) continue;
   TREES.push({
     id: `pine_sw_${TREES.length + 1}`,
     x: Number(x.toFixed(3)),
@@ -3150,16 +4029,16 @@ for (let i = 0; i < 60 && TREES.length < 18; i++) {
   });
 }
 
-// Natural West Palm Spit palms (x = 3.25..5.25, y = 15.0..18.2, flanking west_spit_road at x = 4.25)
+// Natural West Palm Spit palms (x = 3.10..5.40, y = 15.0..18.2, flanking widened west_spit_road at x = 4.25)
 const westSpitPalms = [
-  [3.6, 15.35],
-  [4.9, 15.5],
-  [3.56, 16.25],
-  [4.92, 16.5],
-  [3.56, 17.15],
-  [4.92, 17.4],
-  [3.6, 17.95],
-  [4.9, 18.0],
+  [3.46, 15.35],
+  [5.04, 15.5],
+  [3.44, 16.25],
+  [5.06, 16.5],
+  [3.44, 17.15],
+  [5.06, 17.4],
+  [3.48, 17.92],
+  [5.02, 17.95],
 ];
 for (const [px, py] of westSpitPalms) {
   const r = 0.11;
@@ -3188,6 +4067,7 @@ for (let i = 0; i < 650 && TREES.length < 190; i++) {
 
   const r = reg === 'deggendorf_wald' ? 0.16 : 0.15;
   if (!canPlaceCircle(x, y, r, 0.24)) continue;
+  if (PARK_FURNITURE.some((pf) => dist2D(x, y, pf.x, pf.y) < r + pf.radius + 0.20)) continue;
 
   const pool =
     reg === 'deggendorf_wald'
@@ -3214,6 +4094,7 @@ for (let i = 0; i < 160 && TREES.length < 236; i++) {
   if (y > 20.65) continue;
   const r = 0.14;
   if (!canPlaceCircle(x, y, r, 0.18, { allowBeach: true })) continue;
+  if (PARK_FURNITURE.some((pf) => dist2D(x, y, pf.x, pf.y) < r + pf.radius + 0.18)) continue;
   TREES.push({
     id: `palm_${TREES.length + 1}`,
     x: Number(x.toFixed(3)),
@@ -3226,7 +4107,17 @@ for (let i = 0; i < 160 && TREES.length < 236; i++) {
   });
 }
 
-// Street furniture (lanterns along sidewalks, benches in parks, beach umbrellas)
+// Precompute junction & cobble_street mouth exclusion centers so zero streetlight/lantern spawns within < 0.85u
+const lampExclusionPts = Object.values(ROAD_NODES).map((coord) => [coord[0], coord[1]]);
+for (const rd of ROAD_SPLINES) {
+  if (rd.style === 'cobble_street' && rd._table?.points?.length > 1) {
+    const first = rd._table.points[0];
+    const last = rd._table.points[rd._table.points.length - 1];
+    lampExclusionPts.push([first.x, first.y], [last.x, last.y]);
+  }
+}
+
+// Street furniture (lanterns along sidewalks, benches in central plazas, beach umbrellas)
 for (const road of ROAD_SPLINES) {
   if (road.style === 'country' || road.isRoundabout) continue;
   const step = road.isBridge ? 2.4 : road.style === 'boulevard' ? 2.6 : 3.2;
@@ -3241,13 +4132,27 @@ for (const road of ROAD_SPLINES) {
     const side = (Math.floor(s / step) % 2 === 0 ? 1 : -1) * (road.halfWidth + Math.max(0.08, road.sidewalkWidth * 0.72));
     const fx = p.x + n.x * side;
     const fy = p.y + n.y * side;
+    if (lampExclusionPts.some(([ex, ey]) => dist2D(fx, fy, ex, ey) < 0.85)) continue;
+    if (
+      ROAD_SPLINES.some(
+        (other) =>
+          other.id !== road.id &&
+          projectPointToPolyline(fx, fy, other._table.points).dist < other.halfWidth + 0.08
+      )
+    ) {
+      continue;
+    }
     if (isNearDoorOrPortal(fx, fy, 0.5)) continue;
     if (occupiedObbs.some((o) => obbContainsPoint(o, fx, fy, 0.14))) continue;
     if (!road.isBridge && isPointInAnyWater(fx, fy, 0.08)) continue;
     if (STREET_FURNITURE.some((f) => dist2D(fx, fy, f.x, f.y) < 1.2)) continue;
+    if (PARK_FURNITURE.some((pf) => dist2D(fx, fy, pf.x, pf.y) < 0.35)) continue;
     STREET_FURNITURE.push({
       id: `lamp_${STREET_FURNITURE.length + 1}`,
-      kind: road.style === 'promenade' || road.style === 'sand_road' ? 'lantern' : 'streetlight',
+      kind:
+        road.style === 'promenade' || road.style === 'sand_road' || road.style === 'cobble_street'
+          ? 'lantern'
+          : 'streetlight',
       x: Number(fx.toFixed(3)),
       y: Number(fy.toFixed(3)),
       yaw: Number(Math.atan2(n.x, n.y).toFixed(3)),
@@ -3258,14 +4163,12 @@ for (const road of ROAD_SPLINES) {
   }
 }
 
-// Benches & fountains in central plazas/parks
+// Benches & fountains in central plazas
 const FEATURE_PROPS = [
   { kind: 'fountain', x: 15.45, y: 7.75, radius: 0.2, solid: true, region: 'munich' },
   { kind: 'fountain', x: 31.1, y: 6.75, radius: 0.18, solid: true, region: 'deggendorf_wald' },
   { kind: 'bench', x: 14.45, y: 8.55, radius: 0.1, solid: false, region: 'munich' },
   { kind: 'bench', x: 16.45, y: 8.55, radius: 0.1, solid: false, region: 'munich' },
-  { kind: 'bench', x: 2.45, y: 6.75, radius: 0.1, solid: false, region: 'munich' },
-  { kind: 'bench', x: 9.2, y: 1.55, radius: 0.1, solid: false, region: 'munich' },
 ];
 for (const fp of FEATURE_PROPS) {
   if (occupiedObbs.some((o) => obbContainsPoint(o, fp.x, fp.y, 0.16))) continue;
@@ -3298,8 +4201,8 @@ for (let x = 5.2; x <= 31.8; x += 2.65) {
 
 // Docks & Piers
 export const PIERS = [
-  { id: 'pier_olympiasee', name: 'Olympiasee-Steg', x: 9.3, y: 3.45, length: 0.9, width: 0.28, yaw: 0 },
-  { id: 'pier_westpark', name: 'Westpark-Holzsteg', x: 3.1, y: 7.45, length: 0.75, width: 0.24, yaw: -Math.PI / 2 },
+  { id: 'pier_olympiasee', name: 'Olympiasee-Steg', x: 9.32, y: 2.14, length: 0.78, width: 0.26, yaw: 0 },
+  { id: 'pier_westpark', name: 'Westpark-Holzsteg', x: 3.04, y: 7.45, length: 0.62, width: 0.24, yaw: -Math.PI / 2 },
   { id: 'pier_barranco_west', name: 'Algarve-Steg West', x: 10.2, y: 21.1, length: 1.4, width: 0.36, yaw: Math.PI },
   { id: 'pier_barranco_east', name: 'Algarve-Steg Ost', x: 25.4, y: 21.1, length: 1.4, width: 0.36, yaw: Math.PI },
 ];
@@ -3322,6 +4225,8 @@ export const WORLD_BLUEPRINT = {
   waterPolygons: WATER_POLYGONS,
   roadNodes: ROAD_NODES,
   roundabouts: ROUNDABOUTS,
+  culDeSacCircles: CUL_DE_SAC_CIRCLES,
+  flaredJunctions: FLARED_JUNCTIONS,
   roadSplines: ROAD_SPLINES,
   railSpline: RAIL_SPLINE,
   railBridgeSpan: RAIL_BRIDGE_SPAN,
@@ -3330,19 +4235,30 @@ export const WORLD_BLUEPRINT = {
   subwayPortals: SUBWAY_PORTALS,
   parkZones: PARK_ZONES,
   parkPaths: PARK_PATHS,
+  parkOverlookBays: PARK_OVERLOOK_BAYS,
+  parkPergolaPlateaus: PARK_PERGOLA_PLATEAUS,
+  parkFurniture: PARK_FURNITURE,
+  microPlateaus: MICRO_PLATEAUS,
   plazas: PLAZAS,
+  heidelbergCobblePlazas: HEIDELBERG_COBBLE_PLAZAS,
+  cafeSchwabingTerrace: CAFE_SCHWABING_TERRACE,
+  oktoberfestPlaza: OKTOBERFEST_PLAZA,
+  schlossPlaza: SCHLOSS_PLAZA,
+  allianzEsplanade: ALLIANZ_ESPLANADE,
   pokemonHabitats: POKEMON_HABITATS,
   specialBuildings: SPECIAL_BUILDINGS,
   landmarks: LANDMARKS,
   residentialHouses: RESIDENTIAL_HOUSES,
   rowHouses: ROW_HOUSES,
   buildingAprons: BUILDING_APRONS,
+  buildingEntrances: BUILDING_ENTRANCES,
+  propertyFences: PROPERTY_FENCES,
   trees: TREES,
   streetFurniture: STREET_FURNITURE,
   piers: PIERS,
 };
 
-// Lazily register blueprint with heightField so getGroundElevation(wx, wy) works out of the box
+// Register full blueprint with heightField so getGroundElevation(wx, wy) works out of the box
 setHeightFieldBlueprint(WORLD_BLUEPRINT);
 
 export function getWorldBlueprint() {
@@ -3359,7 +4275,8 @@ export function getLandmarkById(id) {
 
 /**
  * Self-validation helper verifying required counts, zero OBB overlaps,
- * zero road/sidewalk/rail/water intrusions, bleriot rename, and clear walkable doors/portals.
+ * zero road/sidewalk/rail/water intrusions, bleriot & christiane address rules,
+ * capped aprons, sidewalk-safe propertyFences, and clear walkable doors/portals.
  */
 export function validateBlueprintClearance(bp = WORLD_BLUEPRINT) {
   const issues = [];
@@ -3375,6 +4292,17 @@ export function validateBlueprintClearance(bp = WORLD_BLUEPRINT) {
   const bleriot = bp.specialBuildings.find((b) => b.id === 'bleriot');
   if (!bleriot || bleriot.name !== 'Bleriotstr. 45 (Kuschelheim)') {
     issues.push(`bleriot must be named 'Bleriotstr. 45 (Kuschelheim)', got '${bleriot?.name}'`);
+  }
+
+  const christiane = bp.specialBuildings.find((b) => b.id === 'christiane');
+  if (
+    !christiane ||
+    christiane.shortName !== 'Ladenburger Str. 80' ||
+    christiane.npcName !== 'Christiane'
+  ) {
+    issues.push(
+      `christiane must have shortName 'Ladenburger Str. 80' and npcName 'Christiane', got shortName='${christiane?.shortName}', npcName='${christiane?.npcName}'`
+    );
   }
 
   const allStructures = [
@@ -3475,6 +4403,23 @@ export function validateBlueprintClearance(bp = WORLD_BLUEPRINT) {
     }
   }
 
+  // 5) Property fences strictly off all roads & sidewalks
+  for (const pf of bp.propertyFences || []) {
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4;
+      const px = pf.x1 + (pf.x2 - pf.x1) * t;
+      const py = pf.y1 + (pf.y2 - pf.y1) * t;
+      for (const rd of bp.roadSplines) {
+        const rp = projectPointToPolyline(px, py, rd._table.points);
+        const clr = rp.dist - (rd.halfWidth + rd.sidewalkWidth);
+        if (clr < 0.14) {
+          issues.push(`Fence ${pf.id} too close to ${rd.id} (clear=${clr.toFixed(3)})`);
+          break;
+        }
+      }
+    }
+  }
+
   return {
     ok: issues.length === 0 && overlaps.length === 0,
     specialBuildingCount: bp.specialBuildings.length,
@@ -3483,6 +4428,9 @@ export function validateBlueprintClearance(bp = WORLD_BLUEPRINT) {
     rowHouseCount: bp.rowHouses.length,
     treeCount: bp.trees.length,
     apronCount: (bp.buildingAprons || []).length,
+    propertyFenceCount: (bp.propertyFences || []).length,
+    parkPathCount: (bp.parkPaths || []).length,
+    parkFurnitureCount: (bp.parkFurniture || []).length,
     railCrossingCount: (bp.railCrossings || []).length,
     overlapCount: overlaps.length,
     overlaps,

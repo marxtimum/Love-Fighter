@@ -37,12 +37,27 @@ function normalizePoints(raw) {
 function extractSplinePoints(spline) {
   if (!spline) return [];
   if (Array.isArray(spline)) return normalizePoints(spline);
+  const closed = Boolean(spline.closed);
+  if (Array.isArray(spline._table?.points) && spline._table.points.length >= 2) {
+    const pts = normalizePoints(spline._table.points);
+    if (
+      closed &&
+      pts.length > 2 &&
+      Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) < 1e-4
+    ) {
+      pts.pop();
+    }
+    return pts;
+  }
   if (Array.isArray(spline.samples) && spline.samples.length >= 2) {
     return normalizePoints(spline.samples);
   }
+  if (Array.isArray(spline.points) && spline.points.length >= 24 && !spline.controlPoints) {
+    return normalizePoints(spline.points);
+  }
   const ctrl = normalizePoints(spline.points ?? spline.controlPoints ?? spline.pts ?? []);
   if (ctrl.length <= 2) return ctrl;
-  return sampleCatmullRom(ctrl, Boolean(spline.closed), 12);
+  return sampleCatmullRom(ctrl, closed, 12);
 }
 
 function sampleCatmullRom(ctrl, closed = false, segSteps = 10) {
@@ -140,6 +155,20 @@ function polyBounds(pts) {
     if (p.y > maxY) maxY = p.y;
   }
   return { minX, minY, maxX, maxY, cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5 };
+}
+
+function pointInPoly2D(x, y, poly) {
+  if (!poly || poly.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const hit = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (hit) inside = !inside;
+  }
+  return inside;
 }
 
 function buildArcLengthTable(pts, closed = false) {
@@ -849,8 +878,73 @@ function paintInlandWater(ctx, bp, tilePx, rand) {
   }
 }
 
-function paintParksAndPaths(ctx, bp, tilePx, rand) {
-  // Lush park zones
+function normalizeAngle2D(a) {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+/**
+ * Shared warm Heidelberg cobblestone renderer matching `schloss_auffahrt` & `polarlicht_weg` 1:1
+ * (warm sandstone-grey `#8c8275` base, pale granite rim `#cfc7b8`, staggered mortar & stone sett courses).
+ */
+function fillHeidelbergCobblePoly2D(ctx, poly, tilePx) {
+  if (!poly || poly.length < 3) return;
+  const b = polyBounds(poly);
+  ctx.save();
+  ctx.beginPath();
+  traceSmoothPath(ctx, poly, tilePx, true);
+  ctx.fillStyle = '#8c8275';
+  ctx.fill();
+  ctx.strokeStyle = '#cfc7b8';
+  ctx.lineWidth = Math.max(2, tilePx * 0.036);
+  ctx.stroke();
+
+  ctx.clip();
+  const rowStep = Math.max(6, tilePx * 0.14);
+  const settW = Math.max(2.2, tilePx * 0.036);
+  const settH = Math.max(2.0, tilePx * 0.026);
+  const minX = b.minX * tilePx;
+  const maxX = b.maxX * tilePx;
+  const minY = b.minY * tilePx;
+  const maxY = b.maxY * tilePx;
+  let rowIdx = 0;
+  for (let py = minY; py <= maxY + rowStep; py += rowStep, rowIdx++) {
+    ctx.strokeStyle = 'rgba(54, 46, 38, 0.26)';
+    ctx.lineWidth = Math.max(1, tilePx * 0.011);
+    ctx.beginPath();
+    ctx.moveTo(minX, py);
+    ctx.lineTo(maxX, py);
+    ctx.stroke();
+    const shift = (rowIdx % 2) * settW * 0.9;
+    for (let px = minX + shift; px <= maxX + settW; px += settW * 1.85) {
+      ctx.fillStyle = (rowIdx + Math.round(px)) % 2 === 0 ? 'rgba(232, 221, 204, 0.34)' : 'rgba(92, 82, 70, 0.28)';
+      ctx.fillRect(px, py + Math.max(1, rowStep * 0.18), settW * 0.85, settH);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Renders unified `heidelberg_cobble` plazas (e.g. `SCHLOSS_PLAZA`) seamlessly flush with `schloss_auffahrt`
+ * so NO pale-grey concrete slab or sidewalk stripe cuts across Heidelberg castle grounds.
+ */
+function paintHeidelbergCobblePlazas2D(ctx, bp, tilePx) {
+  const cobblePlazas = Array.isArray(bp.heidelbergCobblePlazas) ? bp.heidelbergCobblePlazas : [];
+  for (const cp of cobblePlazas) {
+    const polys = extractPolyArray(cp);
+    for (const poly of polys) {
+      fillHeidelbergCobblePoly2D(ctx, poly, tilePx);
+    }
+  }
+}
+
+/**
+ * Draws park zone grass biome tints BEFORE coastal ocean and inland lakes so Olympiasee & Westpark-Weiher
+ * are never painted over by opaque park green.
+ */
+function paintParkBiomeZones(ctx, bp, tilePx) {
   const parkZones = Array.isArray(bp.parkZones) ? bp.parkZones : [];
   for (const pz of parkZones) {
     const polys = extractPolyArray(pz);
@@ -877,115 +971,660 @@ function paintParksAndPaths(ctx, bp, tilePx, rand) {
     }
     ctx.restore();
   }
+}
 
-  // Sunlit cobblestone plazas
-  const plazas = extractPolyArray(bp.plazas);
-  for (const poly of plazas) {
-    const b = polyBounds(poly);
-    ctx.save();
+function drawPergolaPlateau2D(ctx, plateau, tilePx) {
+  const cx = Number(plateau.cx ?? plateau.x ?? 0);
+  const cy = Number(plateau.cy ?? plateau.y ?? 0);
+  if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+  const rWorld = Number(plateau.radius) || 0.32;
+  const rPx = Math.max(tilePx * 0.18, rWorld * tilePx);
+  const px = cx * tilePx;
+  const py = cy * tilePx;
+  const isWestpark = String(plateau.parkId || plateau.id || '').includes('westpark');
+  const yaw = isWestpark ? Math.PI * 0.35 : Number(plateau.yaw) || 0;
+
+  ctx.save();
+  ctx.translate(px, py);
+
+  // Subtle patio contact shadow
+  ctx.fillStyle = 'rgba(15, 28, 22, 0.22)';
+  ctx.beginPath();
+  ctx.arc(3, 4, rPx * 1.03, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Octagonal/circular warm cobblestone stone patio under pergola
+  const sides = 8;
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = yaw + (i / sides) * Math.PI * 2 + Math.PI / sides;
+    const vx = Math.cos(a) * rPx * 1.02;
+    const vy = Math.sin(a) * rPx * 1.02;
+    if (i === 0) ctx.moveTo(vx, vy);
+    else ctx.lineTo(vx, vy);
+  }
+  ctx.closePath();
+
+  const patioGrad = ctx.createRadialGradient(-rPx * 0.2, -rPx * 0.2, rPx * 0.08, 0, 0, rPx * 1.02);
+  patioGrad.addColorStop(0, '#e3d8c6');
+  patioGrad.addColorStop(0.68, '#d0c2ac');
+  patioGrad.addColorStop(1, '#b8a890');
+  ctx.fillStyle = patioGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#7c705f';
+  ctx.lineWidth = Math.max(1.8, tilePx * 0.026);
+  ctx.stroke();
+
+  // Inner cobble radial ring & stone joints
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(98, 86, 68, 0.34)';
+  ctx.lineWidth = Math.max(1, tilePx * 0.011);
+  ctx.beginPath();
+  ctx.arc(0, 0, rPx * 0.62, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < sides; i++) {
+    const a = yaw + (i / sides) * Math.PI * 2;
     ctx.beginPath();
-    traceSmoothPath(ctx, poly, tilePx, true);
-    ctx.fillStyle = '#ddd6c5';
-    ctx.fill();
-    ctx.strokeStyle = '#9c9484';
-    ctx.lineWidth = tilePx * 0.045;
+    ctx.moveTo(Math.cos(a) * rPx * 0.22, Math.sin(a) * rPx * 0.22);
+    ctx.lineTo(Math.cos(a) * rPx * 1.04, Math.sin(a) * rPx * 1.04);
     ctx.stroke();
-    ctx.clip();
-    for (let i = 0; i < 65; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(110,104,92,0.18)';
-      ctx.beginPath();
-      ctx.arc(
-        (b.minX + rand() * (b.maxX - b.minX)) * tilePx,
-        (b.minY + rand() * (b.maxY - b.minY)) * tilePx,
-        tilePx * 0.025,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
-    ctx.restore();
+  }
+  ctx.restore();
+
+  // Timber pergola roof lattice centered directly atop the stone patio
+  ctx.rotate(yaw);
+  const pw = rPx * 1.24;
+  const pd = rPx * 1.24;
+  const hw = pw * 0.5;
+  const hd = pd * 0.5;
+
+  // Soft lattice drop shadow onto patio
+  ctx.fillStyle = 'rgba(26, 20, 14, 0.22)';
+  ctx.fillRect(-hw + 3, -hd + 3, pw, pd);
+
+  // Outer timber rim beams
+  ctx.strokeStyle = '#5c3a1e';
+  ctx.lineWidth = Math.max(2.4, tilePx * 0.028);
+  ctx.strokeRect(-hw, -hd, pw, pd);
+
+  // Crossed sunlit cedar slats
+  ctx.strokeStyle = '#b47d46';
+  ctx.lineWidth = Math.max(1.6, tilePx * 0.018);
+  const slats = 4;
+  for (let s = 0; s < slats; s++) {
+    const y = -hd + ((s + 0.5) / slats) * pd;
+    ctx.beginPath();
+    ctx.moveTo(-hw - 2, y);
+    ctx.lineTo(hw + 2, y);
+    ctx.stroke();
+  }
+  // Longitudinal rafters
+  ctx.strokeStyle = '#8d5c2f';
+  ctx.lineWidth = Math.max(1.8, tilePx * 0.022);
+  for (const fx of [-hw * 0.55, hw * 0.55]) {
+    ctx.beginPath();
+    ctx.moveTo(fx, -hd - 2);
+    ctx.lineTo(fx, hd + 2);
+    ctx.stroke();
   }
 
-  // Winding cream gravel park paths
+  // 4 corner timber posts
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      ctx.fillStyle = '#6c4223';
+      ctx.strokeStyle = '#3b2210';
+      ctx.lineWidth = Math.max(1, tilePx * 0.01);
+      ctx.beginPath();
+      ctx.arc(sx * hw, sy * hd, Math.max(2.2, tilePx * 0.026), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+function paintParksPathsAndDetails(ctx, bp, tilePx, rand) {
+  // Sunlit cobblestone plazas (respecting unified `heidelberg_cobble` and dedicated terrace/forecourt renderers)
+  const rawPlazas = Array.isArray(bp.plazas) ? bp.plazas : [];
+  const oktRaw = bp.oktoberfestPlaza;
+  const cafeRaw = bp.cafeSchwabingTerrace;
+  const matchesBounds = (poly, spec) => {
+    if (!spec || !Number.isFinite(Number(spec.minX)) || !Number.isFinite(Number(spec.maxX))) return false;
+    const b = polyBounds(poly);
+    return (
+      Math.abs(b.cx - (Number(spec.minX) + Number(spec.maxX)) * 0.5) < 0.25 &&
+      Math.abs(b.cy - (Number(spec.minY) + Number(spec.maxY)) * 0.5) < 0.25
+    );
+  };
+
+  for (const entry of rawPlazas) {
+    const surface = String(entry?.surface || entry?.polygon?.surface || '').toLowerCase();
+    const polys = extractPolyArray(entry);
+    for (const poly of polys) {
+      if (surface === 'cafe_terrace' || matchesBounds(poly, cafeRaw)) continue;
+      if (surface === 'oktoberfest_plaza' || matchesBounds(poly, oktRaw)) continue;
+      if (surface === 'heidelberg_cobble') {
+        fillHeidelbergCobblePoly2D(ctx, poly, tilePx);
+        continue;
+      }
+
+      const b = polyBounds(poly);
+      ctx.save();
+      ctx.beginPath();
+      traceSmoothPath(ctx, poly, tilePx, true);
+      ctx.fillStyle = '#ddd6c5';
+      ctx.fill();
+      ctx.strokeStyle = '#9c9484';
+      ctx.lineWidth = tilePx * 0.045;
+      ctx.stroke();
+      ctx.clip();
+      for (let i = 0; i < 65; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(110,104,92,0.18)';
+        ctx.beginPath();
+        ctx.arc(
+          (b.minX + rand() * (b.maxX - b.minX)) * tilePx,
+          (b.minY + rand() * (b.maxY - b.minY)) * tilePx,
+          tilePx * 0.025,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Winding park, forest, beach & cobble garden paths (`blueprint.parkPaths`) with 100% 3D parity
   const parkPaths = Array.isArray(bp.parkPaths) ? bp.parkPaths : [];
-  for (const pp of parkPaths) {
+  for (let pIdx = 0; pIdx < parkPaths.length; pIdx++) {
+    const pp = parkPaths[pIdx];
     const pts = extractSplinePoints(pp);
     if (pts.length < 2) continue;
-    const widthPx = (Number(pp.width ?? (pp.halfWidth ? pp.halfWidth * 2 : 0.24))) * tilePx;
+    const closed = Boolean(pp.closed);
+    const style = String(pp.style || pp.kind || 'gravel').toLowerCase();
+    const widthWorld = Number(pp.width ?? (pp.halfWidth ? pp.halfWidth * 2 : 0.18)) || 0.18;
+    const widthPx = Math.max(tilePx * 0.10, widthWorld * tilePx);
+
+    const isWood = style.includes('wood') || style.includes('boardwalk') || style.includes('plank');
+    const isStone = style.includes('cobble') || style.includes('stone') || style.includes('paver') || style.includes('paved');
+    const isSand = style.includes('sand') || style.includes('beach') || String(pp.id || '').includes('barranco');
+
+    const borderCol = isWood ? '#5a3b1e' : isStone ? '#7d7568' : isSand ? '#c8ab6e' : '#a99978';
+    const coreCol = pp.color || (isWood ? '#c48c52' : isStone ? '#cfc6b6' : isSand ? '#f2dfab' : '#efe4c8');
+
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    traceSmoothPath(ctx, pts, tilePx, Boolean(pp.closed));
-    ctx.strokeStyle = '#bfb08c';
-    ctx.lineWidth = widthPx + tilePx * 0.05;
+    traceSmoothPath(ctx, pts, tilePx, closed);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = widthPx + tilePx * 0.046;
     ctx.stroke();
 
-    ctx.strokeStyle = pp.color || '#efe4c8';
+    ctx.strokeStyle = coreCol;
     ctx.lineWidth = widthPx;
     ctx.stroke();
+
+    // Subtle tactile plank / stepping-stone / pebble detail along the park path
+    const pArc = buildArcLengthTable(pts, closed);
+    if (pArc.total > 0.25) {
+      if (isWood) {
+        ctx.strokeStyle = 'rgba(74, 46, 22, 0.42)';
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.014);
+        for (let d = 0.10; d < pArc.total; d += 0.13) {
+          const sm = sampleAtDist(pts, pArc, d, closed);
+          const nx = -Math.sin(sm.heading) * widthPx * 0.46;
+          const ny = Math.cos(sm.heading) * widthPx * 0.46;
+          ctx.beginPath();
+          ctx.moveTo(sm.x * tilePx - nx, sm.y * tilePx - ny);
+          ctx.lineTo(sm.x * tilePx + nx, sm.y * tilePx + ny);
+          ctx.stroke();
+        }
+      } else {
+        for (let d = 0.14; d < pArc.total; d += 0.22) {
+          const sm = sampleAtDist(pts, pArc, d, closed);
+          const jitter = ((Math.round(d * 37) + pIdx * 11) % 3 - 1) * widthPx * 0.2;
+          const px = sm.x * tilePx - Math.sin(sm.heading) * jitter;
+          const py = sm.y * tilePx + Math.cos(sm.heading) * jitter;
+          ctx.fillStyle = isStone ? 'rgba(110, 102, 88, 0.30)' : 'rgba(156, 138, 104, 0.28)';
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.4, tilePx * 0.017), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
     ctx.restore();
   }
 
-  // Subtle privet hedges & cobblestone courtyards for Sendling & Bleriotstr. 45
-  const specials = Array.isArray(bp.specialBuildings) ? bp.specialBuildings : [];
-  for (const b of specials) {
-    const id = String(b.id || '').toLowerCase();
-    if (!id.includes('sendling') && !id.includes('bleriot')) continue;
-    const wx = Number(b.wx ?? b.x ?? 0);
-    const wy = Number(b.wy ?? b.y ?? 0);
-    const fw = Number(b.footprintW ?? 1.4);
-    const fd = Number(b.footprintD ?? 1.1);
-    const yaw = Number(b.yaw ?? 0);
+  // Granite-curbed paved Park Overlook Bays (`blueprint.parkOverlookBays`) attached seamlessly to 2D park paths (100% 3D parity!)
+  const pathRuns2D = parkPaths
+    .map((pp) => {
+      const pts = extractSplinePoints(pp);
+      const widthWorld = Number(pp.width ?? (pp.halfWidth ? pp.halfWidth * 2 : 0.18)) || 0.18;
+      return {
+        id: String(pp.id || ''),
+        pts,
+        closed: Boolean(pp.closed),
+        halfWidth: widthWorld * 0.5,
+      };
+    })
+    .filter((r) => r.pts.length >= 2);
 
+  const snapOverlookBayToPath2D = (id, anchorX, anchorY, lakeCenter, preferredPathId, rawW = 0.54, rawD = 0.28, explicitYaw = null) => {
+    const wUnits = rawW >= 1.5 ? rawW / 10 : rawW;
+    const dUnits = rawD >= 1.0 ? rawD / 10 : rawD;
+    let bestAnchor = null;
+    for (let pass = 0; pass < 2 && !bestAnchor; pass++) {
+      for (let i = 0; i < pathRuns2D.length; i++) {
+        const run = pathRuns2D[i];
+        if (pass === 0 && preferredPathId && !run.id.includes(String(preferredPathId))) continue;
+        const pr = projectPointToPolyline2D(anchorX, anchorY, run.pts, run.closed);
+        if (!bestAnchor || pr.dist < bestAnchor.dist) {
+          const segA = run.pts[pr.segIndex];
+          const segB = run.pts[(pr.segIndex + 1) % run.pts.length];
+          const tdx = segB.x - segA.x;
+          const tdy = segB.y - segA.y;
+          const tLen = Math.hypot(tdx, tdy) || 1;
+          bestAnchor = {
+            x: pr.x,
+            y: pr.y,
+            dist: pr.dist,
+            nx: -tdy / tLen,
+            ny: tdx / tLen,
+            halfWidth: run.halfWidth,
+          };
+        }
+      }
+    }
+    if (!bestAnchor) {
+      return {
+        id,
+        cx: anchorX,
+        cy: anchorY,
+        wUnits,
+        dUnits,
+        yaw: Number.isFinite(explicitYaw) ? explicitYaw : 0,
+      };
+    }
+    let nx = bestAnchor.nx;
+    let ny = bestAnchor.ny;
+    const toTargetX = (lakeCenter?.x ?? anchorX) - bestAnchor.x;
+    const toTargetY = (lakeCenter?.y ?? anchorY) - bestAnchor.y;
+    if (nx * toTargetX + ny * toTargetY < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const hd = dUnits * 0.5;
+    // Tuck back edge 0.025u inside the parkPath outer curb for 0-gap paved attachment!
+    const centerOff = Math.max(0.08, (bestAnchor.halfWidth || 0.09) - 0.025) + hd;
+    const cx = bestAnchor.x + nx * centerOff;
+    const cy = bestAnchor.y + ny * centerOff;
+    const yaw = Number.isFinite(explicitYaw) ? explicitYaw : Math.atan2(nx, ny);
+    return {
+      id,
+      cx,
+      cy,
+      anchorX: bestAnchor.x,
+      anchorY: bestAnchor.y,
+      wUnits,
+      dUnits,
+      yaw,
+    };
+  };
+
+  const wpObjForBays = bp.waterPolygons && !Array.isArray(bp.waterPolygons) ? bp.waterPolygons : {};
+  const rawOverlookBays = Array.isArray(bp.parkOverlookBays) ? bp.parkOverlookBays : [];
+  const baySpecs2D = [];
+
+  for (let i = 0; i < rawOverlookBays.length; i++) {
+    const b = rawOverlookBays[i];
+    if (!b) continue;
+    const polyPts = Array.isArray(b.points)
+      ? normalizePoints(b.points)
+      : Array.isArray(b.polygon?.points)
+        ? normalizePoints(b.polygon.points)
+        : [];
+    const bx = Number(b.cx ?? b.x ?? b.wx);
+    const by = Number(b.cy ?? b.y ?? b.wy);
+    if (polyPts.length >= 3 && (!Number.isFinite(bx) || !Number.isFinite(by))) {
+      const pb = polyBounds(polyPts);
+      baySpecs2D.push({
+        id: b.id || `overlook_bay_${i + 1}`,
+        cx: pb.cx,
+        cy: pb.cy,
+        wUnits: Math.max(0.28, pb.maxX - pb.minX),
+        dUnits: Math.max(0.22, pb.maxY - pb.minY),
+        yaw: Number(b.yaw ?? 0),
+        customPoly: polyPts,
+      });
+      continue;
+    }
+    if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+    const rawW = Number(b.w ?? b.width ?? 0.54);
+    const rawD = Number(b.d ?? b.depth ?? 0.28);
+    const isNearOly = Math.hypot(bx - 8.92, by - 1.66) < 1.5;
+    const lakeCtr =
+      b.lookAt && Number.isFinite(Number(b.lookAt.x)) && Number.isFinite(Number(b.lookAt.y))
+        ? { x: Number(b.lookAt.x), y: Number(b.lookAt.y) }
+        : isNearOly
+          ? { x: 9.45, y: 2.65 }
+          : Math.hypot(bx - 2.25, by - 8.34) < 2.2
+            ? { x: 2.35, y: 7.55 }
+            : { x: bx, y: by };
+    baySpecs2D.push(
+      snapOverlookBayToPath2D(
+        b.id || `overlook_bay_${i + 1}`,
+        bx,
+        by,
+        lakeCtr,
+        b.pathId || b.parkPathId || null,
+        rawW,
+        rawD,
+        Number.isFinite(Number(b.yaw)) ? Number(b.yaw) : null
+      )
+    );
+  }
+
+  if (
+    (bp.olympiasee || wpObjForBays.olympiasee) &&
+    pathRuns2D.length > 0 &&
+    !baySpecs2D.some((b) => Math.hypot(b.cx - 8.92, b.cy - 1.66) < 0.8)
+  ) {
+    baySpecs2D.push(
+      snapOverlookBayToPath2D('olympia_lakeside_overlook_bay', 8.92, 1.66, { x: 9.35, y: 2.65 }, 'olympia', 0.54, 0.28, null)
+    );
+  }
+  if (
+    (bp.westparkPond || wpObjForBays.westparkPond) &&
+    pathRuns2D.length > 0 &&
+    !baySpecs2D.some((b) => Math.hypot(b.cx - 2.25, b.cy - 8.34) < 0.8)
+  ) {
+    baySpecs2D.push(
+      snapOverlookBayToPath2D('westpark_lakeside_overlook_bay', 2.25, 8.34, { x: 2.35, y: 7.55 }, 'westpark', 0.54, 0.28, null)
+    );
+  }
+
+  for (let bIdx = 0; bIdx < baySpecs2D.length; bIdx++) {
+    const bay = baySpecs2D[bIdx];
     ctx.save();
-    ctx.translate(wx * tilePx, wy * tilePx);
-    ctx.rotate(yaw);
+    if (bay.customPoly && bay.customPoly.length >= 3) {
+      ctx.beginPath();
+      traceSmoothPath(ctx, bay.customPoly, tilePx, true);
+      ctx.fillStyle = '#ddd6c5';
+      ctx.fill();
+      ctx.strokeStyle = '#7d7568';
+      ctx.lineWidth = Math.max(2, tilePx * 0.036);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
 
-    // Cobblestone courtyard apron
-    const cw = (fw + 0.52) * tilePx;
-    const cd = (fd + 0.46) * tilePx;
-    roundRectPath(ctx, -cw * 0.5, -cd * 0.5, cw, cd, tilePx * 0.14);
-    ctx.fillStyle = '#c8c3b8';
+    const bwPx = Math.max(tilePx * 0.24, bay.wUnits * tilePx);
+    const bdPx = Math.max(tilePx * 0.18, bay.dUnits * tilePx);
+    const hw = bwPx * 0.5;
+    const hd = bdPx * 0.5;
+    const rad = Math.min(tilePx * 0.055, hw * 0.35, hd * 0.45);
+
+    // Seamless throat bridge from parkPath centerline to bay center so curved paths leave 0 slivers
+    if (Number.isFinite(bay.anchorX) && Number.isFinite(bay.anchorY)) {
+      ctx.save();
+      ctx.strokeStyle = '#dfd7c7';
+      ctx.lineWidth = Math.max(tilePx * 0.12, bwPx * 0.88);
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(bay.anchorX * tilePx, bay.anchorY * tilePx);
+      ctx.lineTo(bay.cx * tilePx, bay.cy * tilePx);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rotate by `-bay.yaw` to match Three.js `bayGroup.rotation.y = yaw` (+Z outward toward vista, -Z tucked into path!)
+    ctx.translate(bay.cx * tilePx, bay.cy * tilePx);
+    ctx.rotate(-bay.yaw);
+
+    // Subtle stone retaining-wall drop shadow on the outward overlook edge (+Y in local canvas)
+    ctx.fillStyle = 'rgba(15, 28, 38, 0.22)';
+    roundRectPath(ctx, -hw + 2, -hd + 3, bwPx, bdPx + 2, rad);
     ctx.fill();
-    ctx.strokeStyle = '#8b8579';
-    ctx.lineWidth = tilePx * 0.03;
+
+    // Warm granite/flagstone paved bay deck
+    roundRectPath(ctx, -hw, -hd, bwPx, bdPx, rad);
+    const bayGrad = ctx.createLinearGradient(0, -hd, 0, hd);
+    bayGrad.addColorStop(0, '#e8e0cf');
+    bayGrad.addColorStop(1, '#d6cdbc');
+    ctx.fillStyle = bayGrad;
+    ctx.fill();
+
+    // Tactile flagstone paver grid courses inside the bay
+    ctx.save();
+    roundRectPath(ctx, -hw, -hd, bwPx, bdPx, rad);
+    ctx.clip();
+    const courseStepX = Math.max(7, tilePx * 0.11);
+    const courseStepY = Math.max(6, tilePx * 0.085);
+    ctx.strokeStyle = 'rgba(110, 102, 88, 0.28)';
+    ctx.lineWidth = Math.max(1, tilePx * 0.01);
+    let rIdx = 0;
+    for (let ly = -hd + courseStepY; ly < hd; ly += courseStepY, rIdx++) {
+      ctx.beginPath();
+      ctx.moveTo(-hw, ly);
+      ctx.lineTo(hw, ly);
+      ctx.stroke();
+      const xShift = (rIdx % 2) * (courseStepX * 0.5);
+      for (let lx = -hw + xShift; lx < hw; lx += courseStepX) {
+        ctx.beginPath();
+        ctx.moveTo(lx, ly - courseStepY);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Crisp 3-sided granite U-curb along left flank, rounded front overlook edge, and right flank (open on -hd path side!)
+    const traceFrontUCurb = () => {
+      ctx.beginPath();
+      ctx.moveTo(-hw, -hd + tilePx * 0.015);
+      ctx.lineTo(-hw, hd - rad);
+      ctx.quadraticCurveTo(-hw, hd, -hw + rad, hd);
+      ctx.lineTo(hw - rad, hd);
+      ctx.quadraticCurveTo(hw, hd, hw, hd - rad);
+      ctx.lineTo(hw, -hd + tilePx * 0.015);
+    };
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    traceFrontUCurb();
+    ctx.strokeStyle = '#756d60';
+    ctx.lineWidth = Math.max(2.4, tilePx * 0.038);
     ctx.stroke();
 
-    // Cobble speckle dots
-    for (let k = 0; k < 28; k++) {
-      ctx.fillStyle = k % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(92,88,80,0.22)';
-      ctx.beginPath();
-      ctx.arc((rand() - 0.5) * cw * 0.88, (rand() - 0.5) * cd * 0.88, tilePx * 0.022, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    traceFrontUCurb();
+    ctx.strokeStyle = '#ece4d4';
+    ctx.lineWidth = Math.max(1.3, tilePx * 0.019);
+    ctx.stroke();
 
-    // Lush rounded privet hedge border around sides & back
-    const hw = cw * 0.5;
-    const hd = cd * 0.5;
-    const hedgeSegs = [
-      [-hw, -hd, hw, -hd],
-      [-hw, -hd, -hw, hd * 0.82],
-      [hw, -hd, hw, hd * 0.82],
-    ];
-    for (const [x1, y1, x2, y2] of hedgeSegs) {
-      ctx.strokeStyle = '#2d6a32';
-      ctx.lineWidth = tilePx * 0.13;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#4ea148';
-      ctx.lineWidth = tilePx * 0.085;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
     ctx.restore();
   }
+  _lastVector2DStats.parkOverlookBayCount = baySpecs2D.length;
+
+  // Warm cobblestone pergola patios + timber lattice roofs (`blueprint.parkPergolaPlateaus`)
+  const pergolaPlateaus = Array.isArray(bp.parkPergolaPlateaus) ? bp.parkPergolaPlateaus : [];
+  for (const plateau of pergolaPlateaus) {
+    if (!plateau) continue;
+    drawPergolaPlateau2D(ctx, plateau, tilePx);
+  }
+}
+
+function projectPointToPolyline2D(x, y, pts, closed = false) {
+  const n = pts.length;
+  if (n === 0) return { dist: Infinity, x: 0, y: 0, segIndex: 0, t: 0 };
+  if (n === 1) return { dist: Math.hypot(x - pts[0].x, y - pts[0].y), x: pts[0].x, y: pts[0].y, segIndex: 0, t: 0 };
+  let bestSq = Infinity;
+  let best = { dist: Infinity, x: pts[0].x, y: pts[0].y, segIndex: 0, t: 0 };
+  const segCount = closed && n > 2 ? n : n - 1;
+  for (let i = 0; i < segCount; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lenSq)) : 0;
+    const px = a.x + dx * t;
+    const py = a.y + dy * t;
+    const dSq = (x - px) * (x - px) + (y - py) * (y - py);
+    if (dSq < bestSq) {
+      bestSq = dSq;
+      best = { dist: Math.sqrt(dSq), x: px, y: py, segIndex: i, t };
+    }
+  }
+  return best;
+}
+
+function slicePolyline2D(pts, arc, d0, d1, closed = false) {
+  const lo = Math.max(0, Math.min(arc.total, d0));
+  const hi = Math.max(0, Math.min(arc.total, d1));
+  if (hi - lo < 0.02 || pts.length < 2) return [];
+  const out = [];
+  const pStart = sampleAtDist(pts, arc, lo, closed);
+  out.push({ x: pStart.x, y: pStart.y });
+  const maxIdx = closed ? pts.length : pts.length - 1;
+  for (let i = 1; i < maxIdx; i++) {
+    const d = arc.cum[i];
+    if (d > lo + 1e-3 && d < hi - 1e-3) {
+      out.push({ x: pts[i].x, y: pts[i].y });
+    }
+  }
+  const pEnd = sampleAtDist(pts, arc, hi, closed);
+  out.push({ x: pEnd.x, y: pEnd.y });
+  return out;
+}
+
+function pushWrappedArcCut2D(cutsList, totalLength, sCenter, halfSpan, closed = false) {
+  if (totalLength <= 1e-6 || halfSpan <= 1e-5) return;
+  if (!closed) {
+    const a = Math.max(0, sCenter - halfSpan);
+    const b = Math.min(totalLength, sCenter + halfSpan);
+    if (b - a > 1e-5) cutsList.push([a, b]);
+    return;
+  }
+  const c = ((sCenter % totalLength) + totalLength) % totalLength;
+  const h = Math.min(halfSpan, totalLength * 0.49);
+  const lo = c - h;
+  const hi = c + h;
+  if (lo < 0) {
+    cutsList.push([0, Math.min(totalLength, hi)]);
+    cutsList.push([Math.max(0, totalLength + lo), totalLength]);
+  } else if (hi > totalLength) {
+    cutsList.push([lo, totalLength]);
+    cutsList.push([0, Math.min(totalLength, hi - totalLength)]);
+  } else {
+    cutsList.push([lo, hi]);
+  }
+}
+
+function computeTrimmedIntervals2D(pts, arc, circles, closed = false, extraArcCuts = []) {
+  const L = arc.total;
+  const hasCircles = Array.isArray(circles) && circles.length > 0;
+  const hasExtra = Array.isArray(extraArcCuts) && extraArcCuts.length > 0;
+  if (L <= 0.025 || (!hasCircles && !hasExtra)) return [[0, L]];
+
+  const cuts = [];
+  if (hasExtra) {
+    for (let i = 0; i < extraArcCuts.length; i++) {
+      const a = Math.max(0, extraArcCuts[i][0]);
+      const b = Math.min(L, extraArcCuts[i][1]);
+      if (b - a > 1e-5) cuts.push([a, b]);
+    }
+  }
+
+  if (hasCircles) {
+    const segCount = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < segCount; i++) {
+      const s0 = arc.cum[i];
+      const s1 = arc.cum[i + 1];
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % pts.length];
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const A = dx * dx + dy * dy;
+      if (A <= 1e-12) continue;
+      for (let j = 0; j < circles.length; j++) {
+        const c = circles[j];
+        const r = c.trimR;
+        const fx = p0.x - c.x;
+        const fy = p0.y - c.y;
+        const B = 2 * (fx * dx + fy * dy);
+        const C = fx * fx + fy * fy - r * r;
+        const disc = B * B - 4 * A * C;
+        if (disc <= 0) continue;
+        const sq = Math.sqrt(disc);
+        const t1 = Math.max(0, Math.min(1, (-B - sq) / (2 * A)));
+        const t2 = Math.max(0, Math.min(1, (-B + sq) / (2 * A)));
+        if (t2 > t1 + 1e-5) {
+          cuts.push([s0 + t1 * (s1 - s0), s0 + t2 * (s1 - s0)]);
+        }
+      }
+    }
+  }
+
+  if (cuts.length === 0) return [[0, L]];
+  cuts.sort((a, b) => a[0] - b[0]);
+  const merged = [cuts[0].slice()];
+  for (let i = 1; i < cuts.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (cuts[i][0] <= prev[1] + 1e-3) prev[1] = Math.max(prev[1], cuts[i][1]);
+    else merged.push(cuts[i].slice());
+  }
+  const kept = [];
+  let cur = 0;
+  for (const [cA, cB] of merged) {
+    if (cA - cur >= 0.03) kept.push([cur, cA]);
+    cur = Math.max(cur, cB);
+  }
+  if (L - cur >= 0.03) kept.push([cur, L]);
+  return kept;
+}
+
+function resolveOktoberfestPlaza2D(bp) {
+  const oktBuilding = (Array.isArray(bp.specialBuildings) ? bp.specialBuildings : []).find(
+    (b) => b && String(b.id || '').toLowerCase() === 'oktoberfest'
+  );
+  if (!bp.oktoberfestPlaza && !oktBuilding) return null;
+  const westSpine = (Array.isArray(bp.roadSplines) ? bp.roadSplines : []).find((r) => r && r.id === 'west_spine');
+  const actualCurbX = 4.25 - (Number(westSpine?.halfWidth) || 0.36);
+  const raw = bp.oktoberfestPlaza || {
+    minX: 2.15,
+    maxX: 3.89,
+    minY: 9.25,
+    maxY: 11.05,
+    archX: 3.62,
+    archY: Number(oktBuilding?.wy ?? oktBuilding?.cy ?? 10.15),
+    curbX: actualCurbX,
+  };
+  const curbX = Number.isFinite(Number(raw.curbX)) ? Math.max(Number(raw.curbX), actualCurbX) : actualCurbX;
+  return {
+    minX: Number.isFinite(Number(raw.minX)) ? Number(raw.minX) : 2.15,
+    maxX: Math.max(Number.isFinite(Number(raw.maxX)) ? Number(raw.maxX) : 3.89, curbX - 0.01),
+    minY: Number.isFinite(Number(raw.minY)) ? Number(raw.minY) : 9.25,
+    maxY: Number.isFinite(Number(raw.maxY)) ? Number(raw.maxY) : 11.05,
+    archX: Number.isFinite(Number(raw.archX)) ? Number(raw.archX) : 3.62,
+    archY: Number.isFinite(Number(raw.archY)) ? Number(raw.archY) : 10.15,
+    curbX,
+    polygon: raw.polygon || null,
+  };
+}
+
+let _lastVector2DStats = {
+  placedCrosswalkCenters: [],
+  cobbleStreetCount: 0,
+  modeledEntranceCount: 0,
+  propertyFenceCount: 0,
+  parkOverlookBayCount: 0,
+  maxJunctionHubRatio: 0.96,
+};
+
+export function getLastVector2DStats() {
+  return _lastVector2DStats;
 }
 
 function paintCurvedRoads(ctx, bp, tilePx) {
@@ -993,115 +1632,934 @@ function paintCurvedRoads(ctx, bp, tilePx) {
   const roundabouts = Array.isArray(bp.roundabouts) ? bp.roundabouts : [];
   if (rawSplines.length === 0 && roundabouts.length === 0) return;
 
+  const oktSpec = resolveOktoberfestPlaza2D(bp);
+  const skipSpurOkt = Boolean(oktSpec);
+
   const splines = rawSplines
-    .map((s) => ({
-      ...s,
-      style: String(s.style || 'city').toLowerCase(),
-      halfWidth: Number(s.halfWidth) || (s.style === 'highway' ? 0.44 : s.style === 'country' || s.style === 'sand_road' ? 0.28 : 0.34),
-      sidewalkWidth:
-        s.sidewalkWidth !== undefined
-          ? Number(s.sidewalkWidth)
-          : s.style === 'country' || s.style === 'sand_road'
-            ? 0
-            : s.style === 'highway'
-              ? 0.08
-              : 0.14,
-      closed: Boolean(s.closed),
-      isBridge: Boolean(s.isBridge),
-      sampled: extractSplinePoints(s),
-    }))
+    .filter((s) => !(skipSpurOkt && s?.id === 'spur_oktoberfest'))
+    .map((s) => {
+      const style = String(s.style || 'city').toLowerCase();
+      const isUnpaved = style === 'sand_road' || style === 'country' || style === 'forest' || style === 'dirt';
+      const isCobble = style === 'cobble_street';
+      const isRing = Boolean(s.isRoundabout || s.isTrafficRing || s.id === 'marien_ring');
+      const closed = Boolean(s.closed);
+      const sampled = extractSplinePoints(s);
+      const arc = buildArcLengthTable(sampled, closed);
+      return {
+        ...s,
+        style,
+        isUnpaved,
+        isCobble,
+        isRing,
+        isRoundabout: Boolean(s.isRoundabout),
+        halfWidth:
+          Number(s.halfWidth) ||
+          (style === 'highway' ? 0.44 : style === 'country' || style === 'sand_road' ? 0.28 : 0.34),
+        sidewalkWidth:
+          isCobble
+            ? Math.max(0.08, s.sidewalkWidth !== undefined ? Number(s.sidewalkWidth) : 0.14)
+            : s.sidewalkWidth !== undefined
+              ? Number(s.sidewalkWidth)
+              : style === 'country' || style === 'sand_road'
+                ? 0
+                : style === 'highway'
+                  ? 0.08
+                  : 0.14,
+        closed,
+        isBridge: Boolean(s.isBridge),
+        sampled,
+        arc,
+      };
+    })
     .filter((s) => s.sampled.length >= 2);
 
-  // Pass 1: ALL sidewalk / bridge-parapet / shoulder ribbons FIRST across every road spline
+  const pavedSplines = splines.filter((s) => !s.isUnpaved);
+  const ringSplines = pavedSplines.filter((s) => s.isRing);
+  let cobbleStreetCount = 0;
+  for (const ps of pavedSplines) {
+    if (ps.isCobble) cobbleStreetCount++;
+  }
+
+  // Helper to check if a roundabout entry already has a matching closed ring spline in `roadSplines`
+  const roundaboutHasRingSpline = (rb) => {
+    const rbId = String(rb.id || '');
+    const rx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0);
+    const ry = Number(rb.wy ?? rb.cy ?? rb.y ?? 0);
+    const rad = Number(rb.radius ?? rb.outerRadius ?? 0.76);
+    for (const rs of ringSplines) {
+      if (rbId && (rs.id === rbId || rs.roundaboutId === rbId)) return true;
+      const p = projectPointToPolyline2D(rx, ry, rs.sampled, rs.closed);
+      if (Math.abs(p.dist - rad) < 0.25) return true;
+    }
+    return false;
+  };
+
+  // Phase 1.5: Trim `country` / `sand_road` mouths back outside paved road sidewalks + record transition aprons!
+  const unpavedTransitionAprons = [];
   for (const s of splines) {
+    s.renderPts = s.sampled;
+    s.trimStartInfo = null;
+    s.trimEndInfo = null;
+    if (!s.isUnpaved || s.closed || s.arc.total <= 0.05) continue;
+
+    const checkEnd = (isStart) => {
+      const L = s.arc.total;
+      const ep = isStart ? s.sampled[0] : s.sampled[s.sampled.length - 1];
+      const probeS = isStart ? Math.min(L * 0.45, 0.12) : Math.max(L * 0.55, L - 0.12);
+      const inwardPt = sampleAtDist(s.sampled, s.arc, probeS, false);
+      let best = null;
+      let bestDist = Infinity;
+
+      for (const psp of pavedSplines) {
+        const pOuter = psp.halfWidth + Math.max(0.06, psp.sidewalkWidth);
+        const proj = projectPointToPolyline2D(ep.x, ep.y, psp.sampled, psp.closed);
+        if (proj.dist > pOuter) continue;
+        const dIn = projectPointToPolyline2D(inwardPt.x, inwardPt.y, psp.sampled, psp.closed).dist;
+        if (dIn <= proj.dist + 1e-4) continue;
+        if (proj.dist < bestDist) {
+          bestDist = proj.dist;
+          best = { sp: psp, curbHw: psp.halfWidth, outerHw: pOuter };
+        }
+      }
+      if (!best) return null;
+
+      const targetOuter = best.outerHw + 0.04;
+      const targetCurb = Math.max(0.08, best.curbHw - 0.01);
+      let trimS = targetOuter;
+      let curbS = targetCurb;
+      const maxScan = Math.min(L * 0.88, targetOuter * 1.85);
+      for (let k = 0; k <= 20; k++) {
+        const off = (maxScan * k) / 20;
+        const q = isStart ? off : L - off;
+        const pt = sampleAtDist(s.sampled, s.arc, q, false);
+        const d = projectPointToPolyline2D(pt.x, pt.y, best.sp.sampled, best.sp.closed).dist;
+        if (d < targetCurb) curbS = Math.max(curbS, off);
+        if (d < targetOuter) trimS = Math.max(trimS, off);
+      }
+      return { curbS: Math.min(curbS, L * 0.72), trimS: Math.max(targetOuter, trimS) };
+    };
+
+    s.trimStartInfo = checkEnd(true);
+    s.trimEndInfo = checkEnd(false);
+
+    const rawS0 = s.trimStartInfo ? s.trimStartInfo.trimS : 0;
+    const rawS1 = s.trimEndInfo ? s.arc.total - s.trimEndInfo.trimS : s.arc.total;
+    const s0 = Math.min(rawS0, Math.max(0, s.arc.total - 0.06));
+    const s1 = Math.max(s0 + 0.05, rawS1);
+    s.trimmedS0 = s0;
+    s.trimmedS1 = s1;
+    const sliced = slicePolyline2D(s.sampled, s.arc, s0, s1, false);
+    if (sliced.length >= 2) s.renderPts = sliced;
+
+    if (s.trimStartInfo) {
+      unpavedTransitionAprons.push({
+        spline: s,
+        curbSample: sampleAtDist(s.sampled, s.arc, s.trimStartInfo.curbS, false),
+        mouthSample: sampleAtDist(s.sampled, s.arc, Math.min(s.arc.total, s0 + 0.14), false),
+        atStart: true,
+      });
+    }
+    if (s.trimEndInfo) {
+      unpavedTransitionAprons.push({
+        spline: s,
+        curbSample: sampleAtDist(s.sampled, s.arc, s.arc.total - s.trimEndInfo.curbS, false),
+        mouthSample: sampleAtDist(s.sampled, s.arc, Math.max(0, s1 - 0.14), false),
+        atStart: false,
+      });
+    }
+  }
+
+  // Endpoint Corner & Dead-End Classifier for Open Paved Splines:
+  // - NEVER draw round sidewalk/asphalt caps at endpoints touching an `isRing` spline or a continuous through-spline!
+  // - Only round true dead-end spurs; for end-to-end L-corners (like N_OST_510), join with a short `lineJoin = 'round'` bridge!
+  const endToEndCornerBridges = [];
+  const seenCornerKeys = new Set();
+  for (const s of pavedSplines) {
+    s.roundCapStart = false;
+    s.roundCapEnd = false;
+    if (s.closed) continue;
+
+    for (const isStart of [true, false]) {
+      const ep = isStart ? s.sampled[0] : s.sampled[s.sampled.length - 1];
+      let touchesRing = false;
+      let touchesThrough = false;
+      const peerEnds = [];
+
+      for (const other of pavedSplines) {
+        if (other === s) continue;
+        const proj = projectPointToPolyline2D(ep.x, ep.y, other.sampled, other.closed);
+        if (proj.dist > 0.24) continue;
+        if (other.isRing) {
+          touchesRing = true;
+          continue;
+        }
+        const d0 = other.arc.cum[proj.segIndex] ?? 0;
+        const d1 = other.arc.cum[proj.segIndex + 1] ?? other.arc.total;
+        const sAt = d0 + proj.t * (d1 - d0);
+        if (other.closed || (sAt > 0.24 && sAt < other.arc.total - 0.24)) {
+          touchesThrough = true;
+        } else {
+          peerEnds.push({ sp: other, atStart: sAt <= 0.24 });
+        }
+      }
+
+      if (!touchesRing && !touchesThrough) {
+        if (peerEnds.length === 0) {
+          if (isStart) s.roundCapStart = true;
+          else s.roundCapEnd = true;
+        } else if (!s.isBridge) {
+          const peer = peerEnds[0].sp;
+          const key = `${Math.round(ep.x * 20)}_${Math.round(ep.y * 20)}`;
+          if (!seenCornerKeys.has(key) && !peer.isBridge) {
+            seenCornerKeys.add(key);
+            const pA = sampleAtDist(s.sampled, s.arc, isStart ? Math.min(s.arc.total, 0.26) : Math.max(0, s.arc.total - 0.26), false);
+            const pB = sampleAtDist(
+              peer.sampled,
+              peer.arc,
+              peerEnds[0].atStart ? Math.min(peer.arc.total, 0.26) : Math.max(0, peer.arc.total - 0.26),
+              false
+            );
+            const outerA = s.halfWidth + Math.max(0.06, s.sidewalkWidth);
+            const outerB = peer.halfWidth + Math.max(0.06, peer.sidewalkWidth);
+            endToEndCornerBridges.push({
+              pts: [
+                { x: pA.x, y: pA.y },
+                { x: ep.x, y: ep.y },
+                { x: pB.x, y: pB.y },
+              ],
+              minOuterHw: Math.min(outerA, outerB),
+              minHw: Math.min(s.halfWidth, peer.halfWidth),
+              isCobble: s.isCobble && peer.isCobble,
+              isHwy: (s.style === 'highway' || s.style === 'autobahn') && (peer.style === 'highway' || peer.style === 'autobahn'),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Collect traffic-ring merges & non-ring paved junctions + pre-plan crosswalks with Global Spacing & Min-Length Rules
+  const pavedJunctions = [];
+  const trafficRingNodes2D = [];
+  const stripeExclusions = [];
+  const perSplineArcCuts = new Map();
+  const addSplineArcCut = (spId, a, b) => {
+    if (!spId || b - a <= 1e-5) return;
+    let list = perSplineArcCuts.get(spId);
+    if (!list) {
+      list = [];
+      perSplineArcCuts.set(spId, list);
+    }
+    list.push([a, b]);
+  };
+  const addArmOutboundCut = (arm, distTo) => {
+    const L = arm.sp.arc?.total ?? 0;
+    if (L <= 1e-5 || distTo <= 1e-5) return;
+    if (arm.sp.closed) {
+      let list = perSplineArcCuts.get(arm.sp.id);
+      if (!list) {
+        list = [];
+        perSplineArcCuts.set(arm.sp.id, list);
+      }
+      pushWrappedArcCut2D(list, L, arm.sNode + arm.dir * distTo * 0.5, distTo * 0.5, true);
+    } else if (arm.dir > 0) {
+      addSplineArcCut(arm.sp.id, Math.max(0, arm.sNode), Math.min(L, arm.sNode + distTo));
+    } else {
+      addSplineArcCut(arm.sp.id, Math.max(0, arm.sNode - distTo), Math.min(L, arm.sNode));
+    }
+  };
+
+  const rawNodes = bp.roadNodes && typeof bp.roadNodes === 'object' ? bp.roadNodes : null;
+  const isNearRoundabout = (x, y) =>
+    roundabouts.some((rb) => {
+      const rx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0);
+      const ry = Number(rb.wy ?? rb.cy ?? rb.y ?? 0);
+      const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.68);
+      return Math.hypot(x - rx, y - ry) <= outerR + 0.42;
+    });
+
+  if (rawNodes) {
+    const entries = Array.isArray(rawNodes)
+      ? rawNodes.map((n, i) => [n.id || `n_${i}`, [n.x ?? n[0], n.y ?? n[1]]])
+      : Object.entries(rawNodes);
+    for (const [nid, coord] of entries) {
+      const nx = Number(coord?.x ?? coord?.[0]);
+      const ny = Number(coord?.y ?? coord?.[1]);
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+
+      const arms = [];
+      const roadIds = new Set();
+      let touchesRing = isNearRoundabout(nx, ny);
+      const ringIncList = [];
+
+      for (const sp of pavedSplines) {
+        const attached = Array.isArray(sp.nodes) && sp.nodes.includes(nid);
+        const proj = projectPointToPolyline2D(nx, ny, sp.sampled, sp.closed);
+        if (!attached && proj.dist > 0.24) continue;
+
+        const d0 = sp.arc.cum[proj.segIndex] ?? 0;
+        const d1 = sp.arc.cum[proj.segIndex + 1] ?? sp.arc.total;
+        const sAt = d0 + proj.t * (d1 - d0);
+
+        if (sp.isRing) {
+          touchesRing = true;
+          ringIncList.push({ sp, sAt });
+        }
+        roadIds.add(sp.id);
+
+        const eps = 0.22;
+        if (sp.closed) {
+          const fwd = sampleAtDist(sp.sampled, sp.arc, sAt + 0.15, true);
+          const rev = sampleAtDist(sp.sampled, sp.arc, sAt - 0.15, true);
+          arms.push({ sp, sNode: sAt, dir: 1, heading: Math.atan2(fwd.y - ny, fwd.x - nx) });
+          arms.push({ sp, sNode: sAt, dir: -1, heading: Math.atan2(rev.y - ny, rev.x - nx) });
+        } else {
+          if (sAt <= sp.arc.total - eps) {
+            const fwd = sampleAtDist(sp.sampled, sp.arc, Math.min(sp.arc.total, sAt + 0.2), false);
+            arms.push({ sp, sNode: sAt, dir: 1, heading: Math.atan2(fwd.y - ny, fwd.x - nx) });
+          }
+          if (sAt >= eps) {
+            const rev = sampleAtDist(sp.sampled, sp.arc, Math.max(0, sAt - 0.2), false);
+            arms.push({ sp, sNode: sAt, dir: -1, heading: Math.atan2(rev.y - ny, rev.x - nx) });
+          }
+        }
+      }
+
+      if (touchesRing) {
+        if (ringIncList.length === 0) {
+          for (const rSp of ringSplines) {
+            const p = projectPointToPolyline2D(nx, ny, rSp.sampled, rSp.closed);
+            if (p.dist <= rSp.halfWidth + 0.28) {
+              const d0 = rSp.arc.cum[p.segIndex] ?? 0;
+              const d1 = rSp.arc.cum[p.segIndex + 1] ?? rSp.arc.total;
+              ringIncList.push({ sp: rSp, sAt: d0 + p.t * (d1 - d0) });
+            }
+          }
+        }
+        let ringHw = 0.25;
+        let isCuldesacRing = false;
+        for (const rInc of ringIncList) {
+          ringHw = Math.max(ringHw, rInc.sp.halfWidth);
+          if (rInc.sp.isSwmCuldesac) isCuldesacRing = true;
+        }
+        trafficRingNodes2D.push({
+          id: nid,
+          x: nx,
+          y: ny,
+          ringHw,
+          isCuldesacRing,
+          ringIncList,
+          arms,
+        });
+        continue;
+      }
+
+      const isOktNode = Boolean(oktSpec) && Math.hypot(nx - 4.25, ny - oktSpec.archY) < 0.45 && arms.length >= 2;
+      if (arms.length < 2 || (roadIds.size < 2 && !isOktNode)) continue;
+
+      // Skip straight 2-arm bridge/road continuations
+      if (arms.length === 2 && !isOktNode) {
+        const dAng = Math.abs(Math.cos(arms[0].heading - arms[1].heading));
+        if (Math.cos(arms[0].heading - arms[1].heading) < -0.84 && dAng > 0.84) continue;
+      }
+
+      let maxHw = 0;
+      let minHw = Infinity;
+      let allHwy = true;
+      let allCobble = true;
+      for (const a of arms) {
+        if (a.sp.halfWidth > maxHw) maxHw = a.sp.halfWidth;
+        if (a.sp.halfWidth < minHw) minHw = a.sp.halfWidth;
+        if (a.sp.style !== 'highway' && a.sp.style !== 'autobahn') allHwy = false;
+        if (!a.sp.isCobble) allCobble = false;
+      }
+      const clearR = maxHw + 0.10;
+      stripeExclusions.push({ x: nx, y: ny, trimR: clearR * 0.94 });
+      pavedJunctions.push({
+        id: nid,
+        x: nx,
+        y: ny,
+        arms,
+        maxHw,
+        minHw,
+        clearR,
+        allHwy,
+        allCobble,
+        isOktNode,
+        plannedCrosswalks: [],
+      });
+    }
+  } else {
+    for (const jn of detectJunctions(pavedSplines)) {
+      if (isNearRoundabout(jn.x, jn.y)) continue;
+      const clearR = jn.halfWidth + 0.10;
+      stripeExclusions.push({ x: jn.x, y: jn.y, trimR: clearR * 0.94 });
+      pavedJunctions.push({
+        id: `det_${pavedJunctions.length}`,
+        x: jn.x,
+        y: jn.y,
+        arms: [
+          { sp: { halfWidth: jn.halfWidth, isBridge: false, isRing: false, isCobble: false, style: jn.styleA, arc: { total: 4 } }, sNode: 2, dir: 1, heading: jn.headingA },
+          { sp: { halfWidth: jn.halfWidth, isBridge: false, isRing: false, isCobble: false, style: jn.styleB, arc: { total: 4 } }, sNode: 2, dir: -1, heading: jn.headingA + Math.PI },
+        ],
+        maxHw: jn.halfWidth,
+        minHw: jn.halfWidth,
+        clearR,
+        allHwy: jn.styleA === 'highway' && jn.styleB === 'highway',
+        allCobble: jn.styleA === 'cobble_street' && jn.styleB === 'cobble_street',
+        isOktNode: false,
+        plannedCrosswalks: [],
+      });
+    }
+  }
+
+  // Global 2D Crosswalk Spacing (`>= 0.92` world units), Strict Straight Curvature (`<= 0.065 rad` ~3.7°),
+  // Rail Crossing Clearance (`>= 0.85u`), & Min Edge-Length (`total >= 1.50`) Planner
+  const placedCrosswalkCenters = [];
+  const CW_HALF_DEPTH = 0.13;
+  const MIN_CROSSWALK_SPLINE_LEN = 1.50;
+  const MIN_CROSSWALK_SPACING = 0.92;
+  const MAX_CROSSWALK_HEADING_DELTA = 0.065;
+  const MIN_RAIL_CROSSWALK_CLEARANCE = 0.85;
+  const SUPPRESSED_CROSSWALK_NODES = new Set(['N_WEST_605', 'N_SCHWAB_N']);
+  const rawRailCrossings2D = Array.isArray(bp.railCrossings) ? bp.railCrossings : [];
+  const railPts2D = bp.railSpline ? extractSplinePoints(bp.railSpline) : [];
+  const railClosed2D = Boolean(bp.railSpline?.closed);
+
+  const measureArmCrosswalkCurvature2D = (arm, cwDist) => {
+    const sp = arm.sp;
+    if (!sp?.sampled || !sp.arc || sp.arc.total <= 1e-5) return Infinity;
+    const closed = Boolean(sp.closed);
+    const sThroat = arm.sNode + arm.dir * 0.10;
+    const sMidApproach = arm.sNode + arm.dir * (cwDist * 0.55);
+    const sCenter = arm.sNode + arm.dir * cwDist;
+    const probeSpan = CW_HALF_DEPTH * 1.2;
+    const samples = [
+      sampleAtDist(sp.sampled, sp.arc, sThroat, closed),
+      sampleAtDist(sp.sampled, sp.arc, sMidApproach, closed),
+      sampleAtDist(sp.sampled, sp.arc, sCenter - probeSpan, closed),
+      sampleAtDist(sp.sampled, sp.arc, sCenter, closed),
+      sampleAtDist(sp.sampled, sp.arc, sCenter + probeSpan, closed),
+    ];
+    let maxDelta = 0;
+    for (let i = 0; i < samples.length; i++) {
+      for (let j = i + 1; j < samples.length; j++) {
+        const dAng = Math.abs(normalizeAngle2D(samples[j].heading - samples[i].heading));
+        if (dAng > maxDelta) maxDelta = dAng;
+      }
+    }
+    return maxDelta;
+  };
+
+  const canPlaceCrosswalk2D = (arm, cwDist, jnX = 0, jnY = 0) => {
+    const sp = arm.sp;
+    if (!sp || sp.isRing || sp.isBridge || sp.isCobble) return null;
+    if (sp.style === 'highway' || sp.style === 'autobahn' || sp.style === 'cobble_street') return null;
+    const totalL = sp.arc?.total ?? 0;
+    if (totalL < MIN_CROSSWALK_SPLINE_LEN) return null;
+
+    const avail = sp.closed ? totalL * 0.5 : arm.dir > 0 ? totalL - arm.sNode : arm.sNode;
+    if (avail < cwDist + CW_HALF_DEPTH + 0.18) return null;
+
+    // Strict straight-only curvature filter matching 3D (`<= 0.065 rad`, ~3.7°)
+    const headingDelta = measureArmCrosswalkCurvature2D(arm, cwDist);
+    if (headingDelta > MAX_CROSSWALK_HEADING_DELTA) return null;
+
+    let cx, cy, heading;
+    if (sp.sampled) {
+      const pt = sampleAtDist(sp.sampled, sp.arc, arm.sNode + arm.dir * cwDist, Boolean(sp.closed));
+      const ahead = sampleAtDist(sp.sampled, sp.arc, arm.sNode + arm.dir * (cwDist + 0.08), Boolean(sp.closed));
+      cx = pt.x;
+      cy = pt.y;
+      heading = Math.atan2(ahead.y - pt.y, ahead.x - pt.x);
+    } else {
+      cx = jnX + Math.cos(arm.heading) * cwDist;
+      cy = jnY + Math.sin(arm.heading) * cwDist;
+      heading = arm.heading;
+    }
+
+    // Suppress within 0.85u of any railway crossing or rail track
+    for (let i = 0; i < rawRailCrossings2D.length; i++) {
+      const rc = rawRailCrossings2D[i];
+      const rx = Number(rc?.x ?? rc?.wx ?? NaN);
+      const ry = Number(rc?.y ?? rc?.wy ?? NaN);
+      if (Number.isFinite(rx) && Number.isFinite(ry) && Math.hypot(cx - rx, cy - ry) < MIN_RAIL_CROSSWALK_CLEARANCE) {
+        return null;
+      }
+    }
+    if (railPts2D.length >= 2 && projectPointToPolyline2D(cx, cy, railPts2D, railClosed2D).dist < MIN_RAIL_CROSSWALK_CLEARANCE) {
+      return null;
+    }
+
+    for (let i = 0; i < placedCrosswalkCenters.length; i++) {
+      const prev = placedCrosswalkCenters[i];
+      if (Math.hypot(cx - prev.x, cy - prev.y) < MIN_CROSSWALK_SPACING) {
+        return null;
+      }
+    }
+
+    // 4-corner ring clearance check: zero overlap with any traffic ring carriageway!
+    const tx = Math.cos(heading);
+    const ty = Math.sin(heading);
+    const nx = -ty;
+    const ny = tx;
+    const cwHalfW = sp.halfWidth * 0.94;
+    for (const rSp of ringSplines) {
+      for (const sgnT of [-1, 1]) {
+        for (const sgnN of [-1, 1]) {
+          const px = cx + tx * sgnT * CW_HALF_DEPTH + nx * sgnN * cwHalfW;
+          const py = cy + ty * sgnT * CW_HALF_DEPTH + ny * sgnN * cwHalfW;
+          if (projectPointToPolyline2D(px, py, rSp.sampled, rSp.closed).dist < rSp.halfWidth + 0.03) {
+            return null;
+          }
+        }
+      }
+    }
+
+    return { x: cx, y: cy, heading, cwDist, headingDelta };
+  };
+
+  const scanRadialClearDist2D = (arm, ringIncList, targetRingDist) => {
+    const sp = arm.sp;
+    if (!sp.sampled || ringIncList.length === 0) return targetRingDist;
+    const L = sp.arc.total;
+    const avail = sp.closed ? L * 0.5 : arm.dir > 0 ? L - arm.sNode : arm.sNode;
+    const maxScan = Math.min(avail * 0.88, Math.max(targetRingDist * 3.0, 1.48));
+    if (maxScan <= 0.04) return Math.min(avail, targetRingDist);
+    const steps = 28;
+    let lastInside = 0;
+    for (let k = 0; k <= steps; k++) {
+      const d = (maxScan * k) / steps;
+      const pt = sampleAtDist(sp.sampled, sp.arc, arm.sNode + arm.dir * d, Boolean(sp.closed));
+      let minRingD = Infinity;
+      for (let r = 0; r < ringIncList.length; r++) {
+        const rd = projectPointToPolyline2D(pt.x, pt.y, ringIncList[r].sp.sampled, ringIncList[r].sp.closed).dist;
+        if (rd < minRingD) minRingD = rd;
+      }
+      if (minRingD < targetRingDist) lastInside = d;
+    }
+    return Math.min(maxScan, Math.max(targetRingDist, lastInside + maxScan / steps));
+  };
+
+  // Plan ALL Traffic-Ring (`marien_ring`, `west_roundabout`, `east_roundabout`, `swm_culdesac`) radial merges
+  const plannedRingMerges2D = [];
+  for (const rn of trafficRingNodes2D) {
+    const radialArms = rn.arms
+      .filter((a) => !a.sp.isRing && !a.sp.isUnpaved)
+      .sort((a, b) => b.sp.halfWidth - a.sp.halfWidth);
+    if (radialArms.length === 0) continue;
+
+    let maxRadialHw = 0;
+    for (const ra of radialArms) {
+      if (ra.sp.halfWidth > maxRadialHw) maxRadialHw = ra.sp.halfWidth;
+    }
+
+    // Defect 1B Rule 2: Open/suppress ring center dash across radial merge mouths (`within dist < radialHalfWidth * 0.85`)
+    for (const rInc of rn.ringIncList) {
+      let list = perSplineArcCuts.get(rInc.sp.id);
+      if (!list) {
+        list = [];
+        perSplineArcCuts.set(rInc.sp.id, list);
+      }
+      pushWrappedArcCut2D(list, rInc.sp.arc.total, rInc.sAt, maxRadialHw * 0.85, rInc.sp.closed);
+    }
+
+    const isMarienOvalThroat =
+      String(rn.id || '').toUpperCase().includes('MARIEN') ||
+      rn.ringIncList.some((rInc) => String(rInc.sp?.id || '').toLowerCase() === 'marien_ring');
+
+    for (const arm of radialArms) {
+      let chosenCw = null;
+      if (!rn.isCuldesacRing && !isMarienOvalThroat && !arm.sp.isCobble) {
+        const dOuter = scanRadialClearDist2D(arm, rn.ringIncList, rn.ringHw + 0.04);
+        for (const extra of [0.16, 0.24, 0.32]) {
+          const hit = canPlaceCrosswalk2D(arm, dOuter + extra, rn.x, rn.y);
+          if (hit) {
+            chosenCw = hit;
+            break;
+          }
+        }
+      }
+
+      if (chosenCw) {
+        placedCrosswalkCenters.push({ x: chosenCw.x, y: chosenCw.y, id: `${rn.id}_${arm.sp.id}` });
+        const minStopTrim = scanRadialClearDist2D(arm, rn.ringIncList, rn.ringHw + 0.30);
+        const trimDist = Math.max(minStopTrim, chosenCw.cwDist + CW_HALF_DEPTH + 0.05);
+        addArmOutboundCut(arm, trimDist);
+        plannedRingMerges2D.push({
+          arm,
+          hasCrosswalk: true,
+          cw: chosenCw,
+          collarStart: Math.min(0.10, rn.ringHw * 0.30),
+          collarEnd: trimDist,
+        });
+      } else {
+        const trimDist = scanRadialClearDist2D(arm, rn.ringIncList, rn.ringHw + 0.10);
+        addArmOutboundCut(arm, trimDist);
+        plannedRingMerges2D.push({
+          arm,
+          hasCrosswalk: false,
+          cw: null,
+          collarStart: Math.min(0.10, rn.ringHw * 0.30),
+          collarEnd: trimDist,
+        });
+      }
+    }
+  }
+
+  // Plan ALL Non-Ring Urban Junction Crosswalks (skipping curved T-junctions N_WEST_605 & N_SCHWAB_N)
+  for (const jn of pavedJunctions) {
+    if (jn.allHwy || jn.allCobble) continue;
+    if (SUPPRESSED_CROSSWALK_NODES.has(String(jn.id || ''))) continue;
+    if (jn.arms.length < 3 && !jn.isOktNode) continue;
+    for (const arm of jn.arms) {
+      const hit = canPlaceCrosswalk2D(arm, jn.clearR + 0.08, jn.x, jn.y);
+      if (hit) {
+        placedCrosswalkCenters.push({ x: hit.x, y: hit.y, id: `${jn.id}_${arm.sp.id || 'arm'}` });
+        addArmOutboundCut(arm, hit.cwDist + CW_HALF_DEPTH + 0.05);
+        jn.plannedCrosswalks.push({ arm, cw: hit });
+      }
+    }
+  }
+
+  // Pass 1-Unpaved: Unpaved sand/country shoulders underneath paved sidewalks
+  for (const s of splines) {
+    if (!s.isUnpaved) continue;
+    const ptsToDraw = s.renderPts;
+    if (!ptsToDraw || ptsToDraw.length < 2) continue;
     ctx.save();
-    ctx.lineCap = 'round';
+    ctx.lineCap = s.trimStartInfo || s.trimEndInfo ? 'butt' : 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
+    traceSmoothPath(ctx, ptsToDraw, tilePx, s.closed);
     if (s.style === 'sand_road') {
-      // Soft golden sandy road shoulder beneath timber guardrails
       ctx.strokeStyle = 'rgba(182, 148, 86, 0.78)';
       ctx.lineWidth = (s.halfWidth * 2 + 0.22) * tilePx;
       ctx.stroke();
       ctx.strokeStyle = '#d8bf86';
       ctx.lineWidth = (s.halfWidth * 2 + 0.12) * tilePx;
       ctx.stroke();
-    } else if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
+    } else {
       ctx.strokeStyle = 'rgba(132, 118, 82, 0.72)';
       ctx.lineWidth = (s.halfWidth * 2 + 0.18) * tilePx;
-      ctx.stroke();
-    } else if (s.isBridge) {
-      // Bridge outer deck drop shadow
-      ctx.save();
-      ctx.translate(tilePx * 0.05, tilePx * 0.07);
-      ctx.strokeStyle = 'rgba(15, 28, 42, 0.34)';
-      ctx.lineWidth = (s.halfWidth + s.sidewalkWidth) * 2 * tilePx;
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.strokeStyle = '#6f675b';
-      ctx.lineWidth = (s.halfWidth + s.sidewalkWidth + 0.06) * 2 * tilePx;
-      ctx.stroke();
-      ctx.strokeStyle = '#ece3d0';
-      ctx.lineWidth = (s.halfWidth + s.sidewalkWidth) * 2 * tilePx;
-      ctx.stroke();
-    } else {
-      const totalSw = (s.halfWidth + Math.max(0.06, s.sidewalkWidth)) * 2 * tilePx;
-      ctx.strokeStyle = '#8b8374';
-      ctx.lineWidth = totalSw + tilePx * 0.04;
-      ctx.stroke();
-      ctx.strokeStyle = '#ebe3d3';
-      ctx.lineWidth = totalSw;
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // Roundabout outer sidewalk curb bases (seamless with approaching road sidewalks)
+  // Pass 1A: ALL non-bridge paved sidewalk outer curb outlines FIRST (so ZERO dark seam lines ever cut across sidewalks!)
+  for (const s of pavedSplines) {
+    if (s.isBridge) continue;
+    const totalSw = (s.halfWidth + Math.max(0.06, s.sidewalkWidth)) * 2 * tilePx;
+    const borderR = (totalSw + tilePx * 0.04) * 0.5;
+    const curbCol = s.isCobble ? '#6e675d' : '#8b8374';
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
+    ctx.strokeStyle = curbCol;
+    ctx.lineWidth = borderR * 2;
+    ctx.stroke();
+    if (!s.closed) {
+      if (s.roundCapStart) {
+        ctx.fillStyle = curbCol;
+        ctx.beginPath();
+        ctx.arc(s.sampled[0].x * tilePx, s.sampled[0].y * tilePx, borderR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (s.roundCapEnd) {
+        const last = s.sampled[s.sampled.length - 1];
+        ctx.fillStyle = curbCol;
+        ctx.beginPath();
+        ctx.arc(last.x * tilePx, last.y * tilePx, borderR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  for (const cb of endToEndCornerBridges) {
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, cb.pts, tilePx, false);
+    ctx.strokeStyle = cb.isCobble ? '#6e675d' : '#8b8374';
+    ctx.lineWidth = cb.minOuterHw * 2 * tilePx + tilePx * 0.04;
+    ctx.stroke();
+    ctx.restore();
+  }
   for (const rb of roundabouts) {
+    if (roundaboutHasRingSpline(rb)) continue;
     const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
     const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
-    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
+    const outerR = Number(rb.outerRadius ?? (Number(rb.radius ?? 0.76) + Number(rb.halfWidth ?? 0.32))) * tilePx;
     const swW = Math.max(0.08, Number(rb.sidewalkWidth ?? 0.12)) * tilePx;
     ctx.save();
     ctx.fillStyle = '#8b8374';
     ctx.beginPath();
     ctx.arc(cx, cy, outerR + swW + tilePx * 0.02, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+  const culDeSacCircles = Array.isArray(bp.culDeSacCircles) ? bp.culDeSacCircles : [];
+  for (const cd of culDeSacCircles) {
+    const cx = Number(cd?.cx ?? cd?.x ?? NaN) * tilePx;
+    const cy = Number(cd?.cy ?? cd?.y ?? NaN) * tilePx;
+    const r = Number(cd?.radius ?? 0.52) * tilePx;
+    const sw = Math.max(0.08, Number(cd?.sidewalkWidth ?? 0.16)) * tilePx;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r)) continue;
+    ctx.save();
+    ctx.fillStyle = '#8b8374';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + sw + tilePx * 0.02, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Pass 1B: ALL non-bridge paved sidewalk fills SECOND (fuses all sidewalks into one clean continuous pedestrian network!)
+  for (const s of pavedSplines) {
+    if (s.isBridge) continue;
+    const totalSw = (s.halfWidth + Math.max(0.06, s.sidewalkWidth)) * 2 * tilePx;
+    const swR = totalSw * 0.5;
+    const fillCol = s.isCobble ? '#e8e3d9' : '#ebe3d3';
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
+    ctx.strokeStyle = fillCol;
+    ctx.lineWidth = totalSw;
+    ctx.stroke();
+    if (!s.closed) {
+      if (s.roundCapStart) {
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.arc(s.sampled[0].x * tilePx, s.sampled[0].y * tilePx, swR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (s.roundCapEnd) {
+        const last = s.sampled[s.sampled.length - 1];
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.arc(last.x * tilePx, last.y * tilePx, swR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  for (const cb of endToEndCornerBridges) {
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, cb.pts, tilePx, false);
+    ctx.strokeStyle = cb.isCobble ? '#e8e3d9' : '#ebe3d3';
+    ctx.lineWidth = cb.minOuterHw * 2 * tilePx;
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const rb of roundabouts) {
+    if (roundaboutHasRingSpline(rb)) continue;
+    const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
+    const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
+    const outerR = Number(rb.outerRadius ?? (Number(rb.radius ?? 0.76) + Number(rb.halfWidth ?? 0.32))) * tilePx;
+    const swW = Math.max(0.08, Number(rb.sidewalkWidth ?? 0.12)) * tilePx;
+    ctx.save();
     ctx.fillStyle = '#ebe3d3';
     ctx.beginPath();
     ctx.arc(cx, cy, outerR + swW, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
-
-  // Pass 2: ALL clean asphalt / sand road ribbons directly on top (ZERO dark round junction circles!)
-  for (const s of splines) {
+  for (const cd of culDeSacCircles) {
+    const cx = Number(cd?.cx ?? cd?.x ?? NaN) * tilePx;
+    const cy = Number(cd?.cy ?? cd?.y ?? NaN) * tilePx;
+    const r = Number(cd?.radius ?? 0.52) * tilePx;
+    const sw = Math.max(0.08, Number(cd?.sidewalkWidth ?? 0.16)) * tilePx;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r)) continue;
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#ebe3d3';
     ctx.beginPath();
-    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-    if (s.style === 'highway' || s.style === 'autobahn') {
-      ctx.strokeStyle = '#475263';
-    } else if (s.style === 'sand_road') {
-      ctx.strokeStyle = '#e5cf9c';
-    } else if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
-      ctx.strokeStyle = '#8b7960';
-    } else {
-      ctx.strokeStyle = '#546072';
-    }
-    ctx.lineWidth = s.halfWidth * 2 * tilePx;
+    ctx.arc(cx, cy, r + sw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Smooth rounded flared gravel-to-asphalt bellmouth aprons (`blueprint.flaredJunctions`, e.g. `N_OST_855`)
+  const flaredJunctions = Array.isArray(bp.flaredJunctions) ? bp.flaredJunctions : [];
+  for (const fj of flaredJunctions) {
+    const fx = Number(fj?.x ?? fj?.cx ?? NaN) * tilePx;
+    const fy = Number(fj?.y ?? fj?.cy ?? NaN) * tilePx;
+    const fr = Number(fj?.radius ?? 0.72) * tilePx;
+    if (!Number.isFinite(fx) || !Number.isFinite(fy) || !Number.isFinite(fr)) continue;
+    ctx.save();
+    const flareGrad = ctx.createRadialGradient(fx, fy, fr * 0.24, fx, fy, fr);
+    flareGrad.addColorStop(0.0, '#cfc8b8');
+    flareGrad.addColorStop(0.45, '#a89c86');
+    flareGrad.addColorStop(0.80, '#8b7960');
+    flareGrad.addColorStop(1.0, 'rgba(139, 121, 96, 0.0)');
+    ctx.fillStyle = flareGrad;
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(110, 96, 74, 0.32)';
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr * 0.86, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Roundabout seamless asphalt lane rings
+  // Pass 1C: Elevated bridge shadows & stone sidewalk decks
+  for (const s of pavedSplines) {
+    if (!s.isBridge) continue;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
+    ctx.save();
+    ctx.translate(tilePx * 0.05, tilePx * 0.07);
+    ctx.strokeStyle = 'rgba(15, 28, 42, 0.34)';
+    ctx.lineWidth = (s.halfWidth + s.sidewalkWidth) * 2 * tilePx;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = '#6f675b';
+    ctx.lineWidth = (s.halfWidth + s.sidewalkWidth + 0.06) * 2 * tilePx;
+    ctx.stroke();
+    ctx.strokeStyle = '#ece3d0';
+    ctx.lineWidth = (s.halfWidth + s.sidewalkWidth) * 2 * tilePx;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Pass 2: ALL clean asphalt / warm cobble_street / trimmed country / trimmed sand road carriageways
+  for (const s of splines) {
+    const ptsToDraw = s.isUnpaved ? s.renderPts : s.sampled;
+    if (!ptsToDraw || ptsToDraw.length < 2) continue;
+    ctx.save();
+    ctx.lineCap = s.isUnpaved ? (s.trimStartInfo || s.trimEndInfo ? 'butt' : 'round') : 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, ptsToDraw, tilePx, s.closed);
+
+    if (s.isCobble) {
+      // Phase 3.1 (2D): Crisp pale-granite inner curb border + warm sandstone-grey cobble fill (#8c8275)
+      ctx.strokeStyle = '#cfc7b8';
+      ctx.lineWidth = (s.halfWidth * 2 + 0.036) * tilePx;
+      ctx.stroke();
+    }
+
+    let roadFillCol = '#546072';
+    if (s.style === 'highway' || s.style === 'autobahn') {
+      roadFillCol = '#475263';
+    } else if (s.isCobble) {
+      roadFillCol = '#8c8275';
+    } else if (s.style === 'sand_road') {
+      roadFillCol = '#e5cf9c';
+    } else if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
+      roadFillCol = '#8b7960';
+    }
+    ctx.strokeStyle = roadFillCol;
+    ctx.lineWidth = s.halfWidth * 2 * tilePx;
+    ctx.stroke();
+
+    if (!s.isUnpaved && !s.closed) {
+      const capR = s.halfWidth * tilePx;
+      if (s.roundCapStart) {
+        ctx.fillStyle = roadFillCol;
+        ctx.beginPath();
+        ctx.arc(ptsToDraw[0].x * tilePx, ptsToDraw[0].y * tilePx, capR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (s.roundCapEnd) {
+        const last = ptsToDraw[ptsToDraw.length - 1];
+        ctx.fillStyle = roadFillCol;
+        ctx.beginPath();
+        ctx.arc(last.x * tilePx, last.y * tilePx, capR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  for (const cd of culDeSacCircles) {
+    const cx = Number(cd?.cx ?? cd?.x ?? NaN) * tilePx;
+    const cy = Number(cd?.cy ?? cd?.y ?? NaN) * tilePx;
+    const r = Number(cd?.radius ?? 0.52) * tilePx;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r)) continue;
+    ctx.save();
+    ctx.fillStyle = '#546072';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const cb of endToEndCornerBridges) {
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, cb.pts, tilePx, false);
+    ctx.strokeStyle = cb.isCobble ? '#8c8275' : cb.isHwy ? '#475263' : '#546072';
+    ctx.lineWidth = cb.minHw * 2 * tilePx;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Phase 1.5 (2D): Flared, rounded cobble-to-gravel/sand Transition Aprons (`Einmündungs-Trichter`)
+  for (const ap of unpavedTransitionAprons) {
+    const s = ap.spline;
+    const isSand = s.style === 'sand_road';
+    const cX = ap.curbSample.x * tilePx;
+    const cY = ap.curbSample.y * tilePx;
+    const mX = ap.mouthSample.x * tilePx;
+    const mY = ap.mouthSample.y * tilePx;
+    const dx = mX - cX;
+    const dy = mY - cY;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) continue;
+
+    const ang = Math.atan2(dy, dx);
+    const wCurb = (s.halfWidth * 1.46 + s.sidewalkWidth + 0.08) * tilePx;
+    const wMouth = (s.halfWidth + s.sidewalkWidth * 0.5) * tilePx;
+
+    ctx.save();
+    ctx.translate(cX, cY);
+    ctx.rotate(ang);
+
+    ctx.beginPath();
+    ctx.moveTo(0, -wCurb);
+    ctx.quadraticCurveTo(len * 0.36, -wMouth * 1.08, len, -wMouth);
+    ctx.quadraticCurveTo(len + tilePx * 0.05, 0, len, wMouth);
+    ctx.quadraticCurveTo(len * 0.36, wMouth * 1.08, 0, wCurb);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(0, 0, len, 0);
+    grad.addColorStop(0.0, '#cfc8b8');
+    grad.addColorStop(0.32, isSand ? '#dfd1ab' : '#a89d89');
+    grad.addColorStop(0.75, isSand ? '#e5cf9c' : '#8b7960');
+    grad.addColorStop(1.0, isSand ? 'rgba(229, 207, 156, 0.0)' : 'rgba(139, 121, 96, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    const stones = 5;
+    const stepY = (wCurb * 1.76) / stones;
+    for (let k = 0; k < stones; k++) {
+      const sy = -wCurb * 0.88 + k * stepY;
+      ctx.fillStyle = k % 2 === 0 ? '#e3ddd0' : '#cbc4b5';
+      ctx.fillRect(1, sy + 1, Math.max(3, tilePx * 0.045), stepY - 2);
+    }
+    ctx.restore();
+  }
+
+  // Fallback seamless asphalt lane rings ONLY for roundabouts without a roadSpline entry
   for (const rb of roundabouts) {
+    if (roundaboutHasRingSpline(rb)) continue;
     const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
     const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
-    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
+    const outerR = Number(rb.outerRadius ?? (Number(rb.radius ?? 0.76) + Number(rb.halfWidth ?? 0.32))) * tilePx;
     ctx.save();
     ctx.fillStyle = '#546072';
     ctx.beginPath();
@@ -1110,114 +2568,188 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 3: Edge lane lines, wooden guardrails on sand_road & dashed curved centerlines
-  for (const s of splines) {
-    if (s.style === 'sand_road') {
-      // Subtle sandy wheel tracks
+  // Clean unmarked asphalt merge collars from traffic rings out to incoming radial streets' stop bars
+  for (const pm of plannedRingMerges2D) {
+    const sp = pm.arm.sp;
+    if (sp.isCobble || !sp.sampled) continue;
+    const L = sp.arc.total;
+    const dA = pm.arm.dir > 0 ? pm.arm.sNode + pm.collarStart : pm.arm.sNode - pm.collarEnd;
+    const dB = pm.arm.dir > 0 ? pm.arm.sNode + pm.collarEnd : pm.arm.sNode - pm.collarStart;
+    const segPts = slicePolyline2D(sp.sampled, sp.arc, Math.max(0, dA), Math.min(L, dB), sp.closed);
+    if (segPts.length >= 2) {
       ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-      ctx.strokeStyle = 'rgba(196, 158, 94, 0.42)';
-      ctx.lineWidth = s.halfWidth * 1.05 * tilePx;
-      ctx.setLineDash([tilePx * 0.28, tilePx * 0.2]);
+      traceSmoothPath(ctx, segPts, tilePx, false);
+      ctx.strokeStyle = sp.style === 'highway' || sp.style === 'autobahn' ? '#475263' : '#546072';
+      ctx.lineWidth = sp.halfWidth * 2 * tilePx;
       ctx.stroke();
       ctx.restore();
+    }
+  }
 
-      // Wooden guardrail edges (#946234) along both sides of the sand road
-      const pts = s.sampled;
-      const offset = (s.halfWidth + 0.06) * tilePx;
-      for (const side of [-1, 1]) {
-        const railPts = [];
-        for (let i = 0; i < pts.length; i++) {
-          const pPrev = pts[Math.max(0, i - 1)];
-          const pNext = pts[Math.min(pts.length - 1, i + 1)];
-          const dx = pNext.x - pPrev.x;
-          const dy = pNext.y - pPrev.y;
-          const len = Math.hypot(dx, dy) || 1;
-          railPts.push({
-            x: pts[i].x + ((-dy / len) * offset * side) / tilePx,
-            y: pts[i].y + ((dx / len) * offset * side) / tilePx,
-          });
-        }
+  // Pass 3: Cobble courses, sand_road guardrails, traffic-ring mouth-opened dashes & trimmed road centerlines
+  for (const s of splines) {
+    if (s.style === 'sand_road') {
+      if (s.renderPts.length >= 2) {
         ctx.save();
         ctx.beginPath();
-        traceSmoothPath(ctx, railPts, tilePx, s.closed);
-        ctx.strokeStyle = '#5c3b1e';
-        ctx.lineWidth = Math.max(4, tilePx * 0.068);
-        ctx.lineCap = 'round';
+        traceSmoothPath(ctx, s.renderPts, tilePx, false);
+        ctx.strokeStyle = 'rgba(196, 158, 94, 0.42)';
+        ctx.lineWidth = s.halfWidth * 1.05 * tilePx;
+        ctx.setLineDash([tilePx * 0.28, tilePx * 0.2]);
         ctx.stroke();
-        ctx.strokeStyle = '#946234';
-        ctx.lineWidth = Math.max(2.5, tilePx * 0.044);
-        ctx.stroke();
-
-        // Timber guardrail posts
-        const arc = buildArcLengthTable(railPts, s.closed);
-        for (let d = 0; d <= arc.total; d += 0.42) {
-          const sp = sampleAtDist(railPts, arc, d, s.closed);
-          ctx.fillStyle = '#946234';
-          ctx.strokeStyle = '#4a2e16';
-          ctx.lineWidth = Math.max(1.2, tilePx * 0.015);
-          ctx.beginPath();
-          ctx.arc(sp.x * tilePx, sp.y * tilePx, Math.max(2.2, tilePx * 0.036), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
         ctx.restore();
+      }
+
+      const railS0 = s.trimStartInfo ? Math.max(0.78, s.trimStartInfo.trimS + 0.18) : 0.05;
+      const railS1 = s.trimEndInfo
+        ? Math.max(0, s.arc.total - Math.max(0.78, s.trimEndInfo.trimS + 0.18))
+        : s.arc.total - 0.05;
+      if (railS1 - railS0 >= 0.35) {
+        const railCenterPts = slicePolyline2D(s.sampled, s.arc, railS0, railS1, false);
+        const offset = (s.halfWidth + 0.06) * tilePx;
+        for (const side of [-1, 1]) {
+          const railPts = [];
+          for (let i = 0; i < railCenterPts.length; i++) {
+            const pPrev = railCenterPts[Math.max(0, i - 1)];
+            const pNext = railCenterPts[Math.min(railCenterPts.length - 1, i + 1)];
+            const dx = pNext.x - pPrev.x;
+            const dy = pNext.y - pPrev.y;
+            const len = Math.hypot(dx, dy) || 1;
+            railPts.push({
+              x: railCenterPts[i].x + ((-dy / len) * offset * side) / tilePx,
+              y: railCenterPts[i].y + ((dx / len) * offset * side) / tilePx,
+            });
+          }
+          ctx.save();
+          ctx.beginPath();
+          traceSmoothPath(ctx, railPts, tilePx, false);
+          ctx.strokeStyle = '#5c3b1e';
+          ctx.lineWidth = Math.max(4, tilePx * 0.068);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.strokeStyle = '#946234';
+          ctx.lineWidth = Math.max(2.5, tilePx * 0.044);
+          ctx.stroke();
+
+          const rArc = buildArcLengthTable(railPts, false);
+          for (let d = 0; d <= rArc.total; d += 0.44) {
+            const sp = sampleAtDist(railPts, rArc, d, false);
+            ctx.fillStyle = '#946234';
+            ctx.strokeStyle = '#4a2e16';
+            ctx.lineWidth = Math.max(1.2, tilePx * 0.015);
+            ctx.beginPath();
+            ctx.arc(sp.x * tilePx, sp.y * tilePx, Math.max(2.2, tilePx * 0.036), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
       continue;
     }
 
     if (s.style === 'country' || s.style === 'forest' || s.style === 'dirt') {
-      // Subtle twin gravel wheel tracks
+      if (s.renderPts.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        traceSmoothPath(ctx, s.renderPts, tilePx, false);
+        ctx.strokeStyle = 'rgba(215, 198, 166, 0.36)';
+        ctx.lineWidth = s.halfWidth * 1.15 * tilePx;
+        ctx.setLineDash([tilePx * 0.24, tilePx * 0.22]);
+        ctx.stroke();
+        ctx.restore();
+      }
+      continue;
+    }
+
+    if (s.isCobble) {
+      // Phase 3.1 (2D): Subtle cobblestone courses & warm sandstone/granite stone sett dots (NO highway dashes!)
+      const totalL = s.arc.total;
+      const halfSpanPx = s.halfWidth * 0.82 * tilePx;
+      const settW = Math.max(2.2, tilePx * 0.036);
+      const settH = Math.max(2.0, tilePx * 0.026);
       ctx.save();
-      ctx.beginPath();
-      traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-      ctx.strokeStyle = 'rgba(215, 198, 166, 0.36)';
-      ctx.lineWidth = s.halfWidth * 1.15 * tilePx;
-      ctx.setLineDash([tilePx * 0.24, tilePx * 0.22]);
-      ctx.stroke();
+      let rowIdx = 0;
+      for (let d = 0.09; d < totalL - 0.06; d += 0.14, rowIdx++) {
+        const sm = sampleAtDist(s.sampled, s.arc, d, s.closed);
+        ctx.save();
+        ctx.translate(sm.x * tilePx, sm.y * tilePx);
+        ctx.rotate(sm.heading);
+
+        // Subtle mortar course line across the cobble lane
+        ctx.strokeStyle = 'rgba(54, 46, 38, 0.26)';
+        ctx.lineWidth = Math.max(1, tilePx * 0.011);
+        ctx.beginPath();
+        ctx.moveTo(0, -halfSpanPx);
+        ctx.lineTo(0, halfSpanPx);
+        ctx.stroke();
+
+        // Staggered stone sett accents
+        const shift = (rowIdx % 2) * settW * 0.7;
+        for (let y = -halfSpanPx + shift; y <= halfSpanPx - settW * 0.5; y += settW * 1.45) {
+          ctx.fillStyle = (rowIdx + Math.round(y)) % 2 === 0 ? 'rgba(232, 221, 204, 0.34)' : 'rgba(92, 82, 70, 0.28)';
+          ctx.fillRect(-settH * 0.5, y, settH, settW * 0.82);
+        }
+        ctx.restore();
+      }
       ctx.restore();
       continue;
     }
 
-    // Highway crisp white shoulder lines
-    if (s.style === 'highway' || s.style === 'autobahn') {
+    const extraCuts = perSplineArcCuts.get(s.id) || [];
+    const circleCuts = s.isRing ? [] : stripeExclusions;
+    const kept = computeTrimmedIntervals2D(s.sampled, s.arc, circleCuts, s.closed, extraCuts);
+
+    for (const [d0, d1] of kept) {
+      const segPts = slicePolyline2D(s.sampled, s.arc, d0, d1, s.closed);
+      if (segPts.length < 2) continue;
+
+      if (s.style === 'highway' || s.style === 'autobahn') {
+        ctx.save();
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        traceSmoothPath(ctx, segPts, tilePx, false);
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.72)';
+        ctx.lineWidth = s.halfWidth * 1.72 * tilePx;
+        ctx.stroke();
+        ctx.strokeStyle = '#475263';
+        ctx.lineWidth = s.halfWidth * 1.60 * tilePx;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
+      ctx.lineCap = 'butt';
       ctx.beginPath();
-      traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-      ctx.strokeStyle = 'rgba(241, 245, 249, 0.72)';
-      ctx.lineWidth = s.halfWidth * 1.72 * tilePx;
-      ctx.stroke();
-      ctx.strokeStyle = '#475263';
-      ctx.lineWidth = s.halfWidth * 1.60 * tilePx;
+      traceSmoothPath(ctx, segPts, tilePx, false);
+      if (s.style === 'highway' || s.style === 'autobahn') {
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = Math.max(2.5, tilePx * 0.036);
+        ctx.setLineDash([tilePx * 0.32, tilePx * 0.26]);
+      } else if (s.isRing) {
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.78)';
+        ctx.lineWidth = Math.max(1.9, tilePx * 0.025);
+        ctx.setLineDash([tilePx * 0.18, tilePx * 0.18]);
+      } else {
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+        ctx.lineWidth = Math.max(2, tilePx * 0.028);
+        ctx.setLineDash([tilePx * 0.22, tilePx * 0.22]);
+      }
       ctx.stroke();
       ctx.restore();
     }
-
-    // Center dashed stripe
-    ctx.save();
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
-    if (s.style === 'highway' || s.style === 'autobahn') {
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = Math.max(2.5, tilePx * 0.036);
-      ctx.setLineDash([tilePx * 0.32, tilePx * 0.26]);
-    } else {
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-      ctx.lineWidth = Math.max(2, tilePx * 0.028);
-      ctx.setLineDash([tilePx * 0.22, tilePx * 0.22]);
-    }
-    ctx.stroke();
-    ctx.restore();
   }
 
-  // Roundabout dashed lane ring, pale stone curb ring, emerald grass center island & Algarve tiny palms
+  // Roundabout pale stone curb ring, emerald grass center island & Algarve tiny palms
   for (const rb of roundabouts) {
+    const hasRingSp = roundaboutHasRingSpline(rb);
     const cx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0) * tilePx;
     const cy = Number(rb.wy ?? rb.cy ?? rb.y ?? 0) * tilePx;
-    const outerR = Number(rb.outerRadius ?? rb.radius ?? 0.92) * tilePx;
-    const innerR = Number(rb.innerRadius ?? rb.islandRadius ?? (outerR / tilePx) * 0.48) * tilePx;
+    const outerR = Number(rb.outerRadius ?? (Number(rb.radius ?? 0.76) + Number(rb.halfWidth ?? 0.32))) * tilePx;
+    const innerR = Number(rb.innerRadius ?? rb.islandRadius ?? (outerR / tilePx) * 0.36) * tilePx;
     const id = String(rb.id || '').toLowerCase();
     const isAlgarveIsland =
       rb.hasPalm === true ||
@@ -1227,16 +2759,16 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       (Number(rb.wy ?? rb.cy ?? rb.y ?? 0) > 15 && !id.includes('swm') && !id.includes('culdesac'));
 
     ctx.save();
-    // Subtle circular dashed lane guide
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
-    ctx.lineWidth = Math.max(1.8, tilePx * 0.024);
-    ctx.setLineDash([tilePx * 0.16, tilePx * 0.16]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, (outerR + innerR) * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (!hasRingSp) {
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+      ctx.lineWidth = Math.max(1.8, tilePx * 0.024);
+      ctx.setLineDash([tilePx * 0.16, tilePx * 0.16]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, (outerR + innerR) * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
-    // Pale stone curb ring
     ctx.fillStyle = '#8b8374';
     ctx.beginPath();
     ctx.arc(cx, cy, innerR + tilePx * 0.075, 0, Math.PI * 2);
@@ -1246,7 +2778,6 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.arc(cx, cy, innerR + tilePx * 0.055, 0, Math.PI * 2);
     ctx.fill();
 
-    // Emerald green grass center island
     const ig = ctx.createRadialGradient(cx - innerR * 0.22, cy - innerR * 0.22, innerR * 0.08, cx, cy, innerR);
     ig.addColorStop(0, '#72d462');
     ig.addColorStop(0.65, '#46a846');
@@ -1259,7 +2790,6 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
     ctx.stroke();
 
-    // Tiny stylized palm on the two Algarve island roundabouts
     if (isAlgarveIsland) {
       const pr = Math.max(tilePx * 0.18, innerR * 0.72);
       ctx.save();
@@ -1294,35 +2824,52 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Zebra crosswalks at detected road junctions (skipped on highways, dirt/sand roads, and inside roundabouts)
-  const junctions = detectJunctions(splines);
-  for (const jn of junctions) {
-    if (jn.styleA === 'highway' && jn.styleB === 'highway') continue;
-    if (jn.styleA === 'country' || jn.styleB === 'country') continue;
-    if (jn.styleA === 'sand_road' || jn.styleB === 'sand_road') continue;
-    if (jn.styleA === 'forest' || jn.styleB === 'forest' || jn.styleA === 'dirt' || jn.styleB === 'dirt') continue;
-    const inRoundabout = roundabouts.some((rb) => {
-      const rx = Number(rb.wx ?? rb.cx ?? rb.x ?? 0);
-      const ry = Number(rb.wy ?? rb.cy ?? rb.y ?? 0);
-      const rRad = Number(rb.outerRadius ?? rb.radius ?? 0.92) + 0.55;
-      return Math.hypot(jn.x - rx, jn.y - ry) < rRad;
-    });
-    if (inRoundabout) continue;
+  // Helper to paint a crisp zebra crosswalk strictly perpendicular (90°) to the straight road tangent,
+  // spanning precisely from left curb to right curb + white stop bar
+  const drawZebraCrosswalk2D = (cw, roadHalfWidth) => {
+    const hwPx = roadHalfWidth * tilePx;
+    const stripeLen = Math.max(6, tilePx * 0.155);
+    const halfSpan = hwPx * 0.94;
+    const fullSpan = halfSpan * 2;
+    const targetPitch = Math.max(4.5, tilePx * 0.086);
+    const count = Math.max(4, Math.round(fullSpan / targetPitch));
+    const pitch = fullSpan / count;
+    const stripeW = Math.max(2.0, pitch * 0.48);
 
-    const distOff = (jn.halfWidth + 0.16) * tilePx;
-    const stripeW = tilePx * 0.045;
-    const stripeLen = tilePx * 0.16;
-    const halfSpan = jn.halfWidth * 0.72 * tilePx;
-    for (const dir of [-1, 1]) {
-      ctx.save();
-      ctx.translate(jn.x * tilePx, jn.y * tilePx);
-      ctx.rotate(jn.headingA);
-      ctx.translate(dir * distOff, 0);
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
-      for (let y = -halfSpan; y <= halfSpan; y += stripeW * 2.1) {
-        ctx.fillRect(-stripeLen * 0.5, y - stripeW * 0.5, stripeLen, stripeW);
-      }
-      ctx.restore();
+    ctx.save();
+    ctx.translate(cw.x * tilePx, cw.y * tilePx);
+    ctx.rotate(cw.heading);
+
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+    for (let i = 0; i < count; i++) {
+      const yCenter = -halfSpan + (i + 0.5) * pitch;
+      ctx.fillRect(-stripeLen * 0.5, yCenter - stripeW * 0.5, stripeLen, stripeW);
+    }
+
+    const stopX = stripeLen * 0.68;
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+    ctx.fillRect(stopX, -halfSpan, Math.max(2.4, tilePx * 0.03), halfSpan * 0.94);
+    ctx.restore();
+  };
+
+  // Paint radial crosswalks outside traffic rings (ZERO crosswalks on circulating ring lanes!)
+  for (const pm of plannedRingMerges2D) {
+    if (pm.hasCrosswalk && pm.cw) {
+      drawZebraCrosswalk2D(pm.cw, pm.arm.sp.halfWidth);
+    }
+  }
+
+  // Paint non-ring urban junction hubs (`radius <= minHw * 0.96`, ZERO sidewalk discs!) + planned crosswalks
+  for (const jn of pavedJunctions) {
+    ctx.save();
+    ctx.fillStyle = jn.allCobble ? '#8c8275' : jn.allHwy ? '#475263' : '#546072';
+    ctx.beginPath();
+    ctx.arc(jn.x * tilePx, jn.y * tilePx, jn.minHw * 0.96 * tilePx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    for (const item of jn.plannedCrosswalks) {
+      drawZebraCrosswalk2D(item.cw, item.arm.sp.halfWidth);
     }
   }
 
@@ -1357,7 +2904,6 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       ctx.lineWidth = tilePx * 0.06;
       ctx.stroke();
 
-      // Stone balustrade posts
       const arc = buildArcLengthTable(railPts, false);
       const step = 0.55;
       for (let d = 0; d <= arc.total; d += step) {
@@ -1373,77 +2919,895 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       ctx.restore();
     }
   }
+
+  _lastVector2DStats.placedCrosswalkCenters = placedCrosswalkCenters;
+  _lastVector2DStats.cobbleStreetCount = cobbleStreetCount;
+  _lastVector2DStats.maxJunctionHubRatio = 0.96;
+}
+
+/**
+ * Phase 2 (2D Parity): Café Schwabing flagstone terrace flush from `ludwig_blvd` east sidewalk (`curbX: 16.07`)
+ * to the café west facade (`maxX: 17.75`), with parasols & tables tucked neatly behind the curb.
+ */
+function paintCafeSchwabingTerrace2D(ctx, bp, tilePx) {
+  const spec = bp.cafeSchwabingTerrace;
+  if (!spec) return;
+  const minX = Number(spec.minX);
+  const maxX = Number(spec.maxX);
+  const minY = Number(spec.minY);
+  const maxY = Number(spec.maxY);
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) return;
+  const curbX = Number.isFinite(Number(spec.curbX)) ? Number(spec.curbX) : minX + 0.05;
+
+  const px = minX * tilePx;
+  const py = minY * tilePx;
+  const pw = Math.max(8, (maxX - minX) * tilePx);
+  const ph = Math.max(8, (maxY - minY) * tilePx);
+
+  ctx.save();
+
+  // Warm flagstone terrace deck flush to ludwig_blvd's east sidewalk
+  roundRectPath(ctx, px, py, pw, ph, tilePx * 0.055);
+  const terrGrad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  terrGrad.addColorStop(0, '#eae0cf');
+  terrGrad.addColorStop(0.55, '#dfd2bd');
+  terrGrad.addColorStop(1, '#d2c2a8');
+  ctx.fillStyle = terrGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#998b75';
+  ctx.lineWidth = Math.max(1.8, tilePx * 0.025);
+  ctx.stroke();
+
+  // Tactile flagstone tile joints
+  ctx.save();
+  roundRectPath(ctx, px, py, pw, ph, tilePx * 0.055);
+  ctx.clip();
+  const stepX = Math.max(8, tilePx * 0.14);
+  const stepY = Math.max(7, tilePx * 0.12);
+  ctx.strokeStyle = 'rgba(116, 102, 82, 0.24)';
+  ctx.lineWidth = Math.max(1, tilePx * 0.01);
+  let rIdx = 0;
+  for (let ty = py + stepY; ty < py + ph; ty += stepY, rIdx++) {
+    ctx.beginPath();
+    ctx.moveTo(px, ty);
+    ctx.lineTo(px + pw, ty);
+    ctx.stroke();
+    const xOff = (rIdx % 2) * stepX * 0.5;
+    for (let tx = px + xOff; tx < px + pw; tx += stepX) {
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - stepY);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Subtle curb border line separating café seating from street sidewalk
+  const curbPx = curbX * tilePx;
+  ctx.strokeStyle = '#b9aa92';
+  ctx.lineWidth = Math.max(1.6, tilePx * 0.022);
+  ctx.beginPath();
+  ctx.moveTo(curbPx, py + tilePx * 0.04);
+  ctx.lineTo(curbPx, py + ph - tilePx * 0.04);
+  ctx.stroke();
+
+  // Outdoor café tables + terracotta/cream parasols neatly inside the terrace behind `curbX`
+  const innerMinX = curbX + 0.26;
+  const innerMaxX = maxX - 0.52;
+  const cols = innerMaxX > innerMinX ? [innerMinX + 0.14, Math.min(innerMaxX, innerMinX + 0.58)] : [innerMinX + 0.1];
+  const rows = [minY + 0.28, maxY - 0.28];
+  let idx = 0;
+  for (const txWorld of cols) {
+    for (const tyWorld of rows) {
+      const tx = txWorld * tilePx;
+      const ty = tyWorld * tilePx;
+      const pr = tilePx * 0.105;
+
+      ctx.save();
+      ctx.translate(tx, ty);
+
+      // Soft parasol shadow
+      ctx.fillStyle = 'rgba(26, 20, 14, 0.22)';
+      ctx.beginPath();
+      ctx.arc(3, 4, pr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny flanking café chairs
+      ctx.fillStyle = '#5c3c24';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(side * pr * 0.92, 0, Math.max(1.8, tilePx * 0.024), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 8-wedge warm terracotta & cream striped café parasol
+      for (let wIdx = 0; wIdx < 8; wIdx++) {
+        const a0 = (wIdx / 8) * Math.PI * 2 + idx * 0.25;
+        const a1 = ((wIdx + 1) / 8) * Math.PI * 2 + idx * 0.25;
+        ctx.fillStyle = wIdx % 2 === 0 ? '#c2593f' : '#fdf6e7';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, pr, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#6f2e1e';
+      ctx.lineWidth = Math.max(1.1, tilePx * 0.012);
+      ctx.beginPath();
+      ctx.arc(0, 0, pr, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1.4, tilePx * 0.016), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      idx++;
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Phase 1.3 (2D Parity): Oktoberfest Festplatz Forecourt connecting `oktoberfest` flush to `west_spine`'s west curb!
+ */
+function paintOktoberfestForecourt2D(ctx, bp, tilePx) {
+  const spec = resolveOktoberfestPlaza2D(bp);
+  if (!spec) return;
+  const { minX, maxX, minY, maxY, archX, archY, curbX } = spec;
+
+  const px = minX * tilePx;
+  const py = minY * tilePx;
+  const pw = Math.max(10, (maxX - minX) * tilePx);
+  const ph = Math.max(10, (maxY - minY) * tilePx);
+
+  ctx.save();
+
+  // 1) Warm Bavarian cobblestone & blue-white diamond-inlaid forecourt deck flush to west_spine sidewalk
+  roundRectPath(ctx, px, py, pw, ph, tilePx * 0.08);
+  const deckGrad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  deckGrad.addColorStop(0, '#ebe2d1');
+  deckGrad.addColorStop(0.5, '#e3d8c4');
+  deckGrad.addColorStop(1, '#dad0bc');
+  ctx.fillStyle = deckGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#9c9280';
+  ctx.lineWidth = Math.max(1.8, tilePx * 0.025);
+  ctx.stroke();
+
+  ctx.save();
+  roundRectPath(ctx, px, py, pw, ph, tilePx * 0.08);
+  ctx.clip();
+
+  // Subtle cobblestone courses & Bavarian blue-white lozenge medallions
+  const step = tilePx * 0.28;
+  for (let gy = py + step * 0.5; gy < py + ph; gy += step) {
+    for (let gx = px + step * 0.5; gx < px + pw; gx += step) {
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.17)';
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - tilePx * 0.055);
+      ctx.lineTo(gx + tilePx * 0.042, gy);
+      ctx.lineTo(gx, gy + tilePx * 0.055);
+      ctx.lineTo(gx - tilePx * 0.042, gy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 2) Lowered Granite Curb Ramp along `west_spine` street edge
+  const rampH = Math.min(0.72, (maxY - minY) * 0.44) * tilePx;
+  const rampW = tilePx * 0.07;
+  const rampX = (curbX - 0.055) * tilePx;
+  const rampY = archY * tilePx - rampH * 0.5;
+  roundRectPath(ctx, rampX, rampY, rampW, rampH, Math.max(2, tilePx * 0.015));
+  ctx.fillStyle = '#dcd6c8';
+  ctx.fill();
+  ctx.strokeStyle = '#7c7567';
+  ctx.lineWidth = Math.max(1.2, tilePx * 0.014);
+  ctx.stroke();
+
+  // 3) 6 Decorative Cast-Iron & Granite Bollards (`Poller`) + chains flanking central entrance
+  const bollardX = (curbX - 0.15) * tilePx;
+  const bollardYs = [
+    archY - 0.74,
+    archY - 0.53,
+    archY - 0.32,
+    archY + 0.32,
+    archY + 0.53,
+    archY + 0.74,
+  ].map((v) => v * tilePx);
+
+  ctx.strokeStyle = '#222c38';
+  ctx.lineWidth = Math.max(1.4, tilePx * 0.016);
+  for (const [iA, iB] of [
+    [0, 1],
+    [1, 2],
+    [3, 4],
+    [4, 5],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(bollardX, bollardYs[iA]);
+    ctx.lineTo(bollardX, bollardYs[iB]);
+    ctx.stroke();
+  }
+  for (const by of bollardYs) {
+    ctx.fillStyle = '#ded8cc';
+    ctx.beginPath();
+    ctx.arc(bollardX, by, Math.max(2.6, tilePx * 0.032), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = Math.max(1, tilePx * 0.01);
+    ctx.beginPath();
+    ctx.arc(bollardX, by, Math.max(1.8, tilePx * 0.02), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 4) 4 Wooden Biergarten Table + Twin Bench Sets with Blue/White Striped Parasols & Flower Planters
+  const westSpan = Math.max(0.55, archX - minX - 0.35);
+  const rowX1 = minX + Math.min(0.38, westSpan * 0.36);
+  const rowX2 = Math.min(archX - 0.22, rowX1 + 0.34);
+  const tableCoords = [
+    [rowX1, minY + 0.28],
+    [rowX2, minY + 0.28],
+    [rowX1, maxY - 0.28],
+    [rowX2, maxY - 0.28],
+  ];
+
+  for (let i = 0; i < tableCoords.length; i++) {
+    const tx = tableCoords[i][0] * tilePx;
+    const ty = tableCoords[i][1] * tilePx;
+    const tw = tilePx * 0.19;
+    const td = tilePx * 0.07;
+
+    ctx.save();
+    ctx.translate(tx, ty);
+
+    // Table + twin benches
+    ctx.fillStyle = 'rgba(15, 23, 35, 0.22)';
+    ctx.fillRect(-tw * 0.5 + 2, -td * 1.45 + 3, tw, td * 2.9);
+
+    ctx.fillStyle = '#c8833e';
+    ctx.strokeStyle = '#5c3818';
+    ctx.lineWidth = Math.max(1, tilePx * 0.012);
+    ctx.fillRect(-tw * 0.5, -td * 0.5, tw, td);
+    ctx.strokeRect(-tw * 0.5, -td * 0.5, tw, td);
+    for (const byOff of [-td * 1.15, td * 0.8]) {
+      ctx.fillRect(-tw * 0.48, byOff, tw * 0.96, td * 0.36);
+      ctx.strokeRect(-tw * 0.48, byOff, tw * 0.96, td * 0.36);
+    }
+
+    // 8-wedge Bavarian Blue-and-White Striped Parasol
+    const pr = tilePx * 0.115;
+    for (let wIdx = 0; wIdx < 8; wIdx++) {
+      const a0 = (wIdx / 8) * Math.PI * 2 + i * 0.3;
+      const a1 = ((wIdx + 1) / 8) * Math.PI * 2 + i * 0.3;
+      ctx.fillStyle = wIdx % 2 === 0 ? '#0284c7' : '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, pr, a0, a1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#0c4a6e';
+    ctx.lineWidth = Math.max(1.2, tilePx * 0.013);
+    ctx.beginPath();
+    ctx.arc(0, 0, pr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1.5, tilePx * 0.018), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Flower planter boxes framing north & south borders
+  const planterCoords = [
+    [rowX1, minY + 0.065],
+    [rowX2 + 0.12, minY + 0.065],
+    [rowX1, maxY - 0.065],
+    [rowX2 + 0.12, maxY - 0.065],
+  ];
+  const flowerPalette = ['#ef4444', '#facc15', '#38bdf8', '#ffffff'];
+  for (let p = 0; p < planterCoords.length; p++) {
+    const bx = planterCoords[p][0] * tilePx;
+    const by = planterCoords[p][1] * tilePx;
+    const bw = tilePx * 0.15;
+    const bh = tilePx * 0.046;
+    roundRectPath(ctx, bx - bw * 0.5, by - bh * 0.5, bw, bh, 3);
+    ctx.fillStyle = '#7c4d25';
+    ctx.fill();
+    ctx.fillStyle = '#389e48';
+    ctx.fillRect(bx - bw * 0.42, by - bh * 0.3, bw * 0.84, bh * 0.6);
+    for (let f = -1; f <= 1; f++) {
+      ctx.fillStyle = flowerPalette[(p + f + 4) % flowerPalette.length];
+      ctx.beginPath();
+      ctx.arc(bx + f * bw * 0.26, by, Math.max(1.5, tilePx * 0.014), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 5) Iconic Bavarian Blue-and-White Entrance Archway (`Torbogen`, ~5.4 m span) + Festoon Bulbs
+  const ax = archX * tilePx;
+  const ay = archY * tilePx;
+  const spanPx = 0.56 * tilePx;
+  const barThick = Math.max(9, tilePx * 0.11);
+
+  // Drop shadow
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+  roundRectPath(ctx, ax - barThick * 0.5 + 4, ay - spanPx * 0.5 + 5, barThick, spanPx, barThick * 0.35);
+  ctx.fill();
+
+  // Royal-blue & gold arched header banner bar
+  roundRectPath(ctx, ax - barThick * 0.5, ay - spanPx * 0.5, barThick, spanPx, barThick * 0.35);
+  ctx.fillStyle = '#0369a1';
+  ctx.fill();
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = Math.max(2, tilePx * 0.022);
+  ctx.stroke();
+
+  // Twin blue-white diamond column caps at north & south ends of the archway
+  for (const dir of [-1, 1]) {
+    const colY = ay + dir * (spanPx * 0.5 - barThick * 0.22);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = Math.max(2, tilePx * 0.022);
+    ctx.beginPath();
+    ctx.arc(ax, colY, barThick * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(ax, colY, barThick * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Warm glowing festoon bulbs (`Lichterkette`) along archway crest
+  for (let b = -3; b <= 3; b++) {
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(ax - barThick * 0.42, ay + b * (spanPx * 0.11), Math.max(1.4, tilePx * 0.013), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Vertical crisp gold/white banner title `WIESN` / `OKTOBERFEST`
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.rotate(-Math.PI * 0.5);
+  ctx.fillStyle = '#fffbeb';
+  ctx.font = `900 ${Math.max(7, Math.round(tilePx * 0.056))}px "Inter", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('OKTOBERFEST', 0, 0.5);
+  ctx.restore();
+
+  ctx.restore();
 }
 
 function paintBuildingAprons(ctx, bp, tilePx) {
   const aprons = Array.isArray(bp.buildingAprons) ? bp.buildingAprons : [];
-  for (const a of aprons) {
-    if (!a) continue;
-    const polys = extractPolyArray(a.points ?? a.polygon);
-    ctx.save();
-    if (polys.length > 0) {
-      ctx.beginPath();
-      traceSmoothPath(ctx, polys[0], tilePx, true);
-      ctx.fillStyle = '#e8e0ce';
-      ctx.fill();
-      ctx.strokeStyle = '#b0a48e';
-      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
-      ctx.stroke();
-    } else if (
-      Number.isFinite(Number(a.x1)) &&
-      Number.isFinite(Number(a.y1)) &&
-      Number.isFinite(Number(a.x2)) &&
-      Number.isFinite(Number(a.y2))
-    ) {
-      const rx = Math.min(Number(a.x1), Number(a.x2)) * tilePx;
-      const ry = Math.min(Number(a.y1), Number(a.y2)) * tilePx;
-      const rw = Math.max(tilePx * 0.14, Math.abs(Number(a.x2) - Number(a.x1)) * tilePx);
-      const rd = Math.max(tilePx * 0.14, Math.abs(Number(a.y2) - Number(a.y1)) * tilePx);
-      roundRectPath(ctx, rx, ry, rw, rd, tilePx * 0.04);
-      ctx.fillStyle = '#e8e0ce';
-      ctx.fill();
-      ctx.strokeStyle = '#b0a48e';
-      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
-      ctx.stroke();
-    } else {
-      const cx = Number(a.wx ?? a.cx ?? a.x ?? 0) * tilePx;
-      const cy = Number(a.wy ?? a.cy ?? a.y ?? 0) * tilePx;
-      const rw = Number(a.width ?? a.w ?? a.footprintW ?? 0.85) * tilePx;
-      const rd = Number(a.depth ?? a.height ?? a.d ?? a.h ?? a.footprintD ?? 0.55) * tilePx;
-      const yaw = Number(a.yaw ?? a.rotation ?? 0);
-      ctx.translate(cx, cy);
-      ctx.rotate(-yaw);
-      roundRectPath(ctx, -rw * 0.5, -rd * 0.5, rw, rd, tilePx * 0.04);
-      ctx.fillStyle = '#e8e0ce';
-      ctx.fill();
-      ctx.strokeStyle = '#b0a48e';
-      ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
-      ctx.stroke();
+  const plazaPolys = [
+    ...extractPolyArray(bp.plazas),
+    ...(bp.oktoberfestPlaza ? extractPolyArray(bp.oktoberfestPlaza.polygon ?? bp.oktoberfestPlaza) : []),
+  ];
+  const buildingById = new Map();
+  for (const item of [
+    ...(Array.isArray(bp.specialBuildings) ? bp.specialBuildings : []),
+    ...(Array.isArray(bp.landmarks) ? bp.landmarks : []),
+    ...(Array.isArray(bp.residentialHouses) ? bp.residentialHouses : []),
+  ]) {
+    const key = item?.id || item?.houseId;
+    if (key) buildingById.set(key, item);
+  }
+
+  const rawSplines = Array.isArray(bp.roadSplines) ? bp.roadSplines : [];
+  const roadCheckList = rawSplines.map((s) => {
+    const style = String(s.style || 'city').toLowerCase();
+    const isUnpaved = style === 'sand_road' || style === 'country' || style === 'forest' || style === 'dirt';
+    const hw = Number(s.halfWidth) || 0.34;
+    const sw =
+      style === 'cobble_street'
+        ? Math.max(0.08, s.sidewalkWidth !== undefined ? Number(s.sidewalkWidth) : 0.14)
+        : s.sidewalkWidth !== undefined
+          ? Number(s.sidewalkWidth)
+          : isUnpaved
+            ? 0
+            : 0.14;
+    return {
+      pts: extractSplinePoints(s),
+      closed: Boolean(s.closed),
+      outerHw: hw + sw,
+      paintedHw: isUnpaved ? hw : hw + Math.max(0.06, sw),
+    };
+  });
+  const railPts = bp.railSpline ? extractSplinePoints(bp.railSpline) : [];
+
+  const isInsideAnyPlaza2D = (wx, wy) => {
+    for (let i = 0; i < plazaPolys.length; i++) {
+      if (pointInPoly2D(wx, wy, plazaPolys[i])) return true;
     }
+    return false;
+  };
+
+  const isClearOfRoads2D = (wx, wy, minClear = 0.12) => {
+    for (let i = 0; i < roadCheckList.length; i++) {
+      const r = roadCheckList[i];
+      if (r.pts.length < 2) continue;
+      if (projectPointToPolyline2D(wx, wy, r.pts, r.closed).dist <= r.outerHw + minClear) return false;
+    }
+    if (railPts.length >= 2 && projectPointToPolyline2D(wx, wy, railPts, false).dist < 0.38) {
+      return false;
+    }
+    return true;
+  };
+
+  const blossomPalette = ['#ef4444', '#facc15', '#38bdf8', '#f472b6', '#ffffff'];
+  let entranceCount = 0;
+
+  for (let idx = 0; idx < aprons.length; idx++) {
+    const a = aprons[idx];
+    if (!a) continue;
+
+    const rawD = Number(a.d ?? a.depth ?? a.span ?? 0);
+    if (rawD > 2.85) continue;
+
+    const fallbackYaw = Number(a.yaw ?? a.rotation ?? 0);
+    const fUx = Math.sin(fallbackYaw);
+    const fUy = Math.cos(fallbackYaw);
+    const cx = Number(a.cx ?? a.x ?? a.wx);
+    const cy = Number(a.cy ?? a.y ?? a.wy);
+    const halfSpanGuess = (rawD > 0 ? rawD : 0.36) * 0.38;
+
+    const doorX = Number.isFinite(Number(a.doorX))
+      ? Number(a.doorX)
+      : Number.isFinite(cx)
+        ? cx - fUx * halfSpanGuess
+        : NaN;
+    const doorY = Number.isFinite(Number(a.doorY))
+      ? Number(a.doorY)
+      : Number.isFinite(cy)
+        ? cy - fUy * halfSpanGuess
+        : NaN;
+    const roadX = Number.isFinite(Number(a.roadX ?? a.curbX))
+      ? Number(a.roadX ?? a.curbX)
+      : Number.isFinite(cx)
+        ? cx + fUx * halfSpanGuess
+        : NaN;
+    const roadY = Number.isFinite(Number(a.roadY ?? a.curbY))
+      ? Number(a.roadY ?? a.curbY)
+      : Number.isFinite(cy)
+        ? cy + fUy * halfSpanGuess
+        : NaN;
+
+    if (!Number.isFinite(doorX) || !Number.isFinite(doorY) || !Number.isFinite(roadX) || !Number.isFinite(roadY)) {
+      continue;
+    }
+
+    const dx = roadX - doorX;
+    const dy = roadY - doorY;
+    const rawDoorSpan = Math.hypot(dx, dy);
+    if (rawDoorSpan > 2.85) continue;
+    if (isInsideAnyPlaza2D(doorX, doorY) && isInsideAnyPlaza2D(roadX, roadY)) continue;
+
+    const ux = rawDoorSpan > 1e-4 ? dx / rawDoorSpan : fUx;
+    const uy = rawDoorSpan > 1e-4 ? dy / rawDoorSpan : fUy;
+    const hasExplicitCenter = Number.isFinite(cx) && Number.isFinite(cy);
+    const backX = Number.isFinite(Number(a.backX ?? a.facadeX))
+      ? Number(a.backX ?? a.facadeX)
+      : hasExplicitCenter
+        ? 2 * cx - roadX
+        : doorX - ux * 0.16;
+    const backY = Number.isFinite(Number(a.backY ?? a.facadeY))
+      ? Number(a.backY ?? a.facadeY)
+      : hasExplicitCenter
+        ? 2 * cy - roadY
+        : doorY - uy * 0.16;
+    const span = Math.hypot(roadX - backX, roadY - backY);
+    if (span > 2.85 || (isInsideAnyPlaza2D(backX, backY) && isInsideAnyPlaza2D(roadX, roadY))) continue;
+
+    // Guarantee ZERO gap on building facade side by extending walkway start underneath the building footprint
+    let extraBackTuck = 0.035;
+    const ownerB = a.buildingId ? buildingById.get(a.buildingId) : null;
+    if (ownerB && Number.isFinite(Number(ownerB.cx ?? ownerB.wx)) && Number.isFinite(Number(ownerB.cy ?? ownerB.wy))) {
+      const bcx = Number(ownerB.cx ?? ownerB.wx);
+      const bcy = Number(ownerB.cy ?? ownerB.wy);
+      const projFromCenter = (backX - bcx) * ux + (backY - bcy) * uy;
+      const safeInner = Math.min(projFromCenter, Math.min(ownerB.footprintW ?? 0.9, ownerB.footprintD ?? 0.9) * 0.24);
+      extraBackTuck = Math.max(0.035, Math.min(0.65, projFromCenter - safeInner));
+    }
+
+    // Guarantee ZERO gap on road/sidewalk side by extending walkway end into painted 2D sidewalk/carriageway
+    let extraFrontTuck = 0.04;
+    let bestSwDeficit = Infinity;
+    for (let rIdx = 0; rIdx < roadCheckList.length; rIdx++) {
+      const r = roadCheckList[rIdx];
+      if (r.pts.length < 2) continue;
+      const pr = projectPointToPolyline2D(roadX, roadY, r.pts, r.closed);
+      const deficit = pr.dist - r.paintedHw;
+      if (deficit < bestSwDeficit) bestSwDeficit = deficit;
+    }
+    if (bestSwDeficit > -0.04 && bestSwDeficit < 0.55) {
+      extraFrontTuck = Math.max(0.04, bestSwDeficit + 0.055);
+    }
+
+    // Angle in 2D canvas where local +X points from facade (backX, backY) -> road along (ux, uy)
+    const ang = Math.atan2(uy, ux);
+    const walkW = Math.max(0.24, Math.min(0.56, Number(a.w ?? a.width ?? 0.34)));
+    const walkHalfW = walkW * 0.5;
+    const walkPxW = walkW * tilePx;
+    const spanPx = Math.max(tilePx * 0.14, span * tilePx);
+    const kind = String(a.kind || '').toLowerCase();
+    const isResidential = kind === 'residential' || String(a.id || '').includes('house_');
+    const isGrand = kind === 'landmark' || kind === 'special';
+
+    ctx.save();
+    ctx.translate(backX * tilePx, backY * tilePx);
+    ctx.rotate(ang);
+
+    // 1) Stepped stone entrance walkway tucked seamlessly under building footprint (`x0`) and into sidewalk (`x1`)
+    const x0 = -tilePx * extraBackTuck;
+    const x1 = spanPx + tilePx * extraFrontTuck;
+    const curbXLocal = x1 - tilePx * 0.03;
+    const totalLenPx = Math.max(tilePx * 0.18, x1 - x0);
+    const isHeidelbergCobble =
+      String(a.surface || '').toLowerCase() === 'heidelberg_cobble' ||
+      String(a.style || '').toLowerCase() === 'cobble_court';
+    roundRectPath(ctx, x0, -walkPxW * 0.5, totalLenPx, walkPxW, Math.max(2.5, tilePx * 0.025));
+    ctx.fillStyle = isHeidelbergCobble ? '#8c8275' : '#d9ceba';
+    ctx.fill();
+    ctx.strokeStyle = isHeidelbergCobble ? '#cfc7b8' : '#928673';
+    ctx.lineWidth = Math.max(1.3, tilePx * (isHeidelbergCobble ? 0.02 : 0.016));
+    ctx.stroke();
+
+    if (isHeidelbergCobble) {
+      // Exact same warm cobblestone mortar courses & stone setts as `schloss_auffahrt` / `polarlicht_weg`
+      const rowStep = Math.max(5, tilePx * 0.12);
+      const settW = Math.max(2.2, tilePx * 0.034);
+      const settH = Math.max(2.0, tilePx * 0.024);
+      let row = 0;
+      for (let px = x0 + rowStep * 0.5; px < x1 - rowStep * 0.4; px += rowStep, row++) {
+        ctx.strokeStyle = 'rgba(54, 46, 38, 0.26)';
+        ctx.lineWidth = Math.max(1, tilePx * 0.011);
+        ctx.beginPath();
+        ctx.moveTo(px, -walkPxW * 0.44);
+        ctx.lineTo(px, walkPxW * 0.44);
+        ctx.stroke();
+        const shift = (row % 2) * settW * 0.7;
+        for (let py = -walkPxW * 0.40 + shift; py <= walkPxW * 0.40 - settW * 0.4; py += settW * 1.45) {
+          ctx.fillStyle = (row + Math.round(py)) % 2 === 0 ? 'rgba(232, 221, 204, 0.34)' : 'rgba(92, 82, 70, 0.28)';
+          ctx.fillRect(px - settH * 0.5, py, settH, settW * 0.82);
+        }
+      }
+    } else {
+      // Subtle alternating warm stone pavers along the walkway
+      const paverStep = Math.max(6, tilePx * 0.11);
+      let row = 0;
+      for (let px = x0 + tilePx * 0.08; px < x1 - paverStep * 0.8; px += paverStep, row++) {
+        const pH = walkPxW * 0.38;
+        ctx.fillStyle = row % 2 === 0 ? '#e6ddcc' : '#cbbca5';
+        ctx.fillRect(px + 1, -walkPxW * 0.41, paverStep * 0.78, pH);
+        ctx.fillStyle = row % 2 === 0 ? '#cbbca5' : '#e6ddcc';
+        ctx.fillRect(px + 1, walkPxW * 0.03, paverStep * 0.78, pH);
+      }
+    }
+
+    // 2) Lowered granite curb cut (`Bordsteinabsenkung`) + flanking end-stones at outer sidewalk edge
+    const curbBarThick = Math.max(2.5, tilePx * 0.034);
+    roundRectPath(ctx, curbXLocal - curbBarThick * 0.5, -walkPxW * 0.46, curbBarThick, walkPxW * 0.92, 2);
+    ctx.fillStyle = isHeidelbergCobble ? '#cfc7b8' : '#e5dfd3';
+    ctx.fill();
+    ctx.strokeStyle = isHeidelbergCobble ? '#6e675d' : '#756c5e';
+    ctx.lineWidth = Math.max(1, tilePx * 0.012);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      const ey = side * (walkPxW * 0.5 + tilePx * 0.018);
+      ctx.fillStyle = isHeidelbergCobble ? '#bfb7a8' : '#dcd2c0';
+      ctx.fillRect(curbXLocal - curbBarThick * 0.55, ey - tilePx * 0.018, curbBarThick * 1.1, tilePx * 0.036);
+    }
+
+    // 3) Sculpted 2-step granite/sandstone stoop + woven welcome mat snug at doorway facade
+    const stoopW1 = Math.min(tilePx * 0.44, walkPxW * 0.96);
+    const stoopD1 = Math.max(6, tilePx * 0.13);
+    const stoopX0 = tilePx * 0.01;
+    roundRectPath(ctx, stoopX0, -stoopW1 * 0.5, stoopD1, stoopW1, 2.5);
+    ctx.fillStyle = isHeidelbergCobble ? '#b4a998' : '#cfc4b1';
+    ctx.fill();
+    ctx.strokeStyle = '#6e6456';
+    ctx.lineWidth = Math.max(1.1, tilePx * 0.013);
+    ctx.stroke();
+
+    const stoopW2 = stoopW1 * 0.84;
+    const stoopD2 = stoopD1 * 0.72;
+    roundRectPath(ctx, stoopX0, -stoopW2 * 0.5, stoopD2, stoopW2, 2);
+    ctx.fillStyle = isHeidelbergCobble ? '#cfc7b8' : '#ebe3d3';
+    ctx.fill();
+    ctx.stroke();
+
+    const mw = Math.min(tilePx * 0.19, stoopW2 * 0.64);
+    const md = Math.max(4, tilePx * 0.085);
+    roundRectPath(ctx, stoopX0 + tilePx * 0.01, -mw * 0.5, md, mw, 2);
+    ctx.fillStyle = '#6c5742';
+    ctx.fill();
+    ctx.fillStyle = '#9c8467';
+    ctx.fillRect(stoopX0 + tilePx * 0.01 + md * 0.22, -mw * 0.34, md * 0.56, mw * 0.68);
+
     ctx.restore();
 
-    // Neat flat doorstep mat at (a.doorX, a.doorY)
-    const dx = Number(a.doorX);
-    const dy = Number(a.doorY);
-    if (Number.isFinite(dx) && Number.isFinite(dy)) {
-      const yaw = Number(a.yaw ?? a.rotation ?? 0);
-      const mw = tilePx * 0.22;
-      const md = tilePx * 0.12;
+    // 4) Flanking stone gate pillars or terracotta flower planters + residential low green boxwood front-yard hedges!
+    if (span >= 0.26) {
+      const flankOff = walkHalfW + 0.055;
+      let gcx = backX + ux * Math.max(0.10, Math.min(span - 0.12, span * 0.52));
+      let gcy = backY + uy * Math.max(0.10, Math.min(span - 0.12, span * 0.52));
+      for (const frac of [0.54, 0.40, 0.26, 0.14]) {
+        const candX = backX + ux * (span * frac);
+        const candY = backY + uy * (span * frac);
+        if (
+          isClearOfRoads2D(candX + uy * flankOff, candY - ux * flankOff, 0.12) &&
+          isClearOfRoads2D(candX - uy * flankOff, candY + ux * flankOff, 0.12)
+        ) {
+          gcx = candX;
+          gcy = candY;
+          break;
+        }
+      }
+      const usePillar = typeof a.hasGatePillars === 'boolean' ? a.hasGatePillars : isGrand || idx % 2 === 0;
+      const showFrontHedge = isResidential || Boolean(a.hasFrontHedge);
+
+      for (const side of [-1, 1]) {
+        const fx = gcx + uy * side * flankOff;
+        const fy = gcy - ux * side * flankOff;
+        if (isClearOfRoads2D(fx, fy, 0.12)) {
+          ctx.save();
+          ctx.translate(fx * tilePx, fy * tilePx);
+          if (usePillar) {
+            const ps = Math.max(3.5, tilePx * 0.042);
+            ctx.fillStyle = 'rgba(15, 23, 35, 0.24)';
+            ctx.fillRect(-ps * 0.5 + 1.5, -ps * 0.5 + 2, ps, ps);
+            ctx.fillStyle = '#dfd8ca';
+            ctx.strokeStyle = '#6b6254';
+            ctx.lineWidth = Math.max(1, tilePx * 0.011);
+            ctx.fillRect(-ps * 0.5, -ps * 0.5, ps, ps);
+            ctx.strokeRect(-ps * 0.5, -ps * 0.5, ps, ps);
+            ctx.fillStyle = '#f3ead8';
+            ctx.beginPath();
+            ctx.arc(0, 0, ps * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const pr = Math.max(2.6, tilePx * 0.028);
+            ctx.fillStyle = '#c2633e';
+            ctx.strokeStyle = '#69321d';
+            ctx.lineWidth = Math.max(1, tilePx * 0.01);
+            ctx.beginPath();
+            ctx.arc(0, 0, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#3ca14b';
+            ctx.beginPath();
+            ctx.arc(0, 0, pr * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = blossomPalette[(idx + (side > 0 ? 1 : 0)) % blossomPalette.length];
+            ctx.beginPath();
+            ctx.arc(-pr * 0.18, -pr * 0.18, Math.max(1.2, pr * 0.34), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        if (showFrontHedge) {
+          const hOff0 = flankOff + 0.048;
+          const hOff1 = flankOff + 0.235;
+          const hx0 = gcx + uy * side * hOff0;
+          const hy0 = gcy - ux * side * hOff0;
+          const hx1 = gcx + uy * side * hOff1;
+          const hy1 = gcy - ux * side * hOff1;
+          const hmx = (hx0 + hx1) * 0.5;
+          const hmy = (hy0 + hy1) * 0.5;
+
+          if (isClearOfRoads2D(hx0, hy0, 0.12) && isClearOfRoads2D(hmx, hmy, 0.12) && isClearOfRoads2D(hx1, hy1, 0.12)) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#27632d';
+            ctx.lineWidth = Math.max(3.2, tilePx * 0.046);
+            ctx.beginPath();
+            ctx.moveTo(hx0 * tilePx, hy0 * tilePx);
+            ctx.lineTo(hx1 * tilePx, hy1 * tilePx);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#4fb34b';
+            ctx.lineWidth = Math.max(2.0, tilePx * 0.028);
+            ctx.beginPath();
+            ctx.moveTo(hx0 * tilePx, hy0 * tilePx);
+            ctx.lineTo(hx1 * tilePx, hy1 * tilePx);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    entranceCount++;
+  }
+
+  _lastVector2DStats.modeledEntranceCount = entranceCount;
+}
+
+/**
+ * Phase 4 (2D Parity): Renders `blueprint.propertyFences` (hedges, picket/wood fences, wrought-iron & low stone garden walls).
+ */
+function paintPropertyFences2D(ctx, bp, tilePx) {
+  const rawList = Array.isArray(bp.propertyFences)
+    ? bp.propertyFences
+    : Array.isArray(bp.fences)
+      ? bp.fences
+      : [];
+  if (rawList.length === 0) {
+    _lastVector2DStats.propertyFenceCount = 0;
+    return;
+  }
+
+  const extractFencePolylines = (f) => {
+    const out = [];
+    if (!f) return out;
+    if (Array.isArray(f.segments) && f.segments.length > 0) {
+      for (const seg of f.segments) {
+        if (!seg) continue;
+        if (Array.isArray(seg)) {
+          const pts = normalizePoints(seg);
+          if (pts.length >= 2) out.push({ pts, closed: false });
+        } else if (Array.isArray(seg.points)) {
+          const pts = normalizePoints(seg.points);
+          if (pts.length >= 2) out.push({ pts, closed: Boolean(seg.closed) });
+        } else {
+          const pA = ptXY(seg.start ?? seg.from) || (Number.isFinite(Number(seg.x1 ?? seg.ax)) ? { x: Number(seg.x1 ?? seg.ax), y: Number(seg.y1 ?? seg.ay) } : null);
+          const pB = ptXY(seg.end ?? seg.to) || (Number.isFinite(Number(seg.x2 ?? seg.bx)) ? { x: Number(seg.x2 ?? seg.bx), y: Number(seg.y2 ?? seg.by) } : null);
+          if (pA && pB) out.push({ pts: [pA, pB], closed: false });
+        }
+      }
+      if (out.length > 0) return out;
+    }
+
+    const spPts = extractSplinePoints(f);
+    if (spPts.length >= 2) {
+      out.push({ pts: spPts, closed: Boolean(f.closed) });
+      return out;
+    }
+
+    const pStart = ptXY(f.start ?? f.from) || (Number.isFinite(Number(f.x1 ?? f.ax)) ? { x: Number(f.x1 ?? f.ax), y: Number(f.y1 ?? f.ay) } : null);
+    const pEnd = ptXY(f.end ?? f.to) || (Number.isFinite(Number(f.x2 ?? f.bx)) ? { x: Number(f.x2 ?? f.bx), y: Number(f.y2 ?? f.by) } : null);
+    if (pStart && pEnd) {
+      out.push({ pts: [pStart, pEnd], closed: false });
+      return out;
+    }
+
+    const cx = Number(f.cx ?? f.x ?? f.wx);
+    const cy = Number(f.cy ?? f.y ?? f.wy);
+    const w = Number(f.w ?? f.width ?? 0);
+    const d = Number(f.d ?? f.depth ?? 0);
+    if (Number.isFinite(cx) && Number.isFinite(cy) && w > 0.1 && d > 0.1) {
+      const yaw = Number(f.yaw ?? f.rotation ?? 0);
+      const ca = Math.cos(yaw);
+      const sa = Math.sin(yaw);
+      const toW = (lx, ly) => ({
+        x: cx + lx * ca + ly * sa,
+        y: cy - lx * sa + ly * ca,
+      });
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const bl = toW(-hw, -hd);
+      const br = toW(hw, -hd);
+      const fr = toW(hw, hd);
+      const fl = toW(-hw, hd);
+      if (f.openFront !== false) {
+        const gw = Math.min(w * 0.6, Math.max(0.26, Number(f.gateWidth ?? 0.34)));
+        const gl = toW(-gw * 0.5, hd);
+        const gr = toW(gw * 0.5, hd);
+        out.push({ pts: [gl, fl, bl, br, fr, gr], closed: false });
+      } else {
+        out.push({ pts: [bl, br, fr, fl], closed: true });
+      }
+    }
+    return out;
+  };
+
+  let drawnCount = 0;
+  for (const f of rawList) {
+    if (!f) continue;
+    const style = String(f.style || f.kind || f.type || 'wood').toLowerCase();
+    const isHedge = style.includes('hedge') || style.includes('boxwood') || style.includes('privet');
+    const isIron = style.includes('iron') || style.includes('metal') || style.includes('wrought') || style.includes('villa');
+    const isStone = style.includes('stone') || style.includes('wall') || style.includes('granite') || style.includes('sandstone');
+
+    const polylines = extractFencePolylines(f);
+    if (polylines.length === 0) continue;
+
+    for (const pl of polylines) {
+      const { pts, closed } = pl;
+      if (pts.length < 2) continue;
+
       ctx.save();
-      ctx.translate(dx * tilePx, dy * tilePx);
-      ctx.rotate(-yaw);
-      roundRectPath(ctx, -mw * 0.5, -md * 0.5, mw, md, Math.max(2, tilePx * 0.02));
-      ctx.fillStyle = '#6c5a46';
-      ctx.fill();
-      ctx.strokeStyle = '#3f3327';
-      ctx.lineWidth = Math.max(1.2, tilePx * 0.014);
-      ctx.stroke();
-      // Subtle woven mat stripe
-      ctx.fillStyle = '#9c8669';
-      ctx.fillRect(-mw * 0.34, -md * 0.2, mw * 0.68, md * 0.4);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (isHedge) {
+        ctx.beginPath();
+        traceSmoothPath(ctx, pts, tilePx, closed);
+        ctx.strokeStyle = '#245929';
+        ctx.lineWidth = Math.max(4, tilePx * 0.072);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#47a143';
+        ctx.lineWidth = Math.max(2.6, tilePx * 0.048);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(134, 224, 108, 0.55)';
+        ctx.lineWidth = Math.max(1.4, tilePx * 0.02);
+        ctx.setLineDash([tilePx * 0.08, tilePx * 0.06]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (isStone) {
+        ctx.beginPath();
+        traceSmoothPath(ctx, pts, tilePx, closed);
+        ctx.strokeStyle = '#63594d';
+        ctx.lineWidth = Math.max(3.5, tilePx * 0.056);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#d6cbb9';
+        ctx.lineWidth = Math.max(2.2, tilePx * 0.034);
+        ctx.stroke();
+      } else if (isIron) {
+        ctx.beginPath();
+        traceSmoothPath(ctx, pts, tilePx, closed);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = Math.max(2.2, tilePx * 0.028);
+        ctx.stroke();
+
+        const arc = buildArcLengthTable(pts, closed);
+        for (let d = 0; d <= arc.total + 1e-4; d += Math.max(0.24, arc.total / Math.max(2, Math.round(arc.total / 0.34)))) {
+          const sm = sampleAtDist(pts, arc, Math.min(arc.total, d), closed);
+          ctx.fillStyle = '#dfd8ca';
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = Math.max(1, tilePx * 0.01);
+          ctx.beginPath();
+          ctx.arc(sm.x * tilePx, sm.y * tilePx, Math.max(1.8, tilePx * 0.022), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Warm wooden picket / garden rail fence
+        ctx.beginPath();
+        traceSmoothPath(ctx, pts, tilePx, closed);
+        ctx.strokeStyle = '#4e3219';
+        ctx.lineWidth = Math.max(2.8, tilePx * 0.038);
+        ctx.stroke();
+
+        ctx.strokeStyle = style.includes('white') || style.includes('picket') ? '#ece5d8' : '#b87f49';
+        ctx.lineWidth = Math.max(1.6, tilePx * 0.022);
+        ctx.stroke();
+
+        const arc = buildArcLengthTable(pts, closed);
+        for (let d = 0; d <= arc.total + 1e-4; d += 0.28) {
+          const sm = sampleAtDist(pts, arc, Math.min(arc.total, d), closed);
+          ctx.fillStyle = '#8f5d30';
+          ctx.strokeStyle = '#3f2712';
+          ctx.lineWidth = Math.max(1, tilePx * 0.01);
+          ctx.beginPath();
+          ctx.arc(sm.x * tilePx, sm.y * tilePx, Math.max(1.6, tilePx * 0.02), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
       ctx.restore();
     }
+    drawnCount++;
   }
+
+  _lastVector2DStats.propertyFenceCount = drawnCount;
 }
 
 function normalizeBridgeSpans(raw) {
@@ -1654,56 +4018,149 @@ function paintRailSpline(ctx, bp, tilePx) {
 
 function paintRailCrossings(ctx, bp, tilePx) {
   const crossings = Array.isArray(bp.railCrossings) ? bp.railCrossings : [];
+  if (crossings.length === 0) return;
+
+  const roadById = new Map();
+  for (const r of Array.isArray(bp.roadSplines) ? bp.roadSplines : []) {
+    if (r && r.id) roadById.set(r.id, r);
+  }
+
   for (const c of crossings) {
     if (!c) continue;
     const cx = Number(c.wx ?? c.cx ?? c.x ?? 0) * tilePx;
     const cy = Number(c.wy ?? c.cy ?? c.y ?? 0) * tilePx;
-    const sz = Number(c.size ?? c.width ?? 0.56) * tilePx;
-    const hs = sz * 0.5;
-    const yaw = Number(c.yaw ?? c.angle ?? 0);
+    const roadSp = c.roadId ? roadById.get(c.roadId) : null;
+    const roadHalfWidth = Number(c.roadHalfWidth ?? roadSp?.halfWidth ?? (c.width ? Number(c.width) * 0.5 : 0.36));
+    const roadSidewalkWidth = Number(c.roadSidewalkWidth ?? roadSp?.sidewalkWidth ?? 0.19);
+    const roadAngle = Number(c.roadAngle ?? c.yaw ?? c.angle ?? 0);
+    const railAngle = Number(c.railAngle ?? roadAngle + Math.PI * 0.5);
+
+    const rawSin = Math.sin(railAngle - roadAngle);
+    const sinSkew = Math.max(0.55, Math.abs(rawSin));
+    const halfRailSpan = (roadHalfWidth * tilePx) / sinSkew;
+    const outerRailSpan = ((roadHalfWidth + roadSidewalkWidth) * tilePx) / sinSkew;
+    const panelRoadHalf = (0.124 * tilePx) / sinSkew;
+    const rampRoadOuter = (0.255 * tilePx) / sinSkew;
+
+    const uRail = { x: Math.cos(railAngle), y: Math.sin(railAngle) };
+    const uRoad = { x: Math.cos(roadAngle), y: Math.sin(roadAngle) };
+    const pt = (s, t) => ({
+      x: cx + uRail.x * s + uRoad.x * t,
+      y: cy + uRail.y * s + uRoad.y * t,
+    });
+    const fillSkewQuad = (s0, s1, t0, t1, fillCol, strokeCol = null, lw = 1.5) => {
+      const p0 = pt(s0, t0);
+      const p1 = pt(s1, t0);
+      const p2 = pt(s1, t1);
+      const p3 = pt(s0, t1);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      if (fillCol) {
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+      }
+      if (strokeCol) {
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    };
 
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(yaw);
 
-    // Crisp white square crossing pad
-    roundRectPath(ctx, -hs, -hs, sz, sz, Math.max(3, tilePx * 0.035));
-    ctx.fillStyle = '#f8fafc';
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = Math.max(2, tilePx * 0.025);
-    ctx.stroke();
+    // 1) Tapered dark-asphalt approach ramps aligned 1:1 with road asphalt edges
+    fillSkewQuad(-halfRailSpan, halfRailSpan, -rampRoadOuter, -panelRoadHalf, '#4b5668');
+    fillSkewQuad(-halfRailSpan, halfRailSpan, panelRoadHalf, rampRoadOuter, '#4b5668');
 
-    // Subtle recessed rail grooves
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
-    ctx.lineWidth = Math.max(1.5, tilePx * 0.02);
-    ctx.beginPath();
-    ctx.moveTo(-hs + 3, -tilePx * 0.068);
-    ctx.lineTo(hs - 3, -tilePx * 0.068);
-    ctx.moveTo(-hs + 3, tilePx * 0.068);
-    ctx.lineTo(hs - 3, tilePx * 0.068);
-    ctx.stroke();
+    // Sidewalk pedestrian crossing plates when sidewalk exists
+    if (roadSidewalkWidth > 0.02) {
+      fillSkewQuad(-outerRailSpan, -halfRailSpan, -panelRoadHalf, panelRoadHalf, '#dad3c5', '#8c8577', 1.2);
+      fillSkewQuad(halfRailSpan, outerRailSpan, -panelRoadHalf, panelRoadHalf, '#dad3c5', '#8c8577', 1.2);
+    }
 
-    // Bold red St. Andrew's cross (Andreaskreuz) with crisp white halo
-    const xr = sz * 0.3;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(5, tilePx * 0.075);
-    ctx.beginPath();
-    ctx.moveTo(-xr, -xr);
-    ctx.lineTo(xr, xr);
-    ctx.moveTo(-xr, xr);
-    ctx.lineTo(xr, -xr);
-    ctx.stroke();
+    // 2) Flush skewed elastomeric Strail crossing deck matching road width 1:1 (zero overhang into grass!)
+    fillSkewQuad(
+      -halfRailSpan,
+      halfRailSpan,
+      -panelRoadHalf,
+      panelRoadHalf,
+      '#464f5d',
+      '#cbd5e1',
+      Math.max(1.8, tilePx * 0.02)
+    );
 
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = Math.max(3, tilePx * 0.044);
-    ctx.beginPath();
-    ctx.moveTo(-xr, -xr);
-    ctx.lineTo(xr, xr);
-    ctx.moveTo(-xr, xr);
-    ctx.lineTo(xr, -xr);
-    ctx.stroke();
+    // Twin gleaming steel rail grooves across the skewed crossing pad
+    for (const rOff of [-0.075 * tilePx, 0.075 * tilePx]) {
+      const tRail = rOff / sinSkew;
+      const a = pt(-outerRailSpan, tRail);
+      const b = pt(outerRailSpan, tRail);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = Math.max(2.6, tilePx * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = Math.max(1.3, tilePx * 0.015);
+      ctx.stroke();
+    }
+
+    // 3) Red-white barrier posts & miniature St. Andrew's crosses cleanly OUTSIDE the widened sidewalk!
+    const lateralOff = (roadHalfWidth + roadSidewalkWidth + 0.045) * tilePx;
+    const cotSkew = Math.cos(railAngle - roadAngle) / (Math.abs(rawSin) >= 0.55 ? rawSin : rawSin >= 0 ? 0.55 : -0.55);
+    const nRoad = { x: -Math.sin(roadAngle), y: Math.cos(roadAngle) };
+
+    for (const side of [-1, 1]) {
+      const lz = -side * lateralOff;
+      const railShift = side * (lz * cotSkew);
+      const alongOff = Math.max(rampRoadOuter + tilePx * 0.055, Math.max(0, -railShift) + tilePx * 0.235);
+      const bx = cx + uRoad.x * (side * alongOff) + nRoad.x * lz;
+      const by = cy + uRoad.y * (side * alongOff) + nRoad.y * lz;
+
+      // Short angled red-white barrier arm hint reaching partly toward oncoming lane
+      const armReach = Math.min(roadHalfWidth * 0.72 * tilePx, tilePx * 0.26);
+      const tipX = bx - nRoad.x * Math.sign(lz) * armReach;
+      const tipY = by - nRoad.y * Math.sign(lz) * armReach;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(3, tilePx * 0.034);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.setLineDash([Math.max(3, tilePx * 0.04), Math.max(3, tilePx * 0.04)]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Barrier housing post & crisp Andreaskreuz X emblem outside sidewalk
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.016);
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(3.2, tilePx * 0.038), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const xr = Math.max(3.5, tilePx * 0.045);
+      const sx = bx + nRoad.x * Math.sign(lz) * (tilePx * 0.055);
+      const sy = by + nRoad.y * Math.sign(lz) * (tilePx * 0.055);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(3.6, tilePx * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(sx - xr, sy - xr);
+      ctx.lineTo(sx + xr, sy + xr);
+      ctx.moveTo(sx - xr, sy + xr);
+      ctx.lineTo(sx + xr, sy - xr);
+      ctx.stroke();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = Math.max(2, tilePx * 0.026);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -2385,6 +4842,162 @@ function drawLandmarkSilhouette(ctx, b, tilePx) {
     return true;
   }
 
+  if (id.includes('heidelberger_schloss') || id.includes('schloss_heidelberg')) {
+    // Warm Neckar sandstone castle complex with inner cobblestone courtyard,
+    // pitched dark slate roofs (Ottheinrichsbau / Friedrichsbau / Ruprechtsbau), and round corner towers!
+    // Drop shadow
+    ctx.fillStyle = 'rgba(20, 14, 12, 0.36)';
+    roundRectPath(ctx, -hw + 11, -hh + 13, w, d, 8);
+    ctx.fill();
+
+    // Outer sandstone fortress curtain walls
+    roundRectPath(ctx, -hw, -hh, w, d, 7);
+    ctx.fillStyle = '#c47456';
+    ctx.fill();
+    ctx.strokeStyle = '#3d1d14';
+    ctx.lineWidth = Math.max(2.6, tilePx * 0.028);
+    ctx.stroke();
+
+    // Inner cobblestone Schlosshof courtyard
+    const cw = w * 0.56;
+    const ch = d * 0.48;
+    roundRectPath(ctx, -cw * 0.5, -ch * 0.5, cw, ch, 4);
+    ctx.fillStyle = '#92877a';
+    ctx.fill();
+    ctx.strokeStyle = '#5c3426';
+    ctx.lineWidth = Math.max(1.8, tilePx * 0.018);
+    ctx.stroke();
+
+    // Subtle courtyard well / stone rosette
+    ctx.fillStyle = '#cfc7b8';
+    ctx.beginPath();
+    ctx.arc(0, 0, tilePx * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, tilePx * 0.032, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main north/south/west palace wings with pitched dark slate roofs
+    const wingThick = d * 0.25;
+    // West wing (Ottheinrichsbau / Friedrichsbau)
+    ctx.save();
+    ctx.translate(0, hh - wingThick * 0.56);
+    drawPitchedRoof(ctx, w * 0.88, wingThick, '#475569', 'x', '#1e293b');
+    ctx.restore();
+    // South wing (Ruprechtsbau)
+    ctx.save();
+    ctx.translate(-hw + w * 0.16, 0);
+    drawPitchedRoof(ctx, w * 0.24, d * 0.82, '#3d4a5c', 'y', '#1e293b');
+    ctx.restore();
+    // North wing (Gläserner Saalbau / library wing)
+    ctx.save();
+    ctx.translate(hw - w * 0.16, 0);
+    drawPitchedRoof(ctx, w * 0.24, d * 0.82, '#515f73', 'y', '#1e293b');
+    ctx.restore();
+    // Front east gatehouse (Torturm facing SCHLOSS_PLAZA at -hh when yaw = PI/2)
+    ctx.save();
+    ctx.translate(0, -hh + wingThick * 0.5);
+    drawPitchedRoof(ctx, w * 0.44, wingThick * 0.86, '#a9553c', 'x', '#351a12');
+    ctx.restore();
+
+    // Warm sandstone corner turret bases + conical dark slate tower roofs
+    const towers = [
+      { x: -hw * 0.86, y: -hh * 0.78, r: tilePx * 0.18 }, // Torturm/Krautturm
+      { x: hw * 0.86, y: -hh * 0.78, r: tilePx * 0.16 },  // Apothekerturm
+      { x: -hw * 0.86, y: hh * 0.78, r: tilePx * 0.22 },  // Dicker Turm
+      { x: hw * 0.86, y: hh * 0.78, r: tilePx * 0.19 },   // Glockenturm
+    ];
+    for (const tw of towers) {
+      ctx.fillStyle = 'rgba(18, 12, 10, 0.34)';
+      ctx.beginPath();
+      ctx.arc(tw.x + 6, tw.y + 7, tw.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#cf7f60';
+      ctx.strokeStyle = '#3b1c14';
+      ctx.lineWidth = Math.max(2, tilePx * 0.02);
+      ctx.beginPath();
+      ctx.arc(tw.x, tw.y, tw.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const tg = ctx.createRadialGradient(
+        tw.x - tw.r * 0.28,
+        tw.y - tw.r * 0.28,
+        tw.r * 0.08,
+        tw.x,
+        tw.y,
+        tw.r * 0.82
+      );
+      tg.addColorStop(0, '#64748b');
+      tg.addColorStop(0.65, '#334155');
+      tg.addColorStop(1, '#1e293b');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.arc(tw.x, tw.y, tw.r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.015);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(tw.x, tw.y, Math.max(1.8, tw.r * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return true;
+  }
+
+  if (id.includes('siegestor')) {
+    // Symmetric East-West triple triumphal arch spanning cleanly across `ludwig_blvd` (`x = 15.45`)!
+    // Drop shadow
+    ctx.fillStyle = 'rgba(15, 23, 35, 0.30)';
+    roundRectPath(ctx, -hw + 8, -hh + 10, w, d, 6);
+    ctx.fill();
+
+    // Main cream limestone attic cornice
+    roundRectPath(ctx, -hw, -hh, w, d, 5);
+    ctx.fillStyle = '#efe6d5';
+    ctx.fill();
+    ctx.strokeStyle = '#5c5346';
+    ctx.lineWidth = Math.max(2.4, tilePx * 0.025);
+    ctx.stroke();
+
+    // Inner recessed roof terrace
+    roundRectPath(ctx, -hw * 0.90, -hh * 0.72, w * 0.90, d * 0.72, 3);
+    ctx.fillStyle = '#dfd3be';
+    ctx.fill();
+    ctx.strokeStyle = '#9c8f7a';
+    ctx.lineWidth = Math.max(1.4, tilePx * 0.014);
+    ctx.stroke();
+
+    // Subtle pier division markings for the 3 arches (central wide carriageway arch + flanking side arches)
+    const pierXs = [-hw * 0.38, hw * 0.38];
+    ctx.strokeStyle = 'rgba(92, 83, 70, 0.55)';
+    ctx.lineWidth = Math.max(2, tilePx * 0.02);
+    for (const px of pierXs) {
+      ctx.beginPath();
+      ctx.moveTo(px, -hh * 0.95);
+      ctx.lineTo(px, hh * 0.95);
+      ctx.stroke();
+    }
+
+    // Center bronze Bavaria Quadriga plinth medallion
+    ctx.fillStyle = '#8b6e42';
+    ctx.strokeStyle = '#3b2b14';
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.015);
+    roundRectPath(ctx, -w * 0.16, -d * 0.24, w * 0.32, d * 0.48, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2.4, tilePx * 0.048), 0, Math.PI * 2);
+    ctx.fill();
+    return true;
+  }
+
   return false;
 }
 
@@ -2646,7 +5259,14 @@ function paintLandmarks(ctx, bp, tilePx) {
       ctx.fill();
     }
     ctx.rotate(-yaw);
-    drawLabelPill(ctx, lm.shortName || lm.name, Math.max(w, d) * 0.58 + 8, tilePx, '#fde68a');
+    let labelOffsetY = Math.max(w, d) * 0.58 + 8;
+    if (key.includes('heidelberger_schloss') || key.includes('schloss_heidelberg') || key.includes('schloss heidelberg')) {
+      const lmWy = Number(lm.wy ?? lm.cy ?? lm.y ?? 0);
+      const lmD = Number(lm.footprintD ?? 1.2);
+      const targetWy = Math.min(2.65, lmWy + lmD * 0.28);
+      labelOffsetY = (targetWy - lmWy) * tilePx;
+    }
+    drawLabelPill(ctx, lm.shortName || lm.name, labelOffsetY, tilePx, '#fde68a');
     ctx.restore();
   }
 }
@@ -2801,11 +5421,16 @@ export function renderVectorWorldStaticBuffer(staticCanvas, blueprint, opts = {}
       ctx.clearRect(0, 0, W, H);
 
       paintTerrainAndRegions(ctx, bp, W, H, tilePx, rand);
+      paintParkBiomeZones(ctx, bp, tilePx);
       paintCoastalBeachAndOcean(ctx, bp, W, H, tilePx, rand);
       paintInlandWater(ctx, bp, tilePx, rand);
-      paintParksAndPaths(ctx, bp, tilePx, rand);
+      paintParksPathsAndDetails(ctx, bp, tilePx, rand);
       paintCurvedRoads(ctx, bp, tilePx);
+      paintHeidelbergCobblePlazas2D(ctx, bp, tilePx);
       paintBuildingAprons(ctx, bp, tilePx);
+      paintCafeSchwabingTerrace2D(ctx, bp, tilePx);
+      paintOktoberfestForecourt2D(ctx, bp, tilePx);
+      paintPropertyFences2D(ctx, bp, tilePx);
       paintRailSpline(ctx, bp, tilePx);
       paintRailCrossings(ctx, bp, tilePx);
       paintSBahnStation(ctx, bp, tilePx);

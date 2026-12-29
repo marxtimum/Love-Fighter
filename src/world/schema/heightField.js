@@ -1,4 +1,4 @@
-// Project Love Fighter v3.6.0 – Stage-3-Ready Elevation & Surface Normal Field
+// Project Love Fighter v3.8.0 – 3D Hill Topography, Elevation & Surface Normal Field
 // Zero circular imports: callers pass blueprint explicitly or call setHeightFieldBlueprint(bp).
 
 import {
@@ -15,6 +15,134 @@ export const ELEVATION_SIDEWALK = 0.14;
 export const ELEVATION_BRIDGE_CROWN = 0.38;
 export const ELEVATION_WATER_BED = -0.55;
 
+// C²-continuous quintic smoothstep: 6t^5 - 15t^4 + 10t^3 (zero 1st & 2nd derivatives at endpoints)
+function quinticSmoothstep(edge0, edge1, x) {
+  if (edge0 === edge1) return x >= edge1 ? 1 : 0;
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+export const HILL_ZONES = [
+  {
+    id: 'schlosshuegel_heidelberg',
+    name: 'Schlosshügel Heidelberg',
+    cx: 1.62,
+    cy: 3.35,
+    rx: 1.6,
+    ry: 1.15,
+    peakMeters: 4.65,
+    plateauBounds: [0.45, 3.2, 2.5, 4.2],
+    rampFrom: [3.2, 3.35],
+    rampTo: [4.28, 3.35],
+  },
+  {
+    id: 'polarlicht_anhoehe',
+    name: 'Polarlicht-Anhöhe',
+    cx: 2.15,
+    cy: 1.25,
+    rx: 1.25,
+    ry: 0.88,
+    peakMeters: 2.25,
+    terraceRadius: 0.88,
+    rampFrom: [2.66, 1.48],
+    rampTo: [4.35, 2.45],
+  },
+  {
+    id: 'olympiaberg',
+    name: 'Olympiaberg',
+    cx: 8.75,
+    cy: 1.05,
+    rx: 1.55,
+    ry: 0.68,
+    peakMeters: 2.35,
+  },
+  {
+    id: 'bayerischer_wald_ostkamm',
+    name: 'Bayerischer Wald Ostkamm',
+    cx: 35.8,
+    cy: 5.2,
+    rx: 3.4,
+    ry: 4.6,
+    peakMeters: 2.75,
+    secondaryPeakMeters: 1.85,
+  },
+  {
+    id: 'algarve_duenenruecken',
+    name: 'Algarve Dünenrücken',
+    cx: 18.75,
+    cy: 19.88,
+    rx: 12.75,
+    ry: 0.25,
+    peakMeters: 0.42,
+  },
+];
+
+export const DEFAULT_MICRO_PLATEAUS = [
+  {
+    id: 'mp_olympiasee_overlook',
+    kind: 'overlook_bay',
+    x: 8.95,
+    y: 1.72,
+    flatRadius: 0.28,
+    falloffRadius: 0.58,
+    targetElev: 0.42,
+  },
+  {
+    id: 'mp_olympiaberg_shoulder_w',
+    kind: 'planter_shoulder',
+    x: 8.08,
+    y: 1.04,
+    flatRadius: 0.24,
+    falloffRadius: 0.58,
+    targetElev: 2.32,
+  },
+  {
+    id: 'mp_olympiaberg_shoulder_e',
+    kind: 'planter_shoulder',
+    x: 9.36,
+    y: 1.04,
+    flatRadius: 0.24,
+    falloffRadius: 0.58,
+    targetElev: 2.32,
+  },
+  {
+    id: 'mp_olympiaberg_pergola',
+    kind: 'pergola',
+    x: 8.72,
+    y: 1.04,
+    flatRadius: 0.34,
+    falloffRadius: 0.68,
+    targetElev: 2.32,
+  },
+  {
+    id: 'mp_westpark_pergola',
+    kind: 'pergola',
+    x: 0.85,
+    y: 7.05,
+    flatRadius: 0.34,
+    falloffRadius: 0.68,
+    targetElev: 0.0,
+  },
+  {
+    id: 'mp_allianz_pergola',
+    kind: 'pergola',
+    x: 25.55,
+    y: 13.72,
+    flatRadius: 0.36,
+    falloffRadius: 0.82,
+    targetElev: 0.0,
+  },
+  {
+    id: 'mp_schlossgarten_pergola',
+    kind: 'pergola',
+    x: 1.25,
+    y: 0.78,
+    flatRadius: 0.36,
+    falloffRadius: 0.72,
+    targetElev: 2.25,
+  },
+];
+
 let _cachedBlueprint = null;
 let _cachedMeta = null;
 
@@ -30,7 +158,7 @@ function buildMeta(bp) {
       let maxX = -Infinity;
       let minY = Infinity;
       let maxY = -Infinity;
-      const pad = (r.halfWidth || 0.34) + (r.sidewalkWidth || 0.16) + 0.3;
+      const pad = (r.halfWidth || 0.36) + (r.sidewalkWidth || 0.19) + 0.3;
       for (const p of table.points) {
         if (p.x - pad < minX) minX = p.x - pad;
         if (p.x + pad > maxX) maxX = p.x + pad;
@@ -40,8 +168,8 @@ function buildMeta(bp) {
       return {
         id: r.id,
         table,
-        halfWidth: r.halfWidth || 0.34,
-        sidewalkWidth: r.sidewalkWidth || 0.16,
+        halfWidth: r.halfWidth || 0.36,
+        sidewalkWidth: r.sidewalkWidth || 0.19,
         crown: typeof r.bridgeCrown === 'number' ? r.bridgeCrown : ELEVATION_BRIDGE_CROWN,
         minX,
         maxX,
@@ -70,7 +198,7 @@ function buildMeta(bp) {
 
   const roads = (bp.roadSplines || []).map((r) => {
     const table = r._table || buildArcLengthTable(r.controlPoints, { closed: !!r.closed, samplesPerSeg: 12 });
-    const pad = (r.halfWidth || 0.34) + (r.sidewalkWidth || 0.16) + 0.1;
+    const pad = (r.halfWidth || 0.36) + (r.sidewalkWidth || 0.19) + 0.45;
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -86,8 +214,8 @@ function buildMeta(bp) {
       style: r.style,
       isBridge: !!(r.isBridge || r.style === 'bridge'),
       table,
-      halfWidth: r.halfWidth || 0.34,
-      sidewalkWidth: r.sidewalkWidth || 0.16,
+      halfWidth: r.halfWidth ?? 0.36,
+      sidewalkWidth: r.sidewalkWidth ?? 0.19,
       minX,
       maxX,
       minY,
@@ -95,9 +223,97 @@ function buildMeta(bp) {
     };
   });
 
-  const plazas = (bp.plazas || []).filter(Boolean);
+  let rail = null;
+  if (bp.railSpline) {
+    const rTable =
+      bp.railSpline._table ||
+      (Array.isArray(bp.railSpline.controlPoints)
+        ? buildArcLengthTable(bp.railSpline.controlPoints, { closed: false, samplesPerSeg: 14 })
+        : null);
+    if (rTable && Array.isArray(rTable.points) && rTable.points.length > 1) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const pad = 0.85;
+      for (const p of rTable.points) {
+        if (p.x - pad < minX) minX = p.x - pad;
+        if (p.x + pad > maxX) maxX = p.x + pad;
+        if (p.y - pad < minY) minY = p.y - pad;
+        if (p.y + pad > maxY) maxY = p.y + pad;
+      }
+      rail = { points: rTable.points, minX, maxX, minY, maxY };
+    }
+  }
 
-  return { tileSize, bridges, waterPolys, islands, roads, plazas };
+  const plazas = [...(bp.plazas || [])];
+  for (const hcp of bp.heidelbergCobblePlazas || []) {
+    const p = hcp?.polygon || hcp;
+    if (p && !plazas.includes(p)) plazas.push(p);
+  }
+  const microPlateaus = buildResolvedMicroPlateaus(bp);
+
+  return { tileSize, bridges, waterPolys, islands, roads, rail, plazas: plazas.filter(Boolean), microPlateaus };
+}
+
+function normalizeSingleMicroPlateau(mp, idx = 0) {
+  const x = Number(mp?.x ?? mp?.cx ?? mp?.wx);
+  const y = Number(mp?.y ?? mp?.cy ?? mp?.wy);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const flatRadius = Math.max(0.05, Number(mp?.flatRadius ?? 0.36));
+  const falloffRadius = Math.max(flatRadius + 0.08, Number(mp?.falloffRadius ?? 0.82));
+  const targetElev =
+    typeof mp?.targetElev === 'number' && Number.isFinite(mp.targetElev)
+      ? mp.targetElev
+      : evalRawHillZones(x, y);
+  return {
+    id: mp?.id || `mp_${idx + 1}`,
+    kind: mp?.kind || 'pergola',
+    x,
+    y,
+    flatRadius,
+    falloffRadius,
+    targetElev,
+    minX: x - falloffRadius,
+    maxX: x + falloffRadius,
+    minY: y - falloffRadius,
+    maxY: y + falloffRadius,
+  };
+}
+
+function buildResolvedMicroPlateaus(bp) {
+  const rawList =
+    Array.isArray(bp?.microPlateaus) && bp.microPlateaus.length > 0
+      ? bp.microPlateaus
+      : DEFAULT_MICRO_PLATEAUS;
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const norm = normalizeSingleMicroPlateau(rawList[i], i);
+    if (norm) out.push(norm);
+  }
+  for (const pf of bp?.parkFurniture || []) {
+    const k = String(pf?.kind || pf?.modelKey || '').toLowerCase();
+    if (!k.includes('pergola') && !k.includes('gazebo')) continue;
+    const px = Number(pf?.x ?? pf?.wx ?? pf?.cx);
+    const py = Number(pf?.y ?? pf?.wy ?? pf?.cy);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+    if (out.some((m) => Math.hypot(m.x - px, m.y - py) < 0.16)) continue;
+    const norm = normalizeSingleMicroPlateau(
+      {
+        id: `mp_${pf.id || `pergola_${out.length + 1}`}`,
+        kind: 'pergola',
+        x: px,
+        y: py,
+        flatRadius: 0.36,
+        falloffRadius: 0.82,
+      },
+      out.length
+    );
+    if (norm) out.push(norm);
+  }
+  const rank = (k) => (k === 'overlook_bay' ? 2 : k === 'pergola' ? 1 : 0);
+  out.sort((a, b) => rank(a.kind) - rank(b.kind));
+  return out;
 }
 
 /**
@@ -133,16 +349,260 @@ function isInWaterPolys(wx, wy, meta) {
   return false;
 }
 
+function evalRawHillZones(wx, wy) {
+  let elev = 0.0;
+
+  // 1 & 2) NW Complex: Schlosshügel Heidelberg (+4.65 m dead-level summit & Schlossvorplatz plateau + east ramp)
+  //        and Polarlicht-Anhöhe (+2.25 m dead-level terrace r <= 0.88 + smooth polarlicht_weg ramp)
+  if (wx < 4.50 && wy < 5.45) {
+    let wSchloss = 0.0;
+    if (wy > 1.82 && wy < 5.30) {
+      // Dead-level +4.65 m summit plateau covering entire Schloss Heidelberg footprint (x ∈ [0.83, 2.41], y ∈ [2.20, 4.50])
+      // AND its eastern Schlossvorplatz rounded box (x ∈ [0.45, 3.20], y ∈ [2.50, 4.20]) + SCHLOSS_PLAZA (x ∈ [2.32, 3.24], y ∈ [2.68, 4.02])
+      const castleWing = 1 - quinticSmoothstep(1.95, 2.45, wx);
+      const yMinCore = 2.56 - 0.28 * castleWing;
+      const yMaxCore = 4.14 + 0.28 * castleWing;
+      const qx = wx < 0.54 ? (0.54 - wx) * 0.90 : wx > 3.12 ? wx - 3.12 : 0.0;
+      const qyRaw =
+        wy < yMinCore
+          ? (yMinCore - wy) * 1.45
+          : wy > yMaxCore
+            ? (wy - yMaxCore) * 0.62
+            : 0.0;
+      const dBox = Math.hypot(qx, qyRaw);
+      const theta = Math.atan2(wy - 3.35, wx - 1.62);
+      const bluffRipples =
+        0.014 *
+        Math.sin(4 * theta + 0.55) *
+        quinticSmoothstep(0.20, 0.36, dBox) *
+        (1 - quinticSmoothstep(0.46, 0.58, dBox));
+      const wBluff = 1 - quinticSmoothstep(0.18, 0.72, dBox + bluffRipples);
+
+      // Smooth drivable east ramp from Schlossvorplatz (x = 3.20, +4.65 m) down schloss_auffahrt (x = 3.20 -> 4.28) to 0.00 m
+      let wRamp = 0.0;
+      if (wx > 2.65 && wx < 4.38 && wy > 2.15 && wy < 4.55) {
+        const dyRamp = Math.abs(wy - 3.35);
+        const latInner = 0.48;
+        const latSpan = 0.56 - 0.11 * quinticSmoothstep(3.45, 4.10, wx); // >= 0.45u everywhere
+        const latMask = 1 - quinticSmoothstep(latInner, latInner + latSpan, dyRamp);
+        const longMask =
+          wx < 3.05
+            ? quinticSmoothstep(2.65, 3.05, wx)
+            : wx <= 3.20
+              ? 1.0
+              : 1 - quinticSmoothstep(3.20, 4.32, wx);
+        wRamp = longMask * latMask;
+      }
+
+      wSchloss = 1 - (1 - wBluff) * (1 - wRamp);
+    }
+
+    let hHelmut = 0.0;
+    if (wx < 4.50 && wy < 2.80) {
+      // Dead-level +2.25 m Polarlicht-Anhöhe terrace under helmut_huette + front veranda steps (r <= 0.90 around (2.15, 1.25))
+      const rH = Math.hypot(wx - 2.15, wy - 1.25);
+      const wHelmutBluff = 1 - quinticSmoothstep(0.90, 1.62, rH);
+
+      // Smooth ramp along polarlicht_weg from terrace edge (2.90, 1.62) down to 0.00 m at (4.42, 2.58)
+      let wPolarRamp = 0.0;
+      if (wx > 2.30 && wx < 4.50 && wy > 0.75 && wy < 2.75) {
+        const ax = 2.90;
+        const ay = 1.62;
+        const abx = 4.42 - ax;
+        const aby = 2.58 - ay;
+        const abLenSq = abx * abx + aby * aby;
+        const tP = clamp(((wx - ax) * abx + (wy - ay) * aby) / abLenSq, 0, 1);
+        const px = ax + tP * abx;
+        const py = ay + tP * aby;
+        const dPerp = Math.hypot(wx - px, wy - py);
+        const latSpanP = 0.54 - 0.09 * quinticSmoothstep(0.55, 0.98, tP); // >= 0.45u everywhere
+        const latP = 1 - quinticSmoothstep(0.42, 0.42 + latSpanP, dPerp);
+        const longP =
+          (wx < 2.90 ? quinticSmoothstep(2.30, 2.90, wx) : 1.0) *
+          (1 - quinticSmoothstep(0.0, 1.0, tP));
+        wPolarRamp = longP * latP;
+      }
+
+      const wHelmut = 1 - (1 - wHelmutBluff) * (1 - wPolarRamp);
+      hHelmut = 2.25 * wHelmut;
+    }
+
+    // C² smooth union preserving dead-level +4.65 m Schlosshügel summit & dead-level +2.25 m Polarlicht terrace
+    elev += 4.65 * (1 - (1 - wSchloss) * (1 - hHelmut / 4.65));
+  }
+
+  // 3) Olympiaberg (+2.35 m park hill centered at 8.75, 1.05; tapers to 0.00 m north of olympiasee y <= 1.78)
+  if (wx > 7.0 && wx < 10.5 && wy < 1.78) {
+    const dxO = (wx - 8.75) / 1.55;
+    const dyO = (wy - 1.05) / 0.68;
+    const rO = Math.sqrt(dxO * dxO + dyO * dyO + 0.0064);
+    elev += 2.35 * (1 - quinticSmoothstep(0.08, 1.07, rO));
+  }
+
+  // 4) Bayerischer Wald Ostkamm (+2.75 m near Werner, +1.85 m near Hunding, 0.00 m by x = 31.6)
+  if (wx > 31.6 && wy > 0.2 && wy < 9.8) {
+    const yNorm = (wy - 5.2) / 4.6;
+    const xToe = 31.6 + 1.1 * yNorm * yNorm;
+    if (wx > xToe) {
+      const ew =
+        wx < 35.6
+          ? quinticSmoothstep(xToe, 35.6, wx)
+          : wx <= 36.15
+            ? 1.0
+            : 1.0 - 0.16 * quinticSmoothstep(36.15, 38.2, wx);
+      let ns = 0.0;
+      if (wy < 3.25) {
+        ns = 2.75 * quinticSmoothstep(0.2, 3.25, wy);
+      } else if (wy < 5.65) {
+        ns = 2.75 + (1.55 - 2.75) * quinticSmoothstep(3.25, 5.65, wy);
+      } else if (wy < 7.45) {
+        ns = 1.55 + (1.85 - 1.55) * quinticSmoothstep(5.65, 7.45, wy);
+      } else {
+        ns = 1.85 * (1 - quinticSmoothstep(7.45, 9.8, wy));
+      }
+      elev += ew * ns;
+    }
+  }
+
+  // 5) Algarve Dünenrücken (subtle +0.42 m sand dune swell along y = 19.65..20.10, x = 6.0..31.5)
+  if (wx > 5.4 && wx < 32.0 && wy > 19.57 && wy < 20.38) {
+    const xMask = quinticSmoothstep(5.4, 7.2, wx) * (1 - quinticSmoothstep(29.8, 32.0, wx));
+    const yMask =
+      wy < 19.86 ? quinticSmoothstep(19.57, 19.86, wy) : 1 - quinticSmoothstep(19.96, 20.38, wy);
+    elev += 0.42 * xMask * yMask;
+  }
+
+  return elev;
+}
+
+const RESOLVED_DEFAULT_MICRO_PLATEAUS = buildResolvedMicroPlateaus(null);
+
+function applyMicroPlateaus(rawElev, wx, wy, microPlateaus) {
+  let elev = rawElev;
+  const list = microPlateaus || RESOLVED_DEFAULT_MICRO_PLATEAUS;
+  for (let i = 0; i < list.length; i++) {
+    const mp = list[i];
+    if (wx < mp.minX || wx > mp.maxX || wy < mp.minY || wy > mp.maxY) continue;
+    const r = Math.hypot(wx - mp.x, wy - mp.y);
+    if (r >= mp.falloffRadius) continue;
+    const mask = r <= mp.flatRadius ? 1.0 : 1.0 - quinticSmoothstep(mp.flatRadius, mp.falloffRadius, r);
+    elev = elev + (mp.targetElev - elev) * mask;
+  }
+  return elev;
+}
+
+/**
+ * Returns smooth C² quintic-smoothstepped 3D terrain base elevation in meters at (wx, wy).
+ * Flat 0.0 m on city streets/intersections, water bodies & shorelines, and the S-Bahn rail corridor.
+ */
+export function getTerrainBaseElevation(wx, wy, blueprint) {
+  const meta = resolveMeta(blueprint);
+  const rawElev = applyMicroPlateaus(
+    evalRawHillZones(wx, wy),
+    wx,
+    wy,
+    meta?.microPlateaus || RESOLVED_DEFAULT_MICRO_PLATEAUS
+  );
+  if (rawElev <= 1e-6) return 0.0;
+
+  if (!meta) return rawElev;
+
+  // 1) Inside any water body (excluding islands westSandSpit & museumsInsel): flat 0.0 m
+  if (isInWaterPolys(wx, wy, meta)) return 0.0;
+
+  // 2) Smooth shoreline attenuation within 0.55..0.65 world units of any water polygon boundary
+  let minWaterEdgeDist = Infinity;
+  const wPad = 0.7;
+  for (let i = 0; i < meta.waterPolys.length; i++) {
+    const poly = meta.waterPolys[i];
+    if (
+      typeof poly.minX === 'number' &&
+      (wx < poly.minX - wPad || wx > poly.maxX + wPad || wy < poly.minY - wPad || wy > poly.maxY + wPad)
+    ) {
+      continue;
+    }
+    const d = distanceToPolygonEdge(wx, wy, poly);
+    if (d < minWaterEdgeDist) minWaterEdgeDist = d;
+  }
+  for (let i = 0; i < meta.islands.length; i++) {
+    const isl = meta.islands[i];
+    if (pointInPolygon(wx, wy, isl)) {
+      const d = distanceToPolygonEdge(wx, wy, isl);
+      if (d < minWaterEdgeDist) minWaterEdgeDist = d;
+    }
+  }
+  const shoreMask = minWaterEdgeDist < 0.65 ? quinticSmoothstep(0.12, 0.65, minWaterEdgeDist) : 1.0;
+  if (shoreMask <= 0) return 0.0;
+
+  // 3) Smooth S-Bahn railway corridor attenuation within 0.65..0.72 world units of railSpline
+  let railMask = 1.0;
+  if (
+    meta.rail &&
+    wx >= meta.rail.minX &&
+    wx <= meta.rail.maxX &&
+    wy >= meta.rail.minY &&
+    wy <= meta.rail.maxY
+  ) {
+    const railDist = projectPointToPolyline(wx, wy, meta.rail.points).dist;
+    if (railDist < 0.72) {
+      railMask = quinticSmoothstep(0.22, 0.72, railDist);
+      if (railMask <= 0) return 0.0;
+    }
+  }
+
+  // 4) Smooth paved-asphalt road corridor attenuation so roads & sidewalks stay dead-flat at 0.000 m
+  //    while cobblestone ramps (schloss_auffahrt, polarlicht_weg) climb smoothly up hillsides.
+  let roadMask = 1.0;
+  for (let i = 0; i < meta.roads.length; i++) {
+    const r = meta.roads[i];
+    if (r.isBridge || r.style === 'cobble_street' || r.style === 'country' || r.style === 'sand_road') continue;
+    if (wx < r.minX || wx > r.maxX || wy < r.minY || wy > r.maxY) continue;
+    const dRoad = projectPointToPolyline(wx, wy, r.table.points).dist;
+    const innerFlat = r.halfWidth + r.sidewalkWidth + 0.02;
+    const outerFade = innerFlat + 0.38;
+    if (dRoad < outerFade) {
+      const m = quinticSmoothstep(innerFlat, outerFade, dRoad);
+      if (m < roadMask) roadMask = m;
+      if (roadMask <= 0) return 0.0;
+    }
+  }
+
+  return rawElev * shoreMask * railMask * roadMask;
+}
+
+/**
+ * Returns terrain mesh elevation in meters at (wx, wy), depressing water bodies
+ * smoothly to ELEVATION_WATER_BED (-0.55 m) while keeping islands raised.
+ */
+export function getTerrainMeshElevation(wx, wy, blueprint) {
+  const meta = resolveMeta(blueprint);
+  if (meta && isInWaterPolys(wx, wy, meta)) {
+    let minEdge = Infinity;
+    for (let i = 0; i < meta.waterPolys.length; i++) {
+      const poly = meta.waterPolys[i];
+      if (pointInPolygon(wx, wy, poly)) {
+        const d = distanceToPolygonEdge(wx, wy, poly);
+        if (d < minEdge) minEdge = d;
+      }
+    }
+    const shoreBlend = smoothstep(0.0, 0.35, minEdge);
+    return ELEVATION_WATER_BED * shoreBlend;
+  }
+  return getTerrainBaseElevation(wx, wy, blueprint);
+}
+
 /**
  * Returns ground elevation in meters at world coordinates (wx, wy).
- *   0.00 m : standard land / road surface
- *  +0.14 m : raised sidewalk / urban plaza
- *  +0.38 m : peak arched crown on bridges crossing Isar / Algarve Strait
- *  -0.55 m : riverbed / sea floor
+ *   baseTerrain          : 3D terrain / road surface (0.00 m on flat city streets, up to +4.40 m on hills)
+ *   baseTerrain + 0.14 m : raised sidewalk / urban plaza
+ *   +0.38 m              : peak arched crown on bridges crossing Isar / Algarve Strait
+ *   -0.55 m              : riverbed / sea floor
  */
 export function getGroundElevation(wx, wy, blueprint) {
   const meta = resolveMeta(blueprint);
   if (!meta) return ELEVATION_LAND;
+
+  const baseTerrain = getTerrainBaseElevation(wx, wy, blueprint);
 
   // 1) Check bridge decks first (bridges ride above water & arch smoothly)
   let bestBridgeElev = -Infinity;
@@ -159,7 +619,7 @@ export function getGroundElevation(wx, wy, blueprint) {
       const arch = Math.sin(Math.PI * frac);
       const curbBoost = proj.dist > b.halfWidth ? 0.06 : 0;
       const edgeBlend = 1 - smoothstep(totalHalf - 0.02, totalHalf + 0.08, proj.dist);
-      const elev = (b.crown * arch + curbBoost) * edgeBlend;
+      const elev = Math.max(0, baseTerrain) + (b.crown * arch + curbBoost) * edgeBlend;
       if (elev > bestBridgeElev) bestBridgeElev = elev;
     }
   }
@@ -182,11 +642,11 @@ export function getGroundElevation(wx, wy, blueprint) {
   // 3) Named raised stone plazas
   for (let i = 0; i < meta.plazas.length; i++) {
     if (pointInPolygon(wx, wy, meta.plazas[i])) {
-      return ELEVATION_SIDEWALK;
+      return baseTerrain + ELEVATION_SIDEWALK;
     }
   }
 
-  // 4) Roadways (0.0m asphalt) vs raised sidewalks (+0.14m)
+  // 4) Roadways (baseTerrain asphalt) vs raised sidewalks (baseTerrain + 0.14m)
   let onAsphalt = false;
   let onSidewalk = false;
   for (let i = 0; i < meta.roads.length; i++) {
@@ -207,10 +667,10 @@ export function getGroundElevation(wx, wy, blueprint) {
       onSidewalk = true;
     }
   }
-  if (onAsphalt) return ELEVATION_LAND;
-  if (onSidewalk) return ELEVATION_SIDEWALK;
+  if (onAsphalt) return baseTerrain;
+  if (onSidewalk) return baseTerrain + ELEVATION_SIDEWALK;
 
-  return ELEVATION_LAND;
+  return baseTerrain;
 }
 
 /**
