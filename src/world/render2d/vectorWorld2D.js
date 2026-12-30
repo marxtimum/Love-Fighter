@@ -1343,12 +1343,12 @@ function paintUnifiedPlazas2D(ctx, bp, tilePx) {
         else if (Math.hypot(bounds.cx - 17.50, bounds.cy - 14.05) < 0.45) resolvedId = 'swm_forecourt_plaza';
         else if (Math.hypot(bounds.cx - 29.00, bounds.cy - 2.95) < 0.55) resolvedId = 'therme_erding_plaza';
         else if (Math.hypot(bounds.cx - 32.15, bounds.cy - 2.60) < 0.55) resolvedId = 'flugplatz_deggendorf_plaza';
-        else if (Math.hypot(bounds.cx - 26.58, bounds.cy - 11.75) < 0.45) resolvedId = 'allianz_esplanade';
+        else if (Math.hypot(bounds.cx - 26.62, bounds.cy - 11.84) < 0.55) resolvedId = 'allianz_esplanade';
         else if (Math.hypot(bounds.cx - 15.45, bounds.cy - 8.55) < 0.45) resolvedId = 'marienplatz_plaza';
         else if (Math.hypot(bounds.cx - 14.68, bounds.cy - 5.57) < 0.35) resolvedId = 'siegestor_west_plaza';
         else if (Math.hypot(bounds.cx - 25.18, bounds.cy - 1.44) < 0.35) resolvedId = 'isarauen_overlook_plaza';
         else if (Math.hypot(bounds.cx - 2.78, bounds.cy - 3.35) < 0.35) resolvedId = 'schloss_plaza';
-        else if (Math.hypot(bounds.cx - 2.65, bounds.cy - 1.45) < 0.35) resolvedId = 'helmut_plaza';
+        else if (Math.hypot(bounds.cx - 2.55, bounds.cy - 1.50) < 0.50) resolvedId = 'helmut_plaza';
         else if (Math.hypot(bounds.cx - 4.95, bounds.cy - 1.52) < 0.45) resolvedId = 'heidelberg_altstadt_plaza';
       }
       if (!surface) {
@@ -2116,134 +2116,71 @@ function paintParksPathsAndDetails(ctx, bp, tilePx) {
     };
   };
 
-  const wpObjForBays = bp.waterPolygons && !Array.isArray(bp.waterPolygons) ? bp.waterPolygons : {};
   const rawOverlookBays = Array.isArray(bp.parkOverlookBays) ? bp.parkOverlookBays : [];
   const baySpecs2D = [];
 
   for (let i = 0; i < rawOverlookBays.length; i++) {
     const b = rawOverlookBays[i];
     if (!b) continue;
-    const polyPts = Array.isArray(b.points)
-      ? normalizePoints(b.points)
-      : Array.isArray(b.polygon?.points)
-        ? normalizePoints(b.polygon.points)
-        : [];
     const bx = Number(b.cx ?? b.x ?? b.wx);
     const by = Number(b.cy ?? b.y ?? b.wy);
-    if (polyPts.length >= 3 && (!Number.isFinite(bx) || !Number.isFinite(by))) {
-      const pb = polyBounds(polyPts);
-      baySpecs2D.push({
-        id: b.id || `overlook_bay_${i + 1}`,
-        cx: pb.cx,
-        cy: pb.cy,
-        wUnits: Math.max(0.28, pb.maxX - pb.minX),
-        dUnits: Math.max(0.22, pb.maxY - pb.minY),
-        yaw: Number(b.yaw ?? 0),
-        customPoly: polyPts,
-      });
-      continue;
-    }
     if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
-    const rawW = Number(b.w ?? b.width ?? 0.54);
-    const rawD = Number(b.d ?? b.depth ?? 0.28);
-    const isNearOly = Math.hypot(bx - 8.92, by - 1.66) < 1.5;
-    const lakeCtr =
-      b.lookAt && Number.isFinite(Number(b.lookAt.x)) && Number.isFinite(Number(b.lookAt.y))
-        ? { x: Number(b.lookAt.x), y: Number(b.lookAt.y) }
-        : isNearOly
-          ? { x: 9.45, y: 2.65 }
-          : Math.hypot(bx - 2.25, by - 8.34) < 2.2
-            ? { x: 2.35, y: 7.55 }
-            : Math.hypot(bx - 19.72, by - 11.25) < 1.5
-              ? { x: 21.0, y: 11.25 }
-              : { x: bx, y: by - 0.5 };
-    baySpecs2D.push(
-      snapOverlookBayToPath2D(
-        b.id || `overlook_bay_${i + 1}`,
-        bx,
-        by,
-        lakeCtr,
-        b.pathId || b.parkPathId || null,
-        rawW,
-        rawD,
-        Number.isFinite(Number(b.yaw)) ? Number(b.yaw) : null
-      )
-    );
-  }
-
-  if (
-    (bp.olympiasee || wpObjForBays.olympiasee) &&
-    pathRuns2D.length > 0 &&
-    !baySpecs2D.some((b) => Math.hypot(b.cx - 8.92, b.cy - 1.66) < 0.8)
-  ) {
-    baySpecs2D.push(
-      snapOverlookBayToPath2D('olympia_lakeside_overlook_bay', 8.92, 1.66, { x: 9.35, y: 2.65 }, 'olympia', 0.54, 0.28, null)
-    );
-  }
-  if (
-    (bp.westparkPond || wpObjForBays.westparkPond) &&
-    pathRuns2D.length > 0 &&
-    !baySpecs2D.some((b) => Math.hypot(b.cx - 2.25, b.cy - 8.34) < 0.8)
-  ) {
-    baySpecs2D.push(
-      snapOverlookBayToPath2D('westpark_lakeside_overlook_bay', 2.25, 8.34, { x: 2.35, y: 7.55 }, 'westpark', 0.54, 0.28, null)
-    );
+    baySpecs2D.push({
+      id: b.id || `overlook_bay_${i + 1}`,
+      cx: bx,
+      cy: by,
+      wUnits: Number(b.width ?? b.w ?? 0.44),
+      dUnits: Number(b.depth ?? b.d ?? 0.22),
+      yaw: Number(b.yaw ?? 0),
+      anchorKind: b.anchorKind || (b.roadId ? 'road' : 'path'),
+      style: b.style || 'granite_paver',
+      ensemble: Array.isArray(b.ensemble) ? b.ensemble : null,
+    });
   }
 
   for (let bIdx = 0; bIdx < baySpecs2D.length; bIdx++) {
     const bay = baySpecs2D[bIdx];
-    ctx.save();
-    if (bay.customPoly && bay.customPoly.length >= 3) {
-      ctx.beginPath();
-      traceSmoothPath(ctx, bay.customPoly, tilePx, true);
-      ctx.fillStyle = '#ddd6c5';
-      ctx.fill();
-      ctx.strokeStyle = '#7d7568';
-      ctx.lineWidth = Math.max(2, tilePx * 0.036);
-      ctx.stroke();
-      ctx.restore();
-      continue;
-    }
-
     const bwPx = Math.max(tilePx * 0.24, bay.wUnits * tilePx);
-    const bdPx = Math.max(tilePx * 0.18, bay.dUnits * tilePx);
+    const bdPx = Math.max(tilePx * 0.16, bay.dUnits * tilePx);
     const hw = bwPx * 0.5;
     const hd = bdPx * 0.5;
-    const rad = Math.min(tilePx * 0.055, hw * 0.35, hd * 0.45);
+    const rad = Math.min(tilePx * 0.045, hw * 0.28, hd * 0.42);
+    const isCobble = String(bay.style || '').includes('cobble');
 
-    if (Number.isFinite(bay.anchorX) && Number.isFinite(bay.anchorY)) {
-      ctx.save();
-      ctx.strokeStyle = '#dfd7c7';
-      ctx.lineWidth = Math.max(tilePx * 0.12, bwPx * 0.88);
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.moveTo(bay.anchorX * tilePx, bay.anchorY * tilePx);
-      ctx.lineTo(bay.cx * tilePx, bay.cy * tilePx);
-      ctx.stroke();
-      ctx.restore();
-    }
-
+    ctx.save();
     ctx.translate(bay.cx * tilePx, bay.cy * tilePx);
-    ctx.rotate(-bay.yaw);
+    ctx.rotate(-bay.yaw); // Local +Y = Three.js +Z (OPEN front mouth facing path/sidewalk/water!)
 
-    ctx.fillStyle = 'rgba(15, 28, 38, 0.22)';
-    roundRectPath(ctx, -hw + 2, -hd + 3, bwPx, bdPx + 2, rad);
+    // Subtle ground drop shadow behind rear corners
+    ctx.fillStyle = 'rgba(15, 28, 38, 0.18)';
+    roundRectPath(ctx, -hw + 2, -hd + 2, bwPx, bdPx - 2, rad);
     ctx.fill();
 
-    roundRectPath(ctx, -hw, -hd, bwPx, bdPx, rad);
-    const bayGrad = ctx.createLinearGradient(0, -hd, 0, hd);
-    bayGrad.addColorStop(0, '#e8e0cf');
-    bayGrad.addColorStop(1, '#d6cdbc');
+    // Paver/cobble bay deck — square open +Y mouth tucked under path/sidewalk, rounded rear corners (-Y)
+    const traceBayDeck = () => {
+      ctx.beginPath();
+      ctx.moveTo(-hw, hd);
+      ctx.lineTo(-hw, -hd + rad);
+      ctx.quadraticCurveTo(-hw, -hd, -hw + rad, -hd);
+      ctx.lineTo(hw - rad, -hd);
+      ctx.quadraticCurveTo(hw, -hd, hw, -hd + rad);
+      ctx.lineTo(hw, hd);
+      ctx.closePath();
+    };
+    traceBayDeck();
+    const bayGrad = ctx.createLinearGradient(0, hd, 0, -hd);
+    bayGrad.addColorStop(0, isCobble ? '#ebe3d3' : '#e6ded0');
+    bayGrad.addColorStop(1, isCobble ? '#dad0bf' : '#d5ccbc');
     ctx.fillStyle = bayGrad;
     ctx.fill();
 
     ctx.save();
-    roundRectPath(ctx, -hw, -hd, bwPx, bdPx, rad);
+    traceBayDeck();
     ctx.clip();
-    const courseStepX = Math.max(7, tilePx * 0.11);
-    const courseStepY = Math.max(6, tilePx * 0.085);
-    ctx.strokeStyle = 'rgba(110, 102, 88, 0.28)';
-    ctx.lineWidth = Math.max(1, tilePx * 0.01);
+    const courseStepX = Math.max(7, tilePx * 0.10);
+    const courseStepY = Math.max(5, tilePx * 0.075);
+    ctx.strokeStyle = 'rgba(110, 102, 88, 0.24)';
+    ctx.lineWidth = Math.max(0.9, tilePx * 0.008);
     let rIdx = 0;
     for (let ly = -hd + courseStepY; ly < hd; ly += courseStepY, rIdx++) {
       ctx.beginPath();
@@ -2260,25 +2197,54 @@ function paintParksPathsAndDetails(ctx, bp, tilePx) {
     }
     ctx.restore();
 
-    const traceFrontUCurb = () => {
+    // 3-sided granite U-curb around rear (-Y) & flanks ONLY, OPEN at front (+Y) path/sidewalk threshold!
+    const curbEndY = hd - tilePx * 0.045;
+    const traceRearUCurb = () => {
       ctx.beginPath();
-      ctx.moveTo(-hw, -hd + tilePx * 0.015);
-      ctx.lineTo(-hw, hd - rad);
-      ctx.quadraticCurveTo(-hw, hd, -hw + rad, hd);
-      ctx.lineTo(hw - rad, hd);
-      ctx.quadraticCurveTo(hw, hd, hw, hd - rad);
-      ctx.lineTo(hw, -hd + tilePx * 0.015);
+      ctx.moveTo(-hw, curbEndY);
+      ctx.lineTo(-hw, -hd + rad);
+      ctx.quadraticCurveTo(-hw, -hd, -hw + rad, -hd);
+      ctx.lineTo(hw - rad, -hd);
+      ctx.quadraticCurveTo(hw, -hd, hw, -hd + rad);
+      ctx.lineTo(hw, curbEndY);
     };
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    traceFrontUCurb();
+    traceRearUCurb();
     ctx.strokeStyle = '#756d60';
-    ctx.lineWidth = Math.max(2.4, tilePx * 0.038);
+    ctx.lineWidth = Math.max(2.0, tilePx * 0.028);
     ctx.stroke();
 
-    traceFrontUCurb();
+    traceRearUCurb();
     ctx.strokeStyle = '#ece4d4';
-    ctx.lineWidth = Math.max(1.3, tilePx * 0.019);
+    ctx.lineWidth = Math.max(1.0, tilePx * 0.014);
+    ctx.stroke();
+
+    // Top-down park bench icon matching 3D (backrest at rear -Y, open wood seat facing +Y path/sidewalk/water!)
+    const benchW = tilePx * 0.16;
+    const benchD = tilePx * 0.055;
+    const benchY = -tilePx * 0.045;
+    // Shadow
+    ctx.fillStyle = 'rgba(20, 24, 28, 0.24)';
+    ctx.fillRect(-benchW * 0.5 + 1.5, benchY - benchD * 0.5 + 1.5, benchW, benchD);
+    // Warm timber seat facing +Y
+    ctx.fillStyle = '#a16236';
+    ctx.fillRect(-benchW * 0.5, benchY - benchD * 0.2, benchW, benchD * 0.72);
+    // Dark backrest bar at rear -Y
+    ctx.fillStyle = '#4a2c18';
+    ctx.fillRect(-benchW * 0.52, benchY - benchD * 0.52, benchW * 1.04, benchD * 0.34);
+
+    // Side trash bin (+0.155u, -0.025u) & lamp (-0.160u, -0.030u)
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(0.155 * tilePx, -0.025 * tilePx, Math.max(2.0, tilePx * 0.022), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-0.160 * tilePx, -0.030 * tilePx, Math.max(2.0, tilePx * 0.020), 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
     ctx.restore();
@@ -2306,105 +2272,41 @@ function paintHeidelbergBastionWalls2D(ctx, bp, tilePx) {
     const arc = buildArcLengthTable(pts, false);
     if (arc.total < 0.05) continue;
 
-    const thickPx = Math.max(tilePx * 0.11, (Number(w.thickness) || 0.14) * tilePx);
+    const thickPx = Math.max(4, tilePx * 0.058);
 
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 1) East/SE downhill retaining shadow cast onto lower Schlossgarten slope
+    // 1) Subtle downhill retaining shadow cast onto lower Schlossgarten slope
     ctx.save();
-    ctx.translate(tilePx * 0.042, tilePx * 0.036);
+    ctx.translate(tilePx * 0.022, tilePx * 0.018);
     ctx.beginPath();
     traceSmoothPath(ctx, pts, tilePx, false);
-    ctx.strokeStyle = 'rgba(28, 16, 12, 0.34)';
-    ctx.lineWidth = thickPx * 1.24;
+    ctx.strokeStyle = 'rgba(28, 16, 12, 0.24)';
+    ctx.lineWidth = thickPx * 1.16;
     ctx.stroke();
     ctx.restore();
 
-    // 2) Battered lower Neckar-sandstone masonry toe face shifted slightly east (+X)
-    ctx.save();
-    ctx.translate(tilePx * 0.018, tilePx * 0.008);
+    // 2) Clean sandstone wall body + subtle coping crest (no chunky projecting boxes!)
     ctx.beginPath();
     traceSmoothPath(ctx, pts, tilePx, false);
-    ctx.strokeStyle = '#683022';
-    ctx.lineWidth = thickPx * 1.12;
-    ctx.stroke();
-    ctx.strokeStyle = '#9e503b';
-    ctx.lineWidth = thickPx * 0.96;
-    ctx.stroke();
-    ctx.restore();
-
-    // 3) Projecting sandstone buttress pilasters (`Strebepfeiler`) & portal end-piers
-    if (w.hasButtresses !== false) {
-      const count = Math.max(2, Math.round(arc.total / 0.24) + 1);
-      for (let i = 0; i < count; i++) {
-        const isPortalEnd = i === 0 || i === count - 1;
-        const d = count > 1 ? (arc.total * i) / (count - 1) : 0;
-        const sm = sampleAtDist(pts, arc, d, false);
-        // Outward normal pointing east (+X) toward Ladenburger Str.
-        let nx = -Math.sin(sm.heading);
-        let ny = Math.cos(sm.heading);
-        if (nx < 0) {
-          nx = -nx;
-          ny = -ny;
-        }
-        const outAngle = Math.atan2(ny, nx);
-        const pilL = isPortalEnd ? thickPx * 1.22 : thickPx * 0.92;
-        const pilW = isPortalEnd ? thickPx * 0.72 : thickPx * 0.50;
-
-        ctx.save();
-        ctx.translate(sm.x * tilePx + nx * thickPx * 0.24, sm.y * tilePx + ny * thickPx * 0.24);
-        ctx.rotate(outAngle);
-        roundRectPath(ctx, -pilL * 0.42, -pilW * 0.5, pilL, pilW, 2);
-        ctx.fillStyle = isPortalEnd ? '#cf7d60' : '#b8664b';
-        ctx.fill();
-        ctx.strokeStyle = '#471e14';
-        ctx.lineWidth = Math.max(1.2, tilePx * 0.014);
-        ctx.stroke();
-
-        // Sunlit sandstone cap on portal framing pier
-        if (isPortalEnd) {
-          roundRectPath(ctx, -pilL * 0.28, -pilW * 0.34, pilL * 0.62, pilW * 0.68, 1.5);
-          ctx.fillStyle = '#efc3a8';
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-    }
-
-    // 4) Main fortified Neckar-sandstone wall body + bright stone coping crest (`Mauerkrone`)
-    ctx.beginPath();
-    traceSmoothPath(ctx, pts, tilePx, false);
-    ctx.strokeStyle = '#471e14';
+    ctx.strokeStyle = '#5c2d1e';
     ctx.lineWidth = thickPx;
     ctx.stroke();
 
     ctx.beginPath();
     traceSmoothPath(ctx, pts, tilePx, false);
     ctx.strokeStyle = '#c47356';
-    ctx.lineWidth = thickPx * 0.80;
+    ctx.lineWidth = thickPx * 0.78;
     ctx.stroke();
 
     if (w.hasCoping !== false) {
       ctx.beginPath();
       traceSmoothPath(ctx, pts, tilePx, false);
       ctx.strokeStyle = '#e8b89b';
-      ctx.lineWidth = thickPx * 0.42;
+      ctx.lineWidth = thickPx * 0.40;
       ctx.stroke();
-
-      // Transverse ashlar coping stone block joints
-      ctx.strokeStyle = 'rgba(71, 30, 20, 0.44)';
-      ctx.lineWidth = Math.max(1, tilePx * 0.010);
-      for (let d = 0.07; d < arc.total - 0.04; d += 0.11) {
-        const sm = sampleAtDist(pts, arc, d, false);
-        const jx = -Math.sin(sm.heading) * thickPx * 0.36;
-        const jy = Math.cos(sm.heading) * thickPx * 0.36;
-        ctx.beginPath();
-        ctx.moveTo(sm.x * tilePx - jx, sm.y * tilePx - jy);
-        ctx.lineTo(sm.x * tilePx + jx, sm.y * tilePx + jy);
-        ctx.stroke();
-      }
     }
 
     ctx.restore();
@@ -2486,7 +2388,7 @@ function paintStairways3DIn2D(ctx, bp, tilePx) {
     const hasBalustrade = Boolean(st.hasBalustrade ?? isSandstone);
     const widthWorld = Number(st.width ?? (st.halfWidth ? st.halfWidth * 2 : 0.36)) || 0.36;
     const treadSpanPx = Math.max(tilePx * 0.16, widthWorld * tilePx);
-    const cheekPx = Math.max(3.0, Number(st.cheekWidth ?? (hasBalustrade ? 0.045 : 0.032)) * tilePx * 1.18);
+    const cheekPx = Math.max(2.2, tilePx * 0.024);
     const outerWidthPx = treadSpanPx + cheekPx * 2;
     const landings = Array.isArray(st.landings) ? st.landings : [];
 
@@ -2494,8 +2396,8 @@ function paintStairways3DIn2D(ctx, bp, tilePx) {
     const baseColB = isSandstone ? '#c5876a' : '#cfc8ba';
     const landingCol = isSandstone ? '#e0b398' : '#eae4d8';
     const nosingCol = isSandstone ? '#f5d4be' : '#f8f5ee';
-    const riserShadowCol = isSandstone ? 'rgba(62, 24, 15, 0.72)' : 'rgba(54, 49, 42, 0.62)';
-    const cheekOuterCol = isSandstone ? '#4b1f15' : '#575147';
+    const riserShadowCol = isSandstone ? 'rgba(92, 48, 34, 0.36)' : 'rgba(64, 58, 50, 0.34)';
+    const cheekOuterCol = isSandstone ? '#5c2d1e' : '#575147';
     const cheekCoreCol = isSandstone ? '#bd6a4f' : '#968e80';
     const cheekCapCol = isSandstone ? '#f0c7ad' : '#ece6d9';
 
@@ -3001,9 +2903,14 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     s.trimStartInfo = checkEnd(true);
     s.trimEndInfo = checkEnd(false);
 
-    // Slice right to `curbS` (tucked 0.025u inside paved asphalt edge!) so zero sidewalk blocks the mouth!
-    const rawS0 = s.trimStartInfo ? s.trimStartInfo.curbS : 0;
-    const rawS1 = s.trimEndInfo ? s.arc.total - s.trimEndInfo.curbS : s.arc.total;
+    // v3.10: Country gravel roads (`bav_forest`) tuck deep (0.16 u) under the paved asphalt hub so Pass 1C
+    // cleanly interrupts the white sidewalk at BOTH N_OST_510 & N_OST_855 before Pass 2 caps the asphalt!
+    const rawS0 = s.isCountry
+      ? (s.trimStartInfo ? Math.min(0.16, s.trimStartInfo.curbS * 0.5) : 0)
+      : (s.trimStartInfo ? s.trimStartInfo.curbS : 0);
+    const rawS1 = s.isCountry
+      ? (s.trimEndInfo ? s.arc.total - Math.min(0.16, s.trimEndInfo.curbS * 0.5) : s.arc.total)
+      : (s.trimEndInfo ? s.arc.total - s.trimEndInfo.curbS : s.arc.total);
     const s0 = Math.min(rawS0, Math.max(0, s.arc.total - 0.05));
     const s1 = Math.max(s0 + 0.04, rawS1);
     s.trimmedS0 = s0;
@@ -3029,17 +2936,16 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     }
   }
 
-  // Build trumpet-flared bellmouth specifications (`countryBellmouths2D`) for `bav_forest` at BOTH `N_OST_510` & `N_OST_855`
+  // Build aligned trumpet-flared mouth data (`countryBellmouths2D`) along `bav_forest` at BOTH `N_OST_510` & `N_OST_855`
   const rawFlaredJunctions = Array.isArray(bp.flaredJunctions) ? bp.flaredJunctions : [];
   const countryBellmouths2D = [];
   const addCountryBellmouth = (s, atStart, radiusHint = 0.72) => {
     const trimInfo = atStart ? s.trimStartInfo : s.trimEndInfo;
     const L = s.arc.total;
     if (L < 0.4) return;
-    const startOffsetS = trimInfo ? trimInfo.curbS : 0.38;
-    const flareRadius = clamp2D(Number(radiusHint) || 0.72, 0.56, 0.92);
-    const flareLen = clamp2D(flareRadius * 1.92, 1.12, Math.min(1.64, L * 0.45));
-    const endOffsetS = Math.min(L * 0.48, startOffsetS + flareLen);
+    const startOffsetS = 0.16;
+    const flareLen = clamp2D(0.90, 0.75, L * 0.42);
+    const endOffsetS = Math.min(L * 0.46, startOffsetS + flareLen);
     if (endOffsetS - startOffsetS < 0.18) return;
 
     const steps = 20;
@@ -3052,16 +2958,23 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       fPts.push({ x: sm.x, y: sm.y });
     }
 
-    const throatHw = flareRadius * 1.02;
     const tailHw = s.halfWidth;
+    const throatHw = tailHw * 1.44;
     const halfWidthFn = (u) => {
-      const fillet = Math.pow(1 - smoothstep2D(0.0, 0.92, u), 1.85);
+      const fillet = 1 - smoothstep2D(0.0, 1.0, u);
       return tailHw + (throatHw - tailHw) * fillet;
     };
 
     const gravelRib = buildVariableWidthRibbon2D(fPts, (u) => halfWidthFn(u));
-    const vergeRib = buildVariableWidthRibbon2D(fPts, (u) => halfWidthFn(u) + 0.046);
-    const earthRib = buildVariableWidthRibbon2D(fPts, (u) => halfWidthFn(u) + 0.096);
+    const vergeRib = buildVariableWidthRibbon2D(fPts, (u) => halfWidthFn(u) + 0.044);
+    const earthRib = buildVariableWidthRibbon2D(fPts, (u) => halfWidthFn(u) + 0.092);
+    const retDist = Math.min(L * 0.35, Math.max(0.54, trimInfo?.outerHw ?? 0.55));
+    const retArcS = atStart ? retDist : L - retDist;
+    const retSm = sampleAtDist(s.sampled, s.arc, retArcS, false);
+    const retU = clamp2D((retDist - startOffsetS) / Math.max(0.05, endOffsetS - startOffsetS), 0, 1);
+    const retLat = halfWidthFn(retU) + 0.045;
+    const retNx = -Math.sin(retSm.heading);
+    const retNy = Math.cos(retSm.heading);
 
     countryBellmouths2D.push({
       splineId: s.id,
@@ -3072,6 +2985,10 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       neckSample: fPts[Math.min(fPts.length - 1, 4)],
       throatHw,
       tailHw,
+      curbReturnPts: [
+        { x: retSm.x + retNx * retLat, y: retSm.y + retNy * retLat },
+        { x: retSm.x - retNx * retLat, y: retSm.y - retNy * retLat },
+      ],
       fPts,
       gravelRib,
       vergeRib,
@@ -3614,39 +3531,24 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 1A: ALL paved sidewalk outer curb outlines (including bridges so mainland <-> bridgehead sidewalks fuse 100% seamlessly!)
+  // Pass 1A: ALL paved sidewalk outer curb outlines with round caps (smooth corner/junction/bridgehead fillets!)
   for (const s of pavedSplines) {
     const totalSw = (s.halfWidth + Math.max(0.06, s.sidewalkWidth)) * 2 * tilePx;
     const borderR = (totalSw + tilePx * 0.04) * 0.5;
     const curbCol = s.isCobble ? '#6e675d' : s.isBridge ? '#6f675b' : '#8b8374';
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
     ctx.strokeStyle = curbCol;
     ctx.lineWidth = borderR * 2;
     ctx.stroke();
-    if (!s.closed) {
-      if (s.roundCapStart) {
-        ctx.fillStyle = curbCol;
-        ctx.beginPath();
-        ctx.arc(s.sampled[0].x * tilePx, s.sampled[0].y * tilePx, borderR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (s.roundCapEnd) {
-        const last = s.sampled[s.sampled.length - 1];
-        ctx.fillStyle = curbCol;
-        ctx.beginPath();
-        ctx.arc(last.x * tilePx, last.y * tilePx, borderR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
     ctx.restore();
   }
   for (const cb of endToEndCornerBridges) {
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, cb.pts, tilePx, false);
@@ -3683,39 +3585,23 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 1B: ALL paved sidewalk fills SECOND (fuses all sidewalks & bridgehead decks into one clean continuous pedestrian network!)
+  // Pass 1B: ALL paved sidewalk fills SECOND (fuses all sidewalks, corners & bridgehead decks into one clean continuous pedestrian network!)
   for (const s of pavedSplines) {
     const totalSw = (s.halfWidth + Math.max(0.06, s.sidewalkWidth)) * 2 * tilePx;
-    const swR = totalSw * 0.5;
     const fillCol = s.isCobble ? '#e8e3d9' : s.isBridge ? '#ece3d0' : '#ebe3d3';
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, s.sampled, tilePx, s.closed);
     ctx.strokeStyle = fillCol;
     ctx.lineWidth = totalSw;
     ctx.stroke();
-    if (!s.closed) {
-      if (s.roundCapStart) {
-        ctx.fillStyle = fillCol;
-        ctx.beginPath();
-        ctx.arc(s.sampled[0].x * tilePx, s.sampled[0].y * tilePx, swR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (s.roundCapEnd) {
-        const last = s.sampled[s.sampled.length - 1];
-        ctx.fillStyle = fillCol;
-        ctx.beginPath();
-        ctx.arc(last.x * tilePx, last.y * tilePx, swR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
     ctx.restore();
   }
   for (const cb of endToEndCornerBridges) {
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, cb.pts, tilePx, false);
@@ -3751,7 +3637,29 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Pass 1D (Modul 1.2): Continuous `bav_forest` (`country`) & `sand_road` Earth/Dune Shoulders, Flared Bellmouths
+  // Fuse open-front mouths of bp.subwayBays & road-anchored bp.parkOverlookBays seamlessly over Pass 1A curb line!
+  const bayThroats = [
+    ...(Array.isArray(bp.subwayBays) ? bp.subwayBays : []),
+    ...(Array.isArray(bp.parkOverlookBays)
+      ? bp.parkOverlookBays.filter((b) => b && (b.anchorKind === 'road' || Boolean(b.roadId)))
+      : []),
+  ];
+  for (const b of bayThroats) {
+    const bx = Number(b?.cx ?? b?.x ?? b?.wx);
+    const by = Number(b?.cy ?? b?.y ?? b?.wy);
+    const bw = Number(b?.width ?? b?.w ?? 0.44);
+    const bd = Number(b?.fullDepth ?? b?.depth ?? b?.d ?? 0.22);
+    const byaw = Number(b?.yaw ?? 0);
+    if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+    ctx.save();
+    ctx.translate(bx * tilePx, by * tilePx);
+    ctx.rotate(-byaw);
+    ctx.fillStyle = '#ebe3d3';
+    ctx.fillRect(-bw * 0.49 * tilePx, -bd * 0.10 * tilePx, bw * 0.98 * tilePx, bd * 0.65 * tilePx);
+    ctx.restore();
+  }
+
+  // Pass 1C (Modul 1.2): Continuous `bav_forest` (`country`) & `sand_road` Earth/Dune Shoulders, Flared Bellmouths
   // (`N_OST_510` & `N_OST_855`), and Natural Gravel/Sand Carriageways painted OVER `Pass 1A/1B` sidewalks
   // (cleanly interrupting `ost_allee` sidewalk curbs across BOTH mouths!) and UNDER `Pass 2` paved asphalt!
   for (const s of splines) {
@@ -3771,7 +3679,6 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       ctx.lineWidth = (s.halfWidth * 2 + 0.11) * tilePx;
       ctx.stroke();
     } else {
-      // Soft natural Bavarian Forest earth shoulder border
       ctx.strokeStyle = 'rgba(96, 76, 52, 0.82)';
       ctx.lineWidth = (s.halfWidth * 2 + 0.19) * tilePx;
       ctx.stroke();
@@ -3813,7 +3720,7 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.restore();
   }
 
-  // Flared trumpet bellmouth compacted gravel cores (`N_OST_510` & `N_OST_855`) + interrupted sidewalk curb-return stones!
+  // Flared trumpet bellmouth compacted gravel cores (`N_OST_510` & `N_OST_855`) + rounded curb-return end-stones!
   for (const bm of countryBellmouths2D) {
     ctx.save();
     ctx.beginPath();
@@ -3821,65 +3728,53 @@ function paintCurvedRoads(ctx, bp, tilePx) {
     ctx.fillStyle = '#9c886e';
     ctx.fill();
 
-    // Rounded granite curb-return end-stones framing `ost_allee`'s interrupted east sidewalk north & south of the bellmouth
-    const leftEdgePt = bm.earthRib.left[1] || bm.earthRib.left[0];
-    const rightEdgePt = bm.earthRib.right[1] || bm.earthRib.right[0];
-    for (const cPt of [leftEdgePt, rightEdgePt]) {
+    const retPts = Array.isArray(bm.curbReturnPts) ? bm.curbReturnPts : [];
+    for (const cPt of retPts) {
       if (!cPt) continue;
       ctx.fillStyle = '#8b8374';
       ctx.beginPath();
-      ctx.arc(cPt.x * tilePx, cPt.y * tilePx, Math.max(2.6, tilePx * 0.032), 0, Math.PI * 2);
+      ctx.arc(cPt.x * tilePx, cPt.y * tilePx, Math.max(2.4, tilePx * 0.026), 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#dfd8ca';
       ctx.beginPath();
-      ctx.arc(cPt.x * tilePx, cPt.y * tilePx, Math.max(1.6, tilePx * 0.019), 0, Math.PI * 2);
+      ctx.arc(cPt.x * tilePx, cPt.y * tilePx, Math.max(1.4, tilePx * 0.015), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Pass 2: ALL clean paved asphalt / warm cobble_street carriageways (paints crisp `ost_allee` asphalt edge over bellmouth throat!)
+  // Pass 2A: Warm cobble_street driveways (`polarlicht_weg`) painted UNDER main asphalt carriageways with round caps
   for (const s of pavedSplines) {
+    if (!s.isCobble) continue;
     const ptsToDraw = s.sampled;
     if (!ptsToDraw || ptsToDraw.length < 2) continue;
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, ptsToDraw, tilePx, s.closed);
-
-    if (s.isCobble) {
-      ctx.strokeStyle = '#cfc7b8';
-      ctx.lineWidth = (s.halfWidth * 2 + 0.036) * tilePx;
-      ctx.stroke();
-    }
-
-    let roadFillCol = '#546072';
-    if (s.style === 'highway' || s.style === 'autobahn') {
-      roadFillCol = '#475263';
-    } else if (s.isCobble) {
-      roadFillCol = '#8c8275';
-    }
-    ctx.strokeStyle = roadFillCol;
+    ctx.strokeStyle = '#cfc7b8';
+    ctx.lineWidth = (s.halfWidth * 2 + 0.036) * tilePx;
+    ctx.stroke();
+    ctx.strokeStyle = '#8c8275';
     ctx.lineWidth = s.halfWidth * 2 * tilePx;
     ctx.stroke();
+    ctx.restore();
+  }
 
-    if (!s.closed) {
-      const capR = s.halfWidth * tilePx;
-      if (s.roundCapStart) {
-        ctx.fillStyle = roadFillCol;
-        ctx.beginPath();
-        ctx.arc(ptsToDraw[0].x * tilePx, ptsToDraw[0].y * tilePx, capR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (s.roundCapEnd) {
-        const last = ptsToDraw[ptsToDraw.length - 1];
-        ctx.fillStyle = roadFillCol;
-        ctx.beginPath();
-        ctx.arc(last.x * tilePx, last.y * tilePx, capR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+  // Pass 2B: ALL clean paved asphalt carriageways with round caps (ZERO curb lines cutting across ANY junction, bridgehead, or Wendehammer!)
+  for (const s of pavedSplines) {
+    if (s.isCobble) continue;
+    const ptsToDraw = s.sampled;
+    if (!ptsToDraw || ptsToDraw.length < 2) continue;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    traceSmoothPath(ctx, ptsToDraw, tilePx, s.closed);
+    ctx.strokeStyle = s.style === 'highway' || s.style === 'autobahn' ? '#475263' : '#546072';
+    ctx.lineWidth = s.halfWidth * 2 * tilePx;
+    ctx.stroke();
     ctx.restore();
   }
   for (const cd of culDeSacCircles) {
@@ -3896,37 +3791,13 @@ function paintCurvedRoads(ctx, bp, tilePx) {
   }
   for (const cb of endToEndCornerBridges) {
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
     traceSmoothPath(ctx, cb.pts, tilePx, false);
     ctx.strokeStyle = cb.isCobble ? '#8c8275' : cb.isHwy ? '#475263' : '#546072';
     ctx.lineWidth = cb.minHw * 2 * tilePx;
     ctx.stroke();
-    ctx.restore();
-  }
-
-  // Subtle gravel-to-asphalt blend feathering right at `ost_allee`'s asphalt edge for both `bav_forest` bellmouths
-  for (const bm of countryBellmouths2D) {
-    const cX = bm.throatSample.x * tilePx;
-    const cY = bm.throatSample.y * tilePx;
-    const nX = bm.neckSample.x * tilePx;
-    const nY = bm.neckSample.y * tilePx;
-    const dx = nX - cX;
-    const dy = nY - cY;
-    const len = Math.hypot(dx, dy);
-    if (len < 2) continue;
-    const ang = Math.atan2(dy, dx);
-    const wThroat = bm.throatHw * 0.88 * tilePx;
-    ctx.save();
-    ctx.translate(cX, cY);
-    ctx.rotate(ang);
-    const blendGrad = ctx.createLinearGradient(0, 0, Math.min(len, tilePx * 0.26), 0);
-    blendGrad.addColorStop(0.0, 'rgba(84, 96, 114, 0.55)');
-    blendGrad.addColorStop(0.45, 'rgba(132, 122, 108, 0.28)');
-    blendGrad.addColorStop(1.0, 'rgba(156, 136, 110, 0.0)');
-    ctx.fillStyle = blendGrad;
-    ctx.fillRect(0, -wThroat, Math.min(len, tilePx * 0.26), wThroat * 2);
     ctx.restore();
   }
 
@@ -4118,7 +3989,9 @@ function paintCurvedRoads(ctx, bp, tilePx) {
       const settH = Math.max(2.0, tilePx * 0.026);
       ctx.save();
       let rowIdx = 0;
-      for (let d = 0.09; d < totalL - 0.06; d += 0.14, rowIdx++) {
+      const dStart = s.trimStartInfo ? Math.max(0.38, s.trimStartInfo.innerS + 0.06) : 0.09;
+      const dEnd = s.trimEndInfo ? totalL - Math.max(0.12, s.trimEndInfo.innerS) : totalL - 0.06;
+      for (let d = dStart; d < dEnd; d += 0.14, rowIdx++) {
         const sm = sampleAtDist(s.sampled, s.arc, d, s.closed);
         ctx.save();
         ctx.translate(sm.x * tilePx, sm.y * tilePx);
@@ -5752,14 +5625,14 @@ function paintPiers(ctx, bp, tilePx) {
       ctx.stroke();
     }
 
-    // Mooring bollards
+    // Subtle mooring bollard pins (no oversized circles on Westpark-Weiher or Olympiasee piers)
     for (const bx of [-wid * 0.42, wid * 0.42]) {
       for (const by of [-len * 0.44, 0, len * 0.44]) {
-        ctx.fillStyle = '#633c1b';
+        ctx.fillStyle = '#5c381a';
         ctx.strokeStyle = '#2d1a0a';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(bx, by, tilePx * 0.042, 0, Math.PI * 2);
+        ctx.arc(bx, by, tilePx * 0.016, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -6306,12 +6179,12 @@ function drawLandmarkSilhouette(ctx, b, tilePx) {
     roundRectPath(ctx, -hw + 11, -hh + 13, w, d, 8);
     ctx.fill();
 
-    // Outer sandstone fortress curtain walls
-    roundRectPath(ctx, -hw, -hh, w, d, 7);
+    // Outer sandstone fortress curtain walls (slightly inset behind SCHLOSS_PLAZA)
+    roundRectPath(ctx, -hw * 0.90, -hh * 0.90, w * 0.90, d * 0.90, 7);
     ctx.fillStyle = '#c47456';
     ctx.fill();
-    ctx.strokeStyle = '#3d1d14';
-    ctx.lineWidth = Math.max(2.6, tilePx * 0.028);
+    ctx.strokeStyle = '#5c2d1e';
+    ctx.lineWidth = Math.max(1.8, tilePx * 0.018);
     ctx.stroke();
 
     // Inner cobblestone Schlosshof courtyard
@@ -6321,7 +6194,7 @@ function drawLandmarkSilhouette(ctx, b, tilePx) {
     ctx.fillStyle = '#92877a';
     ctx.fill();
     ctx.strokeStyle = '#5c3426';
-    ctx.lineWidth = Math.max(1.8, tilePx * 0.018);
+    ctx.lineWidth = Math.max(1.5, tilePx * 0.015);
     ctx.stroke();
 
     // Subtle courtyard well / stone rosette
@@ -6338,31 +6211,31 @@ function drawLandmarkSilhouette(ctx, b, tilePx) {
     const wingThick = d * 0.25;
     // West wing (Ottheinrichsbau / Friedrichsbau)
     ctx.save();
-    ctx.translate(0, hh - wingThick * 0.56);
-    drawPitchedRoof(ctx, w * 0.88, wingThick, '#475569', 'x', '#1e293b');
+    ctx.translate(0, hh * 0.90 - wingThick * 0.56);
+    drawPitchedRoof(ctx, w * 0.80, wingThick, '#475569', 'x', '#1e293b');
     ctx.restore();
     // South wing (Ruprechtsbau)
     ctx.save();
-    ctx.translate(-hw + w * 0.16, 0);
-    drawPitchedRoof(ctx, w * 0.24, d * 0.82, '#3d4a5c', 'y', '#1e293b');
+    ctx.translate(-hw * 0.90 + w * 0.14, 0);
+    drawPitchedRoof(ctx, w * 0.22, d * 0.74, '#3d4a5c', 'y', '#1e293b');
     ctx.restore();
     // North wing (Gläserner Saalbau / library wing)
     ctx.save();
-    ctx.translate(hw - w * 0.16, 0);
-    drawPitchedRoof(ctx, w * 0.24, d * 0.82, '#515f73', 'y', '#1e293b');
+    ctx.translate(hw * 0.90 - w * 0.14, 0);
+    drawPitchedRoof(ctx, w * 0.22, d * 0.74, '#515f73', 'y', '#1e293b');
     ctx.restore();
     // Front east gatehouse (Torturm facing SCHLOSS_PLAZA at -hh when yaw = PI/2)
     ctx.save();
-    ctx.translate(0, -hh + wingThick * 0.5);
-    drawPitchedRoof(ctx, w * 0.44, wingThick * 0.86, '#a9553c', 'x', '#351a12');
+    ctx.translate(0, -hh * 0.90 + wingThick * 0.48);
+    drawPitchedRoof(ctx, w * 0.40, wingThick * 0.82, '#a9553c', 'x', '#351a12');
     ctx.restore();
 
-    // Warm sandstone corner turret bases + conical dark slate tower roofs
+    // Refined sandstone corner turret bases + conical dark slate tower roofs
     const towers = [
-      { x: -hw * 0.86, y: -hh * 0.78, r: tilePx * 0.18 }, // Torturm/Krautturm
-      { x: hw * 0.86, y: -hh * 0.78, r: tilePx * 0.16 },  // Apothekerturm
-      { x: -hw * 0.86, y: hh * 0.78, r: tilePx * 0.22 },  // Dicker Turm
-      { x: hw * 0.86, y: hh * 0.78, r: tilePx * 0.19 },   // Glockenturm
+      { x: -hw * 0.78, y: -hh * 0.72, r: tilePx * 0.11 }, // Torturm/Krautturm
+      { x: hw * 0.78, y: -hh * 0.72, r: tilePx * 0.11 },  // Apothekerturm
+      { x: -hw * 0.78, y: hh * 0.72, r: tilePx * 0.13 },  // Dicker Turm
+      { x: hw * 0.78, y: hh * 0.72, r: tilePx * 0.12 },   // Glockenturm
     ];
     for (const tw of towers) {
       ctx.fillStyle = 'rgba(18, 12, 10, 0.34)';
@@ -6882,9 +6755,9 @@ export function renderVectorWorldStaticBuffer(staticCanvas, blueprint, opts = {}
       paintInlandWater(ctx, bp, tilePx, rand);
       paintParksPathsAndDetails(ctx, bp, tilePx, rand);
       paintPergolaPlateaus2D(ctx, bp, tilePx);
-      paintCurvedRoads(ctx, bp, tilePx);
       paintUnifiedPlazas2D(ctx, bp, tilePx);
       paintBuildingAprons(ctx, bp, tilePx);
+      paintCurvedRoads(ctx, bp, tilePx);
       paintCafeSchwabingTerrace2D(ctx, bp, tilePx);
       paintOktoberfestForecourt2D(ctx, bp, tilePx);
       paintHeidelbergBastionWalls2D(ctx, bp, tilePx);

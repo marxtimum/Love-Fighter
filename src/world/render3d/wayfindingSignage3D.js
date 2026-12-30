@@ -626,7 +626,7 @@ const SPECIAL_SIGN_SPECS = {
     widthM: 3.15,
     heightM: 0.82,
     yM: 3.68,
-    zOffsetM: -2.05, // Recessed onto upper alpine cabin gable beam behind front porch roof & clear of polarlicht_weg!
+    zOffsetM: -0.92, // Flush onto front gable beam above porch now that honor_arch_80 is removed
   },
   werner_hof: {
     title: 'WERNERS SATELLITEN-HOF',
@@ -641,6 +641,7 @@ const SPECIAL_SIGN_SPECS = {
     widthM: 3.3,
     heightM: 0.84,
     yM: 3.22,
+    zOffsetM: -0.55, // Flush onto front timber eaves now that honor_arch_80 is removed
   },
   lotus_bistro: {
     title: 'LOTUS BISTRO',

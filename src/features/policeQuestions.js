@@ -9,21 +9,11 @@ const QUESTIONS_BY_TYPE = {
     '„Fußgänger-Sonderkontrolle! Sie sind gerade bei Gelb-Dunkelrot noch über die Trambahnschienen gehechtet – Eile oder schlechtes Gewissen?“',
     '„Guten Abend, {name}! Wo geht’s denn in dem Tempo hin? Unsere Nachtstreife vermisst noch ein paar ehrliche Auskünfte!“',
   ],
-  fahrrad: [
-    '„Halt, allgemeine Sattel- und Gepäckträgerkontrolle! Ihr {vehicle} glüht ja fast – wo brennt’s denn, {name}?!“',
-    '„Absteigen bitte! Kein Rücklicht, kein Klingel-Test, aber verdächtig viel Tempo durch die Fußgängerzone – erklären Sie sich, {name}!“',
-    '„Fahrrad-Streife München! Warum hängt Ihr Gepäckkorb auf Ihrem {vehicle} so schief nach links? Was transportieren Sie da?!“',
-    '„Servus {name}! Haben Sie einen gültigen Fahrrad-Führerschein? Nein? Dann zumindest eine verdammt gute Ausrede für diesen Drift!“',
-    '„Lichtkontrolle! Bei Ihrem {vehicle} flackert vorne nur ein Handy-Display – und warum riecht der Lenkerkorb nach heißem Leberkas?“',
-    '„Stopp! Gerade haben Sie drei Oma-Rollatoren rechts im Slalom überholt – wohin so stürmisch, {name}?“',
-  ],
-  go_kart: [
-    '„Halt, kein Straßenzulassungs-Kennzeichen am offenen Rohrrahmen! Warum brettern Sie mit Ihrem {vehicle} quer über den Ring, {name}?!“',
-    '„Moment mal! Ein {vehicle} gehört auf die Kartbahn und nicht auf den Mittleren Ring – und was klappert da im Gitterkorb?!“',
-    '„Großalarm wegen Lärmbelästigung! Der Zweitakter Ihres {vehicle} weckt halb Sendling – Ihre Erklärung bitte, {name}!“',
-    '„Stehenbleiben! Fehlendes Dach, keine Blinker, keine Warnweste – fahren Sie gerade für den Grand Prix von München vor, {name}?“',
-    '„Servus! Unser Blitzer konnte Ihr tiefes {vehicle} kaum erfassen – nur eine Rauchwolke und zwei grüne Hütchen flogen vorbei!“',
-    '„Allgemeine Spaßmobil-Kontrolle! Wie erklären Sie sich 72 km/h in einer 30er-Zone auf einem Rasenmäher-Chassis, {name}?“',
+  utility: [
+    '„Halt, Lkw- und Ladungskontrolle! Was transportieren Sie da hinten in Ihrem {vehicle}, {name}?!“',
+    '„Servus {name}! Ihr {vehicle} hängt verdächtig tief in den Federn – bitte einmal die Ladefläche öffnen!“',
+    '„Allgemeine Schwerlast-Kontrolle! Ihr {vehicle} brummt durch die ruhige 30er-Zone – Ihre Erklärung bitte!“',
+    '„Moment mal! Ein {vehicle} direkt vor dem Juwelier mit laufendem Motor? Papiere und Frachtbrief, {name}!“',
   ],
   car: [
     '„Allgemeine Verkehrskontrolle, Führerschein und Fahrzeugpapiere! Warum brettern Sie mit Ihrem {vehicle} so durch die Zone – und warum hängt der Kofferraum verdächtig tief?!“',
@@ -41,11 +31,9 @@ export function pickPoliceQuestion(vehicleId, vehicleName, playerName) {
   const bucket =
     vehicleId === 'foot'
       ? QUESTIONS_BY_TYPE.foot
-      : vehicleId === 'fahrrad'
-        ? QUESTIONS_BY_TYPE.fahrrad
-        : vehicleId === 'go_kart'
-          ? QUESTIONS_BY_TYPE.go_kart
-          : QUESTIONS_BY_TYPE.car;
+      : vehicleId === 'mercedes_lp608' || vehicleId === 'suzuki_carry'
+        ? QUESTIONS_BY_TYPE.utility
+        : QUESTIONS_BY_TYPE.car;
 
   const candidates = bucket.filter((q) => {
     const rendered = q.replaceAll('{vehicle}', vehicleName).replaceAll('{name}', playerName);

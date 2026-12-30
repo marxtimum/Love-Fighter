@@ -3,24 +3,11 @@
 // Active S-Bahn Level Crossing Stops, Intersection Priority & Rechts-vor-Links Yielding,
 // Widened Phase 1 Lane Discipline, and Smooth Cubic-Bézier Junction Turn Traversal.
 
-const TRAFFIC_CATALOG = [
-  { kind: 'taxi', color: '#fef3c7', accentColor: '#f59e0b', vehicleIdForHijack: 'bmw_e36', citySpeed: 1.16, highwaySpeed: 1.76 },
-  { kind: 'sedan', color: '#14b8a6', accentColor: '#cbd5e1', vehicleIdForHijack: 'opel_corsa_b', citySpeed: 1.04, highwaySpeed: 1.62 },
-  { kind: 'sedan', color: '#b8bec7', accentColor: '#334155', vehicleIdForHijack: 'jaguar_xe', citySpeed: 1.16, highwaySpeed: 1.76 },
-  { kind: 'sport', color: '#3b82c4', accentColor: '#e2e8f0', vehicleIdForHijack: 'lotus_esprit_v8', citySpeed: 1.32, highwaySpeed: 1.92 },
-  { kind: 'van', color: '#f8fafc', accentColor: '#0284c7', vehicleIdForHijack: 'opel_corsa_b', citySpeed: 0.94, highwaySpeed: 1.52 },
-  { kind: 'police', color: '#f8fafc', accentColor: '#1d4ed8', vehicleIdForHijack: 'bmw_e36', citySpeed: 1.22, highwaySpeed: 1.82 },
-  { kind: 'sport', color: '#090b10', accentColor: '#f59e0b', vehicleIdForHijack: 'ford_mustang', citySpeed: 1.3, highwaySpeed: 1.9 },
-  { kind: 'sedan', color: '#7dd3fc', accentColor: '#facc15', vehicleIdForHijack: 'vw_eos', citySpeed: 1.1, highwaySpeed: 1.7 },
-  { kind: 'sport', color: '#cbd5e1', accentColor: '#0f172a', vehicleIdForHijack: 'porsche_911', citySpeed: 1.34, highwaySpeed: 1.94 },
-  { kind: 'sport', color: '#6d28d9', accentColor: '#0b0b0f', vehicleIdForHijack: 'dodge_challenger', citySpeed: 1.3, highwaySpeed: 1.88 },
-  { kind: 'sedan', color: '#1d4ed8', accentColor: '#93c5fd', vehicleIdForHijack: 'bmw_e36', citySpeed: 1.14, highwaySpeed: 1.74 },
-  { kind: 'sport', color: '#059669', accentColor: '#fde047', vehicleIdForHijack: 'jaguar_ftype', citySpeed: 1.32, highwaySpeed: 1.92 },
-  { kind: 'van', color: '#e2e8f0', accentColor: '#ea580c', vehicleIdForHijack: 'opel_corsa_b', citySpeed: 0.98, highwaySpeed: 1.58 },
-  { kind: 'sport', color: '#eab308', accentColor: '#111827', vehicleIdForHijack: 'lamborghini_diablo', citySpeed: 1.36, highwaySpeed: 1.98 },
-  { kind: 'sport', color: '#f1f5f9', accentColor: '#0f172a', vehicleIdForHijack: 'ferrari_f40', citySpeed: 1.35, highwaySpeed: 1.96 },
-  { kind: 'sport', color: '#f97316', accentColor: '#111827', vehicleIdForHijack: 'go_kart', citySpeed: 1.16, highwaySpeed: 1.66 },
-];
+import {
+  pickWeightedTrafficSpec,
+  VEHICLE_REGISTRY,
+  resolveValidVehicleId,
+} from '../../core/vehicleRegistry.js';
 
 const HONK_QUIPS = ['TÜÜT!', 'BEEP!', 'HEY!', 'VORSICHT!', 'SERVUS!', 'BLINKER!'];
 
@@ -31,13 +18,24 @@ const TRAFFIC_RING_IDS = new Set([
   'swm_culdesac',
 ]);
 
-// Standstill & progressive braking distance constants (1u = 10 m, 3D cars ~ 0.46u = 4.6 m long)
-const HARD_MIN_CAR_GAP = 0.88;     // Hard non-clipping center-to-center floor (never encroached!)
-const STANDSTILL_CAR_GAP = 0.92;   // Target center-to-center standstill spacing (~4.6 m clean air gap)
-const STOP_TARGET_GAP = 0.96;      // targetSpeed reaches 0 cleanly at gap <= 0.96u
+// Standstill & progressive braking distance constants (1u = 10 m)
+const HARD_MIN_CAR_GAP = 0.88;     // Baseline hard center-to-center floor for ~4.5 m cars
+const STANDSTILL_CAR_GAP = 0.92;   // Target center-to-center standstill spacing
+const STOP_TARGET_GAP = 0.96;      // targetSpeed reaches 0 cleanly at gap <= STOP_TARGET_GAP
 const STRONG_BRAKE_GAP = 1.25;     // Strong 9.5 u/s^2 braking zone
-const SLOWDOWN_START_GAP = 2.50;   // Smooth IDM progressive slowdown begins at 2.5u
-const ARC_LOOKAHEAD_DIST = 2.80;   // Same-lane & connected nextLink arc-length lookahead (28 m)
+const SLOWDOWN_START_GAP = 2.55;   // Smooth IDM progressive slowdown begins at 2.55u
+const ARC_LOOKAHEAD_DIST = 2.95;   // Same-lane & connected nextLink arc-length lookahead
+
+function getCarLengthM(car) {
+  if (Number.isFinite(car?.vehicleLengthM) && car.vehicleLengthM > 1.0) return car.vehicleLengthM;
+  const id = resolveValidVehicleId(car?.vehicleId || car?.vehicleIdForHijack, null);
+  return (id && VEHICLE_REGISTRY[id]?.targetLength) || 4.5;
+}
+
+function pairMinGap(carA, carB, extraPad = 0.43) {
+  const halfLenSumU = (getCarLengthM(carA) + getCarLengthM(carB)) * 0.05;
+  return Math.max(0.76, halfLenSumU + extraPad);
+}
 
 function ptXY(p) {
   if (!p) return null;
@@ -358,6 +356,7 @@ function buildDirectedLanes(blueprint, roadGraph) {
       const edge = dl.edgeId && roadGraph.edgeMap instanceof Map ? roadGraph.edgeMap.get(dl.edgeId) : null;
       const roadId = dl.roadId || edge?.roadId || '';
       const roadSpec = roadSpecById.get(roadId) || null;
+      if (dl.noAiTraffic || edge?.noAiTraffic || roadSpec?.noAiTraffic) continue;
       const rawStyle = String(roadSpec?.style || edge?.style || 'street').toLowerCase();
       const speedLim = Number(dl.speedLimit ?? edge?.speedLimit ?? roadSpec?.speedLimit ?? 40);
       const priority = classifyRoadPriority(roadId, rawStyle, roadSpec);
@@ -758,7 +757,7 @@ export function createSplineTrafficController(blueprint, roadGraph) {
   }
 
   function makeCarEntry(index, slot) {
-    const spec = TRAFFIC_CATALOG[index % TRAFFIC_CATALOG.length];
+    const spec = pickWeightedTrafficSpec();
     const id = `traffic_${index + 1}`;
     const laneIdx = slot ? slot.laneIdx : 0;
     const lane = lanes[laneIdx];
@@ -790,9 +789,13 @@ export function createSplineTrafficController(blueprint, roadGraph) {
       speed,
       isBraking: false,
       color: spec.color,
-      bodyColor: spec.color,
+      bodyColor: spec.bodyColor,
       accentColor: spec.accentColor,
+      variantIndex: spec.variantIndex,
+      vehicleId: spec.vehicleId,
       vehicleIdForHijack: spec.vehicleIdForHijack,
+      vehicleLengthM: spec.vehicleLengthM,
+      vehicleWidthM: spec.vehicleWidthM,
       bubbleText: null,
       honkTimer: 0,
       blinker: 0,
@@ -830,7 +833,25 @@ export function createSplineTrafficController(blueprint, roadGraph) {
         }
       }
     }
-    const spec = TRAFFIC_CATALOG[index % TRAFFIC_CATALOG.length];
+    const validId = resolveValidVehicleId(car.vehicleId || car.vehicleIdForHijack, null);
+    const regSpec = validId ? VEHICLE_REGISTRY[validId] : null;
+    const spec = regSpec || pickWeightedTrafficSpec();
+    if (!regSpec) {
+      car.vehicleId = spec.vehicleId;
+      car.vehicleIdForHijack = spec.vehicleIdForHijack;
+      car.kind = spec.kind;
+      car.color = spec.color;
+      car.bodyColor = spec.bodyColor;
+      car.accentColor = spec.accentColor;
+      car.variantIndex = spec.variantIndex;
+      car.vehicleLengthM = spec.vehicleLengthM;
+      car.vehicleWidthM = spec.vehicleWidthM;
+    } else {
+      car.vehicleId = regSpec.id;
+      car.vehicleIdForHijack = regSpec.id;
+      if (!Number.isFinite(car.vehicleLengthM)) car.vehicleLengthM = regSpec.targetLength;
+      if (!Number.isFinite(car.vehicleWidthM)) car.vehicleWidthM = regSpec.targetWidth;
+    }
     m = {
       laneIdx: bestLaneIdx,
       dist: bestS,
@@ -863,7 +884,7 @@ export function createSplineTrafficController(blueprint, roadGraph) {
       for (let k = 0; k < lastArray.length; k++) {
         const peer = lastArray[k];
         if (!peer || peer === car) continue;
-        if (Math.hypot(sp.x - (peer.wx ?? 0), sp.y - (peer.wy ?? 0)) < 1.45) {
+        if (Math.hypot(sp.x - (peer.wx ?? 0), sp.y - (peer.wy ?? 0)) < 1.65) {
           clearOfPeers = false;
           break;
         }
@@ -883,6 +904,16 @@ export function createSplineTrafficController(blueprint, roadGraph) {
       const dist = lane.length * 0.5;
       best = { laneIdx, dist, sp: sampleLaneAt(lane, dist) };
     }
+    const nextSpec = pickWeightedTrafficSpec();
+    car.kind = nextSpec.kind;
+    car.color = nextSpec.color;
+    car.bodyColor = nextSpec.bodyColor;
+    car.accentColor = nextSpec.accentColor;
+    car.variantIndex = nextSpec.variantIndex;
+    car.vehicleId = nextSpec.vehicleId;
+    car.vehicleIdForHijack = nextSpec.vehicleIdForHijack;
+    car.vehicleLengthM = nextSpec.vehicleLengthM;
+    car.vehicleWidthM = nextSpec.vehicleWidthM;
     car.wx = best.sp.x;
     car.wy = best.sp.y;
     car.heading = best.sp.heading;
@@ -893,6 +924,8 @@ export function createSplineTrafficController(blueprint, roadGraph) {
     const m = ensureMetaForCar(car, 0);
     m.laneIdx = best.laneIdx;
     m.dist = best.dist;
+    m.citySpeed = nextSpec.citySpeed;
+    m.highwaySpeed = nextSpec.highwaySpeed;
     m.plannedLink = null;
     m.activeTurn = null;
     m.junctionWaitTimer = 0;
@@ -1164,33 +1197,44 @@ export function createSplineTrafficController(blueprint, roadGraph) {
       // -----------------------------------------------------------------------
       // 1) FULL FORWARD OBSTACLE SCAN ACROSS ALL OTHER VEHICLES (NO early break!)
       // -----------------------------------------------------------------------
+      let myHardMinGap = HARD_MIN_CAR_GAP;
+      let myStandstillGap = STANDSTILL_CAR_GAP;
+      let myStopTargetGap = STOP_TARGET_GAP;
       for (let j = 0; j < list.length; j++) {
         if (i === j) continue;
         const other = list[j];
         const mJ = metas[j];
         if (!other || !mJ) continue;
 
-        // 1a) Same-lane & connected nextLink arc-length lookahead (up to 2.8u ahead)
+        const pHard = pairMinGap(car, other, 0.43);
+        const pStop = pHard + 0.08;
+        const pStand = pHard + 0.04;
+        const pGapShift = pStop - STOP_TARGET_GAP;
+
+        // 1a) Same-lane & connected nextLink arc-length lookahead
         const arcGap = computeForwardArcGap(i, m, j, mJ);
         if (arcGap < minLeadArcGap) {
           minLeadArcGap = arcGap;
+          myHardMinGap = pHard;
         }
-        if (arcGap < minGap) {
-          minGap = arcGap;
+        if (arcGap - pGapShift < minGap) {
+          minGap = arcGap - pGapShift;
           leadSpeed = other.speed ?? mJ.speed ?? 0;
+          myStandstillGap = pStand;
+          myStopTargetGap = pStop;
         }
 
-        // 1b) 2D oriented bounding corridor scan (`along > -0.10 && along < 2.65`)
+        // 1b) 2D oriented bounding corridor scan (`along > -0.10 && along < 2.85`)
         const ox = other.wx ?? 0;
         const oy = other.wy ?? 0;
         const dx = ox - cx;
         const dy = oy - cy;
         const euclid = Math.hypot(dx, dy);
-        if (euclid > 2.85) continue;
+        if (euclid > 3.05) continue;
 
         const along = dx * fwdX + dy * fwdY;
         const lateral = Math.abs(-dx * fwdY + dy * fwdX);
-        if (along <= -0.10 || along >= 2.65 || lateral >= lateralCorridor) continue;
+        if (along <= -0.10 || along >= 2.85 || lateral >= lateralCorridor) continue;
 
         const otherHeading = other.heading ?? 0;
         const headingCos = Math.cos(otherHeading - carHeading);
@@ -1215,12 +1259,15 @@ export function createSplineTrafficController(blueprint, roadGraph) {
         if (!otherIsLead) continue;
 
         const effectiveGap = lateral < 0.28 ? Math.max(0.05, along) : euclid;
-        if (effectiveGap < minGap) {
-          minGap = effectiveGap;
+        if (effectiveGap - pGapShift < minGap) {
+          minGap = effectiveGap - pGapShift;
           leadSpeed = other.speed ?? mJ.speed ?? 0;
+          myStandstillGap = pStand;
+          myStopTargetGap = pStop;
         }
         if (effectiveGap < minLeadArcGap && along > 0.02) {
           minLeadArcGap = effectiveGap;
+          myHardMinGap = Math.max(myHardMinGap, pHard);
         }
       }
 
@@ -1416,10 +1463,10 @@ export function createSplineTrafficController(blueprint, roadGraph) {
         m.speed = Math.max(targetSpeed, m.speed - decel * stepDt);
       }
 
-      // Clamp advancement so a car can NEVER advance closer than 0.88u behind a leading car!
+      // Clamp advancement so a car can NEVER advance closer than myHardMinGap behind a leading car!
       let stepAdvance = m.speed * stepDt;
       if (minLeadArcGap < Infinity) {
-        const maxLeadAdv = Math.max(0, minLeadArcGap - HARD_MIN_CAR_GAP);
+        const maxLeadAdv = Math.max(0, minLeadArcGap - myHardMinGap);
         if (stepAdvance > maxLeadAdv) {
           stepAdvance = maxLeadAdv;
           m.speed = Math.min(m.speed, stepAdvance / stepDt);
@@ -1432,7 +1479,7 @@ export function createSplineTrafficController(blueprint, roadGraph) {
           m.speed = Math.min(m.speed, stepAdvance / stepDt);
         }
       }
-      if (minGap <= STANDSTILL_CAR_GAP && m.speed < 0.06) {
+      if (minGap <= STOP_TARGET_GAP && m.speed < 0.06) {
         stepAdvance = 0;
         m.speed = 0;
       }
@@ -1550,7 +1597,7 @@ export function createSplineTrafficController(blueprint, roadGraph) {
       }
 
       // Final 2D non-clipping guard before committing `(wx, wy)`:
-      // Never allow forward motion to reduce Euclidean gap below HARD_MIN_CAR_GAP (0.88u) to any non-oncoming car!
+      // Never allow forward motion to reduce Euclidean gap below pairMinGap to any non-oncoming car!
       let blockedBy2DGuard = false;
       if (stepAdvance > 0) {
         for (let j = 0; j < list.length; j++) {
@@ -1560,7 +1607,7 @@ export function createSplineTrafficController(blueprint, roadGraph) {
           const ox = other.wx ?? 0;
           const oy = other.wy ?? 0;
           const nextD = Math.hypot(ox - posSample.x, oy - posSample.y);
-          if (nextD >= HARD_MIN_CAR_GAP) continue;
+          if (nextD >= pairMinGap(car, other, 0.43)) continue;
 
           const prevD = Math.hypot(ox - cx, oy - cy);
           if (nextD >= prevD - 1e-5) continue; // moving away, allow separation!

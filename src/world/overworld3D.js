@@ -4,7 +4,7 @@
 // - Continuous 3D rolling green hills & snow-tipped Bavarian Alps horizon ring + golden daylight (atmosphere3D.js)
 // - Living Towns: 20 real 3D .glb buildings/houses, 16 Quaternius 3D nature assets, fountains, cafés, markets, boats & seagulls (livingTowns3D.js)
 // - Wind-swaying 3D grass tufts, flowering bushes, willows, palms & street props (foliage3D.js, streetProps3D.js)
-// - All 19 Vehicles as real 3D .glb models with spinning & steering Wheel_FL/FR/RL/RR (ford_mustang, vw_eos + 17 fleet cars)
+// - All 23 Vehicles as real optimized 3D .glb models via vehicleRegistry.js & vehicleModelLoader3D.js
 // - All 9 Human Character Archetypes (Tobi, Anni + 7 NPCs/Street Gangs) as outline-free rigged & animated Palworld 3D .glb rigs
 // - Walk-only smooth on-foot locomotion, actively walking wild 3D Pokémon, and full 360° 3D camera rotation + camera-relative controls
 
@@ -12,7 +12,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MAP_DIMENSIONS } from './mapDataV2.js';
-import { createPopArtCar3D } from './popArtCars3D.js';
+import {
+  CAR_MODEL_CONFIGS,
+  VEHICLE_ORDER,
+  VEHICLE_REGISTRY,
+  resolveValidVehicleId,
+} from '../core/vehicleRegistry.js';
+import {
+  loadVehicleBundle,
+  instantiateVehicle3D,
+  disposeVehicleInstance,
+} from './vehicleModelLoader3D.js';
 import { buildAtmosphere3D } from './atmosphere3D.js';
 import { createStylizedNpc3D } from './npcCharacters3D.js';
 import { createCompactBadgeSprite } from './cityArchitecture3D.js';
@@ -39,123 +49,8 @@ export const CAMERA_MODE_META = {
   classic2d: { label: '🎨 2D-Klassik [B]', short: '2D-Pop-Art' },
 };
 
-// All 19 playable, traffic & special vehicles as real 3D .glb models (+X forward, y=0 grounded, Wheel_FL/FR/RL/RR)
-export const CAR_MODEL_CONFIGS = {
-  ford_mustang: {
-    url: './assets/models/ford_mustang.glb',
-    targetLength: 4.78,
-    label: 'Ford Mustang Shelby GT',
-    subtitle: 'Jet-Black S550 Fastback · Rote Splitter-Lippe · „URLAUB“-Decal · 10-Speichen-Felgen',
-  },
-  vw_eos: {
-    url: './assets/models/vw_eos.glb',
-    targetLength: 4.42,
-    label: 'VW Eos Cabrio',
-    subtitle: 'Eisblau-Metallic Open-Top Cabrio · Gelbes Strandhandtuch · Chrom-Grill',
-  },
-  opel_corsa_b: {
-    url: './assets/models/cars/opel_corsa_b.glb',
-    targetLength: 4.05,
-    label: 'Opel Corsa B',
-    subtitle: 'Kompakter 90s City-Flitzer (3D GLB)',
-  },
-  vw_golf_3: {
-    url: './assets/models/cars/vw_golf_3.glb',
-    targetLength: 4.22,
-    label: 'VW Golf III',
-    subtitle: 'Klassischer Hatchback (3D GLB)',
-  },
-  fiat_panda: {
-    url: './assets/models/cars/fiat_panda.glb',
-    targetLength: 3.88,
-    label: 'Fiat Panda 1000',
-    subtitle: 'Kantiger Kult-Kleinwagen (3D GLB)',
-  },
-  mazda_mx5: {
-    url: './assets/models/cars/mazda_mx5.glb',
-    targetLength: 4.16,
-    label: 'Mazda MX-5 Roadster',
-    subtitle: 'Offener Sport-Roadster (3D GLB)',
-  },
-  jaguar_xe: {
-    url: './assets/models/cars/jaguar_xe.glb',
-    targetLength: 4.68,
-    label: 'Jaguar XE',
-    subtitle: 'Britische Sport-Limousine (3D GLB)',
-  },
-  bmw_e36: {
-    url: './assets/models/cars/bmw_e36.glb',
-    targetLength: 4.52,
-    label: 'BMW 3er E36 Coupé',
-    subtitle: 'Münchner Kult-Coupé (3D GLB)',
-  },
-  dodge_challenger: {
-    url: './assets/models/cars/dodge_challenger.glb',
-    targetLength: 4.86,
-    label: 'Dodge Challenger R/T',
-    subtitle: 'Breites US-Muscle-Car (3D GLB)',
-  },
-  porsche_911: {
-    url: './assets/models/cars/porsche_911.glb',
-    targetLength: 4.48,
-    label: 'Porsche 911 Carrera',
-    subtitle: 'Sportwagen-Ikone mit Heckspoiler (3D GLB)',
-  },
-  lotus_esprit_v8: {
-    url: './assets/models/cars/lotus_esprit_v8.glb',
-    targetLength: 4.52,
-    label: 'Lotus Esprit V8',
-    subtitle: 'Keilförmiger V8-Supersportler (3D GLB)',
-  },
-  audi_etron_gt_rs: {
-    url: './assets/models/cars/audi_etron_gt_rs.glb',
-    targetLength: 4.88,
-    label: 'Audi e-tron GT RS',
-    subtitle: 'Elektro-Gran-Turismo (3D GLB)',
-  },
-  jaguar_ftype: {
-    url: './assets/models/cars/jaguar_ftype.glb',
-    targetLength: 4.56,
-    label: 'Jaguar F-Type R',
-    subtitle: 'Flaches Performance-Coupé (3D GLB)',
-  },
-  ferrari_testarossa: {
-    url: './assets/models/cars/ferrari_testarossa.glb',
-    targetLength: 4.66,
-    label: 'Ferrari Testarossa',
-    subtitle: '80s Miami-Supercar in Rosso Corsa (3D GLB)',
-  },
-  lamborghini_diablo: {
-    url: './assets/models/cars/lamborghini_diablo.glb',
-    targetLength: 4.68,
-    label: 'Lamborghini Diablo VT',
-    subtitle: 'V12-Keil-Supersportwagen (3D GLB)',
-  },
-  ferrari_f40: {
-    url: './assets/models/cars/ferrari_f40.glb',
-    targetLength: 4.62,
-    label: 'Ferrari F40',
-    subtitle: 'Legende mit Hochheck-Flügel (3D GLB)',
-  },
-  police: {
-    url: './assets/models/cars/police.glb',
-    targetLength: 4.72,
-    label: 'Polizei-Streifenwagen',
-    subtitle: 'Einsatzfahrzeug mit Blaulicht-Balken (3D GLB)',
-  },
-  go_kart: {
-    url: './assets/models/cars/go_kart.glb',
-    targetLength: 2.38,
-    label: 'Renn-Go-Kart',
-    subtitle: 'Wendiges Rohrrahmen-Kart (3D GLB)',
-  },
-  fahrrad: {
-    url: './assets/models/cars/fahrrad.glb',
-    targetLength: 1.84,
-    label: 'Münchner City-Bike',
-    subtitle: '3D-Stadtrad mit rotierenden Speichenrädern (3D GLB)',
-  },
-};
+// Re-export central 23-vehicle registry config (single source of truth in vehicleRegistry.js)
+export { CAR_MODEL_CONFIGS };
 
 // True 1:1 human meter heights preserving Tobi : Anni proportion (~1.84 m vs ~1.76 m) relative to 4.4–4.9 m cars & 2.35 m doors
 export const HERO_MODEL_CONFIGS = {
@@ -291,21 +186,21 @@ const ALL_CHARACTER_CONFIGS = {
 const SHOWCASE_ITEMS = {
   tobi: { kind: 'hero', key: 'tobi', label: 'Tobi (3D)', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
   anni: { kind: 'hero', key: 'anni', label: 'Anni (3D)', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
-  ford_mustang: {
+  mustang_fastback: {
     kind: 'car',
-    key: 'ford_mustang',
-    label: 'Ford Mustang GT',
-    subtitle: CAR_MODEL_CONFIGS.ford_mustang.subtitle,
+    key: 'mustang_fastback',
+    label: 'Mustang Fastback',
+    subtitle: CAR_MODEL_CONFIGS.mustang_fastback.subtitle,
     accent: '#38bdf8',
-    spec: { bodyColor: '#111827', accentColor: '#dc2626' },
+    spec: { bodyColor: '#475569', accentColor: '#111827' },
   },
-  vw_eos: {
+  porsche_gt3_rs: {
     kind: 'car',
-    key: 'vw_eos',
-    label: 'VW Eos Cabrio',
-    subtitle: CAR_MODEL_CONFIGS.vw_eos.subtitle,
-    accent: '#a78bfa',
-    spec: { bodyColor: '#6f88a3', accentColor: '#facc15' },
+    key: 'porsche_gt3_rs',
+    label: 'Porsche GT3 RS',
+    subtitle: CAR_MODEL_CONFIGS.porsche_gt3_rs.subtitle,
+    accent: '#f43f5e',
+    spec: { bodyColor: '#f8fafc', accentColor: '#dc2626' },
   },
   npc_trump: { kind: 'hero', key: 'npc_trump', label: 'Donald Trump (3D)', subtitle: NPC_MODEL_CONFIGS.npc_trump.subtitle, accent: '#f97316' },
   npc_polizei: { kind: 'hero', key: 'npc_polizei', label: 'Polizei (3D)', subtitle: NPC_MODEL_CONFIGS.npc_polizei.subtitle, accent: '#38bdf8' },
@@ -477,111 +372,59 @@ function measureSkeletonYawToPlusX(root, fallbackYaw = 0) {
 }
 
 const heroBundlePromiseCache = new Map();
-const carBundlePromiseCache = new Map();
 
 /**
- * Loads any 3D vehicle GLB (Mustang, Eos, or any of the 17 fleet vehicles) for cloning with spinning/steering wheels.
+ * Delegates to central vehicleModelLoader3D.js for all 23 optimized GLB vehicles.
  */
 export function loadBlenderCarBundle(loader, carId) {
-  const cfg = CAR_MODEL_CONFIGS[carId];
-  if (!cfg) return Promise.reject(new Error(`Unknown 3D car ${carId}`));
-  if (carBundlePromiseCache.has(carId)) return carBundlePromiseCache.get(carId);
-  const p = new Promise((resolve, reject) => {
-    loader.load(
-      cfg.url,
-      (gltf) => resolve({ baseScene: gltf.scene, cfg, carId }),
-      undefined,
-      (err) => {
-        carBundlePromiseCache.delete(carId);
-        reject(err);
-      }
-    );
-  });
-  carBundlePromiseCache.set(carId, p);
-  return p;
+  return loadVehicleBundle(loader, carId);
 }
 
-export function instantiateBlenderCar(bundle, { withHeadlights = true } = {}) {
-  const { baseScene, cfg, carId } = bundle;
-  const wrapper = new THREE.Group();
-  const root = baseScene.clone(true);
+export function instantiateBlenderCar(bundle, { withHeadlights = true, paintColor = null, showShadow = true } = {}) {
+  return instantiateVehicle3D(bundle, { withHeadlights, paintColor, showShadow });
+}
 
-  root.traverse((obj) => {
-    if (!obj.isMesh) return;
-    if (obj.geometry && !obj.geometry.attributes.normal) {
-      obj.geometry.computeVertexNormals();
-    }
-    obj.castShadow = true;
-    obj.receiveShadow = true;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    mats.forEach((m) => {
-      if (!m) return;
-      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-      if (m.isMeshStandardMaterial) {
-        m.envMapIntensity = 1.2;
-      }
-    });
-  });
-
-  root.updateMatrixWorld(true);
-  const box0 = new THREE.Box3().setFromObject(root);
-  const size0 = new THREE.Vector3();
-  const center0 = new THREE.Vector3();
-  box0.getSize(size0);
-  box0.getCenter(center0);
-  const scale = cfg.targetLength / Math.max(0.4, size0.x);
-  root.scale.setScalar(scale);
-  root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
-  wrapper.add(root);
-
-  // Soft ground ambient contact shadow beneath vehicle chassis
-  const isSmall = carId === 'fahrrad' || carId === 'go_kart';
-  const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(cfg.targetLength * 0.92, isSmall ? (carId === 'fahrrad' ? 0.55 : 1.35) : 1.92).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: SHADOW_HEX, transparent: true, opacity: 0.24, depthWrite: false })
-  );
-  contactShadow.position.y = 0.03;
-  wrapper.add(contactShadow);
-
-  // Bind named wheel axle nodes (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) for real spin & front steer
-  const wheels = [];
-  for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
-    const node = root.getObjectByName(wName);
-    if (!node || !node.parent) continue;
-    const isFront = wName === 'Wheel_FL' || wName === 'Wheel_FR';
-    const pivot = new THREE.Group();
-    pivot.name = `${wName}_SteerPivot`;
-    pivot.position.copy(node.position);
-    const spin = new THREE.Group();
-    spin.name = `${wName}_Spin`;
-    node.position.set(0, 0, 0);
-    node.parent.add(pivot);
-    pivot.add(spin);
-    spin.add(node);
-    wheels.push({ pivot, spin, front: isFront });
+function createProceduralDaylightEnv(renderer) {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0xbad7f2);
+    const domeGeo = new THREE.SphereGeometry(20, 16, 12);
+    const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff8e7, side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+    const groundMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x64748b })
+    );
+    groundMesh.position.y = -4;
+    envScene.add(groundMesh);
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(2.6, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    sunDisc.position.set(9, 11, 7);
+    envScene.add(sunDisc);
+    const skyBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(18, 18, 8, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.BackSide })
+    );
+    skyBand.position.y = 3;
+    envScene.add(skyBand);
+    const rt = pmrem.fromScene(envScene, 0.04);
+    domeGeo.dispose();
+    domeMat.dispose();
+    groundMesh.geometry.dispose();
+    groundMesh.material.dispose();
+    sunDisc.geometry.dispose();
+    sunDisc.material.dispose();
+    skyBand.geometry.dispose();
+    skyBand.material.dispose();
+    pmrem.dispose();
+    return rt;
+  } catch {
+    return null;
   }
-
-  let headlightGroup = null;
-  if (withHeadlights && carId !== 'fahrrad') {
-    headlightGroup = new THREE.Group();
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.13,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const spread = isSmall ? 0.35 : 0.62;
-    for (const side of [-spread, spread]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.5, 12, 1, true), beamMat);
-      cone.rotation.z = Math.PI / 2;
-      cone.position.set(cfg.targetLength * 0.5 + 1.7, 0.48, side);
-      headlightGroup.add(cone);
-    }
-    wrapper.add(headlightGroup);
-  }
-
-  return { group: wrapper, wheels, headlightGroup, isBlenderGlb: true };
 }
 
 function buildProceduralCharacterMesh(colorHex, capHex, tallSlim = false, gradientMap) {
@@ -808,7 +651,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const heroBundles = { tobi: null, anni: null };
   const npcBundles = {};
   const carBundles = {};
-  const glbLoaded = { tobi: false, anni: false, ford_mustang: false, vw_eos: false };
+  const glbLoaded = { tobi: false, anni: false };
+  let envRT = null;
+  let showroomTurntable = null;
   const pokemonTexCache = new Map();
 
   let atmosphereCtrl = null;
@@ -1124,6 +969,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer.toneMappingExposure = 1.05;
 
     scene = new THREE.Scene();
+    envRT = createProceduralDaylightEnv(renderer);
+    if (envRT?.texture) scene.environment = envRT.texture;
     camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 880);
     gradientMap = createToonGradientTexture();
     facadeTextures = null;
@@ -1152,13 +999,61 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function createParkedCarSlot(vId, spec) {
+    const validId = resolveValidVehicleId(vId, 'vw_golf_gti');
     const slot = new THREE.Group();
-    const fallback = createPopArtCar3D(vId || 'vw_golf_3', spec || { bodyColor: '#ef4444' }, gradientMap, {
-      withHeadlights: false,
-    });
-    slot.add(fallback.group);
-    parkedCarSlots.push({ slot, vId: vId || 'vw_golf_3', upgraded: false });
+    const paintColor = spec?.bodyColor || null;
+    if (carBundles[validId]) {
+      const realCar = instantiateVehicle3D(carBundles[validId], { paintColor, withHeadlights: false });
+      slot.add(realCar.group);
+      parkedCarSlots.push({ slot, vId: validId, paintColor, upgraded: true });
+    } else {
+      parkedCarSlots.push({ slot, vId: validId, paintColor, upgraded: false });
+    }
     return { group: slot, wheels: [] };
+  }
+
+  function buildAutohausShowroomCars(bp, plfWorld) {
+    const ah = (bp?.specialBuildings || []).find((b) => b.id === 'autohaus');
+    if (!ah) return;
+    const seatY = Math.max(0, plfWorld.getGroundElevation(ah.wx, ah.wy));
+    const baseX = ah.wx * TILE_SIZE;
+    const baseZ = ah.wy * TILE_SIZE;
+
+    // 1) Rotating turntable car inside the panoramic glass showroom (`porsche_gt3_rs`, scaled 0.84 to fit podium cleanly)
+    showroomTurntable = new THREE.Group();
+    showroomTurntable.name = 'Autohaus_Showroom_Turntable';
+    showroomTurntable.position.set(baseX - 3.07, seatY + 0.38, baseZ - 0.84);
+    scene.add(showroomTurntable);
+    const ttSlot = new THREE.Group();
+    ttSlot.scale.setScalar(0.84);
+    showroomTurntable.add(ttSlot);
+    if (carBundles.porsche_gt3_rs) {
+      const inst = instantiateVehicle3D(carBundles.porsche_gt3_rs, { withHeadlights: false, showShadow: false });
+      ttSlot.add(inst.group);
+      parkedCarSlots.push({ slot: ttSlot, vId: 'porsche_gt3_rs', paintColor: null, showShadow: false, upgraded: true });
+    } else {
+      parkedCarSlots.push({ slot: ttSlot, vId: 'porsche_gt3_rs', paintColor: null, showShadow: false, upgraded: false });
+    }
+
+    // 2) Two visual forecourt display cars well clear of showroom glass pillars and sidewalk edge
+    const displayDefs = [
+      { id: 'bmw_e36_m3', dx: -4.65, dz: 3.95, rotY: -0.46, paintColor: '#2563eb' },
+      { id: 'lamborghini_diablo_sv', dx: 4.45, dz: 3.65, rotY: -2.68, paintColor: null },
+    ];
+    for (const d of displayDefs) {
+      const slot = new THREE.Group();
+      slot.name = `Autohaus_Forecourt_${d.id}`;
+      slot.position.set(baseX + d.dx, seatY + 0.10, baseZ + d.dz);
+      slot.rotation.y = d.rotY;
+      scene.add(slot);
+      if (carBundles[d.id]) {
+        const inst = instantiateVehicle3D(carBundles[d.id], { paintColor: d.paintColor, withHeadlights: false, showShadow: true });
+        slot.add(inst.group);
+        parkedCarSlots.push({ slot, vId: d.id, paintColor: d.paintColor, showShadow: true, upgraded: true });
+      } else {
+        parkedCarSlots.push({ slot, vId: d.id, paintColor: d.paintColor, showShadow: true, upgraded: false });
+      }
+    }
   }
 
   function upgradeParkedAndTrafficCars(loadedCarId) {
@@ -1167,27 +1062,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     for (const ps of parkedCarSlots) {
       if (!ps.upgraded && ps.vId === loadedCarId) {
         while (ps.slot.children.length > 0) ps.slot.remove(ps.slot.children[0]);
-        const realCar = instantiateBlenderCar(bundle, { withHeadlights: false });
+        const realCar = instantiateVehicle3D(bundle, {
+          paintColor: ps.paintColor || null,
+          withHeadlights: false,
+          showShadow: ps.showShadow !== false,
+        });
         ps.slot.add(realCar.group);
         ps.upgraded = true;
-      }
-    }
-    for (let i = 0; i < trafficPool.length; i++) {
-      const tc = trafficPool[i];
-      if (!tc.isBlenderGlb && tc.carId === loadedCarId) {
-        const pos = tc.group.position.clone();
-        const rot = tc.group.rotation.clone();
-        const vis = tc.group.visible;
-        const pitch = tc.slopePitch;
-        trafficGroup.remove(tc.group);
-        const realCar = instantiateBlenderCar(bundle, { withHeadlights: false });
-        realCar.carId = loadedCarId;
-        realCar.slopePitch = pitch;
-        realCar.group.position.copy(pos);
-        realCar.group.rotation.copy(rot);
-        realCar.group.visible = vis;
-        trafficGroup.add(realCar.group);
-        trafficPool[i] = realCar;
       }
     }
   }
@@ -1213,6 +1094,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     for (const be of estatesCtrl.buildingEntries) buildingEntries.push(be);
     houseMeshCount = (bp.residentialHouses || []).length;
     blockHouseCount = (bp.rowHouses || []).length;
+    buildAutohausShowroomCars(bp, plfWorld);
 
     // 3b. 3D Wayfinding & Landmark Signage (`wayfindingSignage3D.js`)
     signageCtrl = buildWayfindingSignage3D(scene, bp, roadGraph);
@@ -1304,24 +1186,70 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   }
 
   function loadAll3DCars() {
-    for (const carKey of Object.keys(CAR_MODEL_CONFIGS)) {
-      loadBlenderCarBundle(gltfLoader, carKey)
-        .then((bundle) => {
-          if (destroyed) return;
-          carBundles[carKey] = bundle;
-          glbLoaded[carKey] = true;
-          upgradeParkedAndTrafficCars(carKey);
-          rebuildPlayerActors();
-          syncStateSnapshot();
-        })
-        .catch(() => {
-          glbLoaded[carKey] = false;
-        });
+    const allKeys = Object.keys(CAR_MODEL_CONFIGS);
+    const state = deps.getState?.();
+    const priority = new Set([
+      'porsche_gt3_rs',
+      'bmw_e36_m3',
+      'lamborghini_diablo_sv',
+      'vw_golf_gti',
+      'renault_logan',
+      'hyundai_pony',
+      'fiat_punto_gt',
+      'suzuki_carry',
+      'mini_jcw',
+      'vw_beetle',
+    ]);
+    for (const pl of state?.players || []) {
+      const v = resolveValidVehicleId(pl?.hijackedVehicleId || pl?.vehicleId, null);
+      if (v && v !== 'foot') priority.add(v);
     }
+    const queue = [
+      ...allKeys.filter((k) => priority.has(k)),
+      ...allKeys.filter((k) => !priority.has(k)),
+    ];
+    let cursor = 0;
+    const maxConcurrent = 3;
+
+    const needsPlayerRebuild = (carKey) => {
+      const st = deps.getState?.();
+      for (const pl of st?.players || []) {
+        const v = resolveValidVehicleId(pl?.hijackedVehicleId || pl?.vehicleId, 'foot');
+        if (v === carKey) return true;
+      }
+      return false;
+    };
+
+    function pump() {
+      if (destroyed) return;
+      while (cursor < queue.length && activeCarLoads < maxConcurrent) {
+        const carKey = queue[cursor++];
+        activeCarLoads++;
+        loadBlenderCarBundle(gltfLoader, carKey)
+          .then((bundle) => {
+            if (destroyed) return;
+            carBundles[carKey] = bundle;
+            glbLoaded[carKey] = true;
+            upgradeParkedAndTrafficCars(carKey);
+            if (needsPlayerRebuild(carKey)) rebuildPlayerActors();
+            syncStateSnapshot();
+          })
+          .catch(() => {
+            glbLoaded[carKey] = false;
+          })
+          .finally(() => {
+            activeCarLoads--;
+            pump();
+          });
+      }
+    }
+    let activeCarLoads = 0;
+    pump();
   }
 
   function createPlayerActor(playerIdx, playerObj) {
-    const vId = playerObj?.vehicleId || 'foot';
+    const rawVid = playerObj?.hijackedVehicleId || playerObj?.vehicleId || 'foot';
+    const vId = resolveValidVehicleId(rawVid, 'foot');
     const isTobi = playerObj?.id === 'prollo' || (playerObj?.id !== 'mausi' && playerIdx === 0);
     const charKey = isTobi ? 'tobi' : 'anni';
 
@@ -1329,6 +1257,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     let wheels = [];
     let headlights = null;
     let heroInst = null;
+    let loadedVeh = false;
 
     if (vId === 'foot') {
       if (heroBundles[charKey]) {
@@ -1347,23 +1276,28 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       pRing.position.y = 0.07;
       root.add(pRing);
     } else if (carBundles[vId]) {
-      const carObj = instantiateBlenderCar(carBundles[vId], { withHeadlights: true });
+      const carObj = instantiateVehicle3D(carBundles[vId], { withHeadlights: true });
       root.add(carObj.group);
       wheels = carObj.wheels || [];
       headlights = carObj.headlightGroup || null;
+      loadedVeh = true;
     } else {
-      const vehicles = deps.getVehicles?.() || {};
-      const vSpec = vehicles[vId] || {};
-      const carObj = createPopArtCar3D(vId, vSpec, gradientMap, { withHeadlights: true });
-      root.add(carObj.group);
-      wheels = carObj.wheels || [];
-      headlights = carObj.headlightGroup || null;
+      loadVehicleBundle(gltfLoader, vId)
+        .then((bundle) => {
+          if (destroyed) return;
+          carBundles[vId] = bundle;
+          glbLoaded[vId] = true;
+          upgradeParkedAndTrafficCars(vId);
+          rebuildPlayerActors();
+        })
+        .catch(() => {});
     }
 
     scene.add(root);
     return {
       group: root,
-      currentKind: `${vId}_${vId === 'foot' ? (heroInst ? 'rig' : 'proc') : (carBundles[vId] ? 'blenderglb' : 'popcar')}`,
+      currentKind: `${vId}_${vId === 'foot' ? (heroInst ? 'rig' : 'proc') : (loadedVeh ? 'blenderglb' : 'loading')}`,
+      vehicleId: vId,
       wheels,
       headlights,
       heroInst,
@@ -1637,6 +1571,9 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     parksCtrl?.update?.(tSec);
     roadsCtrl?.update?.(tSec);
     estatesCtrl?.update?.(dt, tSec, cd, zd?.activeFlight || null);
+    if (showroomTurntable) {
+      showroomTurntable.rotation.y += dt * 0.45;
+    }
 
     // Distance-faded floating building pill badges
     for (const be of buildingEntries) {
@@ -1657,17 +1594,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 2. Sync Players (Tobi & Anni) — walk-only smooth on-foot animation & all 19 real 3D GLB vehicles
+    // 2. Sync Players (Tobi & Anni) — walk-only smooth on-foot animation & all 23 real 3D GLB vehicles
     for (let i = 0; i < 2; i++) {
       const pl = state.players?.[i];
       const vis = zd.tokenVisuals?.[i];
       if (!pl || !vis) continue;
-      const desiredKind = pl.vehicleId || 'foot';
+      const desiredKind = resolveValidVehicleId(pl.hijackedVehicleId || pl.vehicleId || 'foot', 'foot');
       const charKey = pl.id === 'prollo' || (pl.id !== 'mausi' && i === 0) ? 'tobi' : 'anni';
       const expectedKey =
         desiredKind === 'foot'
           ? `foot_${heroBundles[charKey] ? 'rig' : 'proc'}`
-          : `${desiredKind}_${carBundles[desiredKind] ? 'blenderglb' : 'popcar'}`;
+          : `${desiredKind}_${carBundles[desiredKind] ? 'blenderglb' : 'loading'}`;
 
       if (!playerActors[i] || playerActors[i].currentKind !== expectedKey) {
         if (playerActors[i]) scene.remove(playerActors[i].group);
@@ -1753,43 +1690,51 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 4. Sync Traffic Cars — all real 3D .glb vehicles with spinning wheels & true scale
+    // 4. Sync Traffic Cars — 100% real optimized 3D .glb vehicles with weighted spawns & body paint variants
     const cars = cd?.traffic || [];
     const maxCars = Math.min(cars.length, 24);
-    const trafficCarIds = [
-      'vw_golf_3',
-      'opel_corsa_b',
-      'bmw_e36',
-      'fiat_panda',
-      'mazda_mx5',
-      'jaguar_xe',
-      'audi_etron_gt_rs',
-      'porsche_911',
-      'police',
-      'dodge_challenger',
-    ];
-    while (trafficPool.length < maxCars) {
-      const idx = trafficPool.length;
-      const vId = trafficCarIds[idx % trafficCarIds.length];
-      let carObj;
-      if (carBundles[vId]) {
-        carObj = instantiateBlenderCar(carBundles[vId], { withHeadlights: false });
-      } else {
-        const palette = ['#ef4444', '#facc15', '#3b82f6', '#10b981', '#f97316', '#f8fafc', '#a855f7'];
-        carObj = createPopArtCar3D(
-          vId,
-          { bodyColor: palette[idx % palette.length], accentColor: '#1e293b' },
-          gradientMap,
-          { withHeadlights: false }
-        );
+    for (let i = 0; i < maxCars; i++) {
+      const c = cars[i];
+      const desiredId = resolveValidVehicleId(c?.vehicleId || c?.vehicleIdForHijack, 'vw_golf_gti');
+      const desiredPaint = c?.bodyColor || c?.color || null;
+      const existing = trafficPool[i];
+      if (!existing || existing.carId !== desiredId || existing.paintColor !== desiredPaint) {
+        if (existing) {
+          trafficGroup.remove(existing.group);
+          disposeVehicleInstance(existing);
+        }
+        if (carBundles[desiredId]) {
+          const carObj = instantiateVehicle3D(carBundles[desiredId], {
+            paintColor: desiredPaint,
+            withHeadlights: false,
+            showShadow: true,
+            castShadow: false,
+          });
+          carObj.carId = desiredId;
+          carObj.paintColor = desiredPaint;
+          carObj.isPlaceholder = false;
+          carObj.slopePitch = existing?.slopePitch;
+          trafficGroup.add(carObj.group);
+          trafficPool[i] = carObj;
+        } else {
+          // Hide cleanly until GLB finishes loading (never spawn procedural box cars!)
+          const placeholder = {
+            group: new THREE.Group(),
+            wheels: [],
+            carId: '__loading__',
+            paintColor: null,
+            isPlaceholder: true,
+            isBlenderGlb: false,
+          };
+          placeholder.group.visible = false;
+          trafficGroup.add(placeholder.group);
+          trafficPool[i] = placeholder;
+        }
       }
-      carObj.carId = vId;
-      trafficGroup.add(carObj.group);
-      trafficPool.push(carObj);
     }
     for (let i = 0; i < trafficPool.length; i++) {
       const tc = trafficPool[i];
-      if (i >= maxCars) {
+      if (i >= maxCars || tc.isPlaceholder) {
         tc.group.visible = false;
         continue;
       }
@@ -1978,13 +1923,15 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     } else if (mode === 'chase3d') {
       if (chaseCamYaw === null) chaseCamYaw = heading;
       const dYaw = ((heading - chaseCamYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      const onFoot = !ap?.vehicleId || ap.vehicleId === 'foot';
+      const activeVehId = resolveValidVehicleId(ap?.hijackedVehicleId || ap?.vehicleId || 'foot', 'foot');
+      const onFoot = activeVehId === 'foot';
+      const isLargeVeh = !onFoot && (VEHICLE_REGISTRY[activeVehId]?.targetLength || 0) > 5.0;
       if (!isPointerOrbiting && Math.abs(orbitYaw) < 0.04) {
         chaseCamYaw += dYaw * Math.min(1, dt * (onFoot ? 11.5 : 9.5));
       }
       const effYaw = chaseCamYaw + orbitYaw;
-      const dist = onFoot ? 7.6 : 12.6;
-      const height = Math.max(1.8, (onFoot ? 3.35 : 5.2) + orbitPitch * 7.5);
+      const dist = onFoot ? 7.6 : (isLargeVeh ? 14.2 : 12.6);
+      const height = Math.max(1.8, (onFoot ? 3.35 : (isLargeVeh ? 5.7 : 5.2)) + orbitPitch * 7.5);
       const ahead = onFoot ? 2.2 : 4.4;
       camTarget.lerp(
         new THREE.Vector3(
@@ -2596,6 +2543,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     streetPropsCtrl?.dispose?.();
     livingTownsCtrl?.dispose?.();
     atmosphereCtrl?.dispose?.();
+    envRT?.dispose?.();
+    envRT = null;
     renderer?.dispose();
   }
 
@@ -2623,7 +2572,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
 /**
  * Interactive 360° Palworld 3D Turntable Showcase Modal:
  * - Outline-free Palworld-shaded Tobi, Anni, Trump, Polizei & Oma (idle / walk / run toggle)
- * - 3D Ford Mustang Shelby GT & VW Eos Cabrio
+ * - 3D Mustang Fastback & Porsche 911 GT3 RS
  */
 export function openV3ModelShowcaseModal() {
   const existing = document.querySelector('#plf-3d-showcase-backdrop');
@@ -2772,16 +2721,11 @@ export function openV3ModelShowcaseModal() {
             statusEl.textContent = `✅ ${item.label} · Echtes 3D-GLB-Modell`;
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (closed) return;
-          const carObj = createPopArtCar3D(item.key, item.spec, gMap, { withHeadlights: false });
-          carObj.group.scale.setScalar(1.35);
-          carObj.group.rotation.y = -Math.PI / 2;
-          cache[keyName] = carObj;
+          console.warn('[ModelShowcase] Failed to load vehicle GLB:', item.key, err);
           if (activeKey === keyName) {
-            currentCarObj = carObj;
-            turntable.add(carObj.group);
-            statusEl.textContent = `✅ ${item.label} · 3D-Fallback`;
+            statusEl.textContent = `⚠️ Fehler beim Laden von ${item.label}`;
           }
         });
       return;

@@ -128,21 +128,21 @@ export const V3_OUTFIT_SWAPS = Object.freeze({
   ]),
 });
 
-// Starter vehicle turnaround specifications.
+// Iconic vehicle turnaround specifications.
 export const V3_VEHICLE_TURNAROUNDS = Object.freeze({
-  ford_mustang: Object.freeze({
-    id: 'ford_mustang',
-    name: 'Ford Mustang',
-    turnaroundPath: 'assets/turnarounds/ford_mustang_turnaround_v2.png',
+  mustang_fastback: Object.freeze({
+    id: 'mustang_fastback',
+    name: 'Ford Mustang Fastback (1968)',
+    turnaroundPath: 'assets/vehicles/mustang_fastback.webp',
     seats: Object.freeze([
       V3_SOCKETS.vehicleSeatDriver,
       V3_SOCKETS.vehicleSeatPassenger,
     ]),
   }),
-  vw_eos: Object.freeze({
-    id: 'vw_eos',
-    name: 'VW Eos',
-    turnaroundPath: 'assets/turnarounds/vw_eos_turnaround_v2.png',
+  vw_beetle: Object.freeze({
+    id: 'vw_beetle',
+    name: 'Volkswagen Käfer „53“',
+    turnaroundPath: 'assets/vehicles/vw_beetle.webp',
     seats: Object.freeze([
       V3_SOCKETS.vehicleSeatDriver,
       V3_SOCKETS.vehicleSeatPassenger,

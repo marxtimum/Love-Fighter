@@ -1056,16 +1056,16 @@ export function buildStreetProps3D(layout = {}, gradientMap = null, createCarFn 
   if (parkedList.length > 0 && typeof createCarFn === 'function') {
     const parkedGroup = new THREE.Group();
     parkedGroup.name = 'ParkedCars';
-    const defaultIds = ['vw_golf_3', 'fiat_panda', 'opel_corsa_b', 'bmw_e36', 'mazda_mx5', 'dodge_challenger'];
+    const defaultIds = ['vw_golf_gti', 'fiat_punto_gt', 'renault_logan', 'bmw_e36_m3', 'mazda_rx7_fd', 'mustang_fastback'];
     const variantToId = {
-      sedan: 'bmw_e36',
-      hatchback: 'vw_golf_3',
-      roadster: 'mazda_mx5',
-      muscle: 'dodge_challenger',
-      wagon: 'bmw_e36',
-      compact: 'opel_corsa_b',
-      vw_eos: 'vw_eos',
-      ford_mustang: 'ford_mustang',
+      sedan: 'bmw_e36_m3',
+      hatchback: 'vw_golf_gti',
+      roadster: 'mazda_rx7_fd',
+      muscle: 'mustang_fastback',
+      wagon: 'renault_logan',
+      compact: 'fiat_punto_gt',
+      vw_beetle: 'vw_beetle',
+      mustang_fastback: 'mustang_fastback',
     };
     const defaultColors = [
       '#e11d48',

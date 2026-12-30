@@ -669,12 +669,19 @@ const RAW_ROAD_SPECS = [
   {
     id: 'tivoli_west_ave',
     name: 'Tivolistraße West',
-    style: 'boulevard',
-    halfWidth: 0.42,
-    sidewalkWidth: 0.2,
+    style: 'street',
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 45,
     nodes: ['N_SCHWAB_N', 'N_ISAR_NW'],
-    controlPoints: [ROAD_NODES.N_SCHWAB_N, [17.55, 4.45], ROAD_NODES.N_ISAR_NW],
+    controlPoints: [
+      ROAD_NODES.N_SCHWAB_N,
+      [16.68, 4.18],
+      [17.85, 4.86],
+      [18.72, 5.10],
+      [19.20, 5.10],
+      ROAD_NODES.N_ISAR_NW,
+    ],
   },
   {
     id: 'tivoli_east_link',
@@ -953,22 +960,26 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_SCHLOSS_HOF,
     ],
   },
-  // Grand Sandstone Staircase up Polarlicht-Anhöhe from Ladenburger Str. into HELMUT_PLAZA & Helmut's veranda [2.72, 1.50]
+  // Car-drivable Cobblestone Driveway (4.4 m clear width, low border curbs) up Polarlicht-Anhöhe into HELMUT_PLAZA
   {
     id: 'polarlicht_weg',
-    name: 'Polarlicht- Steintreppe',
+    name: 'Polarlicht-Zufahrt',
     style: 'cobble_street',
-    isStairway: true,
-    pedestrianOnly: true,
-    halfWidth: 0.18,
-    sidewalkWidth: 0.06,
-    speedLimit: 15,
+    isStairway: false,
+    pedestrianOnly: false,
+    noAiTraffic: true,
+    lanes: 1,
+    halfWidth: 0.22,
+    sidewalkWidth: 0.045,
+    hasSidewalks: true,
+    speedLimit: 20,
     samplesPerSeg: 18,
     nodes: ['N_HD_N', 'N_POLARLICHT'],
     controlPoints: [
       ROAD_NODES.N_HD_N,
       [3.98, 2.29],
-      [3.02, 1.66],
+      [3.50, 1.98],
+      [3.00, 1.65],
       ROAD_NODES.N_POLARLICHT,
     ],
   },
@@ -1051,11 +1062,11 @@ const RAIL_CTRL_POINTS = [
   [26.4, 2.2],
   [26.15, 3.85],
   [25.35, 6.2],
-  [22.6, 7.15],
-  [19.72, 8.05],
+  [22.65, 7.08],
+  [20.22, 7.98],
   [19.38, 9.42],
-  [19.16, 10.78],
-  [18.55, 11.78],
+  [19.08, 10.72],
+  [18.45, 11.72],
   [14.55, 11.98],
   [10.85, 12.01],
   [6.4, 12.02],
@@ -1477,7 +1488,7 @@ const MARIENPLATZ_PLAZA_POLY = buildMarienplatzOvalPlaza();
 const SIEGESTOR_WEST_PLAZA_POLY = makeDenseRectPolygon(14.52, 14.85, 5.12, 6.02, 5);
 
 // 3) Café Schwabing & Siegestor East Terrace flush with ludwig_blvd east outer sidewalk (16.07)
-const CAFE_SCHWABING_TERRACE_POLY = makeDenseRectPolygon(16.05, 17.75, 5.12, 6.26, 5);
+const CAFE_SCHWABING_TERRACE_POLY = makeDenseRectPolygon(16.05, 17.75, 5.28, 6.48, 5);
 CAFE_SCHWABING_TERRACE_POLY.surface = 'cafe_terrace';
 
 export const CAFE_SCHWABING_TERRACE = {
@@ -1486,12 +1497,12 @@ export const CAFE_SCHWABING_TERRACE = {
   surface: 'cafe_terrace',
   minX: 16.05,
   maxX: 17.75,
-  minY: 5.12,
-  maxY: 6.26,
+  minY: 5.28,
+  maxY: 6.48,
   cx: 16.90,
-  cy: 5.69,
+  cy: 5.88,
   width: 1.70,
-  depth: 1.14,
+  depth: 1.20,
   curbX: 16.07,
   polygon: CAFE_SCHWABING_TERRACE_POLY,
   points: CAFE_SCHWABING_TERRACE_POLY.points,
@@ -1538,21 +1549,29 @@ export const SCHLOSS_PLAZA = {
   points: SCHLOSS_PLAZA_POLY.points,
 };
 
-const HELMUT_PLAZA_POLY = makeDenseRectPolygon(2.26, 3.04, 1.06, 1.84, 5);
+const HELMUT_PLAZA_POLY = createPolygon([
+  [2.05, 1.08],
+  [2.78, 1.08],
+  [3.12, 1.34],
+  [3.18, 1.66],
+  [3.04, 1.94],
+  [2.05, 1.92],
+  [1.92, 1.50],
+]);
 HELMUT_PLAZA_POLY.surface = 'heidelberg_cobble';
 
 export const HELMUT_PLAZA = {
   id: 'helmut_plaza',
   name: 'Polarlicht-Terrasse Helmut',
   surface: 'heidelberg_cobble',
-  minX: 2.26,
-  maxX: 3.04,
-  minY: 1.06,
-  maxY: 1.84,
-  cx: 2.65,
-  cy: 1.45,
-  width: 0.78,
-  depth: 0.78,
+  minX: 1.92,
+  maxX: 3.18,
+  minY: 1.08,
+  maxY: 1.94,
+  cx: 2.55,
+  cy: 1.50,
+  width: 1.26,
+  depth: 0.86,
   polygon: HELMUT_PLAZA_POLY,
   points: HELMUT_PLAZA_POLY.points,
 };
@@ -1592,21 +1611,33 @@ export const HEIDELBERG_COBBLE_PLAZAS = [
   HEIDELBERG_ALTSTADT_PLAZA,
 ];
 
-// 6) Allianz Arena Esplanade flush with ost_allee west outer sidewalk (26.98, strictly off 27.18 asphalt!)
-const ALLIANZ_ESPLANADE_POLY = makeDenseRectPolygon(26.15, 27.00, 10.95, 12.55, 5);
+// 6) Allianz Arena Esplanade — sculpted softly rounded contour flush with ost_allee west outer sidewalk (27.05) & clear of crosswalk corner
+const ALLIANZ_ESPLANADE_POLY = smoothClosedPoly(
+  [
+    [26.18, 10.62],
+    [26.68, 10.60],
+    [27.00, 10.90],
+    [27.02, 11.75],
+    [27.00, 12.64],
+    [26.86, 13.06],
+    [26.58, 13.10],
+    [26.18, 12.92],
+  ],
+  4
+);
 
 export const ALLIANZ_ESPLANADE = {
   id: 'allianz_esplanade',
   name: 'Allianz-Arena-Esplanade',
-  minX: 26.15,
-  maxX: 27.00,
-  minY: 10.95,
-  maxY: 12.55,
-  cx: 26.575,
-  cy: 11.75,
-  width: 0.85,
-  depth: 1.60,
-  curbX: 26.98,
+  minX: 26.18,
+  maxX: 27.02,
+  minY: 10.60,
+  maxY: 13.10,
+  cx: 26.62,
+  cy: 11.84,
+  width: 0.84,
+  depth: 2.50,
+  curbX: 27.00,
   polygon: ALLIANZ_ESPLANADE_POLY,
   points: ALLIANZ_ESPLANADE_POLY.points,
 };
@@ -1876,84 +1907,6 @@ export const LANDMARK_PLAZAS = [
   ISARAUEN_OVERLOOK_PLAZA,
 ];
 
-// Level, granite-curbed Paved Park Bench Overlook Bays attached flush to scenic park walkways
-function buildOverlookBay(spec) {
-  const { cx, cy, w, d, yaw = 0, polyW = w, polyD = d, polyYaw = yaw } = spec;
-  const polygon = makeDenseObbPolygon(cx, cy, polyW, polyD, polyYaw, 5);
-  const obb = createObb(cx, cy, polyW, polyD, polyYaw, { id: spec.id, kind: 'overlookBay' });
-  return {
-    ...spec,
-    cx: Number(cx.toFixed(3)),
-    cy: Number(cy.toFixed(3)),
-    x: Number(cx.toFixed(3)),
-    y: Number(cy.toFixed(3)),
-    wx: Number(cx.toFixed(3)),
-    wy: Number(cy.toFixed(3)),
-    w: Number(w.toFixed(3)),
-    d: Number(d.toFixed(3)),
-    width: Number(w.toFixed(3)),
-    depth: Number(d.toFixed(3)),
-    yaw: Number(yaw.toFixed(4)),
-    obb,
-    polygon,
-    points: polygon.points,
-  };
-}
-
-export const PARK_OVERLOOK_BAYS = [
-  buildOverlookBay({
-    id: 'bay_olympiasee',
-    name: 'Olympiasee-Aussichtsbucht',
-    parkId: 'olympiapark',
-    pathId: 'olympia_path',
-    style: 'granite_paver',
-    cx: 8.95,
-    cy: 1.72,
-    w: 0.56,
-    d: 0.30,
-    yaw: 0.05,
-  }),
-  buildOverlookBay({
-    id: 'bay_westpark_pond',
-    name: 'Westpark-Seeterrasse',
-    parkId: 'westpark',
-    pathId: 'westpark_path',
-    style: 'granite_paver',
-    cx: 2.42,
-    cy: 6.94,
-    w: 0.52,
-    d: 0.28,
-    yaw: 0,
-  }),
-  buildOverlookBay({
-    id: 'bay_isarauen_west',
-    name: 'Isarauen-Uferbucht',
-    parkId: 'isarauen_west',
-    pathId: 'isarauen_sw_path',
-    style: 'granite_paver',
-    cx: 19.72,
-    cy: 11.25,
-    w: 0.30,
-    d: 0.52,
-    yaw: Math.PI * 0.5,
-    polyW: 0.52,
-    polyD: 0.30,
-    polyYaw: Math.PI * 0.5,
-  }),
-  buildOverlookBay({
-    id: 'bay_heidelberg_garden',
-    name: 'Schlossgarten-Aussichtsbucht',
-    parkId: 'heidelberg_garden',
-    pathId: 'heidelberg_garden_path',
-    style: 'cobble_paver',
-    cx: 3.42,
-    cy: 5.38,
-    w: 0.48,
-    d: 0.26,
-    yaw: 0,
-  }),
-];
-
 export const MICRO_PLATEAUS = DEFAULT_MICRO_PLATEAUS.map((mp) => ({ ...mp }));
 
 // Raised stone plazas (Heidelberg cobble & coastal sandstone surfaces tagged cleanly)
@@ -2063,21 +2016,6 @@ export const PARK_PATHS = [
     ).points,
   },
   {
-    id: 'heidelberg_garden_path',
-    name: 'Schlossgarten-Panoramaweg',
-    parkId: 'heidelberg_garden',
-    style: 'cobble_walk',
-    width: 0.16,
-    points: buildArcLengthTable(
-      [
-        projectExactOuterRoadEdge(3.74, 5.46, roadById('west_spine')),
-        [3.42, 5.46],
-        [3.105, 5.47],
-      ],
-      { samplesPerSeg: 8 }
-    ).points,
-  },
-  {
     id: 'isarauen_east_path',
     name: 'Isarauen-Uferweg Ost',
     parkId: 'isarauen_east',
@@ -2110,6 +2048,7 @@ export const PARK_PATHS = [
       { samplesPerSeg: 10 }
     ).points,
   },
+  // v3.10: Dead V-stub removed — connects pergola_allianz east at 90° into ost_allee west outer sidewalk!
   {
     id: 'allianz_park_path',
     name: 'Allianz-Stadionpark-Promenade',
@@ -2118,11 +2057,27 @@ export const PARK_PATHS = [
     width: 0.18,
     points: buildArcLengthTable(
       [
-        [26.24, 12.54],
-        [26.18, 13.12],
-        [25.86, 13.68],
-        [26.36, 13.70],
-        projectExactOuterRoadEdge(26.98, 13.56, roadById('ost_allee')),
+        [25.82, 13.72],
+        [26.26, 13.66],
+        [26.68, 13.62],
+        projectExactOuterRoadEdge(27.05, 13.62, roadById('ost_allee')),
+      ],
+      { samplesPerSeg: 10 }
+    ).points,
+  },
+  // v3.10: Curved promenade outside allianz_arena OBB (x>26.61 or y>12.99) connecting pergola_allianz flush to ALLIANZ_ESPLANADE!
+  {
+    id: 'allianz_esplanade_link',
+    name: 'Allianz-Arena-Vorplatzweg',
+    parkId: 'allianz_stadionpark',
+    style: 'paved_walk',
+    width: 0.18,
+    points: buildArcLengthTable(
+      [
+        [25.76, 13.52],
+        [26.26, 13.38],
+        [26.68, 13.20],
+        [26.76, 12.96],
       ],
       { samplesPerSeg: 10 }
     ).points,
@@ -2158,6 +2113,243 @@ export const PARK_PATHS = [
       { samplesPerSeg: 10 }
     ).points,
   },
+];
+
+// v3.10: Unified Flush Park Bench Overlook Bays (`0.0 m` grass gap, tucked 0.05u under sidewalk/path,
+// open +Z front mouth facing path/sidewalk/water; backrest at rear -Z per verified sp_park_bench.glb geometry!)
+function findNearestPolylineTangent(px, py, pts) {
+  let best = { x: pts[0].x, y: pts[0].y, tx: 1, ty: 0, dist: Infinity };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-8 ? clamp(((px - a.x) * dx + (py - a.y) * dy) / lenSq, 0, 1) : 0;
+    const cx = a.x + dx * t;
+    const cy = a.y + dy * t;
+    const d = Math.hypot(px - cx, py - cy);
+    if (d < best.dist) {
+      const len = Math.sqrt(lenSq) || 1;
+      best = { x: cx, y: cy, tx: dx / len, ty: dy / len, dist: d };
+    }
+  }
+  return best;
+}
+
+function nearestPolyPointDist(px, py, poly) {
+  const pts = poly?.points || poly;
+  if (!Array.isArray(pts) || pts.length < 2) return Infinity;
+  let minD = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const pt = pts[i];
+    const x = Array.isArray(pt) ? pt[0] : pt.x;
+    const y = Array.isArray(pt) ? pt[1] : pt.y;
+    const d = Math.hypot(px - x, py - y);
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
+
+function buildFlushBenchBay(spec) {
+  const pathObj = spec.pathId ? PARK_PATHS.find((p) => p.id === spec.pathId) : null;
+  const culObj = spec.culDeSacId ? CUL_DE_SAC_CIRCLES.find((c) => c.id === spec.culDeSacId) : null;
+  const roadObj = spec.roadId ? roadById(spec.roadId) : null;
+  const pts = pathObj ? pathObj.points : roadObj ? roadObj._table.points : null;
+  if (!culObj && (!pts || pts.length < 2)) {
+    throw new Error(`buildFlushBenchBay: missing anchor for ${spec.id}`);
+  }
+  let anchorHw;
+  let proj;
+  let outN;
+  if (culObj) {
+    anchorHw = (culObj.radius || 0.52) + (culObj.sidewalkWidth || 0.16);
+    const rdx = spec.nearX - culObj.cx;
+    const rdy = spec.nearY - culObj.cy;
+    const rLen = Math.hypot(rdx, rdy) || 1;
+    outN = { x: rdx / rLen, y: rdy / rLen };
+    proj = { x: culObj.cx, y: culObj.cy };
+  } else {
+    anchorHw = pathObj
+      ? (pathObj.width || 0.16) * 0.5
+      : (roadObj.halfWidth || 0.30) + (roadObj.sidewalkWidth || 0.14);
+    proj = findNearestPolylineTangent(spec.nearX, spec.nearY, pts);
+    const nA = { x: proj.ty, y: -proj.tx };
+    const nB = { x: -proj.ty, y: proj.tx };
+
+    outN = nA;
+    if (spec.lakeKey && WATER_POLYGONS[spec.lakeKey]) {
+      const waterPoly = WATER_POLYGONS[spec.lakeKey];
+      const dA = nearestPolyPointDist(proj.x + nA.x * 0.35, proj.y + nA.y * 0.35, waterPoly);
+      const dB = nearestPolyPointDist(proj.x + nB.x * 0.35, proj.y + nB.y * 0.35, waterPoly);
+      outN = dA >= dB ? nA : nB; // Landward side AWAY from water!
+    } else if (Array.isArray(spec.preferNormal)) {
+      const dotA = nA.x * spec.preferNormal[0] + nA.y * spec.preferNormal[1];
+      const dotB = nB.x * spec.preferNormal[0] + nB.y * spec.preferNormal[1];
+      outN = dotA >= dotB ? nA : nB;
+    }
+  }
+
+  const width = spec.width ?? 0.44;
+  const visibleDepth = spec.visibleDepth ?? 0.17;
+  const tuck = spec.tuck ?? 0.05;
+  const totalDepth = visibleDepth + tuck;
+  // Local +Z faces (-outN) directly across path/sidewalk (and onto water on lakeside bays!)
+  const frontYaw = Math.atan2(-outN.x, -outN.y);
+  const fx = Math.sin(frontYaw);
+  const fy = Math.cos(frontYaw);
+  const rx = Math.cos(frontYaw);
+  const ry = -Math.sin(frontYaw);
+
+  const centerOff = anchorHw + (visibleDepth - tuck) * 0.5;
+  const cx = proj.x + outN.x * centerOff;
+  const cy = proj.y + outN.y * centerOff;
+  const polygon = makeDenseObbPolygon(cx, cy, width, totalDepth, frontYaw, 5);
+  const obb = createObb(cx, cy, width, totalDepth, frontYaw, { id: spec.id, kind: 'overlookBay' });
+
+  const localToWorld = (lx, lz) => ({
+    x: Number((cx + rx * lx + fx * lz).toFixed(3)),
+    y: Number((cy + ry * lx + fy * lz).toFixed(3)),
+  });
+
+  const benchPos = localToWorld(0, -0.045);
+  const binPos = localToWorld(0.155, -0.025);
+  const lampPos = localToWorld(-0.160, -0.030);
+  const ensemble = [
+    {
+      modelKey: 'sp_park_bench',
+      role: 'bench',
+      x: benchPos.x,
+      y: benchPos.y,
+      wx: benchPos.x,
+      wy: benchPos.y,
+      yaw: Number(frontYaw.toFixed(4)),
+      radius: 0.10,
+      solid: false,
+    },
+    {
+      modelKey: 'sp_trash_bin',
+      role: 'trash_bin',
+      x: binPos.x,
+      y: binPos.y,
+      wx: binPos.x,
+      wy: binPos.y,
+      yaw: Number(frontYaw.toFixed(4)),
+      radius: 0.06,
+      solid: false,
+    },
+  ];
+  if (spec.withLamp !== false) {
+    ensemble.push({
+      modelKey: 'sp_park_lamp',
+      role: 'lamp',
+      x: lampPos.x,
+      y: lampPos.y,
+      wx: lampPos.x,
+      wy: lampPos.y,
+      yaw: Number(frontYaw.toFixed(4)),
+      radius: 0.05,
+      solid: false,
+    });
+  }
+
+  return {
+    id: spec.id,
+    name: spec.name,
+    parkId: spec.parkId,
+    pathId: spec.pathId || null,
+    roadId: spec.roadId || null,
+    culDeSacId: spec.culDeSacId || null,
+    lakeKey: spec.lakeKey || null,
+    anchorKind: pathObj ? 'path' : culObj ? 'culDeSac' : 'road',
+    anchorX: Number(proj.x.toFixed(3)),
+    anchorY: Number(proj.y.toFixed(3)),
+    outNx: Number(outN.x.toFixed(4)),
+    outNy: Number(outN.y.toFixed(4)),
+    style: spec.style || 'granite_paver',
+    cx: Number(cx.toFixed(3)),
+    cy: Number(cy.toFixed(3)),
+    x: Number(cx.toFixed(3)),
+    y: Number(cy.toFixed(3)),
+    wx: Number(cx.toFixed(3)),
+    wy: Number(cy.toFixed(3)),
+    w: Number(width.toFixed(3)),
+    d: Number(totalDepth.toFixed(3)),
+    width: Number(width.toFixed(3)),
+    depth: Number(totalDepth.toFixed(3)),
+    visibleDepth: Number(visibleDepth.toFixed(3)),
+    tuck: Number(tuck.toFixed(3)),
+    yaw: Number(frontYaw.toFixed(4)),
+    polyW: Number(width.toFixed(3)),
+    polyD: Number(totalDepth.toFixed(3)),
+    polyYaw: Number(frontYaw.toFixed(4)),
+    obb,
+    polygon,
+    points: polygon.points,
+    ensemble,
+  };
+}
+
+export const PARK_OVERLOOK_BAYS = [
+  buildFlushBenchBay({
+    id: 'bay_spielplatz_west',
+    name: 'Spielplatz-West-Bankbucht',
+    parkId: 'heidelberg_garden',
+    culDeSacId: 'wendehammer_spielplatz_west',
+    nearX: 2.75,
+    nearY: 5.20,
+    style: 'cobble_paver',
+  }),
+  buildFlushBenchBay({
+    id: 'bay_westpark_pond',
+    name: 'Westpark-Seeterrasse Nord',
+    parkId: 'westpark',
+    pathId: 'westpark_path',
+    lakeKey: 'westparkPond',
+    nearX: 1.92,
+    nearY: 6.88,
+    style: 'granite_paver',
+  }),
+  buildFlushBenchBay({
+    id: 'bay_westpark_south',
+    name: 'Westpark-Seeterrasse Süd',
+    parkId: 'westpark',
+    pathId: 'westpark_path',
+    lakeKey: 'westparkPond',
+    nearX: 2.38,
+    nearY: 8.53,
+    style: 'granite_paver',
+  }),
+  buildFlushBenchBay({
+    id: 'bay_olympiasee',
+    name: 'Olympiasee-Aussichtsbucht',
+    parkId: 'olympiapark',
+    pathId: 'olympia_path',
+    lakeKey: 'olympiasee',
+    nearX: 9.72,
+    nearY: 1.74,
+    style: 'granite_paver',
+  }),
+  buildFlushBenchBay({
+    id: 'bay_isarauen_west',
+    name: 'Isarauen-Uferbucht',
+    parkId: 'isarauen_west',
+    pathId: 'isarauen_sw_path',
+    nearX: 19.86,
+    nearY: 11.20,
+    preferNormal: [-1, 0],
+    style: 'granite_paver',
+  }),
+  buildFlushBenchBay({
+    id: 'bay_allianz_park_1',
+    name: 'Allianz-Stadionpark-Bankbucht',
+    parkId: 'allianz_stadionpark',
+    pathId: 'allianz_park_path',
+    nearX: 26.32,
+    nearY: 13.66,
+    preferNormal: [0, 1],
+    style: 'granite_paver',
+  }),
 ];
 
 // ---------------------------------------------------------------------------
@@ -2260,25 +2452,6 @@ export const STAIRWAYS_3D = [
     ],
   }),
   buildStairway3D({
-    id: 'stair_polarlicht_helmut',
-    name: 'Polarlicht-Sandsteintreppe',
-    roadId: 'polarlicht_weg',
-    region: 'heidelberg',
-    style: 'sandstone_grand',
-    width: 0.36,
-    hasBalustrade: true,
-    balustradeHeight: 0.54,
-    cheekWidth: 0.042,
-    fromElev: ELEVATION_SIDEWALK,
-    toElev: 1.85 + ELEVATION_SIDEWALK,
-    landings: [{ tStart: 0.44, tEnd: 0.56 }],
-    controlPoints: [
-      projectExactOuterRoadEdge(3.98, 2.29, roadById('ladenburger_str')),
-      [3.50, 1.98],
-      [3.02, 1.66],
-    ],
-  }),
-  buildStairway3D({
     id: 'stair_olympiaberg_pergola',
     name: 'Olympiaberg-Granitstufenweg',
     pathId: 'olympia_path',
@@ -2320,7 +2493,7 @@ function buildBastionWall(spec) {
   };
 }
 
-// Strictly >= 0.16u clear behind ladenburger_str's west outer sidewalk edge, framing both grand staircase portals wide open!
+// Strictly >= 0.16u clear behind ladenburger_str's west outer sidewalk edge, framing both the grand castle stairs and Helmut's driveway wide open!
 export const HEIDELBERG_BASTION_WALLS = [
   buildBastionWall({
     id: 'bastion_hd_south',
@@ -2336,21 +2509,10 @@ export const HEIDELBERG_BASTION_WALLS = [
     id: 'bastion_hd_central',
     name: 'Schlosshügel-Stützmauer Mitte',
     controlPoints: [
-      [3.70, 2.52],
-      [3.63, 2.70],
-      [3.57, 2.86],
+      [3.66, 2.62],
+      [3.61, 2.75],
+      [3.57, 2.88],
       [3.55, 3.02],
-    ],
-  }),
-  buildBastionWall({
-    id: 'bastion_hd_north_terrace',
-    name: 'Polarlicht-Terrassenmauer Nord',
-    minWallHeight: 0.72,
-    maxWallHeight: 1.28,
-    controlPoints: [
-      [3.26, 1.32],
-      [3.40, 1.56],
-      [3.54, 1.82],
     ],
   }),
 ];
@@ -2923,7 +3085,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Isarauen / Rave-Gelände',
     archRegion: 'munich',
     cx: 18.62,
-    cy: 6.14,
+    cy: 6.24,
     footprintW: 1.36,
     footprintD: 0.94,
     colliderW: 1.20,
@@ -3312,7 +3474,7 @@ const SPECIAL_BUILDING_SPECS = [
     district: 'Schwabing',
     archRegion: 'munich',
     cx: 17.12,
-    cy: 5.69,
+    cy: 5.88,
     footprintW: 1.12,
     footprintD: 0.68,
     explicitYaw: -Math.PI * 0.5,
@@ -3901,7 +4063,7 @@ const RESIDENTIAL_CANDIDATES = [
   { cx: 5.55, cy: 9.65, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 5.55, cy: 10.9, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 6.85, cy: 14.08, region: 'munich', w: 0.9, d: 0.66 },
-  { cx: 28.76, cy: 5.75, region: 'munich', w: 0.86, d: 0.62 },
+  { cx: 29.02, cy: 5.92, region: 'munich', w: 0.86, d: 0.62 },
   { cx: 26.45, cy: 8.45, region: 'munich', w: 0.86, d: 0.6 },
   // Giesinger Wohnring (SE)
   { cx: 30.8, cy: 11.82, region: 'munich', w: 0.9, d: 0.66 },
@@ -4137,8 +4299,14 @@ for (const road of ROAD_SPLINES) {
   }
   const pts = road._table.points;
   const norms = road._table.normals;
+  const isCountryRd = road.style === 'country';
+  const bavForestRef = roadById('bav_forest');
   for (let idx = 2; idx < pts.length - 2; idx += 2) {
     if (RESIDENTIAL_HOUSES.length >= 32 && ROW_HOUSES.length >= 30) break;
+    if (isCountryRd) {
+      const s = road._table.lengths[idx] ?? 0;
+      if (s < 1.55 || s > road._table.totalLength - 1.35) continue;
+    }
     const p = pts[idx];
     const n = norms[idx];
     for (const sign of [1, -1]) {
@@ -4147,12 +4315,20 @@ for (const road of ROAD_SPLINES) {
       if (!wantRes && !wantRow) break;
       const w = wantRes ? 0.84 : 0.82;
       const d = 0.58;
-      const off = road.halfWidth + road.sidewalkWidth + d * 0.5 + 0.16;
+      const off = road.halfWidth + road.sidewalkWidth + d * 0.5 + (isCountryRd ? 0.34 : 0.16);
       const cx = p.x + n.x * sign * off;
       const cy = p.y + n.y * sign * off;
       const reg = inferRegion(cx, cy);
       if (reg === 'heidelberg') continue; // Keep Heidelberg Altstadt uncluttered!
       if (reg === 'algarve' && cy > 18.45) continue; // Keep crescent beach & capes open!
+      if (
+        bavForestRef &&
+        !isCountryRd &&
+        projectPointToPolyline(cx, cy, bavForestRef._table.points).dist <
+          bavForestRef.halfWidth + Math.hypot(w, d) * 0.5 + 0.24
+      ) {
+        continue;
+      }
       const yaw = yawFacingPoint(cx, cy, p.x, p.y);
       if (RESIDENTIAL_HOUSES.some((rh) => dist2D(cx, cy, rh.doorX, rh.doorY) < 0.72)) continue;
       if (
@@ -4800,58 +4976,39 @@ const PARK_FURNITURE_CANDIDATES = [
   { modelKey: 'sp_park_bench', x: 11.62, y: 1.05, yaw: Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'olympiapark', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 11.46, y: 0.72, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 11.46, y: 1.38, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark', allowPlazaEdge: true },
-  { modelKey: 'sp_park_bench', x: 8.95, y: 1.72, yaw: 0.05, radius: 0.12, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
-  { modelKey: 'sp_trash_bin', x: 9.14, y: 1.71, yaw: 0.05, radius: 0.08, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
-  { modelKey: 'sp_park_lamp', x: 8.75, y: 1.73, yaw: 0.05, radius: 0.07, solid: false, parkId: 'olympiapark', onOverlookBay: true, bayId: 'bay_olympiasee' },
   { modelKey: 'sp_park_lamp', x: 7.78, y: 1.82, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark' },
   { modelKey: 'sp_park_lamp', x: 9.75, y: 1.50, yaw: 0, radius: 0.07, solid: false, parkId: 'olympiapark' },
   { modelKey: 'sp_drinking_fountain', x: 7.46, y: 1.98, yaw: -0.6, radius: 0.12, solid: true, parkId: 'olympiapark' },
 
-  // 2) Westpark Lake Loop & Paved Westpark Pond Overlook Bay
+  // 2) Westpark Lake Loop (benches/bins/lamps on bay_westpark_pond & bay_westpark_south come from PARK_OVERLOOK_BAYS!)
   { modelKey: 'sp_pergola_gazebo', x: 0.85, y: 7.05, yaw: Math.PI * 0.35, radius: 0.28, solid: true, parkId: 'westpark' },
-  { modelKey: 'sp_park_bench', x: 2.42, y: 6.94, yaw: 0, radius: 0.12, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
-  { modelKey: 'sp_trash_bin', x: 2.60, y: 6.94, yaw: 0, radius: 0.08, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
-  { modelKey: 'sp_park_lamp', x: 2.23, y: 6.94, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark', onOverlookBay: true, bayId: 'bay_westpark_pond' },
   { modelKey: 'sp_flowerbed_round', x: 2.35, y: 8.85, yaw: 0, radius: 0.20, solid: false, parkId: 'westpark' },
   { modelKey: 'sp_flowerbed_rect', x: 3.18, y: 8.72, yaw: -0.15, radius: 0.22, solid: false, parkId: 'westpark' },
-  { modelKey: 'sp_park_bench', x: 1.95, y: 8.76, yaw: Math.PI, radius: 0.12, solid: false, parkId: 'westpark' },
-  { modelKey: 'sp_trash_bin', x: 1.76, y: 8.74, yaw: 0, radius: 0.08, solid: false, parkId: 'westpark' },
   { modelKey: 'sp_park_lamp', x: 1.22, y: 8.58, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark' },
   { modelKey: 'sp_park_lamp', x: 3.22, y: 6.62, yaw: 0, radius: 0.07, solid: false, parkId: 'westpark' },
   { modelKey: 'sp_drinking_fountain', x: 1.85, y: 6.52, yaw: 0, radius: 0.12, solid: true, parkId: 'westpark' },
 
-  // 3) Schlossgarten Heidelberg, Dead-Level Schlosshof & Helmut Terrace (ZERO tilted-grass props!)
+  // 3) Schlossgarten Heidelberg, Dead-Level Schlosshof & Helmut Terrace (bench bay_spielplatz_west comes from PARK_OVERLOOK_BAYS!)
   { modelKey: 'sp_flowerbed_round', x: 3.06, y: 2.75, yaw: 0, radius: 0.18, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
   { modelKey: 'sp_flowerbed_round', x: 3.06, y: 3.95, yaw: 0, radius: 0.18, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 2.68, y: 2.75, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 2.68, y: 3.95, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 2.46, y: 1.72, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
   { modelKey: 'sp_park_lamp', x: 2.94, y: 1.22, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', allowPlazaEdge: true },
-  { modelKey: 'sp_park_bench', x: 3.42, y: 5.34, yaw: 0, radius: 0.12, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
-  { modelKey: 'sp_trash_bin', x: 3.58, y: 5.34, yaw: 0, radius: 0.08, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
-  { modelKey: 'sp_park_lamp', x: 3.25, y: 5.34, yaw: 0, radius: 0.07, solid: false, parkId: 'heidelberg_garden', onOverlookBay: true, bayId: 'bay_heidelberg_garden' },
 
-  // 4) Isarauen Riverside Parks & Paved Isarauen Overlook Bay
-  { modelKey: 'sp_park_bench', x: 25.44, y: 2.55, yaw: -Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_east' },
-  { modelKey: 'sp_park_bench', x: 25.42, y: 3.55, yaw: -Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_east' },
-  { modelKey: 'sp_trash_bin', x: 25.44, y: 2.74, yaw: -Math.PI * 0.5, radius: 0.08, solid: false, parkId: 'isarauen_east' },
+  // 4) Isarauen Riverside Parks (bay_isarauen_west comes from PARK_OVERLOOK_BAYS!)
   { modelKey: 'sp_park_lamp', x: 25.40, y: 1.95, yaw: 0, radius: 0.07, solid: false, parkId: 'isarauen_east' },
   { modelKey: 'sp_flowerbed_round', x: 25.55, y: 4.05, yaw: 0, radius: 0.18, solid: false, parkId: 'isarauen_east' },
-  { modelKey: 'sp_park_bench', x: 19.76, y: 11.25, yaw: Math.PI * 0.5, radius: 0.12, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
-  { modelKey: 'sp_trash_bin', x: 19.76, y: 11.09, yaw: Math.PI * 0.5, radius: 0.08, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
-  { modelKey: 'sp_park_lamp', x: 19.76, y: 11.41, yaw: 0, radius: 0.07, solid: false, parkId: 'isarauen_west', onOverlookBay: true, bayId: 'bay_isarauen_west' },
 
-  // 5) Allianz-Stadionpark & Esplanade + Transit Bus Shelters (strictly behind outer sidewalk edges!)
+  // 5) Allianz-Stadionpark & Esplanade + Transit Bus Shelters (bay_allianz_park_1 comes from PARK_OVERLOOK_BAYS!)
   { modelKey: 'sp_flowerbed_rect', x: 26.82, y: 10.68, yaw: Math.PI * 0.5, radius: 0.20, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
   { modelKey: 'sp_flowerbed_rect', x: 26.82, y: 12.82, yaw: Math.PI * 0.5, radius: 0.20, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
   { modelKey: 'sp_park_bollard', x: 26.94, y: 11.08, yaw: 0, radius: 0.06, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
   { modelKey: 'sp_park_bollard', x: 26.94, y: 12.42, yaw: 0, radius: 0.06, solid: false, parkId: 'allianz_stadionpark', allowPlazaEdge: true },
   { modelKey: 'sp_pergola_gazebo', x: 25.55, y: 13.72, yaw: 0, radius: 0.28, solid: true, parkId: 'allianz_stadionpark' },
-  { modelKey: 'sp_park_bench', x: 26.05, y: 14.22, yaw: Math.PI, radius: 0.12, solid: false, parkId: 'allianz_stadionpark' },
-  { modelKey: 'sp_trash_bin', x: 26.25, y: 14.18, yaw: 0, radius: 0.08, solid: false, parkId: 'allianz_stadionpark' },
-  { modelKey: 'sp_drinking_fountain', x: 26.52, y: 13.72, yaw: -Math.PI * 0.5, radius: 0.12, solid: true, parkId: 'allianz_stadionpark' },
+  { modelKey: 'sp_drinking_fountain', x: 25.55, y: 14.24, yaw: Math.PI, radius: 0.12, solid: true, parkId: 'allianz_stadionpark' },
   { modelKey: 'sp_park_lamp', x: 25.15, y: 14.12, yaw: 0, radius: 0.07, solid: false, parkId: 'allianz_stadionpark' },
-  { modelKey: 'sp_bus_shelter', x: 26.70, y: 13.02, yaw: Math.PI * 0.5, radius: 0.18, solid: true, parkId: 'allianz_stadionpark', allowNearSidewalk: true },
+  { modelKey: 'sp_bus_shelter', x: 26.80, y: 13.98, yaw: Math.PI * 0.5, radius: 0.18, solid: true, parkId: 'allianz_stadionpark', allowNearSidewalk: true },
   { modelKey: 'sp_bus_shelter', x: 8.62, y: 3.52, yaw: 0, radius: 0.18, solid: true, parkId: 'olympiapark', allowNearSidewalk: true },
 ];
 
@@ -5038,6 +5195,7 @@ for (const rd of ROAD_SPLINES) {
 // Street furniture (lanterns/streetlights strictly on flat outer sidewalk edges, benches in central plazas, beach umbrellas)
 for (const road of ROAD_SPLINES) {
   if (
+    road.isBridge ||
     road.style === 'country' ||
     road.style === 'cobble_street' ||
     road.isRoundabout ||

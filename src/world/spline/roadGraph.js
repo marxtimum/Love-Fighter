@@ -150,6 +150,7 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
               ? 0
               : 0.16,
         speedLimit: road.speedLimit || 40,
+        noAiTraffic: !!road.noAiTraffic,
         from: a.nid,
         to: b.nid,
         points: pts,
@@ -175,6 +176,7 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
         to: b.nid,
         speedLimit: edge.speedLimit,
         isBridge: edge.isBridge,
+        noAiTraffic: !!road.noAiTraffic,
         points: fwdPts,
         length: polylineLength(fwdPts, false),
       });
@@ -186,6 +188,7 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
         to: a.nid,
         speedLimit: edge.speedLimit,
         isBridge: edge.isBridge,
+        noAiTraffic: !!road.noAiTraffic,
         points: revPts,
         length: polylineLength(revPts, false),
       });

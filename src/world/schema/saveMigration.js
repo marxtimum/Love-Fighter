@@ -5,6 +5,7 @@
 import { getWorldBlueprint } from './worldBlueprint.js';
 import { getSpatialField } from '../spline/spatialField.js';
 import { projectPointToPolyline } from '../spline/splineMath.js';
+import { VEHICLE_ORDER, resolveValidVehicleId } from '../../core/vehicleRegistry.js';
 
 export const BLERIOT_NEW_NAME = 'Bleriotstr. 45 (Kuschelheim)';
 
@@ -146,6 +147,53 @@ export function migrateSaveToSplineWorld(
   const details = { player: false, rivals: 0, wildPokemon: 0, npcs: 0, vehicles: 0 };
 
   // 1) Player position (snap to valid road lane if in car mode, else nearest walkable)
+  const migrateEntityVehicleIds = (ent) => {
+    if (!ent || typeof ent !== 'object') return 0;
+    let fixed = 0;
+    if (ent.vehicleId !== undefined && ent.vehicleId !== null) {
+      const next = resolveValidVehicleId(ent.vehicleId, 'foot');
+      if (next !== ent.vehicleId) {
+        ent.vehicleId = next;
+        fixed++;
+      }
+    }
+    if (ent.hijackedVehicleId) {
+      const next = resolveValidVehicleId(ent.hijackedVehicleId, null);
+      if (next !== ent.hijackedVehicleId) {
+        ent.hijackedVehicleId = next === 'foot' ? null : next;
+        fixed++;
+      }
+    }
+    if (Array.isArray(ent.ownedVehicles)) {
+      const dedup = [];
+      const seen = new Set();
+      for (const vid of ent.ownedVehicles) {
+        const next = resolveValidVehicleId(vid, null);
+        if (next && next !== 'foot' && !seen.has(next)) {
+          seen.add(next);
+          dedup.push(next);
+        }
+        if (next !== vid) fixed++;
+      }
+      ent.ownedVehicles = dedup;
+    }
+    return fixed;
+  };
+
+  const migrateStockArray = (arr) => {
+    if (!Array.isArray(arr)) return null;
+    const seen = new Set();
+    const out = [];
+    for (const rawId of arr) {
+      const next = resolveValidVehicleId(rawId, null);
+      if (next && next !== 'foot' && !seen.has(next)) {
+        seen.add(next);
+        out.push(next);
+      }
+    }
+    return out.length > 0 ? out : VEHICLE_ORDER.slice();
+  };
+
   if (state.player) {
     const moved = isCarModeEntity(state.player)
       ? projectVehicleCoords(state.player, bp, field, tilePx)
@@ -154,6 +202,7 @@ export function migrateSaveToSplineWorld(
       details.player = true;
       relocatedCount++;
     }
+    details.vehicles += migrateEntityVehicleIds(state.player);
     if (state.player.currentBuildingId === 'bleriot' && typeof state.player.currentBuildingName === 'string') {
       const r = rewriteBleriotText(state.player.currentBuildingName);
       if (r.changed) {
@@ -171,7 +220,14 @@ export function migrateSaveToSplineWorld(
         details.player = true;
         relocatedCount++;
       }
+      details.vehicles += migrateEntityVehicleIds(pl);
     }
+  }
+  if (Array.isArray(state.dealershipBuyStock)) {
+    state.dealershipBuyStock = migrateStockArray(state.dealershipBuyStock);
+  }
+  if (Array.isArray(state.dealershipStealStock)) {
+    state.dealershipStealStock = migrateStockArray(state.dealershipStealStock);
   }
 
   // 1b) Persisted vehicle entities (`vehicle`, `parkedCar`, `playerCar`, `vehicles`)

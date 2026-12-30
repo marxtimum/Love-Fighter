@@ -3239,13 +3239,26 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
   for (let i = 0; i < rawList.length; i++) {
     const b = rawList[i];
     if (!b) continue;
-    const bx = b.cx ?? b.x ?? b.wx;
-    const by = b.cy ?? b.y ?? b.wy;
+    const bx = Number(b.cx ?? b.x ?? b.wx);
+    const by = Number(b.cy ?? b.y ?? b.wy);
     if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
-    const rawW = b.polyW ?? b.obb?.w ?? b.w ?? b.width ?? 0.54;
-    const rawD = b.polyD ?? b.obb?.d ?? b.d ?? b.depth ?? 0.28;
-    baySpecs.push(
-      snapSpecToPathAndLake(
+    if (Array.isArray(b.ensemble) && b.ensemble.length > 0 && Number.isFinite(Number(b.yaw))) {
+      // v3.10 Single Source of Truth: worldBlueprint.js `buildFlushBenchBay` already computed exact
+      // center, 0.05u tuck under sidewalk/path, +Z front yaw facing path/sidewalk/water, and ensemble!
+      baySpecs.push({
+        id: b.id || `overlook_bay_${i + 1}`,
+        cx: bx,
+        cy: by,
+        wUnits: Number(b.width ?? b.w ?? 0.44),
+        dUnits: Number(b.depth ?? b.d ?? 0.22),
+        yaw: Number(b.yaw),
+        anchorKind: b.anchorKind || (b.roadId ? 'road' : 'path'),
+        ensemble: b.ensemble,
+      });
+    } else {
+      const rawW = b.polyW ?? b.obb?.w ?? b.w ?? b.width ?? 0.44;
+      const rawD = b.polyD ?? b.obb?.d ?? b.d ?? b.depth ?? 0.22;
+      const snapped = snapSpecToPathAndLake(
         b.id || `overlook_bay_${i + 1}`,
         bx,
         by,
@@ -3254,47 +3267,9 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
         rawW,
         rawD,
         true
-      )
-    );
-  }
-
-  // Synthesize level lakeside overlook bay on south side of olympia_path facing olympiasee around (8.92, 1.66)
-  if (wp.olympiasee && !baySpecs.some((b) => Math.hypot(b.cx - 8.92, b.cy - 1.66) < 0.8)) {
-    baySpecs.push(
-      snapSpecToPathAndLake(
-        'olympia_lakeside_overlook_bay',
-        8.92,
-        1.66,
-        { x: 9.35, y: 2.65 },
-        'olympia',
-        0.54,
-        0.28,
-        null
-      )
-    );
-  }
-
-  // Synthesize level lakeside overlook bay on westpark_path facing westparkPond around (2.25, 8.34)
-  if (
-    wp.westparkPond &&
-    !baySpecs.some(
-      (b) =>
-        Math.hypot(b.cx - 2.25, b.cy - 8.34) < 0.8 ||
-        distanceToPolygonEdge(b.cx, b.cy, wp.westparkPond) < 0.5
-    )
-  ) {
-    baySpecs.push(
-      snapSpecToPathAndLake(
-        'westpark_lakeside_overlook_bay',
-        2.25,
-        8.34,
-        { x: 2.35, y: 7.55 },
-        'westpark',
-        0.54,
-        0.28,
-        null
-      )
-    );
+      );
+      baySpecs.push({ ...snapped, anchorKind: 'path', ensemble: null });
+    }
   }
 
   const flagMaps = getPalworldSurfaceMaps('cobble_flagstone');
@@ -3327,9 +3302,9 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
   const bayObbs = [];
 
   for (const spec of baySpecs) {
-    const { id, cx, cy, wUnits, dUnits, yaw } = spec;
-    const wM = wUnits * TILE; // ~5.4 m
-    const dM = dUnits * TILE; // ~2.8 m
+    const { id, cx, cy, wUnits, dUnits, yaw, anchorKind } = spec;
+    const wM = wUnits * TILE; // ~4.4 m
+    const dM = dUnits * TILE; // ~2.2 m
     const hwM = wM * 0.5;
     const hdM = dM * 0.5;
     const cosY = Math.cos(yaw);
@@ -3341,57 +3316,39 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
     });
 
     const centerGroundY = Math.max(0, getBaseElev(cx, cy, blueprint));
-    const deckY = centerGroundY + 0.088;
-    const skirtBotY = deckY - 0.85; // -0.85m stone retaining skirt on lakeward & flank sides!
-
-    // Smooth cubic-hermite path-edge blend on the inner 0.55m strip; 100% flat level deckY on main terrace
-    const evalSurfaceY = (lxM, lzM) => {
-      const rampSpanM = 0.55;
-      const distFromBack = lzM - (-hdM);
-      if (distFromBack >= rampSpanM) return deckY;
-      const t = Math.max(0, Math.min(1, 1 - distFromBack / rampSpanM));
-      const s = t * t * (3 - 2 * t);
-      const { wx, wy } = toWorldUnits(lxM, lzM);
-      const gE = getBaseElev(wx, wy, blueprint);
-      const pathLift = gE > 0.08 ? 0.098 : 0.046;
-      const pathY = gE + pathLift;
-      return deckY * (1 - s) + pathY * s;
-    };
+    // Tuck 2–3 mm cleanly under road sidewalk (+0.060 m) or park path (+0.042 m) for zero grass gap & zero Z-fighting!
+    const deckY = centerGroundY + (anchorKind === 'road' ? 0.057 : 0.040);
+    const skirtBotY = deckY - 0.25;
 
     const bayGroup = new THREE.Group();
     bayGroup.name = id;
     bayGroup.position.set(cx * TILE, 0, cy * TILE);
     bayGroup.rotation.y = yaw;
 
-    // 1) Subdivided cobblestone/flagstone platform deck (14 × 8 grid) with rounded lakeward corners
-    const cornerR = 0.28;
-    const deckW = wM - 0.12;
-    const deckD = dM - 0.06;
-    const deckGeo = new THREE.PlaneGeometry(deckW, deckD, 14, 8);
+    // 1) Dead-level cobblestone/flagstone platform deck — square OPEN +Z front mouth (tucked under sidewalk/path),
+    //    gently rounded REAR corners at (-hwM, -hdM) & (+hwM, -hdM)!
+    const cornerR = 0.24;
+    const deckGeo = new THREE.PlaneGeometry(wM, dM, 14, 8);
     deckGeo.rotateX(-Math.PI / 2);
     const dPos = deckGeo.attributes.position;
     const dUv = deckGeo.attributes.uv;
-    const maxLx = hwM - 0.06;
-    const maxLz = hdM - 0.06;
+    const cxCorner = hwM - cornerR;
+    const czRearCorner = -hdM + cornerR;
 
     for (let i = 0; i < dPos.count; i++) {
       let lx = dPos.getX(i);
-      let lz = dPos.getZ(i) - 0.03; // shift flush to -hdM back edge
-      // Clamp front-left & front-right vertices inside the rounded lakeward corner radius
-      const cxCorner = maxLx - cornerR;
-      const czCorner = maxLz - cornerR;
-      if (Math.abs(lx) > cxCorner && lz > czCorner) {
+      let lz = dPos.getZ(i);
+      if (Math.abs(lx) > cxCorner && lz < czRearCorner) {
         const sgn = lx >= 0 ? 1 : -1;
         const dx = Math.abs(lx) - cxCorner;
-        const dz = lz - czCorner;
+        const dz = czRearCorner - lz;
         const r = Math.hypot(dx, dz);
         if (r > cornerR) {
           lx = sgn * (cxCorner + (dx / r) * cornerR);
-          lz = czCorner + (dz / r) * cornerR;
+          lz = czRearCorner - (dz / r) * cornerR;
         }
       }
-      const sy = evalSurfaceY(lx, lz);
-      dPos.setXYZ(i, lx, sy, lz);
+      dPos.setXYZ(i, lx, deckY, lz);
       dUv.setXY(i, (lx + hwM) / 1.15, (lz + hdM) / 1.15);
     }
     dPos.needsUpdate = true;
@@ -3404,40 +3361,39 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
     bayGroup.add(deckMesh);
     disposables.push(deckGeo);
 
-    // 2) Continuous U-shaped perimeter polyline around (-X left -> rounded corner -> +Z lakeward -> rounded corner -> +X right)
+    // 2) 3-sided granite U-curb ONLY along rear landward edges: -X left -> rear-left arc -> -Z rear -> rear-right arc -> +X right!
+    //    Stops 0.45 m short of +hdM so the OPEN +Z front mouth merges cleanly into sidewalk/park path!
+    const curbEndZ = hdM - 0.45;
     const uPts = [];
-    const sideSteps = 6;
+    const sideSteps = 5;
     const arcSteps = 4;
-    const frontSteps = 10;
-    const zCorner = hdM - cornerR;
-    const xCorner = hwM - cornerR;
+    const rearSteps = 8;
 
     for (let s = 0; s <= sideSteps; s++) {
-      const z = -hdM + ((zCorner - (-hdM)) * s) / sideSteps;
+      const z = curbEndZ + ((czRearCorner - curbEndZ) * s) / sideSteps;
       uPts.push({ x: -hwM, z, nx: -1, nz: 0 });
     }
     for (let s = 1; s <= arcSteps; s++) {
-      const a = Math.PI - (Math.PI * 0.5 * s) / arcSteps;
+      const a = Math.PI + (Math.PI * 0.5 * s) / arcSteps;
       const c = Math.cos(a);
       const sn = Math.sin(a);
-      uPts.push({ x: -xCorner + c * cornerR, z: zCorner + sn * cornerR, nx: c, nz: sn });
+      uPts.push({ x: -cxCorner + c * cornerR, z: czRearCorner + sn * cornerR, nx: c, nz: sn });
     }
-    for (let s = 1; s < frontSteps; s++) {
-      const x = -xCorner + (2 * xCorner * s) / frontSteps;
-      uPts.push({ x, z: hdM, nx: 0, nz: 1 });
+    for (let s = 1; s < rearSteps; s++) {
+      const x = -cxCorner + (2 * cxCorner * s) / rearSteps;
+      uPts.push({ x, z: -hdM, nx: 0, nz: -1 });
     }
     for (let s = 0; s <= arcSteps; s++) {
-      const a = Math.PI * 0.5 - (Math.PI * 0.5 * s) / arcSteps;
+      const a = Math.PI * 1.5 + (Math.PI * 0.5 * s) / arcSteps;
       const c = Math.cos(a);
       const sn = Math.sin(a);
-      uPts.push({ x: xCorner + c * cornerR, z: zCorner + sn * cornerR, nx: c, nz: sn });
+      uPts.push({ x: cxCorner + c * cornerR, z: czRearCorner + sn * cornerR, nx: c, nz: sn });
     }
     for (let s = 1; s <= sideSteps; s++) {
-      const z = zCorner - ((zCorner - (-hdM)) * s) / sideSteps;
+      const z = czRearCorner + ((curbEndZ - czRearCorner) * s) / sideSteps;
       uPts.push({ x: hwM, z, nx: 1, nz: 0 });
     }
 
-    // Build raised pale-granite outer curb ring (+0.052m proud) & -0.85m battered stone retaining skirt
     const curbPos = [];
     const curbUv = [];
     const curbIdx = [];
@@ -3446,8 +3402,8 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
     const wallIdx = [];
 
     const CURB_K = 4;
-    const curbD = [-0.20, -0.17, 0.06, 0.09];
-    const curbLift = [-0.025, 0.052, 0.048, -0.020];
+    const curbD = [-0.16, -0.13, 0.06, 0.09];
+    const curbLift = [-0.020, 0.044, 0.042, -0.018];
     const curbV = [0.0, 0.08, 0.31, 0.40];
 
     const WALL_K = 2;
@@ -3455,20 +3411,18 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
     for (let i = 0; i < uPts.length; i++) {
       const pt = uPts[i];
       if (i > 0) uArcM += Math.hypot(pt.x - uPts[i - 1].x, pt.z - uPts[i - 1].z);
-      const surfY = evalSurfaceY(pt.x, pt.z);
       const uC = uArcM / 1.4;
       const uW = uArcM / 2.2;
 
       for (let k = 0; k < CURB_K; k++) {
-        curbPos.push(pt.x + pt.nx * curbD[k], surfY + curbLift[k], pt.z + pt.nz * curbD[k]);
+        curbPos.push(pt.x + pt.nx * curbD[k], deckY + curbLift[k], pt.z + pt.nz * curbD[k]);
         curbUv.push(uC, curbV[k]);
       }
 
-      // Retaining skirt top tucked inside curb lip -> battered base at deckY - 0.85m
-      wallPos.push(pt.x + pt.nx * 0.07, surfY - 0.005, pt.z + pt.nz * 0.07);
+      wallPos.push(pt.x + pt.nx * 0.07, deckY - 0.005, pt.z + pt.nz * 0.07);
       wallUv.push(uW, 0.0);
-      wallPos.push(pt.x + pt.nx * 0.18, skirtBotY, pt.z + pt.nz * 0.18);
-      wallUv.push(uW, (surfY - skirtBotY) / 2.2);
+      wallPos.push(pt.x + pt.nx * 0.14, skirtBotY, pt.z + pt.nz * 0.14);
+      wallUv.push(uW, (deckY - skirtBotY) / 2.2);
 
       if (i < uPts.length - 1) {
         const cA = i * CURB_K;
@@ -3518,10 +3472,24 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
     const obb = createObb(cx, cy, wUnits, dUnits, yaw, { id, deckY });
     bayObbs.push(obb);
 
-    // Precompute world positions for the lakeside bench + trash bin + park lamp directly on the level paved bay
-    const benchWorld = toWorldUnits(0.0, 0.16);
-    const binWorld = toWorldUnits(1.52, 0.14);
-    const lampWorld = toWorldUnits(-1.82, 0.14);
+    let ensembleItems;
+    if (Array.isArray(spec.ensemble) && spec.ensemble.length > 0) {
+      ensembleItems = spec.ensemble.map((it) => ({
+        kind: it.modelKey || it.kind,
+        x: it.x,
+        y: it.y,
+        yaw: it.yaw,
+      }));
+    } else {
+      const benchWorld = toWorldUnits(0.0, -0.45);
+      const binWorld = toWorldUnits(1.55, -0.25);
+      const lampWorld = toWorldUnits(-1.60, -0.30);
+      ensembleItems = [
+        { kind: 'sp_park_bench', x: benchWorld.wx, y: benchWorld.wy, yaw },
+        { kind: 'sp_trash_bin', x: binWorld.wx, y: binWorld.wy, yaw },
+        { kind: 'sp_park_lamp', x: lampWorld.wx, y: lampWorld.wy, yaw },
+      ];
+    }
     bays.push({
       id,
       cx,
@@ -3531,11 +3499,7 @@ function buildParkOverlookBays3D(blueprint, renderedRuns, bayCobbleMat) {
       yaw,
       deckY,
       obb,
-      ensemble: [
-        { kind: 'sp_park_bench', x: benchWorld.wx, y: benchWorld.wy, yaw },
-        { kind: 'sp_trash_bin', x: binWorld.wx, y: binWorld.wy, yaw },
-        { kind: 'sp_park_lamp', x: lampWorld.wx, y: lampWorld.wy, yaw },
-      ],
+      ensemble: ensembleItems,
     });
   }
 
@@ -5539,54 +5503,7 @@ function buildSimplePolyParkFurniture3D(blueprint, gltfLoader, env) {
         }
       }
     }
-
-    // Spaced bench + trash bin + park lamp ensembles along the curved walkway (away from water edges)
-    const stride = Math.max(7, Math.floor(pts.length / 3));
-    for (let idx = 5; idx < pts.length - 3; idx += stride) {
-      const p = pts[idx];
-      const nr = norms[idx];
-      const pNext = pts[Math.min(pts.length - 1, idx + 1)];
-      const pPrev = pts[Math.max(0, idx - 1)];
-      const tx = pNext.x - pPrev.x;
-      const ty = pNext.y - pPrev.y;
-      const tLen = Math.hypot(tx, ty) || 1;
-      const utx = tx / tLen;
-      const uty = ty / tLen;
-
-      const sidePref = (idx + rIdx) % 2 === 0 ? 1 : -1;
-      for (const side of [sidePref, -sidePref]) {
-        const benchOff = run.halfWidth + 0.12;
-        const bx = p.x + nr.x * benchOff * side;
-        const by = p.y + nr.y * benchOff * side;
-        if (env.isNearAnyWaterEdge && env.isNearAnyWaterEdge(bx, by, 0.30)) continue;
-        if (!canPlaceParkItem(bx, by, 'sp_park_bench', { minSpacing: 0.28 })) continue;
-
-        // Orient bench front (+Z) directly toward the curved park walkway!
-        const benchYaw = Math.atan2(p.x - bx, p.y - by);
-        commitItem('sp_park_bench', bx, by, benchYaw);
-
-        // Pair with trash bin (~1.4m along path tangent)
-        const binX = bx + utx * 0.15;
-        const binY = by + uty * 0.15;
-        if (
-          (!env.isNearAnyWaterEdge || !env.isNearAnyWaterEdge(binX, binY, 0.26)) &&
-          canPlaceParkItem(binX, binY, 'sp_trash_bin', { minSpacing: 0.13 })
-        ) {
-          commitItem('sp_trash_bin', binX, binY, benchYaw);
-        }
-
-        // Pair with warm emissive park lamp (~1.7m on opposite tangent side)
-        const lampX = bx - utx * 0.18;
-        const lampY = by - uty * 0.18;
-        if (
-          (!env.isNearAnyWaterEdge || !env.isNearAnyWaterEdge(lampX, lampY, 0.26)) &&
-          canPlaceParkItem(lampX, lampY, 'sp_park_lamp', { minSpacing: 0.15 })
-        ) {
-          commitItem('sp_park_lamp', lampX, lampY, benchYaw);
-        }
-        break;
-      }
-    }
+    // v3.10: Unpadded grass-side bench loop removed — all park benches now sit on flush paved bays or plazas!
   }
 
   // 5) Scenic Transit `sp_bus_shelter` Stops neatly behind major boulevard outer sidewalks

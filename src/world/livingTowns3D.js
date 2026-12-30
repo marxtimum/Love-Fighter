@@ -63,7 +63,6 @@ const PROP_GLBS = {
   bench: './assets/models/props/bench.glb',
   streetlight: './assets/models/props/streetlight.glb',
   firehydrant: './assets/models/props/firehydrant.glb',
-  bicycle: './assets/models/cars/fahrrad.glb',
 };
 
 function hashStr(s) {

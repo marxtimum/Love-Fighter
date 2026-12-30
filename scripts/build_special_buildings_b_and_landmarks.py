@@ -719,31 +719,8 @@ class Builder:
         self.prism(pts, -depth * 0.5, depth * 0.5, mat_key, cx=cx, cy=cy, cz=cz, rot=(math.pi * 0.5, 0, rz), smooth=True)
 
     def honor_arch_80(self, cx, cy, cz, span, h, wood_mat, accent_mat, num_mat, emblem="heart", emblem_mat=None):
-        """Grand wooden 80 Endboss honor arch with twin carved posts, lintel, 3D '80' & emblem."""
-        for sgn in (-1, 1):
-            px = cx + sgn * span * 0.5
-            self.box(px, cy, cz + 0.28, 0.62, 0.62, 0.56, accent_mat, bevel=0.04)
-            self.box(px, cy, cz + h * 0.5, 0.38, 0.38, h, wood_mat, bevel=0.03)
-            # Decorative finial
-            self.sphere(px, cy, cz + h + 0.35, 0.24, 0.24, 0.28, accent_mat, u=10, v=7)
-        # Main lintel beam & roof cap
-        self.box(cx, cy, cz + h - 0.15, span + 1.2, 0.50, 0.56, wood_mat, bevel=0.04)
-        self.box(cx, cy, cz + h + 0.24, span + 1.5, 0.72, 0.22, accent_mat, bevel=0.03)
-        # Center crest plaque
-        self.box(cx, cy, cz + h + 0.92, 2.25, 0.32, 1.18, wood_mat, bevel=0.04)
-        self.box(cx, cy - 0.02, cz + h + 0.92, 2.02, 0.30, 0.98, accent_mat, bevel=0.03)
-        self.block_digit_80(cx - 0.34, cy - 0.18, cz + h + 0.92, 0.68, 0.12, num_mat, "front")
-        if emblem == "heart":
-            self.heart_3d(cx + 0.62, cy - 0.20, cz + h + 0.94, 0.38, 0.18, emblem_mat or num_mat, "front")
-        else:
-            # Lightbulb / brain emblem
-            self.sphere(cx + 0.60, cy - 0.18, cz + h + 1.02, 0.24, 0.20, 0.27, emblem_mat or num_mat, u=10, v=8)
-            self.cyl(cx + 0.60, cy - 0.18, cz + h + 0.72, 0.13, 0.15, 0.20, accent_mat, verts=10)
-            # Glowing rays
-            for ang in (-0.8, 0.0, 0.8):
-                rx = cx + 0.60 + math.sin(ang) * 0.38
-                rz = cz + h + 1.06 + math.cos(ang) * 0.36
-                self.box(rx, cy - 0.18, rz, 0.06, 0.06, 0.18, emblem_mat or num_mat, rot=(0, ang, 0))
+        """Disabled in v3.10: honor '80' arches obscured building name signs."""
+        return
 
     def mini_prop_plane(self, cx, cy, cz, body_mat, accent_mat, glass_mat, rot_z=0.0, scale=1.0):
         """Cute yellow propeller airplane (facing +X rotated by rot_z)."""
@@ -1761,8 +1738,7 @@ def build_helmut_huette():
     for lx in (-2.2, 2.2):
         b.sphere(lx, -2.05, 2.75, 0.18, 0.18, 0.24, amber, u=8, v=6)
 
-    # GRAND WOODEN '80 ♥' ENDBOSS HONOR ARCH out front!
-    b.honor_arch_80(0.0, -5.8, 0.0, 4.8, 3.9, log_d, cream, cream, emblem="heart", emblem_mat=heart_r)
+    # v3.10: honor_arch_80 removed so building name plaque stays clear
     b.export(os.path.join(SPECIAL_OUT, "helmut_huette.glb"))
 
 
@@ -1820,8 +1796,7 @@ def build_werner_hof():
     ):
         b.box(cx, cy, cz, sx, sy, sz, crate, bevel=0.03)
 
-    # GRAND WOODEN/BLUE '80' ENDBOSS HONOR ARCH with lightbulb emblem!
-    b.honor_arch_80(0.0, -5.6, 0.0, 4.8, 3.9, timber, blue, cream, emblem="bulb", emblem_mat=bulb)
+    # v3.10: honor_arch_80 removed so building name plaque stays clear
     b.export(os.path.join(SPECIAL_OUT, "werner_hof.glb"))
 
 

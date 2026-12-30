@@ -365,7 +365,7 @@ function evalRawHillZones(wx, wy) {
       const qx = wx < 0.50 ? (0.50 - wx) * 0.68 : wx > 3.22 ? (wx - 3.22) * 1.15 : 0.0;
       const qyRaw =
         wy < yMinCore
-          ? (yMinCore - wy) * 0.85
+          ? (yMinCore - wy) * 1.28
           : wy > yMaxCore
             ? (wy - yMaxCore) * 0.52
             : 0.0;
@@ -396,35 +396,34 @@ function evalRawHillZones(wx, wy) {
     }
 
     let hHelmut = 0.0;
-    if (wx < 4.35 && wy < 2.95) {
-      // Dead-level +1.85 m Polarlicht-Anhöhe terrace under helmut_huette + HELMUT_PLAZA (r <= 0.96 around (2.24, 1.32))
-      const rH = Math.hypot(wx - 2.24, wy - 1.32);
-      const wHelmutBluff = 1 - quinticSmoothstep(0.96, 1.76, rH);
+    if (wx < 4.45 && wy < 3.05) {
+      // v3.10: Dead-level +1.08 m Polarlicht-Anhöhe terrace under helmut_huette + HELMUT_PLAZA
+      // Smooth 12.6 m cobblestone driveway ramp from (2.86, 1.58) down to (3.92, 2.26) -> max ~10.5% grade (<= 18%!)
+      const rH = Math.hypot((wx - 2.08) * 0.92, (wy - 1.22) * 1.08);
+      const wHelmutBluff = 1 - quinticSmoothstep(0.68, 1.16, rH);
 
-      // Monotonic stairway corridor along polarlicht_weg from terrace edge (3.02, 1.66) down to 0.00 m before ladenburger_str sidewalk
       let wPolarRamp = 0.0;
-      if (wx > 2.40 && wx < 4.25 && wy > 0.95 && wy < 2.65) {
-        const ax = 3.02;
-        const ay = 1.66;
-        const abx = 4.08 - ax;
-        const aby = 2.36 - ay;
+      if (wx > 1.95 && wx < 4.10 && wy > 0.95 && wy < 2.55) {
+        const ax = 2.86;
+        const ay = 1.58;
+        const abx = 3.92 - ax;
+        const aby = 2.26 - ay;
         const abLenSq = abx * abx + aby * aby;
         const tP = clamp(((wx - ax) * abx + (wy - ay) * aby) / abLenSq, 0, 1);
         const px = ax + tP * abx;
         const py = ay + tP * aby;
         const dPerp = Math.hypot(wx - px, wy - py);
-        const latP = 1 - quinticSmoothstep(0.24, 0.58, dPerp);
-        const longP =
-          (wx < 3.02 ? quinticSmoothstep(2.45, 3.02, wx) : 1.0) *
-          (1 - quinticSmoothstep(0.0, 1.0, tP));
+        const latP = 1 - quinticSmoothstep(0.34, 0.74, dPerp);
+        const easeT = 0.75 * (1 - tP) + 0.25 * (1 - quinticSmoothstep(0, 1, tP));
+        const longP = (wx < 2.40 ? quinticSmoothstep(1.95, 2.40, wx) : 1.0) * easeT;
         wPolarRamp = longP * latP;
       }
 
-      const wHelmut = 1 - (1 - wHelmutBluff) * (1 - wPolarRamp);
-      hHelmut = 1.85 * wHelmut;
+      const wHelmut = Math.max(wHelmutBluff, wPolarRamp);
+      hHelmut = 1.08 * wHelmut;
     }
 
-    // C² smooth union preserving dead-level +3.15 m Schlosshügel summit & dead-level +1.85 m Polarlicht terrace
+    // C² smooth union preserving dead-level +3.15 m Schlosshügel summit & dead-level +1.08 m Polarlicht terrace
     elev += 3.15 * (1 - (1 - wSchloss) * (1 - hHelmut / 3.15));
   }
 
@@ -549,6 +548,16 @@ export function getTerrainBaseElevation(wx, wy, blueprint) {
 
   // 4) Smooth paved-asphalt road corridor attenuation so roads & sidewalks stay dead-flat at 0.000 m
   //    while cobblestone ramps (schloss_auffahrt, polarlicht_weg) climb smoothly up hillsides.
+  let polarCorridorBlend = 0.0;
+  if (wx > 2.75 && wx < 4.10 && wy > 1.45 && wy < 2.45) {
+    const ax = 2.86;
+    const ay = 1.58;
+    const abx = 3.92 - ax;
+    const aby = 2.26 - ay;
+    const tP = clamp(((wx - ax) * abx + (wy - ay) * aby) / (abx * abx + aby * aby), 0, 1);
+    const dPerp = Math.hypot(wx - (ax + tP * abx), wy - (ay + tP * aby));
+    polarCorridorBlend = 1 - quinticSmoothstep(0.28, 0.56, dPerp);
+  }
   let roadMask = 1.0;
   for (let i = 0; i < meta.roads.length; i++) {
     const r = meta.roads[i];
@@ -556,7 +565,8 @@ export function getTerrainBaseElevation(wx, wy, blueprint) {
     if (wx < r.minX || wx > r.maxX || wy < r.minY || wy > r.maxY) continue;
     const dRoad = projectPointToPolyline(wx, wy, r.table.points).dist;
     const innerFlat = r.halfWidth + r.sidewalkWidth + 0.02;
-    const outerFade = innerFlat + 0.38;
+    const fadeSpan = 0.38 - 0.32 * polarCorridorBlend; // 0.06 u right at ramp toe where rawElev is already ~0
+    const outerFade = innerFlat + fadeSpan;
     if (dRoad < outerFade) {
       const m = quinticSmoothstep(innerFlat, outerFade, dRoad);
       if (m < roadMask) roadMask = m;

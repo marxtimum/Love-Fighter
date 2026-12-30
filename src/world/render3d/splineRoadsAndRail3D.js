@@ -6342,16 +6342,15 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
       if (endTrim) trimmedUnpavedMouthCount++;
 
       if (isCountry) {
-        // Modul 1.2 (v3.9): `bav_forest` runs seamlessly up to the ASPHALT edge (`curbS`) of the paved
-        // road — the paved road's sidewalk is visually interrupted by the gravel mouth (no gap, no
-        // floating transition/bellmouth quads). The mouth widens INSIDE the gravel ribbon itself
-        // (hw -> 1.36 hw over 0.85 u) and both edges carry a 0.5 m soft dirt skirt.
+        // Modul 1.2 & v3.10: `bav_forest` extends deep under the paved asphalt hub (0.18 u) so its
+        // flared gravel mouth (y = 0.0935 m > 0.060 m white sidewalk, < 0.095 m asphalt) cleanly opens
+        // the white sidewalk at BOTH N_OST_510 (90° curve) & N_OST_855 with ZERO grass gap.
         const L_c = table.totalLength;
-        const gStart = startTrim ? startTrim.curbS : 0;
-        const gEnd = endTrim ? L_c - endTrim.curbS : L_c;
-        const shStart = startTrim ? startTrim.trimS : 0;
-        const shEnd = endTrim ? L_c - endTrim.trimS : L_c;
-        const flareLenU = 0.85;
+        const gStart = startTrim ? Math.min(0.18, startTrim.curbS * 0.5) : 0;
+        const gEnd = endTrim ? Math.max(L_c - 0.18, L_c - endTrim.curbS * 0.5) : L_c;
+        const shStart = startTrim ? Math.min(0.22, startTrim.trimS * 0.42) : 0;
+        const shEnd = endTrim ? Math.max(L_c - 0.22, L_c - endTrim.trimS * 0.42) : L_c;
+        const flareLenU = 0.90;
         const flareAt = (sAbs) => {
           let f = 0;
           if (startTrim) f = Math.max(f, 1 - smoothstep(0, flareLenU, sAbs - gStart));
@@ -6360,8 +6359,7 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         };
         const gravelSlice = gEnd - gStart > 0.08 ? sliceTableArcRange(table, gStart, gEnd, 48) : null;
         if (gravelSlice) {
-          const gravelHw = (i, accum) => hw * (1 + 0.36 * flareAt(gStart + accum));
-          // y 0.0935 keeps the gravel 1.5 mm under the paved asphalt (0.095) where the flare touches it
+          const gravelHw = (i, accum) => hw * (1 + 0.44 * flareAt(gStart + accum));
           const roadGeo = buildFlatRibbonGeometry(gravelSlice.pts, gravelSlice.norms, gravelHw, 0.0935, 0.85, blueprint, false);
           if (roadGeo) {
             const mesh = new THREE.Mesh(roadGeo, countryMat);
@@ -6373,8 +6371,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         }
         const shoulderSlice = shEnd - shStart > 0.08 ? sliceTableArcRange(table, shStart, shEnd, 48) : null;
         if (shoulderSlice) {
-          const shHw = (i, accum) => hw * (1 + 0.36 * flareAt(shStart + accum)) + sw;
-          const outerGeo = buildFlatRibbonGeometry(shoulderSlice.pts, shoulderSlice.norms, shHw, 0.06, 0.7, blueprint, false);
+          const shHw = (i, accum) => hw * (1 + 0.44 * flareAt(shStart + accum)) + sw;
+          const outerGeo = buildFlatRibbonGeometry(shoulderSlice.pts, shoulderSlice.norms, shHw, 0.0625, 0.7, blueprint, false);
           if (outerGeo) {
             const outer = new THREE.Mesh(outerGeo, shoulderMat);
             outer.receiveShadow = true;
@@ -6387,8 +6385,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
               shoulderSlice.norms,
               side,
               (i, accum) => shHw(i, accum ?? 0) - 0.004,
-              (i, accum) => shHw(i, accum ?? 0) + 0.05,
-              0.058,
+              (i, accum) => shHw(i, accum ?? 0) + 0.055,
+              0.060,
               0.018,
               3.2,
               blueprint
@@ -6399,6 +6397,25 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
               group.add(sk);
               disposables.push(skGeo);
             }
+          }
+        }
+        // Rounded granite curb-return end-stones framing the opened sidewalk corners (visual only, zero collider)
+        const curbReturnGeo = new THREE.CylinderGeometry(0.18, 0.20, 0.075, 12);
+        disposables.push(curbReturnGeo);
+        for (const isStartMouth of [true, false]) {
+          const tr = isStartMouth ? startTrim : endTrim;
+          if (!tr) continue;
+          const sOff = Math.min(L_c * 0.35, Math.max(0.54, tr.outerHw ?? 0.55));
+          const sRet = isStartMouth ? sOff : L_c - sOff;
+          const sm = sampleByArcLength(table, sRet);
+          const latOff = hw * (1 + 0.44 * flareAt(sRet)) + 0.045;
+          for (const side of [-1, 1]) {
+            const rx = sm.x + sm.nx * side * latOff;
+            const ry = sm.y + sm.ny * side * latOff;
+            const stone = new THREE.Mesh(curbReturnGeo, curbStoneMat);
+            stone.position.set(rx * TILE, terrainElev(rx, ry) + 0.038, ry * TILE);
+            stone.receiveShadow = true;
+            group.add(stone);
           }
         }
         continue;
@@ -6641,7 +6658,7 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
       const deckEndS = Math.max(sideSpans[-1][1], sideSpans[1][1]);
 
       for (const side of [-1, 1]) {
-        const sideOffset = side * (hw + sw + 0.015);
+        const sideOffset = side * (hw + sw + 0.038);
         const [sA, sB] = sideSpans[side];
         const span = sB - sA > 0.2 ? sliceTableArcRange(table, sA, sB, 24) : null;
         if (!span) continue;
@@ -6664,14 +6681,14 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
           disposables.push(pGeo);
         }
 
-        // Slim sandstone Eckpfosten (corner posts) terminating each trimmed parapet run behind the sidewalk
+        // Slim sandstone Eckpfosten (corner posts) terminating each trimmed parapet run outside the sidewalk
         const nStart = sNorms[0] || { x: 0, y: 1 };
         const nEnd = sNorms[sNorms.length - 1] || nStart;
         const startAbut = new THREE.Mesh(abutmentGeoShared, abutmentMat);
-        startAbut.scale.set(0.5, 1.0, 0.5);
+        startAbut.scale.set(0.38, 0.96, 0.38);
         startAbut.position.set(
           (startPt.x + nStart.x * sideOffset) * TILE,
-          startElev + 0.455,
+          startElev + 0.44,
           (startPt.y + nStart.y * sideOffset) * TILE
         );
         startAbut.rotation.y = startYaw;
@@ -6680,10 +6697,10 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         group.add(startAbut);
 
         const endAbut = new THREE.Mesh(abutmentGeoShared, abutmentMat);
-        endAbut.scale.set(0.5, 1.0, 0.5);
+        endAbut.scale.set(0.38, 0.96, 0.38);
         endAbut.position.set(
           (endPt.x + nEnd.x * sideOffset) * TILE,
-          endElev + 0.455,
+          endElev + 0.44,
           (endPt.y + nEnd.y * sideOffset) * TILE
         );
         endAbut.rotation.y = endYaw;
@@ -6698,12 +6715,12 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         group.add(deck);
         disposables.push(deckGeo);
       }
-      // Stone bridge piers descending into river/strait
+      // Stone bridge piers seated well beneath underDeck (-0.35 m) so top cap (-0.38 m) never pierces the bridge deck
       const pierStep = Math.max(2.2, table.totalLength / 4);
       for (let s = pierStep * 0.5; s < table.totalLength - 0.5; s += pierStep) {
         const sample = sampleByArcLength(table, s);
         const pier = new THREE.Mesh(pierGeoShared, underDeckMat);
-        pier.position.set(sample.x * TILE, -0.85, sample.y * TILE);
+        pier.position.set(sample.x * TILE, -1.48, sample.y * TILE);
         pier.receiveShadow = true;
         group.add(pier);
       }
@@ -7263,12 +7280,12 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
       }
     }
 
-    // Two stone piers beneath the railway bridge span
+    // Two stone piers seated well beneath the railway bridge span (top cap at -0.38 m)
     for (const frac of [0.3, 0.7]) {
       const idx = Math.min(rbPts.length - 1, Math.round(frac * (rbPts.length - 1)));
       const p = rbPts[idx];
       const pier = new THREE.Mesh(pierGeoShared, underDeckMat);
-      pier.position.set(p.x * TILE, -0.88, p.y * TILE);
+      pier.position.set(p.x * TILE, -1.48, p.y * TILE);
       pier.receiveShadow = true;
       group.add(pier);
     }

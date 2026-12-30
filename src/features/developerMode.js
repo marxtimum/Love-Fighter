@@ -6,7 +6,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createPopArtCar3D } from '../world/popArtCars3D.js';
+import {
+  VEHICLE_ORDER,
+  VEHICLE_REGISTRY,
+  resolveValidVehicleId,
+} from '../core/vehicleRegistry.js';
+import {
+  loadVehicleBundle,
+  instantiateVehicle3D,
+} from '../world/vehicleModelLoader3D.js';
 import {
   applyPalworldCharacterShader,
   CAR_MODEL_CONFIGS,
@@ -64,14 +72,10 @@ const BURGLARY_MODES = [
   { id: 'sokoban_heist', label: 'Tresor-Sokoban' },
 ];
 
-const HIJACK_VEHICLES = [
-  { id: 'porsche_911', label: 'Porsche 911 Turbo' },
-  { id: 'ford_mustang', label: 'Ford Mustang GT' },
-  { id: 'vw_eos', label: 'VW Eos Cabrio' },
-  { id: 'bmw_e36', label: 'BMW E36 Coupé' },
-  { id: 'fiat_panda', label: 'Fiat Panda' },
-  { id: 'vw_golf_3', label: 'VW Golf 3' },
-];
+const HIJACK_VEHICLES = VEHICLE_ORDER.map((id) => ({
+  id,
+  label: VEHICLE_REGISTRY[id].name,
+}));
 
 const PINBALL_SCENARIOS = [
   { id: 'mediamarkt_8bit', label: 'MediaMarkt 8-Bit' },
@@ -253,57 +257,20 @@ const MODEL_CATALOG = [
     targetH: 3.55,
     forwardOffsetY: 0,
   },
-  {
-    id: 'ford_mustang_glb',
-    kind: 'glb_car',
-    carId: 'ford_mustang',
-    label: '🐎 Ford Mustang Shelby GT',
-    accent: '#38bdf8',
-    pathLabel: './assets/models/ford_mustang.glb',
-    glbUrl: './assets/models/ford_mustang.glb',
-    spec: { bodyColor: '#0f172a', accentColor: '#dc2626' },
-    targetLen: 5.5,
-  },
-  {
-    id: 'vw_eos_glb',
-    kind: 'glb_car',
-    carId: 'vw_eos',
-    label: '🚗 VW Eos Cabrio',
-    accent: '#a78bfa',
-    pathLabel: './assets/models/vw_eos.glb',
-    glbUrl: './assets/models/vw_eos.glb',
-    spec: { bodyColor: '#7dd3fc', accentColor: '#facc15' },
-    targetLen: 5.15,
-  },
-  ...[
-    ['police_car', 'police', '🚓 Polizei-Streifenwagen', '#3b82f6', 5.3],
-    ['porsche_911', 'porsche_911', '🏎️ Porsche 911', '#cbd5e1', 5.15],
-    ['vw_golf_3', 'vw_golf_3', '🚘 VW Golf III', '#ef4444', 4.9],
-    ['opel_corsa_b', 'opel_corsa_b', '🚗 Opel Corsa B', '#2dd4bf', 4.75],
-    ['fiat_panda', 'fiat_panda', '🚙 Fiat Panda', '#f59e0b', 4.55],
-    ['mazda_mx5', 'mazda_mx5', '🏎️ Mazda MX-5', '#fb7185', 4.85],
-    ['bmw_e36', 'bmw_e36', '🚘 BMW E36 Coupé', '#60a5fa', 5.15],
-    ['jaguar_xe', 'jaguar_xe', '🚘 Jaguar XE', '#34d399', 5.3],
-    ['dodge_challenger', 'dodge_challenger', '💪 Dodge Challenger', '#f97316', 5.5],
-    ['lotus_esprit_v8', 'lotus_esprit_v8', '⚡ Lotus Esprit V8', '#fde047', 5.2],
-    ['audi_etron_gt_rs', 'audi_etron_gt_rs', '⚡ Audi e-tron GT RS', '#94a3b8', 5.5],
-    ['jaguar_ftype', 'jaguar_ftype', '🐆 Jaguar F-Type', '#38bdf8', 5.2],
-    ['ferrari_testarossa', 'ferrari_testarossa', '🐎 Ferrari Testarossa', '#ef4444', 5.35],
-    ['lamborghini_diablo', 'lamborghini_diablo', '🐂 Lamborghini Diablo', '#facc15', 5.4],
-    ['ferrari_f40', 'ferrari_f40', '🏁 Ferrari F40', '#dc2626', 5.35],
-    ['go_kart', 'go_kart', '🏎️ Renn-Go-Kart', '#22c55e', 3.6],
-    ['fahrrad', 'fahrrad', '🚲 City-Bike', '#38bdf8', 3.2],
-  ].map(([id, carId, label, accent, targetLen]) => ({
-    id,
-    kind: 'glb_car',
-    carId,
-    label,
-    accent,
-    pathLabel: CAR_MODEL_CONFIGS[carId]?.url || `./assets/models/cars/${carId}.glb`,
-    glbUrl: CAR_MODEL_CONFIGS[carId]?.url || `./assets/models/cars/${carId}.glb`,
-    spec: { bodyColor: accent, accentColor: '#1e293b' },
-    targetLen,
-  })),
+  ...VEHICLE_ORDER.map((carId) => {
+    const v = VEHICLE_REGISTRY[carId];
+    return {
+      id: `${carId}_glb`,
+      kind: 'glb_car',
+      carId,
+      label: `${v.emoji} ${v.shortName}`,
+      accent: v.bodyColor,
+      pathLabel: v.url,
+      glbUrl: v.url,
+      spec: { bodyColor: v.bodyColor, accentColor: v.accentColor },
+      targetLen: v.targetLength,
+    };
+  }),
 ];
 
 // Persistent session UI state across reopen cycles (e.g. return-after-minigame)
@@ -324,8 +291,8 @@ const sessionState = {
   selectedWernerStage: 1,
   wormsArmed: true,
   razziaPanic: true,
-  selectedHijackVehicle: 'porsche_911',
-  selectedCarHeistVehicle: 'fiat_panda',
+  selectedHijackVehicle: 'porsche_gt3_rs',
+  selectedCarHeistVehicle: 'suzuki_carry',
   selectedPinballScenario: 'mediamarkt_8bit',
   selectedPoolScenario: 'hafen_kneipe',
   selectedPipeHost: 'christiane',
@@ -1978,64 +1945,18 @@ export function openDeveloperModeModal(deps = {}) {
       if (statusChip) statusChip.textContent = `⏳ Lade ${item.label}…`;
 
       try {
-        if (item.kind === 'proc_car') {
-          const car = createPopArtCar3D(item.carId, item.spec, gMap, { withHeadlights: true });
-          car.group.scale.setScalar(1.42);
-          const entry = { object: car.group, car, note: 'Pop-Art Prozedural' };
+        if (item.kind === 'glb_car') {
+          const bundle = await loadVehicleBundle(loader, item.carId);
+          const carInst = instantiateVehicle3D(bundle, { withHeadlights: false, showShadow: false });
+          const wrapper = new THREE.Group();
+          const scaleFit = Math.max(0.85, Math.min(1.45, 5.4 / Math.max(2.0, item.targetLen || 4.5)));
+          carInst.group.scale.setScalar(scaleFit);
+          wrapper.add(carInst.group);
+          // Car forward is +X; rotate -PI/2 so front grille faces inspector camera on +Z
+          wrapper.rotation.y = -Math.PI / 2;
+          const entry = { object: wrapper, car: { group: wrapper, wheels: carInst.wheels }, note: 'Optimiertes 3D-GLB' };
           modelCache[item.id] = entry;
           mountEntry(entry, item);
-          return;
-        }
-
-        if (item.kind === 'glb_car') {
-          try {
-            const gltf = await loadGltf(item.glbUrl);
-            const root = gltf.scene;
-            root.traverse((obj) => {
-              if (!obj.isMesh) return;
-              if (obj.geometry && !obj.geometry.attributes.normal) obj.geometry.computeVertexNormals();
-              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-              mats.forEach((m) => {
-                if (m?.map) m.map.colorSpace = THREE.SRGBColorSpace;
-              });
-            });
-            const wrapper = new THREE.Group();
-            const box0 = new THREE.Box3().setFromObject(root);
-            const size0 = new THREE.Vector3();
-            const center0 = new THREE.Vector3();
-            box0.getSize(size0);
-            box0.getCenter(center0);
-            const maxHoriz = Math.max(0.05, size0.x, size0.z);
-            const scale = (item.targetLen || 5.2) / maxHoriz;
-            root.scale.setScalar(scale);
-            root.position.set(-center0.x * scale, -box0.min.y * scale, -center0.z * scale);
-            const wheels = [];
-            for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
-              const node = root.getObjectByName(wName);
-              if (!node || !node.parent) continue;
-              const pivot = new THREE.Group();
-              pivot.position.copy(node.position);
-              const spin = new THREE.Group();
-              node.position.set(0, 0, 0);
-              node.parent.add(pivot);
-              pivot.add(spin);
-              spin.add(node);
-              wheels.push({ pivot, spin, front: wName === 'Wheel_FL' || wName === 'Wheel_FR' });
-            }
-            wrapper.add(root);
-            // Car forward is +X; rotate -PI/2 so front grille faces inspector camera on +Z
-            wrapper.rotation.y = -Math.PI / 2;
-            const entry = { object: wrapper, car: { group: wrapper, wheels }, note: 'Echtes 3D-GLB geladen' };
-            modelCache[item.id] = entry;
-            mountEntry(entry, item);
-          } catch {
-            const car = createPopArtCar3D(item.carId, item.spec, gMap, { withHeadlights: true });
-            car.group.scale.setScalar(1.42);
-            car.group.rotation.y = -Math.PI / 2;
-            const entry = { object: car.group, car, note: 'Fallback 3D' };
-            modelCache[item.id] = entry;
-            mountEntry(entry, item);
-          }
           return;
         }
 
@@ -2713,10 +2634,10 @@ export function openDeveloperModeModal(deps = {}) {
           <h4 class="plf-dev-section-title">🚗 Fahrzeug setzen</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="plf-dev-btn" data-cheat-veh="foot">👟 Zu Fuß</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="ford_mustang">🐎 Ford Mustang GT</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="vw_eos">🚗 VW Eos</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="porsche_911">🏁 Porsche 911</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="fahrrad">🚲 Stadtrad</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="hoonicorn_v2">🦄 Hoonicorn V2</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="porsche_gt3_rs">🏆 Porsche GT3 RS</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="mustang_fastback">🐎 Mustang Fastback</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="suzuki_carry">🚐 Suzuki Carry</button>
           </div>
         </div>
 

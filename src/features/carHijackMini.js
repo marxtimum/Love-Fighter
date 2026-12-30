@@ -7,20 +7,15 @@ import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
-const LUXURY_IDS = new Set([
-  'ford_mustang', 'porsche_911', 'ferrari_f40', 'mercedes_amg',
-  'bmw_m3', 'lamborghini', 'lamborghini_diablo', 'dodge_challenger',
-  'jaguar_ftype', 'audi_etron_gt_rs', 'lotus_esprit_v8',
-]);
-const MID_IDS = new Set([
-  'vw_eos', 'audi_a4', 'bmw_e36', 'golf_gti', 'mercedes_190e',
-  'jeep_wrangler', 'transporter', 'jaguar_xe', 'opel_corsa_b',
-]);
+import { VEHICLE_REGISTRY, resolveValidVehicleId } from '../core/vehicleRegistry.js';
 
 export function getHijackTier(vehicleId) {
-  if (LUXURY_IDS.has(vehicleId)) {
+  const validId = resolveValidVehicleId(vehicleId, 'suzuki_carry');
+  const spec = VEHICLE_REGISTRY[validId] || VEHICLE_REGISTRY.suzuki_carry;
+  const alarm = Number(spec?.stealDifficulty ?? 20);
+  if (alarm >= 78) {
     return {
-      label: 'LUXUS / SPORTWAGEN',
+      label: 'SUPERSPORT / EXOT',
       pins: 5,
       wires: 5,
       pulses: 2,
@@ -32,9 +27,9 @@ export function getHijackTier(vehicleId) {
       wantedAdd: 2,
     };
   }
-  if (MID_IDS.has(vehicleId)) {
+  if (alarm >= 42) {
     return {
-      label: 'MITTELKLASSE / SUV',
+      label: 'MITTELKLASSE / SPORT',
       pins: 4,
       wires: 4,
       pulses: 1,
@@ -47,7 +42,7 @@ export function getHijackTier(vehicleId) {
     };
   }
   return {
-    label: 'KLEINWAGEN / STADTMOBIL',
+    label: 'EINSTEIGER / ALLTAG',
     pins: 3,
     wires: 3,
     pulses: 1,

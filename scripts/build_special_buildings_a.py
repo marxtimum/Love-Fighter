@@ -1240,10 +1240,9 @@ def build_autohaus():
     for mx in (-6.6, -4.8, -3.0, -1.2, 0.35):
         add_box(f"sr_mf_{mx}", (0.10, 0.14, sr_h), (mx, fy, sr_h * 0.5 + 0.1), m_silver)
     add_box("sr_transom", (sr_w, 0.14, 0.10), (sr_x, fy, 3.15), m_silver)
-    # Turntable podium + sculpted red sports car inside showroom!
+    # Turntable podium (real 3D GLB showcase vehicle mounted dynamically in overworld3D.js!)
     add_cyl("podium", 2.45, 0.22, (sr_x - 0.1, sr_y - 0.2, 0.28), m_dark_trim, verts=24)
     add_cyl("podium_rim", 2.48, 0.06, (sr_x - 0.1, sr_y - 0.2, 0.37), m_yellow, verts=24)
-    add_car_mini("showroom_car", (sr_x - 0.1, sr_y - 0.2, 0.39), rot_z=-0.52, body_mat=m_car_red)
 
     # Right wing: 2-bay KFZ mechanic workshop (x = 0.4 .. 7.0)
     ws_x, ws_w, ws_d, ws_h = 3.7, 6.6, 6.8, 4.7
@@ -1268,7 +1267,6 @@ def build_autohaus():
         add_box(f"lift_post_{sx}", (0.20, 0.22, 3.25), (lx + sx, ly, 1.72), m_yellow, bevel=0.015)
         add_box(f"lift_arm_{sx}", (0.85, 0.16, 0.12), (lx + sx * 0.62, ly, 1.38), m_dark_trim)
     add_box("lift_top_bar", (2.62, 0.14, 0.14), (lx, ly, 3.30), m_yellow)
-    add_car_mini("lift_car", (lx, ly, 1.32), rot_z=-math.pi * 0.5, body_mat=m_car_blue)
 
     # Stacked black tires & red tool chest beside workshop
     for i in range(4):
