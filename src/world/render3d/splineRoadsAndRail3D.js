@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as HeightField from '../schema/heightField.js';
 import {
+  buildArcLengthTable,
   sampleByArcLength,
   offsetPolyline,
   projectPointToPolyline,
@@ -13,7 +14,15 @@ import {
   smoothstep,
   clamp,
 } from '../spline/splineMath.js';
-import { applyPalworldStyle, ensureArchitecturalUVs, getPalworldSurfaceMaps } from './palworldMaterials.js';
+import {
+  applyPalworldStyle,
+  ensureArchitecturalUVs,
+  getPalworldSurfaceMaps,
+  createNaturalForestRoadMaterial,
+  createSoftDirtSkirtMaterial,
+  createPath3DCurbMaterial,
+  createSandstoneBastionMaterial,
+} from './palworldMaterials.js';
 
 const TILE = 10;
 
@@ -298,28 +307,9 @@ function createTransitionApronTexture(kind = 'country') {
   return tex;
 }
 
-function createCountryLaneTexture() {
-  const c = makeCanvas2D(256, 256);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#6c6862';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 40; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(148,136,112,0.12)' : 'rgba(64,58,52,0.12)';
-    ctx.beginPath();
-    ctx.arc((i * 59) % 256, (i * 113) % 256, 22, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(235, 224, 198, 0.45)';
-  ctx.fillRect(14, 0, 4, 256);
-  ctx.fillRect(238, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
+// (v3.9) `createCountryLaneTexture` removed — its white edge stripes & r=22 polka-dot circles caused the
+// artificial look of `bav_forest`; country lanes now use `createNaturalForestRoadMaterial` (palworldMaterials.js).
+
 
 function createSidewalkRibbonTexture() {
   const c = makeCanvas2D(256, 256);
@@ -1275,8 +1265,63 @@ function buildFlatRibbonGeometry(
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // Modul 1.1: Eliminate dark diagonal triangle shadow seams on flat roads, bridgehead throats & intersections
+  const normAttr = geo.attributes.normal;
+  if (normAttr) {
+    const jList = blueprint ? _blueprintJunctionsMap.get(blueprint) : null;
+    for (let i = 0; i < n; i++) {
+      const iPrev = Math.max(0, i - 1);
+      const iNext = Math.min(n - 1, i + 1);
+      const dsMeters = Math.max(0.05, (accums[iNext] - accums[iPrev]) * TILE);
+
+      const bFirst = (i * cols) * 3;
+      const bLast = (i * cols + (cols - 1)) * 3;
+      const dwMeters = Math.max(
+        0.05,
+        Math.hypot(positions[bLast] - positions[bFirst], positions[bLast + 2] - positions[bFirst + 2])
+      );
+      const slopeLat = Math.abs(positions[bLast + 1] - positions[bFirst + 1]) / dwMeters;
+
+      for (let k = 0; k < cols; k++) {
+        const vIdx = i * cols + k;
+        const vyPrev = positions[(iPrev * cols + k) * 3 + 1];
+        const vyNext = positions[(iNext * cols + k) * 3 + 1];
+        const slopeLong = Math.abs(vyNext - vyPrev) / dsMeters;
+        const maxSlope = Math.max(slopeLong, slopeLat);
+
+        let upBlend = maxSlope < 0.015 ? 1.0 : 1.0 - smoothstep(0.015, 0.045, maxSlope);
+        if (upBlend < 0.999 && jList && jList.length > 0) {
+          const wx = positions[vIdx * 3] / TILE;
+          const wz = positions[vIdx * 3 + 2] / TILE;
+          for (let j = 0; j < jList.length; j++) {
+            const jn = jList[j];
+            const dJ = Math.hypot(wx - jn.x, wz - jn.y);
+            if (dJ <= jn.clearR + 0.35) {
+              const jb = 1.0 - smoothstep(jn.clearR * 0.9, jn.clearR + 0.35, dJ);
+              if (jb > upBlend) upBlend = jb;
+            }
+          }
+        }
+
+        if (upBlend >= 0.999) {
+          normAttr.setXYZ(vIdx, 0, 1, 0);
+        } else if (upBlend > 1e-4) {
+          const nx0 = normAttr.getX(vIdx) * (1 - upBlend);
+          const ny0 = normAttr.getY(vIdx) * (1 - upBlend) + upBlend;
+          const nz0 = normAttr.getZ(vIdx) * (1 - upBlend);
+          const nLen = Math.hypot(nx0, ny0, nz0) || 1;
+          normAttr.setXYZ(vIdx, nx0 / nLen, ny0 / nLen, nz0 / nLen);
+        }
+      }
+    }
+    normAttr.needsUpdate = true;
+  }
+
   return geo;
 }
+
+const _blueprintJunctionsMap = new WeakMap();
 
 /**
  * Clips a 2D polygon against an axis-aligned half-plane (`insideFn(pt) >= 0`).
@@ -1771,6 +1816,188 @@ function buildTerrainDiscGeometry(cx, cy, radiusWorld, segments, yOffset, terrai
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  // Modul 1.1: Enforce exact (0, 1, 0) upward normal across junction hub & turning-circle discs
+  const normAttr = geo.attributes.normal;
+  if (normAttr) {
+    for (let i = 0; i < normAttr.count; i++) {
+      normAttr.setXYZ(i, 0, 1, 0);
+    }
+    normAttr.needsUpdate = true;
+  }
+  return geo;
+}
+
+/**
+ * Appends a UV-mapped quad (a, b, c, d) with dedicated hard-split vertex normals (`faceNormal`)
+ * and triangle winding mathematically guaranteed to face `faceNormal`.
+ */
+function pushQuadHardNormalUV(positions, normals, uvs, indices, a, b, c, d, uvA, uvB, uvC, uvD, faceNormal) {
+  const abx = b[0] - a[0];
+  const aby = b[1] - a[1];
+  const abz = b[2] - a[2];
+  const acx = c[0] - a[0];
+  const acy = c[1] - a[1];
+  const acz = c[2] - a[2];
+  const cx = aby * acz - abz * acy;
+  const cy = abz * acx - abx * acz;
+  const cz = abx * acy - aby * acx;
+  const fnLen = Math.hypot(faceNormal[0], faceNormal[1], faceNormal[2]) || 1;
+  const fnx = faceNormal[0] / fnLen;
+  const fny = faceNormal[1] / fnLen;
+  const fnz = faceNormal[2] / fnLen;
+  const dot = cx * fnx + cy * fny + cz * fnz;
+  const base = positions.length / 3;
+  positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+  normals.push(fnx, fny, fnz, fnx, fny, fnz, fnx, fny, fnz, fnx, fny, fnz);
+  uvs.push(uvA[0], uvA[1], uvB[0], uvB[1], uvC[0], uvC[1], uvD[0], uvD[1]);
+  if (dot >= 0) {
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  } else {
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+}
+
+/**
+ * Modul 1.2 & 2.1: Extrudes an organic Soft Dirt/Grass Edge Skirt along one side (`side = -1` or `+1`)
+ * of a road, driveway, or park stairway.
+ * Maps UV `u` (`RepeatWrapping`) along arc-length (`accumMeters / uvRepeatMeters`) and UV `v` (`ClampToEdgeWrapping`)
+ * from `v = 0.0` at the inner road/curb edge (`alpha ≈ 0.88`) to `v = 1.0` at the outer grass edge (`alpha = 0.0`).
+ */
+function buildOffsetSideSkirtGeometry(
+  pts,
+  normalsHint,
+  side,
+  innerOffsetFn,
+  outerOffsetFn,
+  yInnerFn = 0.04,
+  yOuterFn = 0.02,
+  uvRepeatMeters = 3.2,
+  blueprint = null
+) {
+  const n = pts.length;
+  if (n < 2) return null;
+  const closed = n > 3 && Math.hypot(pts[0].x - pts[n - 1].x, pts[0].y - pts[n - 1].y) < 1e-4;
+  const sideSign = side >= 0 ? 1 : -1;
+
+  const smoothNorms = computePolylineNormals(pts);
+  for (let i = 0; i < n; i++) {
+    const hint = normalsHint?.[i];
+    if (hint && smoothNorms[i].x * hint.x + smoothNorms[i].y * hint.y < 0) {
+      smoothNorms[i] = { x: -smoothNorms[i].x, y: -smoothNorms[i].y };
+    }
+  }
+
+  const inRaw = new Array(n);
+  const outRaw = new Array(n);
+  const accums = new Float64Array(n);
+  let accum = 0;
+
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    if (i > 0) accum += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+    accums[i] = accum;
+
+    const nr = smoothNorms[i] || { x: 0, y: 1 };
+    const iSeg = Math.min(n - 2, i);
+    const sdx = pts[iSeg + 1].x - pts[iSeg].x;
+    const sdy = pts[iSeg + 1].y - pts[iSeg].y;
+    const sLen = Math.hypot(sdx, sdy) || 1;
+    let snx = -sdy / sLen;
+    let sny = sdx / sLen;
+    if (nr.x * snx + nr.y * sny < 0) {
+      snx = -snx;
+      sny = -sny;
+    }
+    const cosHalf = Math.max(0.76, Math.abs(nr.x * snx + nr.y * sny));
+    const miterScale = clamp(1.0 / cosHalf, 0.92, 1.12);
+
+    const dIn = (typeof innerOffsetFn === 'function' ? innerOffsetFn(i, accum) : innerOffsetFn) * miterScale;
+    const dOut = (typeof outerOffsetFn === 'function' ? outerOffsetFn(i, accum) : outerOffsetFn) * miterScale;
+    inRaw[i] = { x: p.x + nr.x * sideSign * dIn, y: p.y + nr.y * sideSign * dIn };
+    outRaw[i] = { x: p.x + nr.x * sideSign * dOut, y: p.y + nr.y * sideSign * dOut };
+  }
+
+  const inRail = cleanOffsetRailSwallowtails(inRaw, pts, closed);
+  const outRail = cleanOffsetRailSwallowtails(outRaw, pts, closed);
+  const terrainElev = (x, y) =>
+    typeof HeightField.getTerrainBaseElevation === 'function'
+      ? HeightField.getTerrainBaseElevation(x, y, blueprint)
+      : 0;
+
+  const positions = new Float32Array(n * 2 * 3);
+  const uvs = new Float32Array(n * 2 * 2);
+  const indices = [];
+  const invRep = TILE / Math.max(0.4, uvRepeatMeters);
+
+  for (let i = 0; i < n; i++) {
+    const ip = inRail[i];
+    const op = outRail[i];
+    const yInOff = typeof yInnerFn === 'function' ? yInnerFn(i, accums[i], ip.x, ip.y) : yInnerFn;
+    const yOutOff = typeof yOuterFn === 'function' ? yOuterFn(i, accums[i], op.x, op.y) : yOuterFn;
+    const vyIn = terrainElev(ip.x, ip.y) + yInOff;
+    const vyOut = terrainElev(op.x, op.y) + yOutOff;
+    const uLong = accums[i] * invRep;
+
+    const v0 = i * 2 * 3;
+    positions[v0] = ip.x * TILE;
+    positions[v0 + 1] = vyIn;
+    positions[v0 + 2] = ip.y * TILE;
+    positions[v0 + 3] = op.x * TILE;
+    positions[v0 + 4] = vyOut;
+    positions[v0 + 5] = op.y * TILE;
+
+    const u0 = i * 2 * 2;
+    uvs[u0] = uLong;
+    uvs[u0 + 1] = 0.0;
+    uvs[u0 + 2] = uLong;
+    uvs[u0 + 3] = 1.0;
+
+    if (i < n - 1) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      if (sideSign > 0) {
+        indices.push(a, c, b, b, c, d);
+      } else {
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  // Verify +Y winding on first triangle and flip indices if needed
+  if (indices.length >= 3) {
+    const i0 = indices[0] * 3;
+    const i1 = indices[1] * 3;
+    const i2 = indices[2] * 3;
+    const abx = positions[i1] - positions[i0];
+    const abz = positions[i1 + 2] - positions[i0 + 2];
+    const acx = positions[i2] - positions[i0];
+    const acz = positions[i2 + 2] - positions[i0 + 2];
+    const ny = abz * acx - abx * acz;
+    if (ny < 0) {
+      for (let t = 0; t < indices.length; t += 3) {
+        const tmp = indices[t + 1];
+        indices[t + 1] = indices[t + 2];
+        indices[t + 2] = tmp;
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const normAttr = geo.attributes.normal;
+  if (normAttr) {
+    for (let i = 0; i < normAttr.count; i++) {
+      if (normAttr.getY(i) > 0.96) {
+        normAttr.setXYZ(i, 0, 1, 0);
+      }
+    }
+    normAttr.needsUpdate = true;
+  }
   return geo;
 }
 
@@ -2788,13 +3015,271 @@ function buildCafeSchwabingTerrace3D(blueprint, terrainElevFn, surfaceMaps = {},
 }
 
 /**
- * Phase 4.2 + Final Polish — Zero-Gap Modeled Terrain-Conforming 3D Entrances (`buildModeled3DEntrances`):
- * - Subdivided 10-step terrain-conforming 3D garden/entrance walkway ribbons (`yOffset = 0.080` + `+0.05` slope-chord boost
- *   when `terrainElev > 0.08`), extended `0.12u` further back toward `(b.wx, b.wy)` behind `(doorX, doorY)` and `0.08u`
- *   further forward into the road's sidewalk ribbon so ZERO grass gap ever appears before a door or sidewalk,
- * - 3D Lowered Granite Curb Cut (`Bordsteinabsenkung`) with chamfered granite end-stones at `(roadX, roadY)`,
- * - 3D Modeled 2-step / 3-step Granite & Warm Sandstone-Bevel Entrance Stoops (`Eingangstreppen`) grounded on a solid
- *   `>= 0.45 m`-deep stone foundation skirt so ZERO entrance step ever floats on hillside slopes!
+ * Helper to resample a 2D polyline (`[{x, y}, ...]` or `[[x, y], ...]`) uniformly by arc-length to `targetCount` points.
+ */
+function resamplePolylineUniform2D(rawPts, targetCount = 16) {
+  if (!Array.isArray(rawPts) || rawPts.length < 2) return null;
+  const pts = [];
+  for (let i = 0; i < rawPts.length; i++) {
+    const p = rawPts[i];
+    const x = Number(Array.isArray(p) ? p[0] : p?.x);
+    const y = Number(Array.isArray(p) ? p[1] : p?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(x - prev.x, y - prev.y) > 1e-6) {
+      pts.push({ x, y });
+    }
+  }
+  if (pts.length < 2) return null;
+
+  const cum = new Float64Array(pts.length);
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cum[i] = total;
+  }
+  if (total <= 1e-6) return null;
+
+  const count = Math.max(2, targetCount);
+  const outPts = new Array(count);
+  const outS = new Float64Array(count);
+  let seg = 0;
+  for (let k = 0; k < count; k++) {
+    const s = k === count - 1 ? total : (total * k) / (count - 1);
+    outS[k] = s;
+    while (seg < pts.length - 2 && cum[seg + 1] < s) seg++;
+    const s0 = cum[seg];
+    const s1 = cum[seg + 1];
+    const f = s1 - s0 > 1e-9 ? clamp((s - s0) / (s1 - s0), 0, 1) : 0;
+    outPts[k] = {
+      x: pts[seg].x + (pts[seg + 1].x - pts[seg].x) * f,
+      y: pts[seg].y + (pts[seg + 1].y - pts[seg].y) * f,
+    };
+  }
+  return { pts: outPts, sArr: outS, totalLength: total };
+}
+
+/**
+ * Modul 2.1 & 2.2: Extrudes a true 3D plastic cross-section for curved spline house driveways/walkways:
+ *  - Slightly crowned stone/cobble deck (`center +0.044 m`, inner curb shoulder `+0.038 m`) with clean upward normals,
+ *  - Hard-split `0.10 m` wide 3D beveled stone curb chamfer (`3D-Randstein-Fase`) dropping from `+0.042 m` down to `-0.040 m`
+ *    into soil with outward-angled normals (`(side * nx * 0.634, 0.773, side * ny * 0.634)`).
+ */
+function build3DCrownedDrivewayGeometries(walkPts, walkNorms, sArr, totalLen, halfWFn, boostFn, curbMaxIdx, terrainElev) {
+  const n = walkPts.length;
+  if (n < 2) return { deckGeo: null, curbGeo: null };
+
+  // 1) Crowned Stone/Cobble Deck Geometry
+  const LATERAL_T = [-1.0, -0.5, 0.0, 0.5, 1.0];
+  const cols = LATERAL_T.length;
+  const deckPos = new Float32Array(n * cols * 3);
+  const deckUvs = new Float32Array(n * cols * 2);
+  const deckIdx = [];
+
+  const leftShoulder = new Array(n);
+  const rightShoulder = new Array(n);
+  const leftArris = new Array(n);
+  const rightArris = new Array(n);
+  const leftOuter = new Array(n);
+  const rightOuter = new Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const p = walkPts[i];
+    const nr = walkNorms[i] || { x: 0, y: 1 };
+    const hw = halfWFn(i);
+    leftShoulder[i] = { x: p.x - nr.x * hw, y: p.y - nr.y * hw };
+    rightShoulder[i] = { x: p.x + nr.x * hw, y: p.y + nr.y * hw };
+    leftArris[i] = { x: p.x - nr.x * (hw + 0.001), y: p.y - nr.y * (hw + 0.001) };
+    rightArris[i] = { x: p.x + nr.x * (hw + 0.001), y: p.y + nr.y * (hw + 0.001) };
+    // 0.10 m (0.010 u) wide 3D beveled stone curb chamfer
+    leftOuter[i] = { x: p.x - nr.x * (hw + 0.011), y: p.y - nr.y * (hw + 0.011) };
+    rightOuter[i] = { x: p.x + nr.x * (hw + 0.011), y: p.y + nr.y * (hw + 0.011) };
+  }
+
+  const cLeftShoulder = cleanOffsetRailSwallowtails(leftShoulder, walkPts, false);
+  const cRightShoulder = cleanOffsetRailSwallowtails(rightShoulder, walkPts, false);
+  const cLeftArris = cleanOffsetRailSwallowtails(leftArris, walkPts, false);
+  const cRightArris = cleanOffsetRailSwallowtails(rightArris, walkPts, false);
+  const cLeftOuter = cleanOffsetRailSwallowtails(leftOuter, walkPts, false);
+  const cRightOuter = cleanOffsetRailSwallowtails(rightOuter, walkPts, false);
+
+  for (let i = 0; i < n; i++) {
+    const lp = cLeftShoulder[i];
+    const rp = cRightShoulder[i];
+    const boost = boostFn(i, sArr[i], walkPts[i].x, walkPts[i].y);
+    const vCoord = sArr[i] * 1.45;
+
+    for (let k = 0; k < cols; k++) {
+      const lat = LATERAL_T[k];
+      const f = (lat + 1.0) * 0.5;
+      const vx = lp.x + (rp.x - lp.x) * f;
+      const vz = lp.y + (rp.y - lp.y) * f;
+      // Crowned profile: +0.044 m at center (lat = 0) -> +0.038 m at inner curb shoulder (lat = ±1)
+      const crownY = 0.038 + 0.006 * (1.0 - lat * lat) + boost;
+      const vy = terrainElev(vx, vz) + crownY;
+
+      const vIdx = (i * cols + k) * 3;
+      deckPos[vIdx] = vx * TILE;
+      deckPos[vIdx + 1] = vy;
+      deckPos[vIdx + 2] = vz * TILE;
+
+      const uIdx = (i * cols + k) * 2;
+      deckUvs[uIdx] = f;
+      deckUvs[uIdx + 1] = vCoord;
+    }
+
+    if (i < n - 1) {
+      const rowA = i * cols;
+      const rowB = (i + 1) * cols;
+      for (let k = 0; k < cols - 1; k++) {
+        const a = rowA + k;
+        const b = rowA + k + 1;
+        const c = rowB + k;
+        const d = rowB + k + 1;
+        deckIdx.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  // Ensure +Y winding on deck
+  if (deckIdx.length >= 3) {
+    const i0 = deckIdx[0] * 3;
+    const i1 = deckIdx[1] * 3;
+    const i2 = deckIdx[2] * 3;
+    const ny =
+      (deckPos[i1 + 2] - deckPos[i0 + 2]) * (deckPos[i2] - deckPos[i0]) -
+      (deckPos[i1] - deckPos[i0]) * (deckPos[i2 + 2] - deckPos[i0 + 2]);
+    if (ny < 0) {
+      for (let t = 0; t < deckIdx.length; t += 3) {
+        const tmp = deckIdx[t + 1];
+        deckIdx[t + 1] = deckIdx[t + 2];
+        deckIdx[t + 2] = tmp;
+      }
+    }
+  }
+
+  const deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.BufferAttribute(deckPos, 3));
+  deckGeo.setAttribute('uv', new THREE.BufferAttribute(deckUvs, 2));
+  deckGeo.setIndex(deckIdx);
+  deckGeo.computeVertexNormals();
+  const dNorm = deckGeo.attributes.normal;
+  if (dNorm) {
+    for (let i = 0; i < n; i++) {
+      const iPrev = Math.max(0, i - 1);
+      const iNext = Math.min(n - 1, i + 1);
+      const dsM = Math.max(0.05, (sArr[iNext] - sArr[iPrev]) * TILE);
+      const vy0 = deckPos[(iPrev * cols + 2) * 3 + 1];
+      const vy1 = deckPos[(iNext * cols + 2) * 3 + 1];
+      if (Math.abs(vy1 - vy0) / dsM < 0.025) {
+        for (let k = 0; k < cols; k++) {
+          dNorm.setXYZ(i * cols + k, 0, 1, 0);
+        }
+      }
+    }
+    dNorm.needsUpdate = true;
+  }
+
+  // 2) Hard-Split 3D Beveled Stone Curb Chamfers (`3D-Randstein-Fase`, 0.10 m wide dropping +0.042 m -> -0.040 m)
+  const cPos = [];
+  const cNrm = [];
+  const cUvs = [];
+  const cIdx = [];
+  const maxSegEnd = Math.min(n - 1, Math.max(1, curbMaxIdx));
+
+  for (const side of [-1, 1]) {
+    const shRail = side < 0 ? cLeftShoulder : cRightShoulder;
+    const arRail = side < 0 ? cLeftArris : cRightArris;
+    const ouRail = side < 0 ? cLeftOuter : cRightOuter;
+
+    for (let i = 0; i < maxSegEnd; i++) {
+      const sh0 = shRail[i];
+      const sh1 = shRail[i + 1];
+      const ar0 = arRail[i];
+      const ar1 = arRail[i + 1];
+      const ou0 = ouRail[i];
+      const ou1 = ouRail[i + 1];
+
+      const boost0 = boostFn(i, sArr[i], walkPts[i].x, walkPts[i].y);
+      const boost1 = boostFn(i + 1, sArr[i + 1], walkPts[i + 1].x, walkPts[i + 1].y);
+
+      const eSh0 = terrainElev(sh0.x, sh0.y);
+      const eSh1 = terrainElev(sh1.x, sh1.y);
+      const eOu0 = terrainElev(ou0.x, ou0.y);
+      const eOu1 = terrainElev(ou1.x, ou1.y);
+
+      const pSh0 = [sh0.x * TILE, eSh0 + 0.038 + boost0, sh0.y * TILE];
+      const pSh1 = [sh1.x * TILE, eSh1 + 0.038 + boost1, sh1.y * TILE];
+      const pAr0 = [ar0.x * TILE, eSh0 + 0.042 + boost0, ar0.y * TILE];
+      const pAr1 = [ar1.x * TILE, eSh1 + 0.042 + boost1, ar1.y * TILE];
+      const pOu0 = [ou0.x * TILE, Math.min(eOu0, eSh0) - 0.04, ou0.y * TILE];
+      const pOu1 = [ou1.x * TILE, Math.min(eOu1, eSh1) - 0.04, ou1.y * TILE];
+
+      const avgNx = ((walkNorms[i].x + walkNorms[i + 1].x) * 0.5) * side;
+      const avgNy = ((walkNorms[i].y + walkNorms[i + 1].y) * 0.5) * side;
+      const nLen = Math.hypot(avgNx, avgNy) || 1;
+      const outNx = avgNx / nLen;
+      const outNz = avgNy / nLen;
+
+      // 4 cut-stone joints per 256 px tile -> repeat every 1.28 m => ~32 cm dressed curbstones
+      const u0 = (sArr[i] * TILE) / 1.28;
+      const u1 = (sArr[i + 1] * TILE) / 1.28;
+
+      // Top curb stone crown strip
+      pushQuadHardNormalUV(
+        cPos,
+        cNrm,
+        cUvs,
+        cIdx,
+        pSh0,
+        pSh1,
+        pAr1,
+        pAr0,
+        [u0, 0.0],
+        [u1, 0.0],
+        [u1, 0.06],
+        [u0, 0.06],
+        [0, 1, 0]
+      );
+
+      // 0.10 m wide 3D beveled stone chamfer dropping from +0.042 m down to -0.040 m into soil
+      pushQuadHardNormalUV(
+        cPos,
+        cNrm,
+        cUvs,
+        cIdx,
+        pAr0,
+        pAr1,
+        pOu1,
+        pOu0,
+        [u0, 0.06],
+        [u1, 0.06],
+        [u1, 0.25],
+        [u0, 0.25],
+        [outNx * 0.634, 0.773, outNz * 0.634]
+      );
+    }
+  }
+
+  let curbGeo = null;
+  if (cIdx.length >= 3) {
+    curbGeo = new THREE.BufferGeometry();
+    curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
+    curbGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cNrm, 3));
+    curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cUvs, 2));
+    curbGeo.setIndex(cIdx);
+  }
+
+  return { deckGeo, curbGeo };
+}
+
+/**
+ * Modul 2.1 & 2.2 — 3D Crowned + Beveled Spline House Driveways with `0.42 m` Soft Dirt Skirts (`buildModeled3DEntrances`):
+ * - Renders 100% of all 71 `blueprint.buildingAprons` along their curved 9-point `ap.tuckPoints` / `ap.points` resampled to 16 points,
+ * - Smoothly flares the street mouth (`ap.mouthFlare = 1.38`),
+ * - Extrudes a crowned stone/cobble deck (`+0.044 m` center -> `+0.038 m` shoulder) + hard-split `0.10 m` 3D beveled stone curb chamfer
+ *   (`createPath3DCurbMaterial('granite' | 'sandstone')`, `+0.042 m` -> `-0.040 m`) + `0.42 m` Soft Dirt/Grass Edge Skirts,
+ * - Places 3D lowered curb cuts at `ap.connectionPoint`, `>= 0.50 m` foundation threshold stoops, and `>= 0.24 u` road-safe front-yard accents!
  */
 export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, surfaceMaps = {}, disposables = []) {
   const buildingAprons = blueprint?.buildingAprons || [];
@@ -2812,7 +3297,7 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
             ? HeightField.getTerrainBaseElevation(x, y, blueprint)
             : 0;
 
-  // Index owning building centers (b.wx, b.wy) for exact rear doorway extension
+  // Index owning building centers (b.wx, b.wy) for exact rear doorway orientation
   const buildingCenterById = new Map();
   for (const b of blueprint?.specialBuildings || []) {
     if (b?.id) buildingCenterById.set(b.id, { wx: b.wx ?? b.cx, wy: b.wy ?? b.cy });
@@ -2823,6 +3308,10 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
   for (const h of blueprint?.residentialHouses || []) {
     const hid = h?.houseId || h?.id;
     if (hid) buildingCenterById.set(hid, { wx: h.wx ?? h.cx, wy: h.wy ?? h.cy });
+  }
+  for (const rh of blueprint?.rowHouses || []) {
+    const hid = rh?.houseId || rh?.id;
+    if (hid) buildingCenterById.set(hid, { wx: rh.wx ?? rh.cx, wy: rh.wy ?? rh.cy });
   }
 
   const cobbleMaps = surfaceMaps.cobbleMaps ?? safeGetPalworldSurfaceMaps('cobble_flagstone');
@@ -2841,8 +3330,8 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     roughness: 0.86,
     metalness: 0.02,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const heidelbergCobbleMat =
     surfaceMaps.heidelbergCobbleMat ||
@@ -2856,26 +3345,14 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-  const heidelbergSandstoneMat =
-    surfaceMaps.heidelbergSandstoneMat ||
-    new THREE.MeshStandardMaterial({
-      color: 0x9b8f80,
-      map: ashlarMaps?.map ?? null,
-      bumpMap: ashlarMaps?.bumpMap ?? null,
-      bumpScale: 0.045,
-      roughness: 0.85,
-      metalness: 0.02,
-    });
-  if (!surfaceMaps.heidelbergCobbleMat) disposables.push(heidelbergCobbleMat);
-  if (!surfaceMaps.heidelbergSandstoneMat) disposables.push(heidelbergSandstoneMat);
-  const graniteMat = new THREE.MeshStandardMaterial({
-    color: 0xe3ddd1,
-    map: ashlarMaps?.map ?? null,
-    bumpMap: ashlarMaps?.bumpMap ?? null,
-    bumpScale: 0.045,
-    roughness: 0.8,
-    metalness: 0.02,
+  const granitePathCurbMat = createPath3DCurbMaterial('granite');
+  const sandstonePathCurbMat = createPath3DCurbMaterial('sandstone');
+  const drivewayDirtSkirtMat = createSoftDirtSkirtMaterial({
+    innerHex: '#8d7355',
+    outerHex: '#687a48',
   });
+
+  if (!surfaceMaps.heidelbergCobbleMat) disposables.push(heidelbergCobbleMat);
   const warmStoneBevelMat = new THREE.MeshStandardMaterial({
     color: 0xdccbb4,
     map: ashlarMaps?.map ?? null,
@@ -2897,6 +3374,11 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     bumpScale: 0.025,
     roughness: 0.82,
     metalness: 0.02,
+  });
+  const bollardMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x374151,
+    roughness: 0.45,
+    metalness: 0.65,
   });
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2d1f, roughness: 0.96 });
   const shrubMat = new THREE.MeshStandardMaterial({ color: 0x3fa34d, roughness: 0.82 });
@@ -2926,13 +3408,18 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
   const potSoilGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.04, 8);
   const potShrubGeo = new THREE.DodecahedronGeometry(0.21, 1);
   const blossomGeo = new THREE.SphereGeometry(0.056, 6, 6);
+  const bollardShaftGeo = new THREE.CylinderGeometry(0.075, 0.088, 0.64, 10);
+  const bollardCapGeo = new THREE.SphereGeometry(0.078, 10, 8);
 
   disposables.push(
     walkwayMat,
-    graniteMat,
+    granitePathCurbMat,
+    sandstonePathCurbMat,
+    drivewayDirtSkirtMat,
     warmStoneBevelMat,
     capSphereMat,
     terracottaMat,
+    bollardMetalMat,
     soilMat,
     shrubMat,
     hedgeDarkMat,
@@ -2948,7 +3435,9 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     potRimGeo,
     potSoilGeo,
     potShrubGeo,
-    blossomGeo
+    blossomGeo,
+    bollardShaftGeo,
+    bollardCapGeo
   );
 
   const plazas = blueprint?.plazas || [];
@@ -2957,22 +3446,26 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
 
   const isInsideAnyPlaza = (wx, wy) => {
     for (let i = 0; i < plazas.length; i++) {
-      const poly = plazas[i]?.polygon || plazas[i];
+      const pl = plazas[i];
+      if ((pl?.surface || pl?.polygon?.surface) === 'subway_bay') continue;
+      const poly = pl?.polygon || pl;
       if (poly && pointInPolygon(wx, wy, poly)) return true;
     }
     if (oktPoly && pointInPolygon(wx, wy, oktPoly)) return true;
     return false;
   };
 
-  const isClearOfAllRoadsAndRail = (wx, wy, minRoadClear = 0.12) => {
+  const isClearOfAllRoadsAndRail = (wx, wy, minRoadClear = 0.24) => {
     for (let i = 0; i < splines.length; i++) {
       const sp = splines[i];
-      if (!sp?._table?.points?.length) continue;
+      if (!sp?._table?.points?.length || sp.isStairway) continue;
       const hw = sp.halfWidth ?? 0.34;
       const sw =
-        sp.style === 'cobble_street'
-          ? Math.max(0.08, sp.sidewalkWidth ?? 0.14)
-          : sp.sidewalkWidth ?? 0.16;
+        sp.style === 'country'
+          ? 0
+          : sp.style === 'cobble_street'
+            ? Math.max(0.08, sp.sidewalkWidth ?? 0.14)
+            : sp.sidewalkWidth ?? 0.16;
       const outerHw = hw + sw;
       const proj = projectPointToPolyline(wx, wy, sp._table.points);
       if (proj.dist <= outerHw + minRoadClear) return false;
@@ -2994,8 +3487,8 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     const ap = buildingAprons[apIdx];
     if (!ap) continue;
 
-    const rawD = Number(ap.d ?? ap.depth ?? 0);
-    if (rawD > 1.85) continue;
+    const rawD = Number(ap.d ?? ap.depth ?? ap.span ?? 0);
+    if (rawD > 3.2) continue;
 
     const fallbackYaw = Number(ap.yaw ?? ap.rotation ?? 0);
     const fUx = Math.sin(fallbackYaw);
@@ -3014,16 +3507,21 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
       : Number.isFinite(cy)
         ? cy - fUy * halfSpanGuess
         : NaN;
-    const roadX = Number.isFinite(Number(ap.roadX))
-      ? Number(ap.roadX)
-      : Number.isFinite(cx)
-        ? cx + fUx * halfSpanGuess
-        : NaN;
-    const roadY = Number.isFinite(Number(ap.roadY))
-      ? Number(ap.roadY)
-      : Number.isFinite(cy)
-        ? cy + fUy * halfSpanGuess
-        : NaN;
+    const connArr = Array.isArray(ap.connectionPoint) && ap.connectionPoint.length >= 2 ? ap.connectionPoint : null;
+    const roadX = Number.isFinite(Number(connArr?.[0]))
+      ? Number(connArr[0])
+      : Number.isFinite(Number(ap.roadX ?? ap.frontX))
+        ? Number(ap.roadX ?? ap.frontX)
+        : Number.isFinite(cx)
+          ? cx + fUx * halfSpanGuess
+          : NaN;
+    const roadY = Number.isFinite(Number(connArr?.[1]))
+      ? Number(connArr[1])
+      : Number.isFinite(Number(ap.roadY ?? ap.frontY))
+        ? Number(ap.roadY ?? ap.frontY)
+        : Number.isFinite(cy)
+          ? cy + fUy * halfSpanGuess
+          : NaN;
 
     if (!Number.isFinite(doorX) || !Number.isFinite(doorY) || !Number.isFinite(roadX) || !Number.isFinite(roadY)) {
       continue;
@@ -3032,348 +3530,483 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     const dx = roadX - doorX;
     const dy = roadY - doorY;
     const rawDoorSpan = Math.hypot(dx, dy);
-    if (rawDoorSpan > 1.85) continue;
+    if (rawDoorSpan > 3.2) continue;
     if (isInsideAnyPlaza(doorX, doorY)) continue;
 
     const ux = rawDoorSpan > 1e-4 ? dx / rawDoorSpan : fUx;
     const uy = rawDoorSpan > 1e-4 ? dy / rawDoorSpan : fUy;
-    const hasExplicitCenter = Number.isFinite(cx) && Number.isFinite(cy);
-    const backX = hasExplicitCenter ? 2 * cx - roadX : doorX - ux * 0.16;
-    const backY = hasExplicitCenter ? 2 * cy - roadY : doorY - uy * 0.16;
-    const span = Math.hypot(roadX - backX, roadY - backY);
-    if (span > 1.85 || isInsideAnyPlaza(backX, backY)) continue;
+    const backX = Number.isFinite(Number(ap.backX))
+      ? Number(ap.backX)
+      : Number.isFinite(cx) && Number.isFinite(cy) && !ap.tuckPoints
+        ? 2 * cx - roadX
+        : doorX - ux * 0.22;
+    const backY = Number.isFinite(Number(ap.backY))
+      ? Number(ap.backY)
+      : Number.isFinite(cx) && Number.isFinite(cy) && !ap.tuckPoints
+        ? 2 * cy - roadY
+        : doorY - uy * 0.22;
+    if (isInsideAnyPlaza(backX, backY)) continue;
 
-    // Resolve owning building center (b.wx, b.wy) so rear walkway extension aims directly under the doorway facade
     const ownerKey = ap.buildingId || String(ap.id || '').replace(/^apron_/, '');
     const ownerCenter = ownerKey ? buildingCenterById.get(ownerKey) : null;
-    let rearDirX = -ux;
-    let rearDirY = -uy;
-    let extraBackDist = 0.14;
-    if (ownerCenter && Number.isFinite(ownerCenter.wx) && Number.isFinite(ownerCenter.wy)) {
-      const toBx = ownerCenter.wx - backX;
-      const toBy = ownerCenter.wy - backY;
-      const toBLen = Math.hypot(toBx, toBy);
-      if (toBLen > 1e-4 && toBx * -ux + toBy * -uy > 0) {
-        rearDirX = toBx / toBLen;
-        rearDirY = toBy / toBLen;
-        extraBackDist = Math.min(0.14, toBLen * 0.88);
-      }
+
+    // Build curved source polyline from ap.tuckPoints (or ap.points extended 0.12u under doorway & 0.05u under street edge)
+    let rawPoly = null;
+    if (Array.isArray(ap.tuckPoints) && ap.tuckPoints.length >= 2) {
+      // Curbless gravel forest road: the stone drive butts flush against the gravel edge (connectionPoint) instead of
+      // tucking 0.06u underneath the gravel ribbon, where its flared tip poked through as a white stripe.
+      const flushAtGravel = (ap.roadId === 'bav_forest' || ap.surface === 'fine_gravel') && ap.tuckPoints.length >= 3;
+      const srcPts = flushAtGravel ? ap.tuckPoints.slice(0, -1) : ap.tuckPoints;
+      rawPoly = srcPts.map((pt) => ({
+        x: Number(Array.isArray(pt) ? pt[0] : pt.x),
+        y: Number(Array.isArray(pt) ? pt[1] : pt.y),
+      }));
+    } else if (Array.isArray(ap.points) && ap.points.length >= 2) {
+      rawPoly = ap.points.map((pt) => ({
+        x: Number(Array.isArray(pt) ? pt[0] : pt.x),
+        y: Number(Array.isArray(pt) ? pt[1] : pt.y),
+      }));
     }
 
-    // Three.js rotation.y where local +Z points from door -> road along (ux, uy), and local +X points along (uy, -ux)
-    const orientYaw = Math.atan2(ux, uy);
+    if (rawPoly && rawPoly.length >= 2) {
+      // Ensure index 0 is the house doorway end and index last is the street connection end
+      const d0ToRoad = Math.hypot(rawPoly[0].x - roadX, rawPoly[0].y - roadY);
+      const dLastToRoad = Math.hypot(rawPoly[rawPoly.length - 1].x - roadX, rawPoly[rawPoly.length - 1].y - roadY);
+      if (d0ToRoad < dLastToRoad) {
+        rawPoly.reverse();
+      }
+      // If using untucked ap.points, extend 0.12u back under house doorway and 0.05u under street/sidewalk edge
+      if (!Array.isArray(ap.tuckPoints) || ap.tuckPoints.length < 2) {
+        const b0 = rawPoly[0];
+        const b1 = rawPoly[1];
+        const bdx = b0.x - b1.x;
+        const bdy = b0.y - b1.y;
+        const bLen = Math.hypot(bdx, bdy) || 1;
+        rawPoly.unshift({ x: b0.x + (bdx / bLen) * 0.12, y: b0.y + (bdy / bLen) * 0.12 });
 
-    const walkHalfW = clamp(Number(ap.w ?? ap.width ?? 0.34) * 0.5, 0.13, 0.28);
-    const walkWidthM = walkHalfW * 2 * TILE;
+        const fLast = rawPoly[rawPoly.length - 1];
+        const fPrev = rawPoly[rawPoly.length - 2];
+        const fdx = fLast.x - fPrev.x;
+        const fdy = fLast.y - fPrev.y;
+        const fLen = Math.hypot(fdx, fdy) || 1;
+        rawPoly.push({ x: fLast.x + (fdx / fLen) * 0.05, y: fLast.y + (fdy / fLen) * 0.05 });
+      }
+    } else {
+      let rearDirX = -ux;
+      let rearDirY = -uy;
+      let extraBackDist = 0.12;
+      if (ownerCenter && Number.isFinite(ownerCenter.wx) && Number.isFinite(ownerCenter.wy)) {
+        const toBx = ownerCenter.wx - backX;
+        const toBy = ownerCenter.wy - backY;
+        const toBLen = Math.hypot(toBx, toBy);
+        if (toBLen > 1e-4 && toBx * -ux + toBy * -uy > 0) {
+          rearDirX = toBx / toBLen;
+          rearDirY = toBy / toBLen;
+          extraBackDist = Math.min(0.14, toBLen * 0.88);
+        }
+      }
+      rawPoly = [
+        { x: backX + rearDirX * extraBackDist, y: backY + rearDirY * extraBackDist },
+        { x: roadX + ux * 0.06, y: roadY + uy * 0.06 },
+      ];
+    }
+
+    const resampled = resamplePolylineUniform2D(rawPoly, 16);
+    if (!resampled) continue;
+    const { pts: walkPts, sArr, totalLength: span } = resampled;
+    if (span > 3.2) continue;
+    const walkNorms = computePolylineNormals(walkPts);
+    const nPts = walkPts.length;
+
+    // Tangents at doorway end (i = 0 -> 1) and street mouth end (i = nPts-2 -> nPts-1)
+    const dTx = walkPts[1].x - walkPts[0].x;
+    const dTy = walkPts[1].y - walkPts[0].y;
+    const dTLen = Math.hypot(dTx, dTy) || 1;
+    const doorUx = dTx / dTLen;
+    const doorUy = dTy / dTLen;
+    const doorYaw = Math.atan2(doorUx, doorUy);
+
+    const sTx = walkPts[nPts - 1].x - walkPts[nPts - 2].x;
+    const sTy = walkPts[nPts - 1].y - walkPts[nPts - 2].y;
+    const sTLen = Math.hypot(sTx, sTy) || 1;
+    const streetUx = sTx / sTLen;
+    const streetUy = sTy / sTLen;
+    const streetYaw = Math.atan2(streetUx, streetUy);
+
+    const baseHalfW = clamp(Number(ap.w ?? ap.width ?? 0.34) * 0.5, 0.13, 0.28);
+    const mouthFlare = clamp(Number.isFinite(Number(ap.mouthFlare)) ? Number(ap.mouthFlare) : 1.38, 1.0, 1.85);
+    const halfWFn = (idx) => {
+      const distFromStreetRatio = clamp((span - sArr[idx]) / Math.max(1e-5, span), 0, 1);
+      return baseHalfW * (1.0 + (mouthFlare - 1.0) * Math.pow(1.0 - smoothstep(0.0, 0.28, distFromStreetRatio), 1.7));
+    };
+
     const kind = String(ap.kind || '').toLowerCase();
-    const isResidential = kind === 'residential' || String(ap.id || '').includes('house_');
+    const isResidential = kind === 'residential' || kind === 'rowhouse' || String(ap.id || '').includes('house_');
     const isGrand = kind === 'landmark' || kind === 'special';
+    const isBavForestApron = ap.roadId === 'bav_forest' || ap.surface === 'fine_gravel';
     const isHeidelbergCobble =
       ap.surface === 'heidelberg_cobble' ||
       ap.style === 'cobble_court' ||
+      ap.region === 'heidelberg' ||
       ownerKey === 'heidelberger_schloss' ||
       ownerKey === 'helmut_huette' ||
       ownerKey === 'christiane';
-    const activeWalkMat = isHeidelbergCobble ? heidelbergCobbleMat : walkwayMat;
-    const activeCurbMat = isHeidelbergCobble ? heidelbergSandstoneMat : graniteMat;
-    const activeBevelMat = isHeidelbergCobble ? heidelbergSandstoneMat : warmStoneBevelMat;
-    const baseWalkY = isHeidelbergCobble ? 0.04 : 0.080;
 
-    // 1) Zero-Gap Terrain-Conforming 3D Entrance Walkway:
-    //    Extended +0.08u further forward into the road's sidewalk ribbon (total +0.12u past roadX)
-    //    and +0.12u further back toward (b.wx, b.wy) behind (backX, backY) / (doorX, doorY)!
-    let fwdReach = isHeidelbergCobble ? 0.28 : 0.12;
-    for (let i = 0; i < splines.length; i++) {
-      const sp = splines[i];
-      if (!sp?._table?.points?.length) continue;
-      const proj = projectPointToPolyline(roadX, roadY, sp._table.points);
-      const swMax = sp.halfWidth ?? 0.34;
-      if (proj.dist < (sp.halfWidth ?? 0.34) + (sp.sidewalkWidth ?? 0.16) + 0.12) {
-        // Keep forward tip strictly inside the sidewalk ribbon without overshooting onto road carriageway
-        if (isHeidelbergCobble && sp.style === 'cobble_street') {
-          fwdReach = clamp(proj.dist - swMax * 0.35, 0.16, 0.36);
-        } else {
-          fwdReach = clamp(proj.dist - (swMax + 0.015), 0.04, 0.12);
-        }
+    const activeWalkMat = isHeidelbergCobble ? heidelbergCobbleMat : walkwayMat;
+    const activeCurbMat = isHeidelbergCobble ? sandstonePathCurbMat : granitePathCurbMat;
+    const activeBevelMat = isHeidelbergCobble ? sandstonePathCurbMat : warmStoneBevelMat;
+
+    // Gentle hill-chord safety lift on steep convex slopes + seamless mouth blend into bav_forest (+0.0946 m)
+    const boostFn = (idx, sVal, px, py) => {
+      const distFromStreetRatio = clamp((span - sVal) / Math.max(1e-5, span), 0, 1);
+      let boost = 0;
+      const localElev = terrainElev(px, py);
+      if (localElev > 0.12 && !isHeidelbergCobble) {
+        boost += 0.018 * smoothstep(0.05, 0.24, distFromStreetRatio);
+      }
+      if (isBavForestApron) {
+        boost += 0.049 * (1.0 - smoothstep(0.0, 0.22, distFromStreetRatio));
+      }
+      return boost;
+    };
+
+    // Determine last vertex index strictly before street sidewalk/carriageway so proud curb chamfers & dirt skirts
+    // stop cleanly right at the street edge!
+    let yardEndIdx = nPts - 2;
+    for (let i = nPts - 1; i >= 2; i--) {
+      if (isClearOfAllRoadsAndRail(walkPts[i].x, walkPts[i].y, -0.005)) {
+        yardEndIdx = Math.min(nPts - 1, i + 1);
         break;
       }
     }
-    const startX = roadX + ux * fwdReach;
-    const startY = roadY + uy * fwdReach;
-    const endX = backX + rearDirX * extraBackDist;
-    const endY = backY + rearDirY * extraBackDist;
-    const walkPts = [];
-    const longSteps = 10;
-    for (let s = 0; s <= longSteps; s++) {
-      const t = s / longSteps;
-      walkPts.push({
-        x: startX + (endX - startX) * t,
-        y: startY + (endY - startY) * t,
-      });
-    }
-    const walkNorms = computePolylineNormals(walkPts);
-    const maxWalkTerrain = Math.max(
-      terrainElev(startX, startY),
-      terrainElev((startX + endX) * 0.5, (startY + endY) * 0.5),
-      terrainElev(endX, endY)
+
+    // 1) True 3D Crowned Stone/Cobble Deck + Hard-Split 0.10 m 3D Beveled Stone Curb Chamfer (`3D-Randstein-Fase`)
+    const { deckGeo, curbGeo } = build3DCrownedDrivewayGeometries(
+      walkPts,
+      walkNorms,
+      sArr,
+      span,
+      halfWFn,
+      boostFn,
+      yardEndIdx,
+      terrainElev
     );
-    const walkYOffsetFn = (idx, _accum, px, py) => {
-      const localElev = Math.max(maxWalkTerrain, terrainElev(px, py));
-      if (localElev > 0.08 && !isHeidelbergCobble) {
-        // +0.05 slope-chord boost on elevated/sloped terrain (smoothly blended at curb edge)
-        const blend = 0.25 + 0.75 * smoothstep(0.0, 0.18, idx / longSteps);
-        return baseWalkY + 0.05 * blend;
-      }
-      return baseWalkY;
-    };
-    const walkGeo = buildFlatRibbonGeometry(walkPts, walkNorms, walkHalfW, walkYOffsetFn, 1.35, blueprint, false);
-    if (walkGeo) {
-      const walkMesh = new THREE.Mesh(walkGeo, activeWalkMat);
+    if (deckGeo) {
+      const walkMesh = new THREE.Mesh(deckGeo, activeWalkMat);
       walkMesh.receiveShadow = true;
       eg.add(walkMesh);
-      disposables.push(walkGeo);
+      disposables.push(deckGeo);
+    }
+    if (curbGeo) {
+      const curbMesh = new THREE.Mesh(curbGeo, activeCurbMat);
+      curbMesh.castShadow = true;
+      curbMesh.receiveShadow = true;
+      eg.add(curbMesh);
+      disposables.push(curbGeo);
     }
 
-    // 2) 3D Lowered Granite/Sandstone Curb Cut (`Bordsteinabsenkung`) at (roadX, roadY)
-    const barGeo = new THREE.BoxGeometry(walkWidthM * 0.9, 0.058, 0.26);
-    ensureArchitecturalUVs(barGeo, 1.0, 2.0);
-    const barMesh = new THREE.Mesh(barGeo, activeCurbMat);
-    barMesh.position.set(roadX * TILE, terrainElev(roadX, roadY) + (isHeidelbergCobble ? 0.042 : 0.068), roadY * TILE);
-    barMesh.rotation.y = orientYaw;
-    barMesh.receiveShadow = true;
-    barMesh.castShadow = true;
-    eg.add(barMesh);
-    disposables.push(barGeo);
-
-    for (const side of [-1, 1]) {
-      const ex = roadX + uy * side * (walkHalfW + 0.014);
-      const ey = roadY - ux * side * (walkHalfW + 0.014);
-      const endStone = new THREE.Mesh(endStoneGeo, activeBevelMat);
-      endStone.position.set(ex * TILE, terrainElev(ex, ey) + (isHeidelbergCobble ? 0.046 : 0.072), ey * TILE);
-      endStone.rotation.y = orientYaw + Math.PI * 0.25;
-      endStone.castShadow = true;
-      endStone.receiveShadow = true;
-      eg.add(endStone);
-    }
-    curbCutCount++;
-
-    // 3) 3D Modeled Granite Entrance Steps (`Eingangstreppen`) & Solid >= 0.45 m-Deep Stone Foundation Skirt
-    const stoopOff = clamp(span * 0.14, 0.015, 0.05);
-    const stoopX = backX + ux * stoopOff;
-    const stoopY = backY + uy * stoopOff;
-    const doorTerrainY = terrainElev(stoopX, stoopY);
-    const stoopGroup = new THREE.Group();
-    stoopGroup.position.set(stoopX * TILE, doorTerrainY, stoopY * TILE);
-    stoopGroup.rotation.y = orientYaw;
-
-    const stoopW = clamp(walkWidthM * 0.94, 1.9, 4.2);
-
-    // Measure minimum terrain across all 4 corners of the stoop footprint so steep slopes NEVER show an under-gap
-    const halfSwU = (stoopW * 0.5) / TILE;
-    const halfSdU = 0.095;
-    let minStoopCornerY = doorTerrainY;
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const cwx = stoopX + uy * sx * halfSwU + ux * sz * halfSdU;
-        const cwy = stoopY - ux * sx * halfSwU + uy * sz * halfSdU;
-        const ce = terrainElev(cwx, cwy);
-        if (ce < minStoopCornerY) minStoopCornerY = ce;
+    // 1b) 0.42 m (0.042 u) Soft Dirt/Grass Edge Skirts along both left & right outer margins (stopping before street!)
+    const skirtStopIdx = Math.max(1, Math.min(nPts - 2, yardEndIdx));
+    if (skirtStopIdx >= 2) {
+      const skirtPts = walkPts.slice(0, skirtStopIdx + 1);
+      const skirtNorms = walkNorms.slice(0, skirtStopIdx + 1);
+      for (const side of [-1, 1]) {
+        const skGeo = buildOffsetSideSkirtGeometry(
+          skirtPts,
+          skirtNorms,
+          side,
+          (idx) => halfWFn(idx) + 0.004,
+          (idx) => halfWFn(idx) + 0.046,
+          0.026,
+          0.014,
+          2.6,
+          blueprint
+        );
+        if (skGeo) {
+          const skMesh = new THREE.Mesh(skGeo, drivewayDirtSkirtMat);
+          skMesh.receiveShadow = true;
+          eg.add(skMesh);
+          disposables.push(skGeo);
+        }
       }
     }
-    const foundationDepthM = Math.max(0.50, doorTerrainY - minStoopCornerY + 0.48); // strictly >= 0.45 m deep everywhere!
-    const foundationGeo = new THREE.BoxGeometry(stoopW + 0.04, foundationDepthM, 1.62);
-    ensureArchitecturalUVs(foundationGeo, 1.0, 2.0);
-    const foundationSkirt = new THREE.Mesh(foundationGeo, activeCurbMat);
-    foundationSkirt.position.set(0, 0.04 - foundationDepthM * 0.5, -0.14);
-    foundationSkirt.castShadow = true;
-    foundationSkirt.receiveShadow = true;
-    stoopGroup.add(foundationSkirt);
-    disposables.push(foundationGeo);
 
-    // Step 1: lower granite/sandstone step resting seamlessly atop the foundation skirt & walkway
-    const step1BaseGeo = new THREE.BoxGeometry(stoopW, 0.24, 1.36);
-    const step1TreadGeo = new THREE.BoxGeometry(stoopW + 0.08, 0.038, 1.42);
-    ensureArchitecturalUVs(step1BaseGeo, 1.0, 2.0);
-    const step1Base = new THREE.Mesh(step1BaseGeo, activeCurbMat);
-    step1Base.position.set(0, 0.01, -0.02);
-    step1Base.castShadow = true;
-    step1Base.receiveShadow = true;
-    const step1Tread = new THREE.Mesh(step1TreadGeo, activeBevelMat);
-    step1Tread.position.set(0, 0.132, -0.02);
-    step1Tread.castShadow = true;
-    step1Tread.receiveShadow = true;
-    stoopGroup.add(step1Base, step1Tread);
-    disposables.push(step1BaseGeo, step1TreadGeo);
+    // 2) 3D Lowered Granite/Sandstone Curb Cut (`Bordsteinabsenkung`) at `ap.connectionPoint` (`roadX, roadY`)
+    // Curbless gravel forest roads (bav_forest) have no kerb to lower -> the drive simply runs out into the gravel.
+    const mouthHalfW = halfWFn(nPts - 1);
+    if (!isBavForestApron) {
+      const mouthWidthM = mouthHalfW * 2 * TILE;
+      const barGeo = new THREE.BoxGeometry(mouthWidthM * 0.88, 0.056, 0.24);
+      ensureArchitecturalUVs(barGeo, 1.0, 1.6);
+      const barMesh = new THREE.Mesh(barGeo, activeCurbMat);
+      const curbCutY = isHeidelbergCobble ? 0.044 : 0.066;
+      barMesh.position.set(roadX * TILE, terrainElev(roadX, roadY) + curbCutY, roadY * TILE);
+      barMesh.rotation.y = streetYaw;
+      barMesh.receiveShadow = true;
+      barMesh.castShadow = true;
+      eg.add(barMesh);
+      disposables.push(barGeo);
 
-    // Step 2: upper threshold landing reaching back into doorway wall
-    const step2W = stoopW * 0.86;
-    const step2BaseGeo = new THREE.BoxGeometry(step2W, 0.22, 1.06);
-    const step2TreadGeo = new THREE.BoxGeometry(step2W + 0.07, 0.038, 1.12);
-    ensureArchitecturalUVs(step2BaseGeo, 1.0, 2.0);
-    const step2Base = new THREE.Mesh(step2BaseGeo, activeCurbMat);
-    step2Base.position.set(0, 0.085, -0.18);
-    step2Base.castShadow = true;
-    step2Base.receiveShadow = true;
-    const step2Tread = new THREE.Mesh(step2TreadGeo, activeBevelMat);
-    step2Tread.position.set(0, 0.204, -0.18);
-    step2Tread.castShadow = true;
-    step2Tread.receiveShadow = true;
-    stoopGroup.add(step2Base, step2Tread);
-    disposables.push(step2BaseGeo, step2TreadGeo);
-
-    let topLandingY = 0.223;
-    let matZ = -0.18;
-    if (isGrand) {
-      // Step 3: grand bevelled porch threshold for special buildings & landmarks
-      const step3W = stoopW * 0.74;
-      const step3BaseGeo = new THREE.BoxGeometry(step3W, 0.20, 0.78);
-      const step3TreadGeo = new THREE.BoxGeometry(step3W + 0.06, 0.036, 0.84);
-      ensureArchitecturalUVs(step3BaseGeo, 1.0, 2.0);
-      const step3Base = new THREE.Mesh(step3BaseGeo, activeCurbMat);
-      step3Base.position.set(0, 0.165, -0.32);
-      step3Base.castShadow = true;
-      step3Base.receiveShadow = true;
-      const step3Tread = new THREE.Mesh(step3TreadGeo, activeBevelMat);
-      step3Tread.position.set(0, 0.272, -0.32);
-      step3Tread.castShadow = true;
-      step3Tread.receiveShadow = true;
-      stoopGroup.add(step3Base, step3Tread);
-      disposables.push(step3BaseGeo, step3TreadGeo);
-      topLandingY = 0.29;
-      matZ = -0.28;
+      for (const side of [-1, 1]) {
+        const ex = roadX + streetUy * side * (mouthHalfW * 0.94 + 0.012);
+        const ey = roadY - streetUx * side * (mouthHalfW * 0.94 + 0.012);
+        const endStone = new THREE.Mesh(endStoneGeo, activeBevelMat);
+        endStone.position.set(ex * TILE, terrainElev(ex, ey) + curbCutY + 0.004, ey * TILE);
+        endStone.rotation.y = streetYaw + Math.PI * 0.25;
+        endStone.castShadow = true;
+        endStone.receiveShadow = true;
+        eg.add(endStone);
+      }
+      curbCutCount++;
     }
 
-    const matGeo = new THREE.BoxGeometry(Math.min(1.3, stoopW * 0.45), 0.022, 0.38);
-    const welcomeMat = new THREE.Mesh(matGeo, welcomeMatMat);
-    welcomeMat.position.set(0, topLandingY + 0.011, matZ);
-    welcomeMat.receiveShadow = true;
-    stoopGroup.add(welcomeMat);
-    disposables.push(matGeo);
+    // 3) 3D Modeled Granite/Sandstone Entrance Steps (`Eingangstreppen`) & Solid >= 0.50 m-Deep Stone Foundation Skirt
+    // (skipped for house GLBs: they already model a 2-step stoop at the real door, which the driveway now starts under)
+    if (!ap.glbDoorStoop) {
+      const stoopX = doorX - doorUx * 0.04;
+      const stoopY = doorY - doorUy * 0.04;
+      const doorTerrainY = terrainElev(stoopX, stoopY);
+      const stoopGroup = new THREE.Group();
+      stoopGroup.position.set(stoopX * TILE, doorTerrainY, stoopY * TILE);
+      stoopGroup.rotation.y = doorYaw;
 
-    eg.add(stoopGroup);
-    stoopCount++;
+      const walkWidthM = baseHalfW * 2 * TILE;
+      const stoopW = clamp(walkWidthM * 0.94, 1.9, 4.2);
 
-    // 4) Flanking 3D Stone Gate Pillars (`Torpfosten`) or Terracotta Flower Planters (`Blumenkübel`)
-    //    + Residential Low 3D Boxwood Front-Yard Hedge Strips (`Vorgarten-Hecken`) strictly behind the sidewalk!
-    if (span >= 0.26) {
-      const flankOff = walkHalfW + 0.055;
-      let gcx = backX + ux * clamp(span * 0.52, 0.10, Math.max(0.11, span - 0.12));
-      let gcy = backY + uy * clamp(span * 0.52, 0.10, Math.max(0.11, span - 0.12));
-      for (const frac of [0.54, 0.40, 0.26, 0.14]) {
-        const candX = backX + ux * (span * frac);
-        const candY = backY + uy * (span * frac);
+      const halfSwU = (stoopW * 0.5) / TILE;
+      const halfSdU = 0.095;
+      let minStoopCornerY = doorTerrainY;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cwx = stoopX + doorUy * sx * halfSwU + doorUx * sz * halfSdU;
+          const cwy = stoopY - doorUx * sx * halfSwU + doorUy * sz * halfSdU;
+          const ce = terrainElev(cwx, cwy);
+          if (ce < minStoopCornerY) minStoopCornerY = ce;
+        }
+      }
+      const foundationDepthM = Math.max(0.54, doorTerrainY - minStoopCornerY + 0.52); // strictly >= 0.50 m deep everywhere!
+      const foundationGeo = new THREE.BoxGeometry(stoopW + 0.04, foundationDepthM, 1.62);
+      ensureArchitecturalUVs(foundationGeo, 1.0, 2.0);
+      const foundationSkirt = new THREE.Mesh(foundationGeo, activeCurbMat);
+      foundationSkirt.position.set(0, 0.04 - foundationDepthM * 0.5, -0.14);
+      foundationSkirt.castShadow = true;
+      foundationSkirt.receiveShadow = true;
+      stoopGroup.add(foundationSkirt);
+      disposables.push(foundationGeo);
+
+      // Step 1: lower granite/sandstone step resting seamlessly atop the foundation skirt & crowned walkway
+      const step1BaseGeo = new THREE.BoxGeometry(stoopW, 0.24, 1.36);
+      const step1TreadGeo = new THREE.BoxGeometry(stoopW + 0.08, 0.038, 1.42);
+      ensureArchitecturalUVs(step1BaseGeo, 1.0, 2.0);
+      const step1Base = new THREE.Mesh(step1BaseGeo, activeCurbMat);
+      step1Base.position.set(0, 0.01, -0.02);
+      step1Base.castShadow = true;
+      step1Base.receiveShadow = true;
+      const step1Tread = new THREE.Mesh(step1TreadGeo, activeBevelMat);
+      step1Tread.position.set(0, 0.132, -0.02);
+      step1Tread.castShadow = true;
+      step1Tread.receiveShadow = true;
+      stoopGroup.add(step1Base, step1Tread);
+      disposables.push(step1BaseGeo, step1TreadGeo);
+
+      // Step 2: upper threshold landing reaching back into doorway wall
+      const step2W = stoopW * 0.86;
+      const step2BaseGeo = new THREE.BoxGeometry(step2W, 0.22, 1.06);
+      const step2TreadGeo = new THREE.BoxGeometry(step2W + 0.07, 0.038, 1.12);
+      ensureArchitecturalUVs(step2BaseGeo, 1.0, 2.0);
+      const step2Base = new THREE.Mesh(step2BaseGeo, activeCurbMat);
+      step2Base.position.set(0, 0.085, -0.18);
+      step2Base.castShadow = true;
+      step2Base.receiveShadow = true;
+      const step2Tread = new THREE.Mesh(step2TreadGeo, activeBevelMat);
+      step2Tread.position.set(0, 0.204, -0.18);
+      step2Tread.castShadow = true;
+      step2Tread.receiveShadow = true;
+      stoopGroup.add(step2Base, step2Tread);
+      disposables.push(step2BaseGeo, step2TreadGeo);
+
+      let topLandingY = 0.223;
+      let matZ = -0.18;
+      if (isGrand) {
+        const step3W = stoopW * 0.74;
+        const step3BaseGeo = new THREE.BoxGeometry(step3W, 0.20, 0.78);
+        const step3TreadGeo = new THREE.BoxGeometry(step3W + 0.06, 0.036, 0.84);
+        ensureArchitecturalUVs(step3BaseGeo, 1.0, 2.0);
+        const step3Base = new THREE.Mesh(step3BaseGeo, activeCurbMat);
+        step3Base.position.set(0, 0.165, -0.32);
+        step3Base.castShadow = true;
+        step3Base.receiveShadow = true;
+        const step3Tread = new THREE.Mesh(step3TreadGeo, activeBevelMat);
+        step3Tread.position.set(0, 0.272, -0.32);
+        step3Tread.castShadow = true;
+        step3Tread.receiveShadow = true;
+        stoopGroup.add(step3Base, step3Tread);
+        disposables.push(step3BaseGeo, step3TreadGeo);
+        topLandingY = 0.29;
+        matZ = -0.28;
+      }
+
+      const matGeo = new THREE.BoxGeometry(Math.min(1.3, stoopW * 0.45), 0.022, 0.38);
+      const welcomeMat = new THREE.Mesh(matGeo, welcomeMatMat);
+      welcomeMat.position.set(0, topLandingY + 0.011, matZ);
+      welcomeMat.receiveShadow = true;
+      stoopGroup.add(welcomeMat);
+      disposables.push(matGeo);
+
+      eg.add(stoopGroup);
+      stoopCount++;
+    }
+
+    // 4) Front-Yard Accents (Gate Pillars, Planters, Bollards & Low Boxwood Hedges) strictly >= 0.24u back from ALL roads/sidewalks!
+    const minAccentRoadClear = Math.max(0.24, Number(ap.accentOffsetFromRoad) || 0.24);
+    const wantPillars = Boolean(ap.hasGatePillars);
+    const wantPlanters = Boolean(ap.hasPlanters) || (!wantPillars && !ap.hasBollards && (isResidential || isGrand));
+    const wantBollards = Boolean(ap.hasBollards);
+    const wantFrontHedge = Boolean(ap.hasFrontHedge) || (isResidential && span >= 0.48);
+
+    if (span >= 0.42 && (wantPillars || wantPlanters || wantBollards || wantFrontHedge)) {
+      let chosenIdx = -1;
+      for (const candIdx of [4, 3, 5, 2]) {
+        if (candIdx >= nPts - 3) continue;
+        const cp = walkPts[candIdx];
+        const cn = walkNorms[candIdx];
+        const fOff = halfWFn(candIdx) + 0.068;
         if (
-          isClearOfAllRoadsAndRail(candX + uy * flankOff, candY - ux * flankOff, 0.12) &&
-          isClearOfAllRoadsAndRail(candX - uy * flankOff, candY + ux * flankOff, 0.12)
+          isClearOfAllRoadsAndRail(cp.x - cn.x * fOff, cp.y - cn.y * fOff, minAccentRoadClear) &&
+          isClearOfAllRoadsAndRail(cp.x + cn.x * fOff, cp.y + cn.y * fOff, minAccentRoadClear)
         ) {
-          gcx = candX;
-          gcy = candY;
+          chosenIdx = candIdx;
           break;
         }
       }
-      const useGatePillar =
-        typeof ap.hasGatePillars === 'boolean' ? ap.hasGatePillars : isGrand || apIdx % 2 === 0;
-      const showFrontHedge = isResidential || Boolean(ap.hasFrontHedge);
 
-      for (const side of [-1, 1]) {
-        const fx = gcx + uy * side * flankOff;
-        const fy = gcy - ux * side * flankOff;
-        if (isClearOfAllRoadsAndRail(fx, fy, 0.12)) {
-          const baseY = terrainElev(fx, fy);
-          const propG = new THREE.Group();
-          propG.position.set(fx * TILE, baseY, fy * TILE);
-          propG.rotation.y = orientYaw;
+      if (chosenIdx >= 2) {
+        const cp = walkPts[chosenIdx];
+        const cn = walkNorms[chosenIdx];
+        const cNext = walkPts[Math.min(nPts - 1, chosenIdx + 1)];
+        const cPrev = walkPts[Math.max(0, chosenIdx - 1)];
+        const aTx = cNext.x - cPrev.x;
+        const aTy = cNext.y - cPrev.y;
+        const aTLen = Math.hypot(aTx, aTy) || 1;
+        const accentYaw = Math.atan2(aTx / aTLen, aTy / aTLen);
+        const flankOff = halfWFn(chosenIdx) + 0.068;
 
-          if (useGatePillar) {
-            const pPlinth = new THREE.Mesh(pillarPlinthGeo, activeCurbMat);
-            pPlinth.position.y = 0.08;
-            pPlinth.castShadow = true;
-            pPlinth.receiveShadow = true;
-
-            const pShaft = new THREE.Mesh(pillarShaftGeo, activeCurbMat);
-            pShaft.position.y = 0.50;
-            pShaft.castShadow = true;
-            pShaft.receiveShadow = true;
-
-            const pCornice = new THREE.Mesh(pillarCorniceGeo, activeBevelMat);
-            pCornice.position.y = 0.84;
-            pCornice.castShadow = true;
-
-            const pSphere = new THREE.Mesh(pillarSphereGeo, capSphereMat);
-            pSphere.position.y = 1.01;
-            pSphere.castShadow = true;
-
-            propG.add(pPlinth, pShaft, pCornice, pSphere);
-          } else {
-            const pot = new THREE.Mesh(potBodyGeo, terracottaMat);
-            pot.position.y = 0.19;
-            pot.castShadow = true;
-            pot.receiveShadow = true;
-
-            const rim = new THREE.Mesh(potRimGeo, terracottaMat);
-            rim.position.y = 0.39;
-            rim.castShadow = true;
-
-            const soil = new THREE.Mesh(potSoilGeo, soilMat);
-            soil.position.y = 0.41;
-
-            const shrub = new THREE.Mesh(potShrubGeo, shrubMat);
-            shrub.position.y = 0.53;
-            shrub.scale.set(1.06, 0.86, 1.06);
-            shrub.castShadow = true;
-
-            propG.add(pot, rim, soil, shrub);
-            for (let b = 0; b < 3; b++) {
-              const ang = (b / 3) * Math.PI * 2 + apIdx * 0.7;
-              const bl = new THREE.Mesh(blossomGeo, blossomMats[(apIdx + b + (side > 0 ? 1 : 0)) % blossomMats.length]);
-              bl.position.set(Math.cos(ang) * 0.11, 0.65, Math.sin(ang) * 0.11);
-              propG.add(bl);
-            }
-          }
-
-          eg.add(propG);
-          pillarOrPlanterCount++;
-        }
-
-        // Low 3D boxwood front-yard hedge strips (`Vorgarten-Hecken`) strictly on the house side of the sidewalk
-        if (showFrontHedge) {
-          const hOff0 = flankOff + 0.048;
-          const hOff1 = flankOff + 0.235;
-          const hx0 = gcx + uy * side * hOff0;
-          const hy0 = gcy - ux * side * hOff0;
-          const hx1 = gcx + uy * side * hOff1;
-          const hy1 = gcy - ux * side * hOff1;
-          const hmx = (hx0 + hx1) * 0.5;
-          const hmy = (hy0 + hy1) * 0.5;
+        for (const side of [-1, 1]) {
+          // Local +X along (aTy, -aTx) corresponds to -cn when cn = (-aTy, aTx)
+          const fx = cp.x + cn.x * side * flankOff;
+          const fy = cp.y + cn.y * side * flankOff;
 
           if (
-            isClearOfAllRoadsAndRail(hx0, hy0, 0.12) &&
-            isClearOfAllRoadsAndRail(hmx, hmy, 0.12) &&
-            isClearOfAllRoadsAndRail(hx1, hy1, 0.12)
+            (wantPillars || wantPlanters || wantBollards) &&
+            isClearOfAllRoadsAndRail(fx, fy, minAccentRoadClear)
           ) {
-            const e0 = terrainElev(hx0, hy0);
-            const e1 = terrainElev(hx1, hy1);
-            const hedgeLenM = Math.max(0.8, (hOff1 - hOff0) * TILE);
+            const baseY = terrainElev(fx, fy);
+            const propG = new THREE.Group();
+            propG.position.set(fx * TILE, baseY, fy * TILE);
+            propG.rotation.y = accentYaw;
 
-            const hg = new THREE.Group();
-            hg.position.set(hmx * TILE, (e0 + e1) * 0.5, hmy * TILE);
-            hg.rotation.y = orientYaw;
-            // Pitch along local +X (side > 0) or -X (side < 0) to follow lateral hillside slope cleanly
-            hg.rotation.z = side > 0 ? Math.atan2(e1 - e0, hedgeLenM) : Math.atan2(e0 - e1, hedgeLenM);
+            if (wantPillars) {
+              const pPlinth = new THREE.Mesh(pillarPlinthGeo, activeCurbMat);
+              pPlinth.position.y = 0.08;
+              pPlinth.castShadow = true;
+              pPlinth.receiveShadow = true;
 
-            const hBaseGeo = new THREE.BoxGeometry(hedgeLenM, 0.36, 0.30);
-            const hCrownGeo = new THREE.BoxGeometry(hedgeLenM * 0.94, 0.10, 0.24);
-            const hBase = new THREE.Mesh(hBaseGeo, hedgeDarkMat);
-            hBase.position.y = 0.14;
-            hBase.castShadow = true;
-            hBase.receiveShadow = true;
-            const hCrown = new THREE.Mesh(hCrownGeo, hedgeTopMat);
-            hCrown.position.y = 0.34;
-            hCrown.castShadow = true;
-            hg.add(hBase, hCrown);
-            eg.add(hg);
-            disposables.push(hBaseGeo, hCrownGeo);
-            hedgeCount++;
+              const pShaft = new THREE.Mesh(pillarShaftGeo, activeCurbMat);
+              pShaft.position.y = 0.50;
+              pShaft.castShadow = true;
+              pShaft.receiveShadow = true;
+
+              const pCornice = new THREE.Mesh(pillarCorniceGeo, activeBevelMat);
+              pCornice.position.y = 0.84;
+              pCornice.castShadow = true;
+
+              const pSphere = new THREE.Mesh(pillarSphereGeo, capSphereMat);
+              pSphere.position.y = 1.01;
+              pSphere.castShadow = true;
+
+              propG.add(pPlinth, pShaft, pCornice, pSphere);
+            } else if (wantBollards) {
+              const bShaft = new THREE.Mesh(bollardShaftGeo, bollardMetalMat);
+              bShaft.position.y = 0.28;
+              bShaft.castShadow = true;
+              bShaft.receiveShadow = true;
+              const bCap = new THREE.Mesh(bollardCapGeo, capSphereMat);
+              bCap.position.y = 0.61;
+              bCap.castShadow = true;
+              propG.add(bShaft, bCap);
+            } else {
+              const pot = new THREE.Mesh(potBodyGeo, terracottaMat);
+              pot.position.y = 0.19;
+              pot.castShadow = true;
+              pot.receiveShadow = true;
+
+              const rim = new THREE.Mesh(potRimGeo, terracottaMat);
+              rim.position.y = 0.39;
+              rim.castShadow = true;
+
+              const soil = new THREE.Mesh(potSoilGeo, soilMat);
+              soil.position.y = 0.41;
+
+              const shrub = new THREE.Mesh(potShrubGeo, shrubMat);
+              shrub.position.y = 0.53;
+              shrub.scale.set(1.06, 0.86, 1.06);
+              shrub.castShadow = true;
+
+              propG.add(pot, rim, soil, shrub);
+              for (let b = 0; b < 3; b++) {
+                const ang = (b / 3) * Math.PI * 2 + apIdx * 0.7;
+                const bl = new THREE.Mesh(
+                  blossomGeo,
+                  blossomMats[(apIdx + b + (side > 0 ? 1 : 0)) % blossomMats.length]
+                );
+                bl.position.set(Math.cos(ang) * 0.11, 0.65, Math.sin(ang) * 0.11);
+                propG.add(bl);
+              }
+            }
+
+            eg.add(propG);
+            pillarOrPlanterCount++;
+          }
+
+          // Low 3D boxwood front-yard hedge strips (`Vorgarten-Hecken`) strictly >= 0.24u clear of ALL roads/sidewalks
+          if (wantFrontHedge) {
+            const hOff0 = flankOff + 0.052;
+            const hOff1 = flankOff + 0.225;
+            const hx0 = cp.x + cn.x * side * hOff0;
+            const hy0 = cp.y + cn.y * side * hOff0;
+            const hx1 = cp.x + cn.x * side * hOff1;
+            const hy1 = cp.y + cn.y * side * hOff1;
+            const hmx = (hx0 + hx1) * 0.5;
+            const hmy = (hy0 + hy1) * 0.5;
+
+            if (
+              isClearOfAllRoadsAndRail(hx0, hy0, minAccentRoadClear) &&
+              isClearOfAllRoadsAndRail(hmx, hmy, minAccentRoadClear) &&
+              isClearOfAllRoadsAndRail(hx1, hy1, minAccentRoadClear)
+            ) {
+              const e0 = terrainElev(hx0, hy0);
+              const e1 = terrainElev(hx1, hy1);
+              const hedgeLenM = Math.max(0.8, (hOff1 - hOff0) * TILE);
+
+              const hg = new THREE.Group();
+              hg.position.set(hmx * TILE, (e0 + e1) * 0.5, hmy * TILE);
+              hg.rotation.y = accentYaw;
+              hg.rotation.z = side < 0 ? Math.atan2(e1 - e0, hedgeLenM) : Math.atan2(e0 - e1, hedgeLenM);
+
+              const hBaseGeo = new THREE.BoxGeometry(hedgeLenM, 0.36, 0.30);
+              const hCrownGeo = new THREE.BoxGeometry(hedgeLenM * 0.94, 0.10, 0.24);
+              const hBase = new THREE.Mesh(hBaseGeo, hedgeDarkMat);
+              hBase.position.y = 0.14;
+              hBase.castShadow = true;
+              hBase.receiveShadow = true;
+              const hCrown = new THREE.Mesh(hCrownGeo, hedgeTopMat);
+              hCrown.position.y = 0.34;
+              hCrown.castShadow = true;
+              hg.add(hBase, hCrown);
+              eg.add(hg);
+              disposables.push(hBaseGeo, hCrownGeo);
+              hedgeCount++;
+            }
           }
         }
       }
@@ -3390,6 +4023,1247 @@ export function buildModeled3DEntrances(blueprint, splines = [], terrainElevFn, 
     pillarOrPlanterCount,
     hedgeCount,
   };
+}
+
+/**
+ * Helper to append an oriented 3D hexahedron / prism (8 corners: bottom bl0,br0,fr0,fl0 and top bl1,br1,fr1,fl1)
+ * with dedicated hard-split outward face normals and world-scale architectural UVs.
+ */
+function pushOrientedStonePrismUV(pos, nrm, uvs, idx, bl0, br0, fr0, fl0, bl1, br1, fr1, fl1, fwdVec, rightVec, uvScaleM = 1.8) {
+  const inv = 1.0 / Math.max(0.3, uvScaleM);
+  const wM = Math.hypot(br1[0] - bl1[0], br1[2] - bl1[2]);
+  const dM = Math.hypot(fl1[0] - bl1[0], fl1[2] - bl1[2]);
+  const hFrontM = Math.max(0.05, ((fl1[1] + fr1[1]) - (fl0[1] + fr0[1])) * 0.5);
+  const hBackM = Math.max(0.05, ((bl1[1] + br1[1]) - (bl0[1] + br0[1])) * 0.5);
+
+  const fx = fwdVec[0];
+  const fz = fwdVec[2];
+  const rx = rightVec[0];
+  const rz = rightVec[2];
+
+  // Top tread (+Y)
+  pushQuadHardNormalUV(
+    pos,
+    nrm,
+    uvs,
+    idx,
+    bl1,
+    br1,
+    fr1,
+    fl1,
+    [0, 0],
+    [wM * inv, 0],
+    [wM * inv, dM * inv],
+    [0, dM * inv],
+    [0, 1, 0]
+  );
+  // Front riser (facing downhill = -fwdVec)
+  pushQuadHardNormalUV(
+    pos,
+    nrm,
+    uvs,
+    idx,
+    fl0,
+    fr0,
+    fr1,
+    fl1,
+    [0, 0],
+    [wM * inv, 0],
+    [wM * inv, hFrontM * inv],
+    [0, hFrontM * inv],
+    [-fx, 0, -fz]
+  );
+  // Back masonry face (facing uphill = +fwdVec)
+  pushQuadHardNormalUV(
+    pos,
+    nrm,
+    uvs,
+    idx,
+    br0,
+    bl0,
+    bl1,
+    br1,
+    [0, 0],
+    [wM * inv, 0],
+    [wM * inv, hBackM * inv],
+    [0, hBackM * inv],
+    [fx, 0, fz]
+  );
+  // Right flank (+rightVec)
+  pushQuadHardNormalUV(
+    pos,
+    nrm,
+    uvs,
+    idx,
+    fr0,
+    br0,
+    br1,
+    fr1,
+    [0, 0],
+    [dM * inv, 0],
+    [dM * inv, hFrontM * inv],
+    [0, hFrontM * inv],
+    [rx, 0, rz]
+  );
+  // Left flank (-rightVec)
+  pushQuadHardNormalUV(
+    pos,
+    nrm,
+    uvs,
+    idx,
+    bl0,
+    fl0,
+    fl1,
+    bl1,
+    [0, 0],
+    [dM * inv, 0],
+    [dM * inv, hFrontM * inv],
+    [0, hFrontM * inv],
+    [-rx, 0, -rz]
+  );
+}
+
+/**
+ * Modul 4.2 — Modeled 3D Stone Staircases (`buildStairways3D` for `blueprint.stairways3D`):
+ * - `stair_schloss_heidelberg` & `stair_polarlicht_helmut` (`sandstone_grand`): individual 3D Neckar-sandstone steps
+ *   with `0.03 m` nosing overhang, `-0.65 m` hillside masonry foundation, dead-level `Zwischenpodeste` landings (`-0.75 m` skirt),
+ *   stepped/sloped `~0.55 m` 3D sandstone cheek balustrades (`Steinbrüstungen`, `-0.80 m` foundation) + dressed sandstone coping
+ *   + sculpted stone newel piers & finials at bottom portal, landing corners, and top plaza arrival!
+ * - `stair_olympiaberg_pergola` (`granite_park`): individual 3D dressed-granite steps, warm flagstone landing,
+ *   `0.14 m` proud 3D granite cheek curb stringers (`-0.55 m` foundation) + `0.42 m` Soft Dirt/Grass Edge Skirts!
+ */
+export function buildStairways3D(blueprint, terrainElevFn, surfaceMaps = {}, disposables = []) {
+  const stairways = blueprint?.stairways3D || [];
+  const sg = new THREE.Group();
+  sg.name = 'ModeledStairways3D';
+  if (stairways.length === 0) {
+    return { group: sg, stairwayCount: 0, totalStepCount: 0, landingCount: 0, newelCount: 0 };
+  }
+
+  const terrainElev =
+    typeof terrainElevFn === 'function'
+      ? terrainElevFn
+      : (x, y) =>
+          typeof HeightField.getTerrainBaseElevation === 'function'
+            ? HeightField.getTerrainBaseElevation(x, y, blueprint)
+            : 0;
+
+  const sandstoneAshlarMat = createSandstoneBastionMaterial();
+  const sandstoneDressedMat = createPath3DCurbMaterial('sandstone');
+  const graniteDressedMat = createPath3DCurbMaterial('granite');
+  const parkSkirtMat = createSoftDirtSkirtMaterial({
+    innerHex: '#8d7355',
+    outerHex: '#687a48',
+  });
+
+  const cobbleMaps = surfaceMaps.cobbleMaps ?? safeGetPalworldSurfaceMaps('cobble_flagstone');
+  const parkLandingMat =
+    surfaceMaps.plazaMat ||
+    new THREE.MeshStandardMaterial({
+      color: 0xe6dccb,
+      map: cobbleMaps?.map ?? null,
+      bumpMap: cobbleMaps?.bumpMap ?? null,
+      bumpScale: 0.04,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+  if (!surfaceMaps.plazaMat) disposables.push(parkLandingMat);
+
+  const newelPlinthGeo = new THREE.BoxGeometry(0.56, 1.45, 0.56);
+  const newelShaftGeo = new THREE.BoxGeometry(0.46, 0.72, 0.46);
+  const newelCapGeo = new THREE.BoxGeometry(0.56, 0.10, 0.56);
+  const newelFinialGeo = new THREE.SphereGeometry(0.155, 10, 8);
+  ensureArchitecturalUVs(newelPlinthGeo, 1.0, 1.8);
+  ensureArchitecturalUVs(newelShaftGeo, 1.0, 1.6);
+  ensureArchitecturalUVs(newelCapGeo, 1.0, 1.6);
+
+  disposables.push(
+    sandstoneAshlarMat,
+    sandstoneDressedMat,
+    graniteDressedMat,
+    parkSkirtMat,
+    newelPlinthGeo,
+    newelShaftGeo,
+    newelCapGeo,
+    newelFinialGeo
+  );
+
+  let stairwayCount = 0;
+  let totalStepCount = 0;
+  let landingCount = 0;
+  let newelCount = 0;
+
+  for (const st of stairways) {
+    if (!st) continue;
+    const ctrl =
+      Array.isArray(st.controlPoints) && st.controlPoints.length >= 2
+        ? st.controlPoints
+        : Array.isArray(st.points) && st.points.length >= 2
+          ? st.points.map((p) => [p.x ?? p[0], p.y ?? p[1]])
+          : null;
+    if (!ctrl) continue;
+
+    const stTable = buildArcLengthTable(ctrl, { closed: false, samplesPerSeg: 18 });
+    const L = stTable.totalLength;
+    if (L <= 0.08) continue;
+
+    const isSandstoneGrand = st.style === 'sandstone_grand' || st.region === 'heidelberg' || Boolean(st.hasBalustrade);
+    const stepBodyMat = isSandstoneGrand ? sandstoneAshlarMat : graniteDressedMat;
+    const stepTreadMat = isSandstoneGrand ? sandstoneDressedMat : graniteDressedMat;
+    const landingTopMat = isSandstoneGrand ? sandstoneDressedMat : parkLandingMat;
+    const cheekWallMat = isSandstoneGrand ? sandstoneAshlarMat : graniteDressedMat;
+    const cheekCapMat = isSandstoneGrand ? sandstoneDressedMat : graniteDressedMat;
+
+    const fullW = Number(st.width) || 0.36;
+    const halfW = fullW * 0.5;
+    const cheekW = Number(st.cheekWidth) || (st.hasBalustrade ? 0.044 : 0.032);
+    const innerHalfW = Math.max(0.06, halfW - cheekW);
+
+    // Keep olympia_path lakeside walkway (t in [0, 0.10]) unobstructed with a flush threshold apron before step 1
+    const isParkPathBranch = Boolean(st.pathId === 'olympia_path' || (!st.hasBalustrade && st.style === 'granite_park'));
+    const tFlightMin = isParkPathBranch ? 0.10 : 0.0;
+
+    const sampleAtT = (t) => {
+      const sm = sampleByArcLength(stTable, clamp(t, 0, 1) * L);
+      const cElev = terrainElev(sm.x, sm.y);
+      const lInElev = terrainElev(sm.x - sm.nx * innerHalfW * 0.82, sm.y - sm.ny * innerHalfW * 0.82);
+      const rInElev = terrainElev(sm.x + sm.nx * innerHalfW * 0.82, sm.y + sm.ny * innerHalfW * 0.82);
+      const lOutElev = terrainElev(sm.x - sm.nx * halfW, sm.y - sm.ny * halfW);
+      const rOutElev = terrainElev(sm.x + sm.nx * halfW, sm.y + sm.ny * halfW);
+      return {
+        ...sm,
+        cElev,
+        treadTerrMax: Math.max(cElev, (cElev + lInElev) * 0.5, rInElev),
+        flankLeftTerr: Math.max(lInElev, lOutElev),
+        flankRightTerr: Math.max(rInElev, rOutElev),
+        minTerr: Math.min(cElev, lOutElev, rOutElev),
+      };
+    };
+
+    const startSm = sampleAtT(tFlightMin);
+    const endSm = sampleAtT(1.0);
+    const bottomY = startSm.cElev + (isSandstoneGrand ? 0.068 : 0.056);
+    // Land top step cleanly flush onto SCHLOSS_PLAZA (+3.202 m), HELMUT_PLAZA (+1.902 m), or Pergola plateau (+2.075 m)
+    const topY = endSm.cElev + (isSandstoneGrand ? 0.058 : 0.058);
+
+    const rawLandings = Array.isArray(st.landings)
+      ? st.landings
+          .map((ld) => ({
+            tStart: clamp(Number(ld.tStart), tFlightMin + 0.08, 0.90),
+            tEnd: clamp(Number(ld.tEnd), tFlightMin + 0.12, 0.94),
+          }))
+          .filter((ld) => ld.tEnd - ld.tStart >= 0.03)
+          .sort((a, b) => a.tStart - b.tStart)
+      : [];
+
+    // Compute monotonic intermediate landing elevations sitting proudly above hillside terrain
+    const landings = [];
+    let prevElev = bottomY;
+    for (let m = 0; m < rawLandings.length; m++) {
+      const ld = rawLandings[m];
+      let ldMaxTerr = 0;
+      for (let q = 0; q <= 5; q++) {
+        const tq = ld.tStart + ((ld.tEnd - ld.tStart) * q) / 5;
+        ldMaxTerr = Math.max(ldMaxTerr, sampleAtT(tq).treadTerrMax);
+      }
+      const frac = ((ld.tStart + ld.tEnd) * 0.5 - tFlightMin) / Math.max(0.05, 1.0 - tFlightMin);
+      const linTarget = bottomY + (topY - bottomY) * frac;
+      const maxAllowed = topY - (rawLandings.length - m) * 0.24;
+      const chosenElev = clamp(Math.max(prevElev + 0.22, linTarget, ldMaxTerr + 0.068), prevElev + 0.18, Math.max(prevElev + 0.18, maxAllowed));
+      landings.push({ ...ld, elev: chosenElev });
+      prevElev = chosenElev;
+    }
+
+    // Build contiguous flight & landing segments partitioning [tFlightMin, 1.0]
+    const segments = [];
+    let cursorT = tFlightMin;
+    let cursorY = bottomY;
+    for (let m = 0; m < landings.length; m++) {
+      const ld = landings[m];
+      if (ld.tStart - cursorT > 0.02) {
+        segments.push({ kind: 'flight', t0: cursorT, t1: ld.tStart, y0: cursorY, y1: ld.elev });
+      }
+      segments.push({ kind: 'landing', t0: ld.tStart, t1: ld.tEnd, y0: ld.elev, y1: ld.elev });
+      cursorT = ld.tEnd;
+      cursorY = ld.elev;
+    }
+    if (1.0 - cursorT > 0.02) {
+      segments.push({ kind: 'flight', t0: cursorT, t1: 1.0, y0: cursorY, y1: topY });
+    }
+
+    const bodyPos = [];
+    const bodyNrm = [];
+    const bodyUvs = [];
+    const bodyIdx = [];
+
+    const treadPos = [];
+    const treadNrm = [];
+    const treadUvs = [];
+    const treadIdx = [];
+
+    const landPos = [];
+    const landNrm = [];
+    const landUvs = [];
+    const landIdx = [];
+
+    // Optional flush threshold pad for park path connection [0.02 .. tFlightMin]
+    if (isParkPathBranch && tFlightMin > 0.03) {
+      const sA = sampleAtT(0.025);
+      const sB = sampleAtT(tFlightMin + 0.006);
+      const botPadY = Math.min(sA.minTerr, sB.minTerr, bottomY) - 0.55;
+      const thw = innerHalfW + 0.004;
+      const bl1 = [(sB.x - sB.nx * thw) * TILE, bottomY, (sB.y - sB.ny * thw) * TILE];
+      const br1 = [(sB.x + sB.nx * thw) * TILE, bottomY, (sB.y + sB.ny * thw) * TILE];
+      const fr1 = [(sA.x + sA.nx * thw) * TILE, bottomY, (sA.y + sA.ny * thw) * TILE];
+      const fl1 = [(sA.x - sA.nx * thw) * TILE, bottomY, (sA.y - sA.ny * thw) * TILE];
+      const bl0 = [bl1[0], botPadY, bl1[2]];
+      const br0 = [br1[0], botPadY, br1[2]];
+      const fr0 = [fr1[0], botPadY, fr1[2]];
+      const fl0 = [fl1[0], botPadY, fl1[2]];
+      pushOrientedStonePrismUV(landPos, landNrm, landUvs, landIdx, bl0, br0, fr0, fl0, bl1, br1, fr1, fl1, [sA.tx, 0, sA.ty], [sA.nx, 0, sA.ny], 1.8);
+    }
+
+    // Track continuous tread-line elevation samples (t, y) for smooth cheek balustrades & curbs
+    const profileSamples = [];
+    const newelAnchors = [{ t: tFlightMin, elev: bottomY }];
+
+    for (const seg of segments) {
+      if (seg.kind === 'landing') {
+        landingCount++;
+        const subSteps = Math.max(3, Math.ceil(((seg.t1 - seg.t0) * L) / 0.06));
+        for (let s = 0; s < subSteps; s++) {
+          const ta = seg.t0 + ((seg.t1 - seg.t0) * s) / subSteps;
+          const tb = seg.t0 + ((seg.t1 - seg.t0) * (s + 1)) / subSteps;
+          const smA = sampleAtT(ta);
+          const smB = sampleAtT(tb + 0.004); // slight 4 cm tuck under next flight riser
+          const yTop = seg.y0;
+          const yBot = Math.min(yTop, smA.minTerr, smB.minTerr) - 0.76; // -0.75 m deep masonry foundation skirt!
+          const lhw = innerHalfW + 0.005;
+
+          const bl1 = [(smB.x - smB.nx * lhw) * TILE, yTop, (smB.y - smB.ny * lhw) * TILE];
+          const br1 = [(smB.x + smB.nx * lhw) * TILE, yTop, (smB.y + smB.ny * lhw) * TILE];
+          const fr1 = [(smA.x + smA.nx * lhw) * TILE, yTop, (smA.y + smA.ny * lhw) * TILE];
+          const fl1 = [(smA.x - smA.nx * lhw) * TILE, yTop, (smA.y - smA.ny * lhw) * TILE];
+
+          const bl0 = [bl1[0], yBot, bl1[2]];
+          const br0 = [br1[0], yBot, br1[2]];
+          const fr0 = [fr1[0], yBot, fr1[2]];
+          const fl0 = [fl1[0], yBot, fl1[2]];
+
+          // Masonry foundation body
+          pushOrientedStonePrismUV(
+            bodyPos,
+            bodyNrm,
+            bodyUvs,
+            bodyIdx,
+            bl0,
+            br0,
+            fr0,
+            fl0,
+            [bl1[0], yTop - 0.045, bl1[2]],
+            [br1[0], yTop - 0.045, br1[2]],
+            [fr1[0], yTop - 0.045, fr1[2]],
+            [fl1[0], yTop - 0.045, fl1[2]],
+            [smA.tx, 0, smA.ty],
+            [smA.nx, 0, smA.ny],
+            2.0
+          );
+          // Dressed stone landing top slab with slight front nosing
+          const nosU = s === 0 ? 0.003 : 0;
+          const nFr1 = [(smA.x - smA.tx * nosU + smA.nx * lhw) * TILE, yTop, (smA.y - smA.ty * nosU + smA.ny * lhw) * TILE];
+          const nFl1 = [(smA.x - smA.tx * nosU - smA.nx * lhw) * TILE, yTop, (smA.y - smA.ty * nosU - smA.ny * lhw) * TILE];
+          pushOrientedStonePrismUV(
+            landPos,
+            landNrm,
+            landUvs,
+            landIdx,
+            [bl1[0], yTop - 0.046, bl1[2]],
+            [br1[0], yTop - 0.046, br1[2]],
+            [nFr1[0], yTop - 0.046, nFr1[2]],
+            [nFl1[0], yTop - 0.046, nFl1[2]],
+            bl1,
+            br1,
+            nFr1,
+            nFl1,
+            [smA.tx, 0, smA.ty],
+            [smA.nx, 0, smA.ny],
+            1.8
+          );
+          profileSamples.push({ t: ta, y: yTop });
+        }
+        profileSamples.push({ t: seg.t1, y: seg.y1 });
+        newelAnchors.push({ t: seg.t0, elev: seg.y0 }, { t: seg.t1, elev: seg.y1 });
+      } else {
+        // Stepped flight: individual 3D stone step blocks (riser ~0.14–0.17 m)
+        const rise = Math.max(0.14, seg.y1 - seg.y0);
+        const runM = (seg.t1 - seg.t0) * L * TILE;
+        const maxStepsByTread = Math.max(2, Math.floor(runM / 0.28));
+        const nSteps = clamp(Math.round(rise / 0.155), 2, maxStepsByTread);
+
+        // Precompute monotonic step tread elevations proud above hillside terrain
+        const stepElevs = new Float64Array(nSteps);
+        for (let k = 0; k < nSteps; k++) {
+          const u = (k + 1) / nSteps;
+          const tMid = seg.t0 + (seg.t1 - seg.t0) * ((k + 0.5) / nSteps);
+          const smMid = sampleAtT(tMid);
+          const linY = seg.y0 + (seg.y1 - seg.y0) * u;
+          stepElevs[k] = Math.min(seg.y1, Math.max(linY, Math.min(seg.y1 - (nSteps - 1 - k) * 0.035, smMid.treadTerrMax + 0.062)));
+        }
+        for (let k = 1; k < nSteps; k++) {
+          if (stepElevs[k] < stepElevs[k - 1] + 0.025) {
+            stepElevs[k] = Math.min(seg.y1, stepElevs[k - 1] + 0.025);
+          }
+        }
+        stepElevs[nSteps - 1] = seg.y1;
+
+        for (let k = 0; k < nSteps; k++) {
+          const ta = seg.t0 + ((seg.t1 - seg.t0) * k) / nSteps;
+          const tb = seg.t0 + ((seg.t1 - seg.t0) * (k + 1)) / nSteps;
+          // Overlap back of step 3.5 cm under next riser so zero seam ever shows
+          const tbOverlap = Math.min(1.0, tb + 0.0035);
+          const smA = sampleAtT(ta);
+          const smB = sampleAtT(tbOverlap);
+
+          const stepTopY = stepElevs[k];
+          const treadThickM = 0.044;
+          const nosingU = 0.003; // 0.03 m dressed stone nosing overhang!
+          // Solid masonry under-carriage plunging -0.65 m into hillside below both tread and terrain!
+          const stepBotY = Math.min(stepTopY, smA.minTerr, smB.minTerr) - 0.68;
+          const shw = innerHalfW + 0.004;
+
+          // 1) Riser & deep stone masonry under-carriage block
+          const bBl1 = [(smB.x - smB.nx * shw) * TILE, stepTopY - treadThickM, (smB.y - smB.ny * shw) * TILE];
+          const bBr1 = [(smB.x + smB.nx * shw) * TILE, stepTopY - treadThickM, (smB.y + smB.ny * shw) * TILE];
+          const bFr1 = [(smA.x + smA.nx * shw) * TILE, stepTopY - treadThickM, (smA.y + smA.ny * shw) * TILE];
+          const bFl1 = [(smA.x - smA.nx * shw) * TILE, stepTopY - treadThickM, (smA.y - smA.ny * shw) * TILE];
+          const bBl0 = [bBl1[0], stepBotY, bBl1[2]];
+          const bBr0 = [bBr1[0], stepBotY, bBr1[2]];
+          const bFr0 = [bFr1[0], stepBotY, bFr1[2]];
+          const bFl0 = [bFl1[0], stepBotY, bFl1[2]];
+
+          pushOrientedStonePrismUV(
+            bodyPos,
+            bodyNrm,
+            bodyUvs,
+            bodyIdx,
+            bBl0,
+            bBr0,
+            bFr0,
+            bFl0,
+            bBl1,
+            bBr1,
+            bFr1,
+            bFl1,
+            [smA.tx, 0, smA.ty],
+            [smA.nx, 0, smA.ny],
+            1.8
+          );
+
+          // 2) Dressed stone step tread slab with +0.03 m nosing overhang
+          const nAx = smA.x - smA.tx * nosingU;
+          const nAy = smA.y - smA.ty * nosingU;
+          const tBl1 = [(smB.x - smB.nx * shw) * TILE, stepTopY, (smB.y - smB.ny * shw) * TILE];
+          const tBr1 = [(smB.x + smB.nx * shw) * TILE, stepTopY, (smB.y + smB.ny * shw) * TILE];
+          const tFr1 = [(nAx + smA.nx * shw) * TILE, stepTopY, (nAy + smA.ny * shw) * TILE];
+          const tFl1 = [(nAx - smA.nx * shw) * TILE, stepTopY, (nAy - smA.ny * shw) * TILE];
+          const tBl0 = [tBl1[0], stepTopY - treadThickM - 0.002, tBl1[2]];
+          const tBr0 = [tBr1[0], stepTopY - treadThickM - 0.002, tBr1[2]];
+          const tFr0 = [tFr1[0], stepTopY - treadThickM - 0.002, tFr1[2]];
+          const tFl0 = [tFl1[0], stepTopY - treadThickM - 0.002, tFl1[2]];
+
+          pushOrientedStonePrismUV(
+            treadPos,
+            treadNrm,
+            treadUvs,
+            treadIdx,
+            tBl0,
+            tBr0,
+            tFr0,
+            tFl0,
+            tBl1,
+            tBr1,
+            tFr1,
+            tFl1,
+            [smA.tx, 0, smA.ty],
+            [smA.nx, 0, smA.ny],
+            1.5
+          );
+
+          profileSamples.push({ t: ta, y: k === 0 ? seg.y0 : stepElevs[k - 1] });
+          totalStepCount++;
+        }
+        profileSamples.push({ t: seg.t1, y: seg.y1 });
+      }
+    }
+    newelAnchors.push({ t: 1.0, elev: topY });
+
+    const addBuiltGeo = (pArr, nArr, uArr, iArr, mat) => {
+      if (iArr.length < 3) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+      g.setIndex(iArr);
+      const m = new THREE.Mesh(g, mat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      sg.add(m);
+      disposables.push(g);
+    };
+
+    addBuiltGeo(bodyPos, bodyNrm, bodyUvs, bodyIdx, stepBodyMat);
+    addBuiltGeo(treadPos, treadNrm, treadUvs, treadIdx, stepTreadMat);
+    addBuiltGeo(landPos, landNrm, landUvs, landIdx, landingTopMat);
+
+    // Helper to evaluate piecewise tread-line elevation at any t in [tFlightMin, 1.0]
+    profileSamples.sort((a, b) => a.t - b.t);
+    const evalTreadY = (t) => {
+      if (profileSamples.length === 0) return bottomY;
+      if (t <= profileSamples[0].t) return profileSamples[0].y;
+      const last = profileSamples[profileSamples.length - 1];
+      if (t >= last.t) return last.y;
+      for (let i = 0; i < profileSamples.length - 1; i++) {
+        const a = profileSamples[i];
+        const b = profileSamples[i + 1];
+        if (t >= a.t && t <= b.t) {
+          const f = b.t - a.t > 1e-6 ? (t - a.t) / (b.t - a.t) : 0;
+          return a.y + (b.y - a.y) * f;
+        }
+      }
+      return last.y;
+    };
+
+    // 3) Side Cheek Balustrades (`Steinbrüstungen`, Heidelberg) OR Low Granite Cheek Curb Stringers + Soft Dirt Skirts (Olympiaberg)
+    const cheekSteps = Math.max(16, Math.ceil(((1.0 - tFlightMin) * L) / 0.04));
+    const wallPos = [];
+    const wallNrm = [];
+    const wallUvs = [];
+    const wallIdx = [];
+    const capPos = [];
+    const capNrm = [];
+    const capUvs = [];
+    const capIdx = [];
+
+    const balHeightM = st.hasBalustrade ? Number(st.balustradeHeight) || 0.56 : 0.14;
+    const foundDepthM = st.hasBalustrade ? 0.82 : 0.58; // -0.80 m balustrade foundation / -0.55 m granite stringer foundation!
+    const cheekCenterOff = halfW - cheekW * 0.5;
+    const halfCheek = cheekW * 0.5;
+
+    for (const side of [-1, 1]) {
+      for (let s = 0; s < cheekSteps; s++) {
+        const t0 = tFlightMin + ((1.0 - tFlightMin) * s) / cheekSteps;
+        const t1 = tFlightMin + ((1.0 - tFlightMin) * (s + 1)) / cheekSteps;
+        const sm0 = sampleAtT(t0);
+        const sm1 = sampleAtT(t1);
+
+        const flankTerr0 = side < 0 ? sm0.flankLeftTerr : sm0.flankRightTerr;
+        const flankTerr1 = side < 0 ? sm1.flankLeftTerr : sm1.flankRightTerr;
+        const baseTread0 = Math.max(evalTreadY(t0), st.hasBalustrade ? flankTerr0 - balHeightM + 0.18 : evalTreadY(t0));
+        const baseTread1 = Math.max(evalTreadY(t1), st.hasBalustrade ? flankTerr1 - balHeightM + 0.18 : evalTreadY(t1));
+
+        // On transverse hill slopes (e.g. south flank of stair_polarlicht_helmut), widen inner retaining base slightly if flankTerr > treadY
+        const retainExtra0 = st.hasBalustrade && flankTerr0 > evalTreadY(t0) - 0.02 ? 0.045 : 0;
+        const retainExtra1 = st.hasBalustrade && flankTerr1 > evalTreadY(t1) - 0.02 ? 0.045 : 0;
+
+        const inOff0 = side * (cheekCenterOff - halfCheek - retainExtra0);
+        const inOff1 = side * (cheekCenterOff - halfCheek - retainExtra1);
+        const outOff = side * (cheekCenterOff + halfCheek);
+
+        const yTop0 = baseTread0 + balHeightM;
+        const yTop1 = baseTread1 + balHeightM;
+        const yBot0 = Math.min(baseTread0, sm0.minTerr) - foundDepthM;
+        const yBot1 = Math.min(baseTread1, sm1.minTerr) - foundDepthM;
+        const capH = st.hasBalustrade ? 0.075 : 0.036;
+
+        const i0x = (sm0.x + sm0.nx * inOff0) * TILE;
+        const i0z = (sm0.y + sm0.ny * inOff0) * TILE;
+        const o0x = (sm0.x + sm0.nx * outOff) * TILE;
+        const o0z = (sm0.y + sm0.ny * outOff) * TILE;
+        const i1x = (sm1.x + sm1.nx * inOff1) * TILE;
+        const i1z = (sm1.y + sm1.ny * inOff1) * TILE;
+        const o1x = (sm1.x + sm1.nx * outOff) * TILE;
+        const o1z = (sm1.y + sm1.ny * outOff) * TILE;
+
+        const bl1 = side < 0 ? [o1x, yTop1 - capH, o1z] : [i1x, yTop1 - capH, i1z];
+        const br1 = side < 0 ? [i1x, yTop1 - capH, i1z] : [o1x, yTop1 - capH, o1z];
+        const fr1 = side < 0 ? [i0x, yTop0 - capH, i0z] : [o0x, yTop0 - capH, o0z];
+        const fl1 = side < 0 ? [o0x, yTop0 - capH, o0z] : [i0x, yTop0 - capH, i0z];
+        const bl0 = [bl1[0], yBot1, bl1[2]];
+        const br0 = [br1[0], yBot1, br1[2]];
+        const fr0 = [fr1[0], yBot0, fr1[2]];
+        const fl0 = [fl1[0], yBot0, fl1[2]];
+
+        pushOrientedStonePrismUV(
+          wallPos,
+          wallNrm,
+          wallUvs,
+          wallIdx,
+          bl0,
+          br0,
+          fr0,
+          fl0,
+          bl1,
+          br1,
+          fr1,
+          fl1,
+          [sm0.tx, 0, sm0.ty],
+          [sm0.nx, 0, sm0.ny],
+          1.8
+        );
+
+        // Overhanging dressed sandstone / granite coping cap along top of cheek wall
+        const cOver = st.hasBalustrade ? 0.006 : 0.003;
+        const cIn0 = side * (cheekCenterOff - halfCheek - retainExtra0 - cOver);
+        const cIn1 = side * (cheekCenterOff - halfCheek - retainExtra1 - cOver);
+        const cOut = side * (cheekCenterOff + halfCheek + cOver);
+        const ci0x = (sm0.x + sm0.nx * cIn0) * TILE;
+        const ci0z = (sm0.y + sm0.ny * cIn0) * TILE;
+        const co0x = (sm0.x + sm0.nx * cOut) * TILE;
+        const co0z = (sm0.y + sm0.ny * cOut) * TILE;
+        const ci1x = (sm1.x + sm1.nx * cIn1) * TILE;
+        const ci1z = (sm1.y + sm1.ny * cIn1) * TILE;
+        const co1x = (sm1.x + sm1.nx * cOut) * TILE;
+        const co1z = (sm1.y + sm1.ny * cOut) * TILE;
+
+        const cBl1 = side < 0 ? [co1x, yTop1, co1z] : [ci1x, yTop1, ci1z];
+        const cBr1 = side < 0 ? [ci1x, yTop1, ci1z] : [co1x, yTop1, co1z];
+        const cFr1 = side < 0 ? [ci0x, yTop0, ci0z] : [co0x, yTop0, co0z];
+        const cFl1 = side < 0 ? [co0x, yTop0, co0z] : [ci0x, yTop0, ci0z];
+        const cBl0 = [cBl1[0], yTop1 - capH - 0.004, cBl1[2]];
+        const cBr0 = [cBr1[0], yTop1 - capH - 0.004, cBr1[2]];
+        const cFr0 = [cFr1[0], yTop0 - capH - 0.004, cFr1[2]];
+        const cFl0 = [cFl1[0], yTop0 - capH - 0.004, cFl1[2]];
+
+        pushOrientedStonePrismUV(
+          capPos,
+          capNrm,
+          capUvs,
+          capIdx,
+          cBl0,
+          cBr0,
+          cFr0,
+          cFl0,
+          cBl1,
+          cBr1,
+          cFr1,
+          cFl1,
+          [sm0.tx, 0, sm0.ty],
+          [sm0.nx, 0, sm0.ny],
+          1.4
+        );
+      }
+    }
+
+    addBuiltGeo(wallPos, wallNrm, wallUvs, wallIdx, cheekWallMat);
+    addBuiltGeo(capPos, capNrm, capUvs, capIdx, cheekCapMat);
+
+    if (st.hasBalustrade) {
+      // Sculpted stone newel piers & finials at bottom portal, each landing corner, and top plaza arrival!
+      for (const anchor of newelAnchors) {
+        const sm = sampleAtT(anchor.t);
+        const yaw = Math.atan2(sm.tx, sm.ty);
+        for (const side of [-1, 1]) {
+          const px = sm.x + sm.nx * side * cheekCenterOff;
+          const py = sm.y + sm.ny * side * cheekCenterOff;
+          const flankTerr = terrainElev(px, py);
+          const baseY = Math.max(anchor.elev, flankTerr - balHeightM + 0.14);
+
+          const pierG = new THREE.Group();
+          pierG.position.set(px * TILE, baseY, py * TILE);
+          pierG.rotation.y = yaw;
+
+          const plinth = new THREE.Mesh(newelPlinthGeo, sandstoneAshlarMat);
+          plinth.position.y = -0.52; // plunges down to -1.24 m into hillside!
+          plinth.castShadow = true;
+          plinth.receiveShadow = true;
+
+          const shaft = new THREE.Mesh(newelShaftGeo, sandstoneAshlarMat);
+          shaft.position.y = 0.34;
+          shaft.castShadow = true;
+          shaft.receiveShadow = true;
+
+          const cap = new THREE.Mesh(newelCapGeo, sandstoneDressedMat);
+          cap.position.y = 0.72;
+          cap.castShadow = true;
+
+          const finial = new THREE.Mesh(newelFinialGeo, sandstoneDressedMat);
+          finial.position.y = 0.89;
+          finial.castShadow = true;
+
+          pierG.add(plinth, shaft, cap, finial);
+          sg.add(pierG);
+          newelCount++;
+        }
+      }
+    } else if (st.hasCheekCurbs) {
+      // 0.42 m (0.042 u) Soft Dirt/Grass Edge Skirts along both outer flanks of park granite stairway!
+      const skPts = [];
+      const skNorms = [];
+      for (let s = 0; s <= cheekSteps; s++) {
+        const t = tFlightMin + ((1.0 - tFlightMin) * s) / cheekSteps;
+        const sm = sampleByArcLength(stTable, t * L);
+        skPts.push({ x: sm.x, y: sm.y });
+        skNorms.push({ x: sm.nx, y: sm.ny });
+      }
+      for (const side of [-1, 1]) {
+        const skGeo = buildOffsetSideSkirtGeometry(
+          skPts,
+          skNorms,
+          side,
+          halfW - 0.004,
+          halfW + 0.042,
+          0.032,
+          0.016,
+          2.6,
+          blueprint
+        );
+        if (skGeo) {
+          const skMesh = new THREE.Mesh(skGeo, parkSkirtMat);
+          skMesh.receiveShadow = true;
+          sg.add(skMesh);
+          disposables.push(skGeo);
+        }
+      }
+    }
+
+    stairwayCount++;
+  }
+
+  return { group: sg, stairwayCount, totalStepCount, landingCount, newelCount };
+}
+
+/**
+ * Modul 4.1 — 3D Heidelberg Natural-Stone Retaining Bastion Walls (`buildHeidelbergBastionWalls3D`):
+ * Extrudes the 3 curved/segmented Neckar-sandstone coursed-ashlar bastion walls (`blueprint.heidelbergBastionWalls`)
+ * along the east flank of `Schlosshügel` & `Polarlicht-Anhöhe`:
+ *  - Battered outer downhill face (`~8°`, `tan(8°) ≈ 0.1405`), plunging `-0.65 m` below lower toe terrain,
+ *  - Top rising cleanly (`~1.0–1.65 m` above lower toe) with a `2.2 m` (`0.22 u`) horizontal stone backfill terrace shelf
+ *    locking directly into the upper hillside contour so ZERO gap ever appears behind or beneath the wall,
+ *  - Proud beveled dressed-sandstone coping cornice + periodic battered stone buttress pilasters (`Strebepfeiler`)
+ *    + sculpted terminal stone bastion piers framing both grand staircase portals!
+ */
+export function buildHeidelbergBastionWalls3D(blueprint, terrainElevFn, disposables = []) {
+  const walls = blueprint?.heidelbergBastionWalls || [];
+  const bg = new THREE.Group();
+  bg.name = 'HeidelbergBastionWalls3D';
+  if (walls.length === 0) {
+    return { group: bg, wallCount: 0, buttressCount: 0, terminalPierCount: 0 };
+  }
+
+  const terrainElev =
+    typeof terrainElevFn === 'function'
+      ? terrainElevFn
+      : (x, y) =>
+          typeof HeightField.getTerrainBaseElevation === 'function'
+            ? HeightField.getTerrainBaseElevation(x, y, blueprint)
+            : 0;
+
+  const bastionMat = createSandstoneBastionMaterial();
+  const copingMat = createPath3DCurbMaterial('sandstone');
+  disposables.push(bastionMat, copingMat);
+
+  const tanBatter = Math.tan((8 * Math.PI) / 180); // ~8° authentic castle bastion batter (0.1405)
+  let wallCount = 0;
+  let buttressCount = 0;
+  let terminalPierCount = 0;
+
+  for (const bw of walls) {
+    if (!bw) continue;
+    const ctrl =
+      Array.isArray(bw.controlPoints) && bw.controlPoints.length >= 2
+        ? bw.controlPoints
+        : Array.isArray(bw.points) && bw.points.length >= 2
+          ? bw.points.map((p) => [p.x ?? p[0], p.y ?? p[1]])
+          : null;
+    if (!ctrl) continue;
+
+    const table = buildArcLengthTable(ctrl, { closed: false, samplesPerSeg: 14 });
+    const L = table.totalLength;
+    if (L <= 0.06) continue;
+
+    // Auto-detect which side of table.normals points uphill into Schlosshügel vs downhill toward Ladenburger Str.
+    const midSm = sampleByArcLength(table, L * 0.5);
+    const ePlus = terrainElev(midSm.x + midSm.nx * 0.25, midSm.y + midSm.ny * 0.25);
+    const eMinus = terrainElev(midSm.x - midSm.nx * 0.25, midSm.y - midSm.ny * 0.25);
+    const uphillSign = ePlus >= eMinus ? 1 : -1;
+    const outSign = -uphillSign;
+
+    const minH = Number(bw.minWallHeight) || 0.85;
+    const maxH = Number(bw.maxWallHeight) || 1.65;
+    const segSteps = Math.max(16, Math.ceil(L / 0.035));
+
+    const samples = [];
+    for (let i = 0; i <= segSteps; i++) {
+      const s = (L * i) / segSteps;
+      const sm = sampleByArcLength(table, s);
+      const outNx = sm.nx * outSign;
+      const outNy = sm.ny * outSign;
+      const upNx = -outNx;
+      const upNy = -outNy;
+
+      const eCenter = terrainElev(sm.x, sm.y);
+      const eToe = Math.min(eCenter, terrainElev(sm.x + outNx * 0.14, sm.y + outNy * 0.14));
+      const eHillNear = terrainElev(sm.x + upNx * 0.14, sm.y + upNy * 0.14);
+      const eHillBack = terrainElev(sm.x + upNx * 0.22, sm.y + upNy * 0.22);
+      const retainedTarget = clamp(Math.max(eCenter + 0.24, eHillNear * 0.62) - eToe, minH, maxH);
+      const rawTopY = Math.max(eCenter + 0.22, eToe + retainedTarget);
+      const botY = Math.min(eToe, eHillBack) - 0.68; // plunges -0.65 m below lower toe terrain!
+
+      samples.push({
+        s,
+        x: sm.x,
+        y: sm.y,
+        tx: sm.tx,
+        ty: sm.ty,
+        outNx,
+        outNy,
+        upNx,
+        upNy,
+        eToe,
+        rawTopY,
+        topY: rawTopY,
+        botY,
+      });
+    }
+
+    // Smooth crest elevation profile with a 5-tap filter so sandstone coping flows gracefully along the hill contour
+    for (let pass = 0; pass < 2; pass++) {
+      const nextTop = samples.map((q) => q.topY);
+      for (let i = 1; i < samples.length - 1; i++) {
+        const smoothed = 0.22 * samples[i - 1].topY + 0.56 * samples[i].topY + 0.22 * samples[i + 1].topY;
+        nextTop[i] = Math.max(samples[i].rawTopY - 0.04, smoothed);
+      }
+      for (let i = 0; i < samples.length; i++) samples[i].topY = nextTop[i];
+    }
+
+    const wPos = [];
+    const wNrm = [];
+    const wUvs = [];
+    const wIdx = [];
+
+    const cPos = [];
+    const cNrm = [];
+    const cUvs = [];
+    const cIdx = [];
+
+    const frontTopOffU = 0.018; // outer crest arris
+    const backAnchorOffU = 0.22; // 2.2 m deep backfill terrace shelf locking watertight into Schlosshügel!
+    const copingHeightM = 0.105;
+    const uvScaleM = 2.2;
+
+    for (let i = 0; i < samples.length - 1; i++) {
+      const q0 = samples[i];
+      const q1 = samples[i + 1];
+
+      const h0 = Math.max(0.5, q0.topY - q0.botY);
+      const h1 = Math.max(0.5, q1.topY - q1.botY);
+      const frontBotOff0 = frontTopOffU + (h0 * tanBatter) / TILE;
+      const frontBotOff1 = frontTopOffU + (h1 * tanBatter) / TILE;
+
+      const fTop0 = [(q0.x + q0.outNx * frontTopOffU) * TILE, q0.topY - copingHeightM, (q0.y + q0.outNy * frontTopOffU) * TILE];
+      const fTop1 = [(q1.x + q1.outNx * frontTopOffU) * TILE, q1.topY - copingHeightM, (q1.y + q1.outNy * frontTopOffU) * TILE];
+      const fBot0 = [(q0.x + q0.outNx * frontBotOff0) * TILE, q0.botY, (q0.y + q0.outNy * frontBotOff0) * TILE];
+      const fBot1 = [(q1.x + q1.outNx * frontBotOff1) * TILE, q1.botY, (q1.y + q1.outNy * frontBotOff1) * TILE];
+
+      const bTop0 = [(q0.x + q0.upNx * backAnchorOffU) * TILE, q0.topY - 0.02, (q0.y + q0.upNy * backAnchorOffU) * TILE];
+      const bTop1 = [(q1.x + q1.upNx * backAnchorOffU) * TILE, q1.topY - 0.02, (q1.y + q1.upNy * backAnchorOffU) * TILE];
+      const bBot0 = [bTop0[0], q0.botY, bTop0[2]];
+      const bBot1 = [bTop1[0], q1.botY, bTop1[2]];
+
+      const avgOutX = (q0.outNx + q1.outNx) * 0.5;
+      const avgOutZ = (q0.outNy + q1.outNy) * 0.5;
+      const oLen = Math.hypot(avgOutX, avgOutZ) || 1;
+      const onx = avgOutX / oLen;
+      const onz = avgOutZ / oLen;
+      // ~8° battered outward normal: cos(8°)=0.9903 horizontal, sin(8°)=0.1392 upward!
+      const batteredNorm = [onx * 0.9903, 0.1392, onz * 0.9903];
+
+      const u0 = (q0.s * TILE) / uvScaleM;
+      const u1 = (q1.s * TILE) / uvScaleM;
+      const vTop0 = (q0.topY - copingHeightM) / uvScaleM;
+      const vTop1 = (q1.topY - copingHeightM) / uvScaleM;
+      const vBot0 = q0.botY / uvScaleM;
+      const vBot1 = q1.botY / uvScaleM;
+
+      // 1) Battered coursed-ashlar outer sandstone face
+      pushQuadHardNormalUV(
+        wPos,
+        wNrm,
+        wUvs,
+        wIdx,
+        fBot0,
+        fTop0,
+        fTop1,
+        fBot1,
+        [u0, vBot0],
+        [u0, vTop0],
+        [u1, vTop1],
+        [u1, vBot1],
+        batteredNorm
+      );
+
+      // 2) Watertight backfill stone terrace shelf extending 2.2 m into the upper hill contour
+      pushQuadHardNormalUV(
+        wPos,
+        wNrm,
+        wUvs,
+        wIdx,
+        fTop0,
+        bTop0,
+        bTop1,
+        fTop1,
+        [u0, 0],
+        [u0, 1.0],
+        [u1, 1.0],
+        [u1, 0],
+        [0, 1, 0]
+      );
+
+      // 3) Inner uphill back wall (closes prism when terrace crest exceeds hill contour)
+      pushQuadHardNormalUV(
+        wPos,
+        wNrm,
+        wUvs,
+        wIdx,
+        bBot0,
+        bBot1,
+        bTop1,
+        bTop0,
+        [u0, vBot0],
+        [u1, vBot1],
+        [u1, vTop1],
+        [u0, vTop0],
+        [-onx, 0, -onz]
+      );
+
+      if (i === 0) {
+        pushQuadHardNormalUV(wPos, wNrm, wUvs, wIdx, bBot0, bTop0, fTop0, fBot0, [0, 0], [0, 1], [1, 1], [1, 0], [
+          -q0.tx,
+          0,
+          -q0.ty,
+        ]);
+      }
+      if (i === samples.length - 2) {
+        pushQuadHardNormalUV(wPos, wNrm, wUvs, wIdx, fBot1, fTop1, bTop1, bBot1, [0, 0], [0, 1], [1, 1], [1, 0], [
+          q1.tx,
+          0,
+          q1.ty,
+        ]);
+      }
+
+      // 4) Proud Beveled Sandstone Coping Cornice (`Abdeckgesims`) overhanging the battered wall face by 11 cm
+      const cOutU = frontTopOffU + 0.011;
+      const cBevU = frontTopOffU + 0.006;
+      const cInU = -0.022;
+
+      const cFrontBot0 = [(q0.x + q0.outNx * cOutU) * TILE, q0.topY - copingHeightM - 0.004, (q0.y + q0.outNy * cOutU) * TILE];
+      const cFrontBot1 = [(q1.x + q1.outNx * cOutU) * TILE, q1.topY - copingHeightM - 0.004, (q1.y + q1.outNy * cOutU) * TILE];
+      const cFrontMid0 = [(q0.x + q0.outNx * cOutU) * TILE, q0.topY - 0.028, (q0.y + q0.outNy * cOutU) * TILE];
+      const cFrontMid1 = [(q1.x + q1.outNx * cOutU) * TILE, q1.topY - 0.028, (q1.y + q1.outNy * cOutU) * TILE];
+      const cFrontTop0 = [(q0.x + q0.outNx * cBevU) * TILE, q0.topY, (q0.y + q0.outNy * cBevU) * TILE];
+      const cFrontTop1 = [(q1.x + q1.outNx * cBevU) * TILE, q1.topY, (q1.y + q1.outNy * cBevU) * TILE];
+      const cBackTop0 = [(q0.x + q0.outNx * cInU) * TILE, q0.topY, (q0.y + q0.outNy * cInU) * TILE];
+      const cBackTop1 = [(q1.x + q1.outNx * cInU) * TILE, q1.topY, (q1.y + q1.outNy * cInU) * TILE];
+      const cBackBot0 = [cBackTop0[0], q0.topY - copingHeightM - 0.004, cBackTop0[2]];
+      const cBackBot1 = [cBackTop1[0], q1.topY - copingHeightM - 0.004, cBackTop1[2]];
+
+      const cu0 = (q0.s * TILE) / 1.4;
+      const cu1 = (q1.s * TILE) / 1.4;
+
+      // Coping vertical fascia
+      pushQuadHardNormalUV(cPos, cNrm, cUvs, cIdx, cFrontBot0, cFrontMid0, cFrontMid1, cFrontBot1, [cu0, 0], [cu0, 0.12], [cu1, 0.12], [cu1, 0], [onx, 0, onz]);
+      // Coping sunlit bevel chamfer
+      pushQuadHardNormalUV(cPos, cNrm, cUvs, cIdx, cFrontMid0, cFrontTop0, cFrontTop1, cFrontMid1, [cu0, 0.12], [cu0, 0.2], [cu1, 0.2], [cu1, 0.12], [onx * 0.65, 0.76, onz * 0.65]);
+      // Coping top table
+      pushQuadHardNormalUV(cPos, cNrm, cUvs, cIdx, cFrontTop0, cBackTop0, cBackTop1, cFrontTop1, [cu0, 0.2], [cu0, 0.45], [cu1, 0.45], [cu1, 0.2], [0, 1, 0]);
+      // Coping inner lip
+      pushQuadHardNormalUV(cPos, cNrm, cUvs, cIdx, cBackBot0, cBackBot1, cBackTop1, cBackTop0, [cu0, 0], [cu1, 0], [cu1, 0.15], [cu0, 0.15], [-onx, 0, -onz]);
+    }
+
+    if (wIdx.length >= 3) {
+      const wGeo = new THREE.BufferGeometry();
+      wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+      wGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wNrm, 3));
+      wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wUvs, 2));
+      wGeo.setIndex(wIdx);
+      const wMesh = new THREE.Mesh(wGeo, bastionMat);
+      wMesh.castShadow = true;
+      wMesh.receiveShadow = true;
+      bg.add(wMesh);
+      disposables.push(wGeo);
+    }
+    if (cIdx.length >= 3) {
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
+      cGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cNrm, 3));
+      cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cUvs, 2));
+      cGeo.setIndex(cIdx);
+      const cMesh = new THREE.Mesh(cGeo, copingMat);
+      cMesh.castShadow = true;
+      cMesh.receiveShadow = true;
+      bg.add(cMesh);
+      disposables.push(cGeo);
+    }
+
+    // 5) Periodic Battered Stone Buttress Pilasters (`Strebepfeiler`) along the outer face
+    if (bw.hasButtresses !== false && L >= 0.34) {
+      const nButt = Math.max(1, Math.floor((L - 0.16) / 0.18));
+      for (let b = 1; b <= nButt; b++) {
+        const frac = b / (nButt + 1);
+        const sIdx = clamp(Math.round(frac * segSteps), 1, samples.length - 2);
+        const q = samples[sIdx];
+        const visH = Math.max(0.75, q.topY - copingHeightM - q.eToe);
+        const totalH = visH + 0.68;
+        const yaw = Math.atan2(q.outNx, q.outNy);
+
+        const pilG = new THREE.Group();
+        const outBaseU = frontTopOffU + ((visH * 0.5) * tanBatter) / TILE + 0.011;
+        pilG.position.set((q.x + q.outNx * outBaseU) * TILE, q.eToe - 0.68 + totalH * 0.5, (q.y + q.outNy * outBaseU) * TILE);
+        pilG.rotation.y = yaw;
+
+        const shaftGeo = new THREE.BoxGeometry(0.42, totalH, 0.28);
+        ensureArchitecturalUVs(shaftGeo, 1.0, 2.0);
+        const shaft = new THREE.Mesh(shaftGeo, bastionMat);
+        shaft.rotation.x = -(7.5 * Math.PI) / 180;
+        shaft.castShadow = true;
+        shaft.receiveShadow = true;
+
+        const capGeo = new THREE.BoxGeometry(0.48, 0.09, 0.34);
+        ensureArchitecturalUVs(capGeo, 1.0, 1.4);
+        const cap = new THREE.Mesh(capGeo, copingMat);
+        cap.position.set(0, totalH * 0.5 - 0.02, -0.04);
+        cap.rotation.x = 0.24; // sloped sandstone weather-cap
+        cap.castShadow = true;
+
+        pilG.add(shaft, cap);
+        bg.add(pilG);
+        disposables.push(shaftGeo, capGeo);
+        buttressCount++;
+      }
+    }
+
+    // 6) Sculpted Terminal Stone Bastion Piers framing the grand staircase portals!
+    for (const endIdx of [0, samples.length - 1]) {
+      const q = samples[endIdx];
+      const pierTopY = q.topY + 0.16;
+      const pierBotY = q.botY;
+      const pierH = Math.max(1.2, pierTopY - pierBotY);
+      const yaw = Math.atan2(q.outNx, q.outNy);
+
+      const pierG = new THREE.Group();
+      const centerOffU = frontTopOffU - 0.008;
+      pierG.position.set((q.x + q.outNx * centerOffU) * TILE, pierBotY + pierH * 0.5, (q.y + q.outNy * centerOffU) * TILE);
+      pierG.rotation.y = yaw;
+
+      const bodyGeo = new THREE.BoxGeometry(0.72, pierH, 0.76);
+      ensureArchitecturalUVs(bodyGeo, 1.0, 2.0);
+      const body = new THREE.Mesh(bodyGeo, bastionMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+
+      const corniceGeo = new THREE.BoxGeometry(0.84, 0.11, 0.88);
+      ensureArchitecturalUVs(corniceGeo, 1.0, 1.5);
+      const cornice = new THREE.Mesh(corniceGeo, copingMat);
+      cornice.position.y = pierH * 0.5 + 0.04;
+      cornice.castShadow = true;
+
+      const pyrGeo = new THREE.CylinderGeometry(0.18, 0.54, 0.14, 4);
+      pyrGeo.rotateY(Math.PI * 0.25);
+      const pyr = new THREE.Mesh(pyrGeo, copingMat);
+      pyr.position.y = pierH * 0.5 + 0.16;
+      pyr.castShadow = true;
+
+      pierG.add(body, cornice, pyr);
+      bg.add(pierG);
+      disposables.push(bodyGeo, corniceGeo, pyrGeo);
+      terminalPierCount++;
+    }
+
+    wallCount++;
+  }
+
+  return { group: bg, wallCount, buttressCount, terminalPierCount };
+}
+
+/**
+ * Modul 3.2 — 3D Paved `Haltestellen-Bucht` Subway Bays (`buildSubwayBays3D` for `blueprint.subwayBays`):
+ * Renders a `+0.068 m` raised dressed-granite/paver bay platform (`w = bay.width * TILE`, `d = bay.depth * TILE`,
+ * rotated by `bay.yaw` so local `+Z` tucks flush into the adjacent street's outer sidewalk!) with:
+ *  - `-0.45 m` deep stone foundation skirt,
+ *  - Beveled 3D dressed-granite outer curb frame on the 3 landward sides (`-X, -Z, +X`),
+ *  - Tactile transit threshold inlay strip (`Leitstreifen`),
+ *  - `0.40 m` Soft Dirt/Grass Outer Skirt on the 3 landward sides!
+ */
+export function buildSubwayBays3D(blueprint, terrainElevFn, surfaceMaps = {}, disposables = []) {
+  const bays = blueprint?.subwayBays || [];
+  const sbg = new THREE.Group();
+  sbg.name = 'SubwayBays3D';
+  if (bays.length === 0) {
+    return { group: sbg, bayCount: 0 };
+  }
+
+  const terrainElev =
+    typeof terrainElevFn === 'function'
+      ? terrainElevFn
+      : (x, y) =>
+          typeof HeightField.getTerrainBaseElevation === 'function'
+            ? HeightField.getTerrainBaseElevation(x, y, blueprint)
+            : 0;
+
+  const graniteCurbMat = createPath3DCurbMaterial('granite');
+  const dirtSkirtMat = createSoftDirtSkirtMaterial({
+    innerHex: '#8d7355',
+    outerHex: '#687a48',
+  });
+  const paverMat =
+    surfaceMaps.sidewalkMat ||
+    new THREE.MeshStandardMaterial({
+      color: 0xe5ded0,
+      roughness: 0.86,
+      metalness: 0.02,
+    });
+  const tactileMat = new THREE.MeshStandardMaterial({
+    color: 0xf4efe4,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  if (!surfaceMaps.sidewalkMat) disposables.push(paverMat);
+  disposables.push(graniteCurbMat, dirtSkirtMat, tactileMat);
+
+  let bayCount = 0;
+  for (const bay of bays) {
+    if (!bay) continue;
+    const cx = Number(bay.cx ?? bay.x);
+    const cy = Number(bay.cy ?? bay.y);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+
+    const wM = (Number(bay.width ?? bay.w) || 0.68) * TILE;
+    const dM = (Number(bay.depth ?? bay.fullDepth ?? bay.d) || 0.565) * TILE;
+    const yaw = Number.isFinite(Number(bay.yaw)) ? Number(bay.yaw) : 0;
+    const baseY = terrainElev(cx, cy);
+
+    const bg = new THREE.Group();
+    bg.position.set(cx * TILE, baseY, cy * TILE);
+    bg.rotation.y = yaw;
+
+    // 1) -0.45 m deep stone foundation block + +0.0675 m raised dressed-paver bay platform
+    //    (0.5 mm below +0.068 m street sidewalk deck on the 20 cm +Z overlap so zero Z-fighting!)
+    const foundH = 0.514; // spans -0.450 m .. +0.064 m
+    const foundGeo = new THREE.BoxGeometry(wM - 0.04, foundH, dM - 0.02);
+    ensureArchitecturalUVs(foundGeo, 1.0, 1.8);
+    const foundMesh = new THREE.Mesh(foundGeo, graniteCurbMat);
+    foundMesh.position.set(0, 0.064 - foundH * 0.5, 0);
+    foundMesh.castShadow = true;
+    foundMesh.receiveShadow = true;
+    bg.add(foundMesh);
+
+    const deckThick = 0.036;
+    const deckGeo = new THREE.BoxGeometry(wM - 0.22, deckThick, dM - 0.12);
+    ensureArchitecturalUVs(deckGeo, 1.0, 2.0);
+    const deckMesh = new THREE.Mesh(deckGeo, paverMat);
+    deckMesh.position.set(0, 0.0675 - deckThick * 0.5, 0.05);
+    deckMesh.receiveShadow = true;
+    bg.add(deckMesh);
+
+    // Tactile pale-granite transit boarding strip near the sidewalk threshold (+Z side)
+    const tacGeo = new THREE.BoxGeometry(wM * 0.72, 0.008, 0.26);
+    const tacMesh = new THREE.Mesh(tacGeo, tactileMat);
+    tacMesh.position.set(0, 0.066, dM * 0.5 - 0.44);
+    tacMesh.receiveShadow = true;
+    bg.add(tacMesh);
+    disposables.push(foundGeo, deckGeo, tacGeo);
+
+    // 2) Beveled 3D granite outer curb frame on the 3 landward sides (-X left, -Z back, +X right)
+    const curbW = 0.14;
+    const curbH = 0.52; // -0.45 m .. +0.070 m
+    const sideLen = dM - 0.22; // stops cleanly 22 cm before +dM/2 sidewalk overlap!
+    const sideCurbGeo = new THREE.BoxGeometry(curbW, curbH, sideLen);
+    const sideCapGeo = new THREE.BoxGeometry(curbW - 0.03, 0.016, sideLen - 0.02);
+    const backCurbGeo = new THREE.BoxGeometry(wM, curbH, curbW);
+    const backCapGeo = new THREE.BoxGeometry(wM - 0.03, 0.016, curbW - 0.03);
+    ensureArchitecturalUVs(sideCurbGeo, 1.0, 1.5);
+    ensureArchitecturalUVs(backCurbGeo, 1.0, 1.5);
+
+    for (const sx of [-1, 1]) {
+      const sc = new THREE.Mesh(sideCurbGeo, graniteCurbMat);
+      sc.position.set(sx * (wM * 0.5 - curbW * 0.5), 0.070 - curbH * 0.5, -0.11);
+      sc.castShadow = true;
+      sc.receiveShadow = true;
+      const scap = new THREE.Mesh(sideCapGeo, graniteCurbMat);
+      scap.position.set(sx * (wM * 0.5 - curbW * 0.5), 0.074, -0.11);
+      bg.add(sc, scap);
+    }
+    const bc = new THREE.Mesh(backCurbGeo, graniteCurbMat);
+    bc.position.set(0, 0.070 - curbH * 0.5, -(dM * 0.5 - curbW * 0.5));
+    bc.castShadow = true;
+    bc.receiveShadow = true;
+    const bcap = new THREE.Mesh(backCapGeo, graniteCurbMat);
+    bcap.position.set(0, 0.074, -(dM * 0.5 - curbW * 0.5));
+    bg.add(bc, bcap);
+    disposables.push(sideCurbGeo, sideCapGeo, backCurbGeo, backCapGeo);
+
+    // 3) 0.40 m Soft Dirt/Grass Outer Skirt wrapping cleanly around the 3 landward sides (-X, -Z, +X)
+    const skW = 0.40;
+    const hw = wM * 0.5 - 0.02;
+    const hdBack = dM * 0.5 - 0.02;
+    const hdFront = dM * 0.5 - 0.28; // stops 28 cm clear before street sidewalk!
+    const skPos = [];
+    const skNrm = [];
+    const skUvs = [];
+    const skIdx = [];
+    const yIn = 0.032;
+    const yOut = 0.014;
+
+    // Continuous mitered 4-point landward perimeter polyline: (+X, front) -> (+X, -back) -> (-X, -back) -> (-X, front)
+    const inRing = [
+      [hw, yIn, hdFront],
+      [hw, yIn, -hdBack],
+      [-hw, yIn, -hdBack],
+      [-hw, yIn, hdFront],
+    ];
+    const outRing = [
+      [hw + skW, yOut, hdFront],
+      [hw + skW, yOut, -hdBack - skW],
+      [-hw - skW, yOut, -hdBack - skW],
+      [-hw - skW, yOut, hdFront],
+    ];
+    let runM = 0;
+    for (let i = 0; i < 3; i++) {
+      const segM = Math.hypot(inRing[i + 1][0] - inRing[i][0], inRing[i + 1][2] - inRing[i][2]);
+      const u0 = runM / 2.6;
+      const u1 = (runM + segM) / 2.6;
+      runM += segM;
+      pushQuadHardNormalUV(
+        skPos,
+        skNrm,
+        skUvs,
+        skIdx,
+        inRing[i],
+        inRing[i + 1],
+        outRing[i + 1],
+        outRing[i],
+        [u0, 0.0],
+        [u1, 0.0],
+        [u1, 1.0],
+        [u0, 1.0],
+        [0, 1, 0]
+      );
+    }
+    const skGeo = new THREE.BufferGeometry();
+    skGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
+    skGeo.setAttribute('normal', new THREE.Float32BufferAttribute(skNrm, 3));
+    skGeo.setAttribute('uv', new THREE.Float32BufferAttribute(skUvs, 2));
+    skGeo.setIndex(skIdx);
+    const skMesh = new THREE.Mesh(skGeo, dirtSkirtMat);
+    skMesh.receiveShadow = true;
+    bg.add(skMesh);
+    disposables.push(skGeo);
+
+    sbg.add(bg);
+    bayCount++;
+  }
+
+  return { group: sbg, bayCount };
 }
 
 export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
@@ -3412,7 +5286,6 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   const crosswalkTex = createCrosswalkMarkingTexture();
   const countryTransitionTex = createTransitionApronTexture('country');
   const sandTransitionTex = createTransitionApronTexture('sand_road');
-  const countryTex = createCountryLaneTexture();
   const sidewalkTex = createSidewalkRibbonTexture();
   const gpsTex = createGpsRibbonTexture();
   const barrierStripeTex = createBarrierStripeTexture();
@@ -3431,7 +5304,6 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     crosswalkTex,
     countryTransitionTex,
     sandTransitionTex,
-    countryTex,
     sidewalkTex,
     gpsTex,
     barrierStripeTex,
@@ -3584,15 +5456,10 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  const countryMat = new THREE.MeshStandardMaterial({
-    map: countryTex,
-    bumpMap: stuccoMaps?.bumpMap ?? null,
-    bumpScale: 0.012,
-    roughness: 0.94,
-    metalness: 0.0,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
+  // Modul 1.2: Natural Bavarian-Forest fine gravel (no painted lines, no polka dots)
+  const countryMat = createNaturalForestRoadMaterial({ repeatX: 1, repeatY: 1 });
+  const forestDirtSkirtMat = createSoftDirtSkirtMaterial({ innerHex: '#8a7656', outerHex: '#5f7442' });
+  disposables.push(countryMat, forestDirtSkirtMat);
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: sidewalkTex,
     bumpMap: cobbleMaps?.bumpMap ?? null,
@@ -4417,43 +6284,143 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     const hw = sp.halfWidth ?? 0.34;
     const sw = isCobbleStreet ? 0.035 : sp.sidewalkWidth ?? 0.16;
 
+    // Modul 4.2: Stairway splines — the steep middle section is modeled as real 3D steps by
+    // `buildStairways3D`; only the flat approach/plateau remainders stay as cobble ribbons.
+    if (sp.isStairway) {
+      const stairsForRoad = (blueprint?.stairways3D || []).filter(
+        (st) => st.roadId === sp.id && Array.isArray(st.points) && st.points.length > 1
+      );
+      const L_st = table.totalLength;
+      const N_st = 200;
+      const kept = [];
+      let runStart = null;
+      let prevS = 0;
+      for (let k = 0; k <= N_st; k++) {
+        const s = (L_st * k) / N_st;
+        const sm = sampleByArcLength(table, s);
+        const covered = stairsForRoad.some((st) => projectPointToPolyline(sm.x, sm.y, st.points).dist < 0.02);
+        if (!covered && runStart === null) runStart = k === 0 ? 0 : prevS;
+        if (runStart !== null && (covered || k === N_st)) {
+          if (s - runStart > 0.03) kept.push([runStart, s]);
+          runStart = null;
+        }
+        prevS = s;
+      }
+      for (const [a, b] of kept) {
+        const seg = sliceTableArcRange(table, a, b, 8);
+        if (!seg) continue;
+        const curbGeo = buildFlatRibbonGeometry(seg.pts, seg.norms, hw + sw, 0.042, 0.7, blueprint, false);
+        if (curbGeo) {
+          const curb = new THREE.Mesh(curbGeo, heidelbergCobbleCurbMat);
+          curb.receiveShadow = true;
+          group.add(curb);
+          disposables.push(curbGeo);
+        }
+        const cobGeo = buildFlatRibbonGeometry(seg.pts, seg.norms, hw, 0.055, TILE / 2.4, blueprint, false);
+        if (cobGeo) {
+          const uvAttr = cobGeo.attributes?.uv;
+          if (uvAttr) {
+            const uScale = (hw * 2 * TILE) / 2.4;
+            for (let ui = 0; ui < uvAttr.count; ui++) uvAttr.setX(ui, uvAttr.getX(ui) * uScale);
+            uvAttr.needsUpdate = true;
+          }
+          const cob = new THREE.Mesh(cobGeo, heidelbergCobblePlazaMat);
+          cob.receiveShadow = true;
+          group.add(cob);
+          disposables.push(cobGeo);
+          roadMeshCount++;
+        }
+      }
+      continue;
+    }
+
     if (isUnpaved) {
-      // Phase 1.5: Trim country & sand_road back outside paved road sidewalks + place rounded 3D Curb-Crossover Apron!
+      // Phase 1.5: Trim country & sand_road at paved-road contacts.
       const startTrim = !sp.closed ? detectUnpavedEndpointTrim(table, true) : null;
       const endTrim = !sp.closed ? detectUnpavedEndpointTrim(table, false) : null;
+      if (startTrim) trimmedUnpavedMouthCount++;
+      if (endTrim) trimmedUnpavedMouthCount++;
+
+      if (isCountry) {
+        // Modul 1.2 (v3.9): `bav_forest` runs seamlessly up to the ASPHALT edge (`curbS`) of the paved
+        // road — the paved road's sidewalk is visually interrupted by the gravel mouth (no gap, no
+        // floating transition/bellmouth quads). The mouth widens INSIDE the gravel ribbon itself
+        // (hw -> 1.36 hw over 0.85 u) and both edges carry a 0.5 m soft dirt skirt.
+        const L_c = table.totalLength;
+        const gStart = startTrim ? startTrim.curbS : 0;
+        const gEnd = endTrim ? L_c - endTrim.curbS : L_c;
+        const shStart = startTrim ? startTrim.trimS : 0;
+        const shEnd = endTrim ? L_c - endTrim.trimS : L_c;
+        const flareLenU = 0.85;
+        const flareAt = (sAbs) => {
+          let f = 0;
+          if (startTrim) f = Math.max(f, 1 - smoothstep(0, flareLenU, sAbs - gStart));
+          if (endTrim) f = Math.max(f, 1 - smoothstep(0, flareLenU, gEnd - sAbs));
+          return f;
+        };
+        const gravelSlice = gEnd - gStart > 0.08 ? sliceTableArcRange(table, gStart, gEnd, 48) : null;
+        if (gravelSlice) {
+          const gravelHw = (i, accum) => hw * (1 + 0.36 * flareAt(gStart + accum));
+          // y 0.0935 keeps the gravel 1.5 mm under the paved asphalt (0.095) where the flare touches it
+          const roadGeo = buildFlatRibbonGeometry(gravelSlice.pts, gravelSlice.norms, gravelHw, 0.0935, 0.85, blueprint, false);
+          if (roadGeo) {
+            const mesh = new THREE.Mesh(roadGeo, countryMat);
+            mesh.receiveShadow = true;
+            group.add(mesh);
+            disposables.push(roadGeo);
+            roadMeshCount++;
+          }
+        }
+        const shoulderSlice = shEnd - shStart > 0.08 ? sliceTableArcRange(table, shStart, shEnd, 48) : null;
+        if (shoulderSlice) {
+          const shHw = (i, accum) => hw * (1 + 0.36 * flareAt(shStart + accum)) + sw;
+          const outerGeo = buildFlatRibbonGeometry(shoulderSlice.pts, shoulderSlice.norms, shHw, 0.06, 0.7, blueprint, false);
+          if (outerGeo) {
+            const outer = new THREE.Mesh(outerGeo, shoulderMat);
+            outer.receiveShadow = true;
+            group.add(outer);
+            disposables.push(outerGeo);
+          }
+          for (const side of [-1, 1]) {
+            const skGeo = buildOffsetSideSkirtGeometry(
+              shoulderSlice.pts,
+              shoulderSlice.norms,
+              side,
+              (i, accum) => shHw(i, accum ?? 0) - 0.004,
+              (i, accum) => shHw(i, accum ?? 0) + 0.05,
+              0.058,
+              0.018,
+              3.2,
+              blueprint
+            );
+            if (skGeo) {
+              const sk = new THREE.Mesh(skGeo, forestDirtSkirtMat);
+              sk.receiveShadow = true;
+              group.add(sk);
+              disposables.push(skGeo);
+            }
+          }
+        }
+        continue;
+      }
 
       const rawStartS = startTrim ? startTrim.trimS : 0;
       const rawEndS = endTrim ? table.totalLength - endTrim.trimS : table.totalLength;
       const sStart = Math.min(rawStartS, Math.max(0, table.totalLength - 0.06));
       const sEnd = Math.max(sStart + 0.05, rawEndS);
 
-      if (startTrim) trimmedUnpavedMouthCount++;
-      if (endTrim) trimmedUnpavedMouthCount++;
-
       const sliced = sliceTableArcRange(table, sStart, sEnd);
       if (sliced) {
-        const outerOffsetY = isSandRoad ? 0.055 : 0.06;
-        const outerGeo = buildFlatRibbonGeometry(
-          sliced.pts,
-          sliced.norms,
-          hw + sw,
-          outerOffsetY,
-          0.7,
-          blueprint,
-          false
-        );
+        const outerGeo = buildFlatRibbonGeometry(sliced.pts, sliced.norms, hw + sw, 0.055, 0.7, blueprint, false);
         if (outerGeo) {
-          const outerMat = isSandRoad ? sandShoulderMat : shoulderMat;
-          const outer = new THREE.Mesh(outerGeo, outerMat);
+          const outer = new THREE.Mesh(outerGeo, sandShoulderMat);
           outer.receiveShadow = true;
           group.add(outer);
           disposables.push(outerGeo);
         }
-
         const roadGeo = buildFlatRibbonGeometry(sliced.pts, sliced.norms, hw, 0.095, 0.85, blueprint, false);
         if (roadGeo) {
-          const mat = isCountry ? countryMat : sandShoulderMat;
-          const mesh = new THREE.Mesh(roadGeo, mat);
+          const mesh = new THREE.Mesh(roadGeo, sandShoulderMat);
           mesh.receiveShadow = true;
           group.add(mesh);
           disposables.push(roadGeo);
@@ -4461,33 +6428,17 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         }
       }
 
-      // Rounded, proportionate 3D Curb-Crossover Transition Apron (`yOffset = 0.0955`) bridging sidewalk curb to gravel/sand
-      // (skipped at endpoints covered by blueprint.flaredJunctions so the wider organic bellmouth apron takes over cleanly!)
-      const flaredJunctionsList = blueprint?.flaredJunctions || [];
-      const isFlaredEndpoint = (atStart) => {
-        const ep = atStart ? table.points[0] : table.points[table.points.length - 1];
-        return flaredJunctionsList.some(
-          (fj) =>
-            (!fj.roadId || fj.roadId === sp.id) &&
-            Number.isFinite(fj.x) &&
-            Number.isFinite(fj.y) &&
-            Math.hypot(ep.x - fj.x, ep.y - fj.y) < 0.45
-        );
-      };
+      // Rounded 3D curb-crossover apron for the Algarve sand road (sidewalk curb -> sand)
       const buildMouthTransitionApron = (trimInfo, atStart) => {
-        if (!trimInfo || isFlaredEndpoint(atStart)) return;
+        if (!trimInfo) return;
         const sCurb = atStart ? trimInfo.curbS : table.totalLength - trimInfo.curbS;
-        const sMouth = atStart
-          ? Math.min(table.totalLength, sStart + 0.14)
-          : Math.max(0, sEnd - 0.14);
+        const sMouth = atStart ? Math.min(table.totalLength, sStart + 0.14) : Math.max(0, sEnd - 0.14);
         const lo = Math.min(sCurb, sMouth);
         const hi = Math.max(sCurb, sMouth);
         const sub = sliceTableArcRange(table, lo, hi, 10);
         if (!sub) return;
-
         let aPts = sub.pts;
         let aNorms = sub.norms;
-        // Orient i = 0 at the paved sidewalk curb (v = 0) and i = last inside the gravel/sand mouth (v = 1)
         if (!atStart) {
           aPts = aPts.slice().reverse();
           aNorms = aNorms.map((n) => ({ x: -n.x, y: -n.y })).reverse();
@@ -4509,14 +6460,13 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
           false
         );
         if (apronGeo) {
-          const apronMesh = new THREE.Mesh(apronGeo, isSandRoad ? sandTransitionMat : countryTransitionMat);
+          const apronMesh = new THREE.Mesh(apronGeo, sandTransitionMat);
           apronMesh.receiveShadow = true;
           group.add(apronMesh);
           disposables.push(apronGeo);
           transitionApronCount++;
         }
       };
-
       buildMouthTransitionApron(startTrim, true);
       buildMouthTransitionApron(endTrim, false);
 
@@ -4659,18 +6609,53 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     // Watertight arched bridge side parapets, abutment pillars, under-deck & stone piers
     if (isBridge) {
       bridgeCount++;
-      const startPt = pts[0];
-      const startNext = pts[Math.min(1, pts.length - 1)];
-      const endPt = pts[pts.length - 1];
-      const endPrev = pts[Math.max(0, pts.length - 2)];
-      const startYaw = -Math.atan2(startNext.y - startPt.y, startNext.x - startPt.x);
-      const endYaw = -Math.atan2(endPt.y - endPrev.y, endPt.x - endPrev.x);
-      const startElev = Math.max(terrainElev(startPt.x, startPt.y), HeightField.getGroundElevation(startPt.x, startPt.y, blueprint));
-      const endElev = Math.max(terrainElev(endPt.x, endPt.y), HeightField.getGroundElevation(endPt.x, endPt.y, blueprint));
+      // Modul 3.1: Bridgehead clearance — parapets, Brückenköpfe & under-deck stop BEFORE the
+      // carriageway + sidewalk corridor (hw + sw + 0.035) of every other road meeting the bridge.
+      const otherRoads = splines.filter(
+        (o) => o !== sp && o._table?.points?.length > 1 && o.style !== 'country' && o.style !== 'sand_road' && !o.isStairway
+      );
+      const isClearOfOtherRoads = (x, y) => {
+        for (const o of otherRoads) {
+          const lim = (o.halfWidth ?? 0.34) + (o.sidewalkWidth ?? 0.16) + 0.035 + 0.025;
+          if (projectPointToPolyline(x, y, o._table.points).dist < lim) return false;
+        }
+        return true;
+      };
+      const L_br = table.totalLength;
+      const findClearS = (sideOff, fromStart) => {
+        const steps = 120;
+        for (let k = 0; k <= steps; k++) {
+          const sOff = (L_br * 0.45 * k) / steps;
+          const sQ = fromStart ? sOff : L_br - sOff;
+          const sm = sampleByArcLength(table, sQ);
+          if (isClearOfOtherRoads(sm.x + sm.nx * sideOff, sm.y + sm.ny * sideOff)) return sQ;
+        }
+        return fromStart ? L_br * 0.45 : L_br * 0.55;
+      };
+      const sideSpans = {};
+      for (const side of [-1, 1]) {
+        const off = side * (hw + sw + 0.015);
+        sideSpans[side] = [findClearS(off, true), findClearS(off, false)];
+      }
+      const deckStartS = Math.min(sideSpans[-1][0], sideSpans[1][0]);
+      const deckEndS = Math.max(sideSpans[-1][1], sideSpans[1][1]);
 
       for (const side of [-1, 1]) {
         const sideOffset = side * (hw + sw + 0.015);
-        const pGeo = buildBridgeParapetGeometry(pts, norms, sideOffset, 0.92, 0.065, blueprint);
+        const [sA, sB] = sideSpans[side];
+        const span = sB - sA > 0.2 ? sliceTableArcRange(table, sA, sB, 24) : null;
+        if (!span) continue;
+        const sPts = span.pts;
+        const sNorms = span.norms;
+        const startPt = sPts[0];
+        const startNext = sPts[Math.min(1, sPts.length - 1)];
+        const endPt = sPts[sPts.length - 1];
+        const endPrev = sPts[Math.max(0, sPts.length - 2)];
+        const startYaw = -Math.atan2(startNext.y - startPt.y, startNext.x - startPt.x);
+        const endYaw = -Math.atan2(endPt.y - endPrev.y, endPt.x - endPrev.x);
+        const startElev = Math.max(terrainElev(startPt.x, startPt.y), HeightField.getGroundElevation(startPt.x, startPt.y, blueprint));
+        const endElev = Math.max(terrainElev(endPt.x, endPt.y), HeightField.getGroundElevation(endPt.x, endPt.y, blueprint));
+        const pGeo = buildBridgeParapetGeometry(sPts, sNorms, sideOffset, 0.92, 0.065, blueprint);
         if (pGeo) {
           const wall = new THREE.Mesh(pGeo, parapetMat);
           wall.castShadow = true;
@@ -4679,10 +6664,11 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
           disposables.push(pGeo);
         }
 
-        // Solid stone bridge abutment pillars (Brückenköpfe) at start & end of each parapet wall
-        const nStart = norms[0] || { x: 0, y: 1 };
-        const nEnd = norms[norms.length - 1] || nStart;
+        // Slim sandstone Eckpfosten (corner posts) terminating each trimmed parapet run behind the sidewalk
+        const nStart = sNorms[0] || { x: 0, y: 1 };
+        const nEnd = sNorms[sNorms.length - 1] || nStart;
         const startAbut = new THREE.Mesh(abutmentGeoShared, abutmentMat);
+        startAbut.scale.set(0.5, 1.0, 0.5);
         startAbut.position.set(
           (startPt.x + nStart.x * sideOffset) * TILE,
           startElev + 0.455,
@@ -4694,6 +6680,7 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         group.add(startAbut);
 
         const endAbut = new THREE.Mesh(abutmentGeoShared, abutmentMat);
+        endAbut.scale.set(0.5, 1.0, 0.5);
         endAbut.position.set(
           (endPt.x + nEnd.x * sideOffset) * TILE,
           endElev + 0.455,
@@ -4704,7 +6691,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         endAbut.receiveShadow = true;
         group.add(endAbut);
       }
-      const deckGeo = buildFlatRibbonGeometry(pts, norms, hw + sw, -0.35, 0.4, blueprint, true);
+      const deckSlice = deckEndS - deckStartS > 0.2 ? sliceTableArcRange(table, deckStartS, deckEndS, 24) : null;
+      const deckGeo = deckSlice ? buildFlatRibbonGeometry(deckSlice.pts, deckSlice.norms, hw + sw, -0.35, 0.4, blueprint, true) : null;
       if (deckGeo) {
         const deck = new THREE.Mesh(deckGeo, underDeckMat);
         group.add(deck);
@@ -4844,6 +6832,8 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   let flaredJunctionCount = 0;
   for (const fj of flaredJunctions) {
     const roadSp = fj.roadId ? splineById.get(fj.roadId) : null;
+    // v3.9: country lanes (`bav_forest`) flare inside their own gravel ribbon — no separate bellmouth quad
+    if (roadSp?.style === 'country') continue;
     const table = roadSp?._table;
     if (!table || !table.points?.length) continue;
     const fx = Number(fj.x);
@@ -5130,6 +7120,14 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
   if (oktForecourt.group) {
     group.add(oktForecourt.group);
   }
+
+  // 3c) Modul 4 — Modeled 3D stairways, Heidelberg sandstone bastion walls & Modul 3.2 subway bays
+  const stairways3D = buildStairways3D(blueprint, terrainElev, { cobbleMaps, plazaMat }, disposables);
+  if (stairways3D.group) group.add(stairways3D.group);
+  const bastionWalls3D = buildHeidelbergBastionWalls3D(blueprint, terrainElev, disposables);
+  if (bastionWalls3D.group) group.add(bastionWalls3D.group);
+  const subwayBays3D = buildSubwayBays3D(blueprint, terrainElev, { sidewalkMat }, disposables);
+  if (subwayBays3D.group) group.add(subwayBays3D.group);
 
   // 4) Curved Munich S-Bahn Track Bed (ballast, sleepers, twin steel rails) + steel truss bridge + crossings + Viehhof station + live 3D S-Bahn train
   const railTable = blueprint?.railSpline?._table;
@@ -6024,8 +8022,9 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
         for (const sp of subwayPortals) {
           const inst = gltf.scene.clone(true);
           applyPalworldStyle(inst, 'building', { rimStrength: 0.18 });
-          inst.scale.setScalar(0.9);
+          inst.scale.setScalar(0.85);
           inst.position.set(sp.x * TILE, terrainElev(sp.x, sp.y) + 0.05, sp.y * TILE);
+          inst.rotation.y = Number.isFinite(Number(sp.yaw)) ? Number(sp.yaw) : 0;
           group.add(inst);
           portalCount++;
         }
@@ -6106,6 +8105,10 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     updateGpsRoute,
     stats: {
       roadMeshCount,
+      stairwayCount: stairways3D.stairwayCount,
+      stairStepCount: stairways3D.totalStepCount,
+      bastionWallCount: bastionWalls3D.wallCount,
+      subwayBayCount: subwayBays3D.bayCount,
       bridgeCount,
       portalCount,
       apronMeshCount,

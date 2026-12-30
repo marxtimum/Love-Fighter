@@ -126,11 +126,99 @@ const SURFACE_MAP_SPECS = {
   brushed_metal: { repeatMeters: 2.2, bumpScale: 0.022 },
 };
 
-function makeCanvas(size = 512) {
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  return c;
+function createHeadlessCanvasShim(width, height) {
+  const buffer = new Uint8ClampedArray(width * height * 4);
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const ctx = {
+    fillStyle: '#000000',
+    strokeStyle: '#000000',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    globalAlpha: 1,
+    fillRect: noop,
+    clearRect: (x = 0, y = 0, w = width, h = height) => {
+      if (x <= 0 && y <= 0 && w >= width && h >= height) buffer.fill(0);
+    },
+    strokeRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    quadraticCurveTo: noop,
+    bezierCurveTo: noop,
+    arc: noop,
+    ellipse: noop,
+    roundRect: noop,
+    fill: noop,
+    stroke: noop,
+    clip: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+    setLineDash: noop,
+    createLinearGradient: () => grad,
+    createRadialGradient: () => grad,
+    createImageData: (w = width, h = height) => ({
+      width: w,
+      height: h,
+      data: new Uint8ClampedArray(w * h * 4),
+    }),
+    getImageData: (sx = 0, sy = 0, sw = width, sh = height) => {
+      const out = new Uint8ClampedArray(sw * sh * 4);
+      for (let row = 0; row < sh; row++) {
+        const srcY = sy + row;
+        if (srcY < 0 || srcY >= height) continue;
+        for (let col = 0; col < sw; col++) {
+          const srcX = sx + col;
+          if (srcX < 0 || srcX >= width) continue;
+          const sIdx = (srcY * width + srcX) * 4;
+          const dIdx = (row * sw + col) * 4;
+          out[dIdx] = buffer[sIdx];
+          out[dIdx + 1] = buffer[sIdx + 1];
+          out[dIdx + 2] = buffer[sIdx + 2];
+          out[dIdx + 3] = buffer[sIdx + 3];
+        }
+      }
+      return { width: sw, height: sh, data: out };
+    },
+    putImageData: (imgData, dx = 0, dy = 0) => {
+      if (!imgData?.data) return;
+      const sw = imgData.width || width;
+      const sh = imgData.height || height;
+      for (let row = 0; row < sh; row++) {
+        const dstY = dy + row;
+        if (dstY < 0 || dstY >= height) continue;
+        for (let col = 0; col < sw; col++) {
+          const dstX = dx + col;
+          if (dstX < 0 || dstX >= width) continue;
+          const sIdx = (row * sw + col) * 4;
+          const dIdx = (dstY * width + dstX) * 4;
+          buffer[dIdx] = imgData.data[sIdx];
+          buffer[dIdx + 1] = imgData.data[sIdx + 1];
+          buffer[dIdx + 2] = imgData.data[sIdx + 2];
+          buffer[dIdx + 3] = imgData.data[sIdx + 3];
+        }
+      }
+    },
+  };
+  return { width, height, _buffer: buffer, getContext: () => ctx };
+}
+
+function makeCanvas(width = 512, height = width) {
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    return c;
+  }
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(width, height);
+  }
+  return createHeadlessCanvasShim(width, height);
 }
 
 function drawTiled(ctx, size, fn) {
@@ -1196,3 +1284,1036 @@ export function createRoundedRectAoPad(widthM, depthM, opacity = 0.38) {
   return mesh;
 }
 
+// ============================================================================
+// Modul 1.2, Modul 2.1 & Modul 4.1 — Seamless Procedural Ground, Skirt, Curb
+// & Heidelberg Neckar Sandstone Bastion PBR Textures / Materials
+// ============================================================================
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep01(edge0, edge1, x) {
+  if (edge1 <= edge0) return x < edge0 ? 0 : 1;
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function parseHexSrgb(hex, fallback = { r: 141, g: 115, b: 85 }) {
+  if (hex instanceof THREE.Color) {
+    const str = hex.getHexString(THREE.SRGBColorSpace);
+    const n = parseInt(str, 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  if (typeof hex === 'number' && Number.isFinite(hex)) {
+    const n = hex >>> 0;
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  if (typeof hex === 'string') {
+    const s = hex.trim().replace(/^#/, '');
+    if (s.length === 3) {
+      const r = parseInt(s[0] + s[0], 16);
+      const g = parseInt(s[1] + s[1], 16);
+      const b = parseInt(s[2] + s[2], 16);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return { r, g, b };
+      }
+    } else if (s.length >= 6) {
+      const n = parseInt(s.slice(0, 6), 16);
+      if (Number.isFinite(n)) {
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+      }
+    }
+  }
+  return fallback;
+}
+
+const INV_SQRT2 = 0.7071067811865475;
+
+function hashLattice2D(ix, iy, seed) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function gradDot2D(hash, dx, dy) {
+  switch (hash & 7) {
+    case 0:
+      return dx;
+    case 1:
+      return -dx;
+    case 2:
+      return dy;
+    case 3:
+      return -dy;
+    case 4:
+      return (dx + dy) * INV_SQRT2;
+    case 5:
+      return (-dx + dy) * INV_SQRT2;
+    case 6:
+      return (dx - dy) * INV_SQRT2;
+    default:
+      return (-dx - dy) * INV_SQRT2;
+  }
+}
+
+/**
+ * Toroidally periodic 2D Perlin gradient noise in [-1, 1] over u, v in [0, 1).
+ * Guaranteed C^2 seamless across u = 0 <-> 1 and v = 0 <-> 1 for integer periods.
+ */
+function periodicGradNoise2D(u, v, periodX, periodY, seed = 1) {
+  const px = periodX | 0;
+  const py = periodY | 0;
+  const x = u * px;
+  const y = v * py;
+  const ix0 = x >= 0 ? x | 0 : Math.floor(x);
+  const iy0 = y >= 0 ? y | 0 : Math.floor(y);
+  const fx = x - ix0;
+  const fy = y - iy0;
+
+  let wx0 = ix0 >= 0 && ix0 < px ? ix0 : ix0 % px;
+  if (wx0 < 0) wx0 += px;
+  let wy0 = iy0 >= 0 && iy0 < py ? iy0 : iy0 % py;
+  if (wy0 < 0) wy0 += py;
+  const wx1 = wx0 + 1 === px ? 0 : wx0 + 1;
+  const wy1 = wy0 + 1 === py ? 0 : wy0 + 1;
+
+  const d00 = gradDot2D(hashLattice2D(wx0, wy0, seed), fx, fy);
+  const d10 = gradDot2D(hashLattice2D(wx1, wy0, seed), fx - 1, fy);
+  const d01 = gradDot2D(hashLattice2D(wx0, wy1, seed), fx, fy - 1);
+  const d11 = gradDot2D(hashLattice2D(wx1, wy1, seed), fx - 1, fy - 1);
+
+  const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+
+  const nx0 = d00 + (d10 - d00) * ux;
+  const nx1 = d01 + (d11 - d01) * ux;
+  const val = (nx0 + (nx1 - nx0) * uy) * 1.4142;
+  return val < -1 ? -1 : val > 1 ? 1 : val;
+}
+
+function periodicFbm2D(u, v, basePeriodX, basePeriodY, octaves = 4, gain = 0.5, seed = 1) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let px = Math.max(1, basePeriodX | 0);
+  let py = Math.max(1, basePeriodY | 0);
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * periodicGradNoise2D(u, v, px, py, seed + o * 97);
+    norm += amp;
+    amp *= gain;
+    px <<= 1;
+    py <<= 1;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+
+function cloneTextureWithRepeat(tex, repeatX = 1, repeatY = 1) {
+  if (!tex || (repeatX === 1 && repeatY === 1)) return tex;
+  const cloned = tex.clone();
+  cloned.wrapS = tex.wrapS;
+  cloned.wrapT = tex.wrapT;
+  cloned.colorSpace = tex.colorSpace;
+  cloned.anisotropy = tex.anisotropy;
+  cloned.repeat.set(repeatX, repeatY);
+  cloned.needsUpdate = true;
+  return cloned;
+}
+
+// ----------------------------------------------------------------------------
+// 1. Modul 1.2 — Natural Bavarian Forest Dirt/Gravel Road (`bav_forest`)
+// ----------------------------------------------------------------------------
+
+let _naturalForestRoadCache = null;
+
+function getNaturalForestRoadBaseMaps() {
+  if (_naturalForestRoadCache) return _naturalForestRoadCache;
+
+  const size = 512;
+  const invSize = 1 / size;
+  const mask = size - 1;
+  const albedoC = makeCanvas(size, size);
+  const bumpC = makeCanvas(size, size);
+  const roughC = makeCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aData = aImg.data;
+  const bData = bImg.data;
+  const rData = rImg.data;
+
+  // Warm forest loam & crushed-gravel palette (ZERO white highway lines, ZERO 22px polka-dot blobs!)
+  const LOAM_RAMP = [
+    parseHexSrgb('#7c5e40'), // deep forest loam
+    parseHexSrgb('#8b6c4c'), // primary warm forest loam
+    parseHexSrgb('#9a7b59'), // sunlit earth & crushed gravel
+    parseHexSrgb('#a68967'), // compacted warm crushed mineral gravel
+  ];
+  const SHOULDER_HUMUS = parseHexSrgb('#745a3e');
+  const rampMaxIdx = LOAM_RAMP.length - 1;
+
+  // Precompute symmetric periodic outer-shoulder profile along U
+  const shoulderByX = new Float32Array(size);
+  for (let px = 0; px < size; px++) {
+    shoulderByX[px] = Math.pow(0.5 + 0.5 * Math.cos(px * invSize * Math.PI * 2), 3.2);
+  }
+  const invTrackVar = -1 / (2 * 0.072 * 0.072);
+  const invCrownVar = -1 / (2 * 0.082 * 0.082);
+
+  for (let py = 0; py < size; py++) {
+    const v = py * invSize;
+    // Gentle periodic wheel-track meander along V
+    const wander =
+      0.01 * Math.sin(v * Math.PI * 2) + 0.005 * Math.cos(v * Math.PI * 4 + 1.15);
+    const leftCenter = 0.28 + wander;
+    const rightCenter = 0.72 + wander;
+    const crownCenter = 0.5 + wander * 0.45;
+
+    for (let px = 0; px < size; px++) {
+      const u = px * invSize;
+
+      // Multi-scale organic Perlin-style earth & crushed-gravel FBM
+      const nMacro = periodicFbm2D(u, v, 4, 4, 2, 0.54, 103);
+      const nMid = periodicFbm2D(u, v, 14, 10, 2, 0.55, 227);
+      const nFine = periodicGradNoise2D(u, v, 52, 48, 359);
+      const nMicro = periodicGradNoise2D(u, v, 128, 128, 487);
+
+      // Subtle longitudinal compacted twin wheel-track bands at u ≈ 0.28 and u ≈ 0.72
+      const dLeft = u - leftCenter;
+      const dRight = u - rightCenter;
+      const trackL = Math.exp(dLeft * dLeft * invTrackVar);
+      const trackR = Math.exp(dRight * dRight * invTrackVar);
+      const track = trackL + trackR > 1 ? 1 : trackL + trackR;
+
+      // Softer uncompacted center crown around u ≈ 0.50
+      const dCrown = u - crownCenter;
+      const crown = Math.exp(dCrown * dCrown * invCrownVar);
+      const shoulder = shoulderByX[px];
+
+      // Compacted wheel tracks shift warmer/smoother toward #9a7b59..#a68967;
+      // center crown & outer edges retain richer loose forest loam (#7c5e40..#8b6c4c)
+      const coarseDamp = 1 - 0.3 * track;
+      const tSoil = clamp01(
+        0.45 +
+          0.25 * nMacro +
+          0.18 * nMid * coarseDamp +
+          0.11 * nFine +
+          0.06 * nMicro +
+          0.18 * track -
+          0.07 * crown -
+          0.08 * shoulder
+      );
+
+      const rk = tSoil * rampMaxIdx;
+      const rIdx = rk >= rampMaxIdx - 1 ? rampMaxIdx - 1 : rk | 0;
+      const rf = rk - rIdx;
+      const c0 = LOAM_RAMP[rIdx];
+      const c1 = LOAM_RAMP[rIdx + 1];
+      let cr = c0.r + (c1.r - c0.r) * rf;
+      let cg = c0.g + (c1.g - c0.g) * rf;
+      let cb = c0.b + (c1.b - c0.b) * rf;
+
+      if (shoulder > 0.02 || crown > 0.05) {
+        const hm = clamp01(shoulder * 0.24 + crown * 0.1);
+        cr += (SHOULDER_HUMUS.r - cr) * hm;
+        cg += (SHOULDER_HUMUS.g - cg) * hm;
+        cb += (SHOULDER_HUMUS.b - cb) * hm;
+      }
+
+      const idx = (py * size + px) * 4;
+      aData[idx] = clampByte(cr);
+      aData[idx + 1] = clampByte(cg);
+      aData[idx + 2] = clampByte(cb);
+      aData[idx + 3] = 255;
+
+      // Matching bump height: pressed wheel tracks sit slightly lower & smoother than crown/shoulders
+      const reliefAmp = 34 + (1 - track) * 20;
+      const bumpVal = clampByte(
+        132 - track * 16 + crown * 6 + (0.36 * nMid * coarseDamp + 0.4 * nFine + 0.26 * nMicro) * reliefAmp
+      );
+      bData[idx] = bumpVal;
+      bData[idx + 1] = bumpVal;
+      bData[idx + 2] = bumpVal;
+      bData[idx + 3] = 255;
+
+      // Matching roughness: compacted gravel tracks slightly smoother (~0.87) vs loose loam (~0.95)
+      const roughVal = clampByte(241 - track * 20 + (0.5 * nFine + 0.5 * nMicro) * 12);
+      rData[idx] = roughVal;
+      rData[idx + 1] = roughVal;
+      rData[idx + 2] = roughVal;
+      rData[idx + 3] = 255;
+    }
+  }
+
+  // Hundreds of tiny 1–3 px natural mineral pebble speckles (#b89f82, #694f36, #c4ae92 at alpha 0.15..0.32)
+  const PEBBLE_COLORS = [
+    parseHexSrgb('#b89f82'),
+    parseHexSrgb('#694f36'),
+    parseHexSrgb('#c4ae92'),
+  ];
+  const rand = makeSeededRand('plf_bav_forest_road_v2');
+  const pebbleCount = 1450;
+
+  for (let i = 0; i < pebbleCount; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    // Strictly 1.0..3.0 px diameter (radius 0.52..1.48 px)
+    const rx = 0.52 + rand() * 0.96;
+    const ry = 0.5 + rand() * 0.88;
+    const pCol = PEBBLE_COLORS[i % PEBBLE_COLORS.length];
+    const isDarkPebble = i % PEBBLE_COLORS.length === 1;
+    const alphaPeak = 0.15 + rand() * 0.17; // strictly in [0.15, 0.32]
+
+    const x0 = Math.floor(cx - rx - 0.5);
+    const x1 = Math.ceil(cx + rx + 0.5);
+    const y0 = Math.floor(cy - ry - 0.5);
+    const y1 = Math.ceil(cy + ry + 0.5);
+
+    for (let yy = y0; yy <= y1; yy++) {
+      const dy = (yy + 0.5 - cy) / ry;
+      const wy = yy & mask;
+      for (let xx = x0; xx <= x1; xx++) {
+        const dx = (xx + 0.5 - cx) / rx;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= 1) continue;
+        const falloff = 1 - d2;
+        const a = alphaPeak * falloff;
+        const wx = xx & mask;
+        const pIdx = (wy * size + wx) * 4;
+
+        aData[pIdx] = clampByte(aData[pIdx] * (1 - a) + pCol.r * a);
+        aData[pIdx + 1] = clampByte(aData[pIdx + 1] * (1 - a) + pCol.g * a);
+        aData[pIdx + 2] = clampByte(aData[pIdx + 2] * (1 - a) + pCol.b * a);
+
+        const bumpDelta = (isDarkPebble ? 18 : 30) * falloff;
+        const nb = clampByte(bData[pIdx] + bumpDelta);
+        bData[pIdx] = nb;
+        bData[pIdx + 1] = nb;
+        bData[pIdx + 2] = nb;
+
+        const nr = clampByte(rData[pIdx] - 14 * falloff);
+        rData[pIdx] = nr;
+        rData[pIdx + 1] = nr;
+        rData[pIdx + 2] = nr;
+      }
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const makeTex = (canvas, isColor) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const map = makeTex(albedoC, true);
+  const bumpMap = makeTex(bumpC, false);
+  const roughnessMap = makeTex(roughC, false);
+  map.userData = { bumpMap, roughnessMap, bumpScale: 0.028 };
+
+  _naturalForestRoadCache = { map, bumpMap, roughnessMap, bumpScale: 0.028 };
+  return _naturalForestRoadCache;
+}
+
+/**
+ * Generates a 512x512 seamless tileable procedural CanvasTexture for the Bavarian Forest
+ * dirt/gravel road (`bav_forest`) — ZERO white highway lines, ZERO 22px polka-dot circles.
+ */
+export function createNaturalForestRoadTexture(options = {}) {
+  const base = getNaturalForestRoadBaseMaps();
+  const repeatX = options.repeatX ?? 1;
+  const repeatY = options.repeatY ?? 1;
+  if (repeatX === 1 && repeatY === 1) return base.map;
+  const tex = cloneTextureWithRepeat(base.map, repeatX, repeatY);
+  tex.userData = {
+    bumpMap: cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY),
+    roughnessMap: cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY),
+    bumpScale: base.bumpScale,
+  };
+  return tex;
+}
+
+/**
+ * Creates a natural Bavarian Forest dirt/gravel MeshStandardMaterial (`roughness: 0.92, metalness: 0.02`)
+ * with matching bump/roughness maps and optional vertex-alpha / UV lateral edge feathering.
+ */
+export function createNaturalForestRoadMaterial(options = {}) {
+  const base = getNaturalForestRoadBaseMaps();
+  const repeatX = options.repeatX ?? 1;
+  const repeatY = options.repeatY ?? 1;
+  const map = cloneTextureWithRepeat(base.map, repeatX, repeatY);
+  const bumpMap = cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY);
+  const roughnessMap = cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY);
+
+  const edgeFeatherWidth =
+    options.edgeFeather === true
+      ? 0.085
+      : Number.isFinite(options.edgeFeather) && options.edgeFeather > 0
+        ? Math.min(0.45, options.edgeFeather)
+        : 0;
+  const useVertexColors = Boolean(options.vertexColors || options.vertexAlpha);
+  const isTransparent = Boolean(options.transparent || options.vertexAlpha || edgeFeatherWidth > 0);
+
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap,
+    bumpScale: options.bumpScale ?? base.bumpScale,
+    roughnessMap,
+    roughness: options.roughness ?? 0.92,
+    metalness: options.metalness ?? 0.02,
+    vertexColors: useVertexColors,
+    transparent: isTransparent,
+    depthWrite: options.depthWrite ?? !Boolean(options.vertexAlpha || edgeFeatherWidth > 0),
+    polygonOffset: Boolean(options.polygonOffset),
+    polygonOffsetFactor: options.polygonOffsetFactor ?? 0,
+    polygonOffsetUnits: options.polygonOffsetUnits ?? 0,
+  });
+
+  if (edgeFeatherWidth > 0) {
+    mat.customProgramCacheKey = () => `plf_forest_road_feather_${edgeFeatherWidth.toFixed(3)}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uPlfEdgeFeather = { value: edgeFeatherWidth };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uPlfEdgeFeather;`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+#ifdef USE_MAP
+{
+  float _plfLatU = fract(vMapUv.x);
+  float _plfFeather = smoothstep(0.0, uPlfEdgeFeather, _plfLatU) * smoothstep(0.0, uPlfEdgeFeather, 1.0 - _plfLatU);
+  diffuseColor.a *= _plfFeather;
+}
+#endif`
+        );
+    };
+  }
+
+  _pbrStats.texturedMaterials++;
+  return mat;
+}
+
+// ----------------------------------------------------------------------------
+// 2. Modul 1.2 & Modul 2.1 — Soft Dirt/Grass Edge Skirt Shader (`512 × 128`)
+// ----------------------------------------------------------------------------
+
+const _softDirtSkirtTexCache = new Map();
+
+/**
+ * Builds a 512x128 seamless procedural RGBA CanvasTexture (`wrapS = RepeatWrapping`,
+ * `wrapT = ClampToEdgeWrapping`) fading organically from warm earthy dust/loam at `v = 0`
+ * (inner path/curb edge, `alpha ≈ 0.88`) to warm grassy earth at `v = 1` (outer grass edge, `alpha = 0.0`)
+ * with multi-frequency 2D Perlin-style soil/tuft wisps along `U`.
+ */
+export function createSoftDirtSkirtTexture(options = {}) {
+  const innerHexKey = String(options.innerHex ?? '#8d7355').toLowerCase();
+  const innerHiKey = String(options.innerHighlightHex ?? (options.innerHex ? '' : '#9c8468')).toLowerCase();
+  const outerHexKey = String(options.outerHex ?? '#6f7d4e').toLowerCase();
+  const maxAlpha = clamp01(options.maxAlpha ?? 0.88);
+  const cacheKey = `${innerHexKey}|${innerHiKey}|${outerHexKey}|${maxAlpha.toFixed(3)}`;
+
+  let baseTex = _softDirtSkirtTexCache.get(cacheKey);
+  if (!baseTex) {
+    const width = 512;
+    const height = 128;
+    const canvas = makeCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(width, height);
+    const data = img.data;
+
+    const innerBase = parseHexSrgb(options.innerHex ?? '#8d7355');
+    const innerWarm = innerHiKey
+      ? parseHexSrgb(innerHiKey)
+      : {
+          r: Math.min(255, innerBase.r + 15),
+          g: Math.min(255, innerBase.g + 15),
+          b: Math.min(255, innerBase.b + 16),
+        };
+    const outerGrass = parseHexSrgb(options.outerHex ?? '#6f7d4e');
+
+    // Precompute multi-frequency periodic organic reach & inner-edge modulation along U (512 px)
+    const reachByU = new Float32Array(width);
+    const innerModByU = new Float32Array(width);
+    for (let px = 0; px < width; px++) {
+      const u = px / width;
+      const nLobe = periodicFbm2D(u, 0.25, 6, 4, 3, 0.55, 601);
+      const nWisp = periodicFbm2D(u, 0.62, 22, 6, 3, 0.58, 719);
+      const nTuft = periodicGradNoise2D(u, 0.37, 72, 8, 829);
+      // Organic soil/tuft reach undulates between ~0.46 and ~0.95 of V (never a rigid ruler line!)
+      reachByU[px] = Math.max(0.45, Math.min(0.96, 0.73 + 0.14 * nLobe + 0.09 * nWisp + 0.05 * nTuft));
+      innerModByU[px] = 1 + 0.045 * periodicGradNoise2D(u, 0.11, 16, 4, 907);
+    }
+
+    // Note: Three.js CanvasTexture defaults to flipY = true, so canvas bottom (py = height - 1)
+    // maps to UV v = 0.0 (inner path/curb edge) and canvas top (py = 0) maps to UV v = 1.0 (outer grass edge).
+    for (let py = 0; py < height; py++) {
+      const v = 1 - py / (height - 1);
+      const baseColorProg = smoothstep01(0.05, 0.86, v);
+      const grainMask = (1 - smoothstep01(0.0, 0.72, v)) * 11;
+
+      for (let px = 0; px < width; px++) {
+        const u = px / width;
+
+        const nColor = periodicFbm2D(u, v * 0.5, 10, 4, 2, 0.55, 1013);
+        const nPocket = periodicFbm2D(u, v, 28, 6, 2, 0.55, 1151);
+        const nSpeck = periodicGradNoise2D(u, v, 96, 24, 1277);
+
+        // Mottled warm dust/loam (#8d7355 <-> #9c8468) transitioning into grassy earth (#6f7d4e)
+        const dustMix = clamp01(0.48 + 0.42 * nColor + 0.18 * nSpeck);
+        const ir = innerBase.r + (innerWarm.r - innerBase.r) * dustMix;
+        const ig = innerBase.g + (innerWarm.g - innerBase.g) * dustMix;
+        const ib = innerBase.b + (innerWarm.b - innerBase.b) * dustMix;
+        const colorProgress = clamp01(baseColorProg + 0.12 * nColor * (1 - v));
+        const cr = ir + (outerGrass.r - ir) * colorProgress;
+        const cg = ig + (outerGrass.g - ig) * colorProgress;
+        const cb = ib + (outerGrass.b - ib) * colorProgress;
+
+        // Subtle close-up mineral dust grain in the inner loam zone
+        const grainShift = grainMask * nSpeck;
+
+        const reach = reachByU[px];
+        let alpha = 0;
+        if (py === 0 || v >= 0.992) {
+          // Strictly 0.0 at v = 1.0 so ClampToEdgeWrapping never leaves an outer quad fringe
+          alpha = 0;
+        } else if (v <= 0.001) {
+          alpha = clamp01(maxAlpha * innerModByU[px]);
+        } else if (v < reach) {
+          const t = v / reach;
+          // Irregular 2D wispy pockets in mid-skirt while keeping v=0 anchored & v>=reach at 0
+          const wispWarp = clamp01(t + 0.14 * nPocket * Math.sin(Math.PI * t));
+          const falloff = Math.pow(1 - smoothstep01(0.04, 1.0, wispWarp), 1.22);
+          alpha = clamp01(maxAlpha * innerModByU[px] * falloff);
+        }
+
+        const idx = (py * width + px) * 4;
+        // Bleed local grassy-earth RGB even where alpha === 0 to prevent dark bilinear filtering halos
+        data[idx] = clampByte(cr + grainShift);
+        data[idx + 1] = clampByte(cg + grainShift * 0.9);
+        data[idx + 2] = clampByte(cb + grainShift * 0.75);
+        data[idx + 3] = clampByte(alpha * 255);
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+
+    baseTex = new THREE.CanvasTexture(canvas);
+    baseTex.colorSpace = THREE.SRGBColorSpace;
+    baseTex.wrapS = THREE.RepeatWrapping;
+    baseTex.wrapT = THREE.ClampToEdgeWrapping;
+    baseTex.anisotropy = 8;
+    baseTex.needsUpdate = true;
+    _softDirtSkirtTexCache.set(cacheKey, baseTex);
+  }
+
+  const repeatX = options.repeatX ?? 1;
+  const repeatY = options.repeatY ?? 1;
+  return cloneTextureWithRepeat(baseTex, repeatX, repeatY);
+}
+
+/**
+ * Creates the 0.40–0.55 m Soft Dirt/Grass Edge Skirt MeshStandardMaterial used along outer edges
+ * of `bav_forest`, `PARK_PATHS`, `BUILDING_APRONS`, plazas, and road-to-forest transitions.
+ */
+export function createSoftDirtSkirtMaterial(options = {}) {
+  const map = createSoftDirtSkirtTexture(options);
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    roughness: options.roughness ?? 0.95,
+    metalness: options.metalness ?? 0.0,
+    opacity: options.opacity ?? 1.0,
+    polygonOffset: options.polygonOffset ?? true,
+    polygonOffsetFactor: options.polygonOffsetFactor ?? -1,
+    polygonOffsetUnits: options.polygonOffsetUnits ?? -1,
+    vertexColors: Boolean(options.vertexColors),
+    side: options.side ?? THREE.FrontSide,
+  });
+  _pbrStats.texturedMaterials++;
+  return mat;
+}
+
+// ----------------------------------------------------------------------------
+// 3. Modul 2.1 — 3D Beveled Path Curb & Staircase Material (`256 × 256`)
+// ----------------------------------------------------------------------------
+
+const _path3DCurbCache = new Map();
+
+function getPath3DCurbBaseMaps(variant = 'granite') {
+  const resolved = variant === 'sandstone' ? 'sandstone' : 'granite';
+  if (_path3DCurbCache.has(resolved)) return _path3DCurbCache.get(resolved);
+
+  const size = 256;
+  const step = 64; // Cut-stone joints every 64 px (4x4 dressed blocks per 256x256 tile)
+  const albedoC = makeCanvas(size, size);
+  const bumpC = makeCanvas(size, size);
+  const roughC = makeCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aData = aImg.data;
+  const bData = bImg.data;
+  const rData = rImg.data;
+
+  const isSandstone = resolved === 'sandstone';
+  // 'granite': warm light grey-beige #cfc8bc | 'sandstone': warm Heidelberg sandstone #c99b78
+  const baseCol = isSandstone ? parseHexSrgb('#c99b78') : parseHexSrgb('#cfc8bc');
+  const mortarCol = isSandstone ? parseHexSrgb('#8f684d') : parseHexSrgb('#958d7f');
+  const hiCol = isSandstone ? parseHexSrgb('#e4bea0') : parseHexSrgb('#ebe5da');
+  const loCol = isSandstone ? parseHexSrgb('#a47657') : parseHexSrgb('#ada598');
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    const blockY = Math.floor(py / step);
+    const localY = py % step;
+    const dHoriz = Math.min(localY, step - localY);
+
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const blockX = Math.floor(px / step);
+      // Stagger horizontal cut-stone joints on alternate 64 px courses while keeping primary 64 px rhythm
+      const localX = px % step;
+      const dVert = Math.min(localX, step - localX);
+
+      // Subtle deterministic per-block tonal shift
+      const bHash = hashLattice2D(blockX, blockY, isSandstone ? 3109 : 2111);
+      const blockDelta = (((bHash & 255) / 255) - 0.5) * (isSandstone ? 14 : 10);
+
+      // Fine dressed crystalline granite grain or warm sedimentary sandstone grain
+      const nMed = periodicFbm2D(u, v, 8, 8, 3, 0.55, isSandstone ? 3203 : 2207);
+      const nFine = periodicFbm2D(u, v, 32, 32, 2, 0.6, isSandstone ? 3307 : 2311);
+      const nCrystal = periodicGradNoise2D(u, v, 86, 86, isSandstone ? 3413 : 2423);
+      const strata = isSandstone
+        ? Math.sin((py * 0.22 + (bHash & 15) + nMed * 2.2)) * 4.5
+        : 0;
+
+      const grain = nMed * 5.5 + nFine * 6.5 + nCrystal * (isSandstone ? 5.5 : 8.5) + strata;
+      let r = baseCol.r + blockDelta + grain;
+      let g = baseCol.g + blockDelta * 0.88 + grain * 0.92;
+      let b = baseCol.b + blockDelta * 0.76 + grain * 0.84;
+
+      let bump = 176 + nFine * 18 + nCrystal * 16;
+      let rough = (isSandstone ? 226 : 216) + nFine * 12;
+
+      // Cut-stone joints every 64 px with dressed bevel highlight & recessed mortar seam
+      const wobble = nFine * 0.35;
+      const dv = dVert + wobble;
+      const dh = dHoriz + wobble;
+
+      if (dv < 1.45 || dh < 1.05) {
+        const jointMix = dv < 1.45 ? 0.82 : 0.62;
+        const grit = nCrystal * 8;
+        r = r * (1 - jointMix) + (mortarCol.r + grit) * jointMix;
+        g = g * (1 - jointMix) + (mortarCol.g + grit) * jointMix;
+        b = b * (1 - jointMix) + (mortarCol.b + grit) * jointMix;
+        bump = dv < 1.45 ? 48 : 78;
+        rough = 244;
+      } else if (dv < 4.8 || dh < 3.8) {
+        // Dressed stone chamfer arris adjacent to 64 px joint
+        const isSunlitSide =
+          (localX >= 1.45 && localX < 4.8) || (localY >= 1.05 && localY < 3.8);
+        const edgeT = Math.min(
+          dv < 4.8 ? (dv - 1.45) / 3.35 : 1,
+          dh < 3.8 ? (dh - 1.05) / 2.75 : 1
+        );
+        const bevelStrength = (1 - clamp01(edgeT)) * 0.42;
+        const target = isSunlitSide ? hiCol : loCol;
+        r = r * (1 - bevelStrength) + target.r * bevelStrength;
+        g = g * (1 - bevelStrength) + target.g * bevelStrength;
+        b = b * (1 - bevelStrength) + target.b * bevelStrength;
+        bump = 124 + clamp01(edgeT) * 52;
+      }
+
+      const idx = (py * size + px) * 4;
+      aData[idx] = clampByte(r);
+      aData[idx + 1] = clampByte(g);
+      aData[idx + 2] = clampByte(b);
+      aData[idx + 3] = 255;
+
+      const bByte = clampByte(bump);
+      bData[idx] = bByte;
+      bData[idx + 1] = bByte;
+      bData[idx + 2] = bByte;
+      bData[idx + 3] = 255;
+
+      const rByte = clampByte(rough);
+      rData[idx] = rByte;
+      rData[idx + 1] = rByte;
+      rData[idx + 2] = rByte;
+      rData[idx + 3] = 255;
+    }
+  }
+
+  // Fine 1–2 px crystalline mineral flecks (quartz & mica for granite; quartz & iron-oxide for sandstone)
+  const fleckColors = isSandstone
+    ? [parseHexSrgb('#e7c7a9'), parseHexSrgb('#9a6c4e'), parseHexSrgb('#dcb28e')]
+    : [parseHexSrgb('#ece7de'), parseHexSrgb('#8b8377'), parseHexSrgb('#dfd8cb')];
+  const fleckRand = makeSeededRand(`plf_curb_flecks_${resolved}`);
+  const mask = size - 1;
+  for (let i = 0; i < 420; i++) {
+    const fx = Math.floor(fleckRand() * size) & mask;
+    const fy = Math.floor(fleckRand() * size) & mask;
+    // Skip cut-stone mortar grooves
+    if (fx % step < 2 || fx % step > step - 3 || fy % step < 2 || fy % step > step - 3) continue;
+    const fc = fleckColors[i % fleckColors.length];
+    const fa = 0.14 + fleckRand() * 0.13;
+    const span = fleckRand() > 0.62 ? 2 : 1;
+    for (let dy = 0; dy < span; dy++) {
+      for (let dx = 0; dx < span; dx++) {
+        const pIdx = (((fy + dy) & mask) * size + ((fx + dx) & mask)) * 4;
+        aData[pIdx] = clampByte(aData[pIdx] * (1 - fa) + fc.r * fa);
+        aData[pIdx + 1] = clampByte(aData[pIdx + 1] * (1 - fa) + fc.g * fa);
+        aData[pIdx + 2] = clampByte(aData[pIdx + 2] * (1 - fa) + fc.b * fa);
+      }
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const makeTex = (canvas, isColor) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const map = makeTex(albedoC, true);
+  const bumpMap = makeTex(bumpC, false);
+  const roughnessMap = makeTex(roughC, false);
+  map.userData = { bumpMap, roughnessMap, bumpScale: 0.022, variant: resolved };
+
+  const entry = { map, bumpMap, roughnessMap, bumpScale: 0.022, variant: resolved };
+  _path3DCurbCache.set(resolved, entry);
+  return entry;
+}
+
+/**
+ * Generates a 256x256 seamless dressed granite ('granite', #cfc8bc) or warm Heidelberg sandstone
+ * ('sandstone', #c99b78) CanvasTexture with cut-stone joints every 64 px and fine mineral grain.
+ */
+export function createPath3DCurbTexture(variant = 'granite', options = {}) {
+  const opts = typeof variant === 'object' && variant !== null ? variant : options;
+  const resolvedVariant =
+    typeof variant === 'string' ? variant : (opts.variant ?? 'granite');
+  const base = getPath3DCurbBaseMaps(resolvedVariant);
+  const repeatX = opts.repeatX ?? 1;
+  const repeatY = opts.repeatY ?? 1;
+  if (repeatX === 1 && repeatY === 1) return base.map;
+  const tex = cloneTextureWithRepeat(base.map, repeatX, repeatY);
+  tex.userData = {
+    bumpMap: cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY),
+    roughnessMap: cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY),
+    bumpScale: base.bumpScale,
+    variant: base.variant,
+  };
+  return tex;
+}
+
+/**
+ * Creates a 3D dressed stone MeshStandardMaterial ('granite' #cfc8bc or 'sandstone' #c99b78)
+ * for 3D beveled path curb chamfers (`3D-Randstein-Fase`), park/grand staircase risers & cheek balustrades.
+ */
+export function createPath3DCurbMaterial(variant = 'granite', options = {}) {
+  const opts = typeof variant === 'object' && variant !== null ? variant : options;
+  const resolvedVariant =
+    typeof variant === 'string' ? variant : (opts.variant ?? 'granite');
+  const base = getPath3DCurbBaseMaps(resolvedVariant);
+  const repeatX = opts.repeatX ?? 1;
+  const repeatY = opts.repeatY ?? 1;
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: cloneTextureWithRepeat(base.map, repeatX, repeatY),
+    bumpMap: cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY),
+    bumpScale: opts.bumpScale ?? base.bumpScale,
+    roughnessMap: cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY),
+    roughness: opts.roughness ?? (base.variant === 'sandstone' ? 0.87 : 0.84),
+    metalness: opts.metalness ?? 0.02,
+    vertexColors: Boolean(opts.vertexColors),
+    polygonOffset: Boolean(opts.polygonOffset),
+    polygonOffsetFactor: opts.polygonOffsetFactor ?? 0,
+    polygonOffsetUnits: opts.polygonOffsetUnits ?? 0,
+  });
+
+  const rimStrength = opts.rimStrength ?? 0.1;
+  if (rimStrength > 0 && !mat.transparent) {
+    attachPalworldRimShader(mat, { strength: rimStrength, power: 2.9 });
+  }
+
+  _pbrStats.texturedMaterials++;
+  return mat;
+}
+
+// ----------------------------------------------------------------------------
+// 4. Modul 4.1 — Heidelberg Neckar Sandstone Coursed Ashlar Bastion (`512 × 512`)
+// ----------------------------------------------------------------------------
+
+let _sandstoneBastionCache = null;
+
+function getSandstoneBastionBaseMaps() {
+  if (_sandstoneBastionCache) return _sandstoneBastionCache;
+
+  const size = 512;
+  const albedoC = makeCanvas(size, size);
+  const bumpC = makeCanvas(size, size);
+  const roughC = makeCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aData = aImg.data;
+  const bData = bImg.data;
+  const rData = rImg.data;
+
+  // Authentic Heidelberg Neckar Buntsandstein palette (#b97a5b, #c68868, #a86c4f, #cfa181)
+  const BLOCK_PALETTE = [
+    parseHexSrgb('#b97a5b'),
+    parseHexSrgb('#c68868'),
+    parseHexSrgb('#a86c4f'),
+    parseHexSrgb('#cfa181'),
+  ];
+  const MORTAR_DEEP = parseHexSrgb('#7f6352');
+  const MORTAR_SAND = parseHexSrgb('#a58974');
+
+  // 8 varied historic ashlar courses summing strictly to 512 px; running-bond widths sum to 512 px
+  // with alternating half-block offsets so zero vertical joints align (even across 0 <-> 512 wrap!)
+  const COURSES = [
+    { h: 68, offset: 4, widths: [134, 120, 132, 126] },
+    { h: 60, offset: 72, widths: [126, 132, 124, 130] },
+    { h: 66, offset: 14, widths: [124, 134, 122, 132] },
+    { h: 58, offset: 78, widths: [130, 122, 134, 126] },
+    { h: 70, offset: 8, widths: [138, 118, 130, 126] },
+    { h: 60, offset: 70, widths: [128, 130, 122, 132] },
+    { h: 66, offset: 18, widths: [122, 132, 128, 130] },
+    { h: 64, offset: 74, widths: [124, 134, 126, 128] },
+  ];
+
+  // Precompute course lookup for every y in [0, 512)
+  const courseAtY = new Int32Array(size);
+  const localYAtY = new Int32Array(size);
+  let yCursor = 0;
+  for (let c = 0; c < COURSES.length; c++) {
+    const ch = COURSES[c].h;
+    for (let k = 0; k < ch && yCursor < size; k++, yCursor++) {
+      courseAtY[yCursor] = c;
+      localYAtY[yCursor] = k;
+    }
+  }
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    const cIdx = courseAtY[py];
+    const course = COURSES[cIdx];
+    const localY = localYAtY[py];
+    const courseH = course.h;
+
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+
+      // Locate block index and localX inside toroidally shifted running-bond course
+      const shiftedX = (px - course.offset + size) & (size - 1);
+      let bIdx = 0;
+      let accW = 0;
+      for (let i = 0; i < course.widths.length; i++) {
+        const w = course.widths[i];
+        if (shiftedX < accW + w) {
+          bIdx = i;
+          break;
+        }
+        accW += w;
+      }
+      const blockW = course.widths[bIdx];
+      const localX = shiftedX - accW;
+
+      const blockHash = hashLattice2D(bIdx + cIdx * 7, cIdx * 13 + 3, 4507);
+      // Cycle palette so horizontally adjacent ashlar stones always contrast naturally
+      const palIdx = (bIdx + cIdx * 3 + ((blockHash >>> 4) & 1)) % BLOCK_PALETTE.length;
+      const baseStone = BLOCK_PALETTE[palIdx];
+      const toneShift = (((blockHash & 255) / 255) - 0.5) * 12;
+
+      // Multi-scale stone weathering, sedimentary strata & fine mineral noise
+      const nMacro = periodicFbm2D(u, v, 6, 6, 2, 0.55, 4603);
+      const nGrain = periodicFbm2D(u, v, 28, 28, 2, 0.58, 4721);
+      const nSpeck = periodicGradNoise2D(u, v, 112, 112, 4831);
+
+      // Hand-hewn mortar edge wobble
+      const wobble = nGrain * 0.95 + nMacro * 0.55;
+      const dL = localX + wobble;
+      const dR = blockW - localX - wobble;
+      const dT = localY + wobble;
+      const dB = courseH - localY - wobble;
+      const dEdge = Math.min(dL, dR, dT, dB);
+
+      const halfMortar = 2.6;
+      const bevelSpan = 6.2;
+
+      let r, g, b, bump, rough;
+
+      if (dEdge < halfMortar) {
+        // Recessed sandy-lime mortar joint
+        const mortarT = clamp01(0.45 + 0.35 * nGrain + 0.25 * nSpeck);
+        const depthFade = 0.88 + 0.12 * clamp01(dEdge / halfMortar);
+        r = (MORTAR_DEEP.r + (MORTAR_SAND.r - MORTAR_DEEP.r) * mortarT) * depthFade;
+        g = (MORTAR_DEEP.g + (MORTAR_SAND.g - MORTAR_DEEP.g) * mortarT) * depthFade;
+        b = (MORTAR_DEEP.b + (MORTAR_SAND.b - MORTAR_DEEP.b) * mortarT) * depthFade;
+        bump = 32 + clamp01(dEdge / halfMortar) * 24 + nSpeck * 6;
+        rough = 246;
+      } else {
+        // Sedimentary quarry bedding whisper + weathered diagonal mason's chisel grain (Scharrierung)
+        const strataPhase = ((blockHash >>> 8) & 63) * 0.1;
+        const strata = Math.sin(localY * 0.23 + strataPhase + nMacro * 2.1) * 4.2;
+
+        const chiselAngle = ((blockHash >>> 14) & 1) === 0 ? 1 : -1;
+        const chiselCoord = localX * 0.82 + localY * 0.56 * chiselAngle;
+        const chiselMask = (0.38 + 0.62 * (0.5 + 0.5 * nMacro)) * smoothstep01(halfMortar + 3.5, halfMortar + 9.0, dEdge);
+        const chiselWave = Math.sin(chiselCoord * 1.48 + strataPhase) * chiselMask;
+
+        const stoneDetail =
+          toneShift + nMacro * 6.5 + nGrain * 7.0 + nSpeck * 6.5 + strata + chiselWave * 4.8;
+
+        r = baseStone.r + stoneDetail;
+        g = baseStone.g + stoneDetail * 0.82;
+        b = baseStone.b + stoneDetail * 0.7;
+
+        const blockBaseBump = 176 + (((blockHash >>> 16) & 31) - 15);
+        bump = blockBaseBump + nMacro * 10 + nGrain * 15 + nSpeck * 11 + chiselWave * 12;
+        rough = 218 + nGrain * 14 - chiselWave * 4;
+
+        // Hand-dressed ashlar margin bevel (sunlit top/left arris, warm shaded bottom/right undercut)
+        if (dEdge < halfMortar + bevelSpan) {
+          const bt = smoothstep01(halfMortar, halfMortar + bevelSpan, dEdge);
+          const bevelAmt = 1 - bt;
+          const sunWeight =
+            (dT < halfMortar + bevelSpan ? 1 - smoothstep01(halfMortar, halfMortar + bevelSpan, dT) : 0) +
+            (dL < halfMortar + bevelSpan ? 0.75 * (1 - smoothstep01(halfMortar, halfMortar + bevelSpan, dL)) : 0);
+          const shadeWeight =
+            (dB < halfMortar + bevelSpan ? 1 - smoothstep01(halfMortar, halfMortar + bevelSpan, dB) : 0) +
+            (dR < halfMortar + bevelSpan ? 0.75 * (1 - smoothstep01(halfMortar, halfMortar + bevelSpan, dR)) : 0);
+          const lightBias = (sunWeight - shadeWeight) * 20;
+
+          r += lightBias;
+          g += lightBias * 0.82;
+          b += lightBias * 0.7;
+          bump = 68 + bt * (bump - 68);
+          rough = rough + bevelAmt * 12;
+        }
+      }
+
+      const idx = (py * size + px) * 4;
+      aData[idx] = clampByte(r);
+      aData[idx + 1] = clampByte(g);
+      aData[idx + 2] = clampByte(b);
+      aData[idx + 3] = 255;
+
+      const bByte = clampByte(bump);
+      bData[idx] = bByte;
+      bData[idx + 1] = bByte;
+      bData[idx + 2] = bByte;
+      bData[idx + 3] = 255;
+
+      const rByte = clampByte(rough);
+      rData[idx] = rByte;
+      rData[idx + 1] = rByte;
+      rData[idx + 2] = rByte;
+      rData[idx + 3] = 255;
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const makeTex = (canvas, isColor) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const map = makeTex(albedoC, true);
+  const bumpMap = makeTex(bumpC, false);
+  const roughnessMap = makeTex(roughC, false);
+  map.userData = { bumpMap, roughnessMap, bumpScale: 0.035 };
+
+  _sandstoneBastionCache = { map, bumpMap, roughnessMap, bumpScale: 0.035 };
+  return _sandstoneBastionCache;
+}
+
+/**
+ * Generates a 512x512 seamless coursed ashlar red/warm Neckar sandstone masonry CanvasTexture
+ * (`#b97a5b`, `#c68868`, `#a86c4f`, `#cfa181`) with mortar joints and weathered chisel grain.
+ */
+export function createSandstoneBastionTexture(options = {}) {
+  const base = getSandstoneBastionBaseMaps();
+  const repeatX = options.repeatX ?? 1;
+  const repeatY = options.repeatY ?? 1;
+  if (repeatX === 1 && repeatY === 1) return base.map;
+  const tex = cloneTextureWithRepeat(base.map, repeatX, repeatY);
+  tex.userData = {
+    bumpMap: cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY),
+    roughnessMap: cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY),
+    bumpScale: base.bumpScale,
+  };
+  return tex;
+}
+
+/**
+ * Creates the Heidelberg `3D-Naturstein-Stützmauer / Burg-Bastion` MeshStandardMaterial
+ * (`roughness: 0.86`, `bumpScale: 0.035`) with coursed ashlar Neckar sandstone map + bumpMap + roughnessMap.
+ */
+export function createSandstoneBastionMaterial(options = {}) {
+  const base = getSandstoneBastionBaseMaps();
+  const repeatX = options.repeatX ?? 1;
+  const repeatY = options.repeatY ?? 1;
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: cloneTextureWithRepeat(base.map, repeatX, repeatY),
+    bumpMap: cloneTextureWithRepeat(base.bumpMap, repeatX, repeatY),
+    bumpScale: options.bumpScale ?? base.bumpScale,
+    roughnessMap: cloneTextureWithRepeat(base.roughnessMap, repeatX, repeatY),
+    roughness: options.roughness ?? 0.86,
+    metalness: options.metalness ?? 0.02,
+    vertexColors: Boolean(options.vertexColors),
+    polygonOffset: Boolean(options.polygonOffset),
+    polygonOffsetFactor: options.polygonOffsetFactor ?? 0,
+    polygonOffsetUnits: options.polygonOffsetUnits ?? 0,
+  });
+
+  const rimStrength = options.rimStrength ?? 0.12;
+  if (rimStrength > 0 && !mat.transparent) {
+    attachPalworldRimShader(mat, { strength: rimStrength, power: 2.9 });
+  }
+
+  _pbrStats.texturedMaterials++;
+  return mat;
+}

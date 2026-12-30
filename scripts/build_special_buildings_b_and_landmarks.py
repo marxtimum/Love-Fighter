@@ -1869,30 +1869,201 @@ def build_frauenkirche():
 def build_olympiaturm():
     b = Builder("olympiaturm")
     conc = b.mat("conc", "#dce2e6", 0.78)
+    stone_base = b.mat("stone_base", "#b8c2ca", 0.84)
+    stone_pave = b.mat("stone_pave", "#cfd7dd", 0.80)
+    stone_trim = b.mat("stone_trim", "#e7edf0", 0.72)
     cyan = b.mat("cyan", "#2cc4d9", 0.24, metallic=0.2, coat=0.75)
-    tent = b.mat("tent", "#8be8f5", 0.20, metallic=0.08, alpha=0.62, coat=0.7, double_sided=True)
+    tent = b.mat("tent", "#9beaf5", 0.16, metallic=0.06, alpha=0.68, coat=0.85, double_sided=True)
+    tent_trim = b.mat("tent_trim", "#eef7fa", 0.30, metallic=0.36)
     red = b.mat("red", "#e63946", 0.45)
     white = b.mat("white", "#f8f9fa", 0.50)
     glass = b.mat("glass", "#1e4b66", 0.14, metallic=0.35, coat=0.9)
-    steel = b.mat("steel", "#6f7d88", 0.30, metallic=0.82)
+    steel = b.mat("steel", "#73828e", 0.28, metallic=0.84)
+    cable = b.mat("cable", "#47535e", 0.26, metallic=0.88)
 
-    # Tapered concrete shaft
-    b.cyl(0, 0, 9.0, 1.35, 0.68, 18.0, conc, verts=18)
-    # Multi-deck cyan/white observation saucer pod
+    # 1. Solid architectural terraced circular/polygonal stone-concrete base podium & foundation skirt
+    # Extends down to z = -0.25 so it never floats on uneven terrain and completely seals ground under canopies
+    b.cyl(0, 0, -0.045, 5.50, 5.42, 0.41, stone_base, verts=20, smooth=False)   # z = -0.25 .. 0.16
+    b.cyl(0, 0, 0.25, 5.32, 5.24, 0.18, stone_trim, verts=20, smooth=False)     # z =  0.16 .. 0.34
+    b.cyl(0, 0, 0.41, 5.08, 5.02, 0.14, stone_pave, verts=20, smooth=False)     # z =  0.34 .. 0.48
+    b.torus(0, 0, 0.47, 5.01, 0.075, stone_trim, major_seg=20, minor_seg=6)
+    b.torus(0, 0, 0.485, 3.66, 0.045, stone_trim, major_seg=20, minor_seg=6)
+
+    # Flush stepped entrance stairs on front (-Y) and promenade (+Y) sides of podium
+    for sgn in (-1, 1):
+        b.box(0, sgn * 5.20, 0.14, 2.20, 0.46, 0.24, stone_trim, bevel=0.02)
+        b.box(0, sgn * 5.02, 0.31, 2.00, 0.42, 0.24, stone_pave, bevel=0.02)
+
+    # Central architectural tower collar & glazed lobby vestibule ring on podium (z = 0.48 .. 1.38)
+    b.cyl(0, 0, 0.66, 2.18, 1.98, 0.36, stone_trim, verts=20, smooth=False)
+    b.cyl(0, 0, 1.08, 1.82, 1.56, 0.48, conc, verts=20)
+    b.cyl(0, 0, 0.96, 1.88, 1.84, 0.24, glass, verts=20)
+    b.torus(0, 0, 1.10, 1.83, 0.055, cyan, major_seg=20, minor_seg=6)
+
+    # 2. Iconic tapered concrete tower shaft, multi-deck observation saucer pod & red-white spire
+    b.cyl(0, 0, 9.0, 1.35, 0.68, 18.0, conc, verts=20)
     saucer = [(0.65, 0.0), (2.2, 0.65), (3.1, 1.25), (3.1, 1.95), (2.5, 2.55), (1.7, 3.0), (0.65, 3.3)]
     b.lathe(saucer, white, verts=22, cx=0, cy=0, cz=14.6)
     b.cyl(0, 0, 16.25, 3.16, 3.16, 0.58, glass, verts=22)
     b.torus(0, 0, 15.85, 3.12, 0.14, cyan, major_seg=22, minor_seg=7)
     b.torus(0, 0, 16.65, 2.95, 0.12, cyan, major_seg=22, minor_seg=7)
-    # Red-white spire
     for k in range(5):
         b.cyl(0, 0, 18.35 + k * 1.15, 0.26 - k * 0.04, 0.22 - k * 0.04, 1.15, red if k % 2 == 0 else white, verts=12)
-    # Sweeping translucent cyan tensile tent canopies at base
-    for i in range(4):
-        ang = (2.0 * math.pi * i) / 4.0 + 0.4
-        px, py = math.cos(ang) * 4.2, math.sin(ang) * 4.2
-        b.cyl(px, py, 2.2, 0.10, 0.07, 4.4, steel, verts=7)
-        b.cone(px * 0.72, py * 0.72, 2.6, 3.1, 2.4, tent, verts=10, rot=(math.sin(ang) * -0.25, math.cos(ang) * 0.25, 0))
+
+    # 3. Frei-Otto-inspired 5-mast tensile Olympia-Zeltdach above podium (z >= 0.48, cz ~ 2.9..3.4)
+    n_bays = 5
+    base_phase = 0.32
+    mast_heights = [6.05, 5.35, 5.85, 5.25, 5.65]
+    peak_heights = [4.95, 4.42, 4.78, 4.30, 4.62]
+    mast_tops = []
+    peak_pts = []
+    valley_pts = []
+
+    # Steel tower cable-anchor collar around shaft at canopy inner arch height
+    b.torus(0, 0, 3.22, 1.24, 0.065, steel, major_seg=20, minor_seg=6)
+
+    for i in range(n_bays):
+        ang = (2.0 * math.pi * i) / n_bays + base_phase
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        # Concrete mast pedestal (0.55 x 0.55 x 0.55) seated firmly on podium perimeter at r = 3.92
+        r_ped = 3.92
+        bx, by = ca * r_ped, sa * r_ped
+        b.box(bx, by, 0.48 + 0.275, 0.55, 0.55, 0.55, conc, rot=(0, 0, ang), bevel=0.04)
+        b.cyl(bx, by, 0.48 + 0.57, 0.16, 0.13, 0.08, steel, verts=10)
+
+        # Inclined/tapered galvanized steel main mast (diameter 0.18 -> 0.11, height 5.2..6.2 m, angled outward)
+        mh = mast_heights[i]
+        r_top = 4.42
+        z_base = 0.96
+        z_top = z_base + mh * 0.95
+        tx, ty = ca * r_top, sa * r_top
+        mx_mid, my_mid = ca * ((r_ped + r_top) * 0.5), sa * ((r_ped + r_top) * 0.5)
+        b.tube(
+            [(bx, by, z_base), (mx_mid, my_mid, (z_base + z_top) * 0.5), (tx, ty, z_top)],
+            [0.090, 0.073, 0.055],
+            steel,
+            segs=10,
+            cap=True,
+            smooth=True,
+        )
+        b.sphere(tx, ty, z_top + 0.04, 0.085, 0.085, 0.085, steel, u=8, v=6)
+        mast_tops.append(Vector((tx, ty, z_top)))
+
+        # Twin perimeter tie-down concrete anchor blocks + taut backstay guy-wire cables
+        for s_off in (-0.10, 0.10):
+            a_anc = ang + s_off
+            ax, ay = math.cos(a_anc) * 4.92, math.sin(a_anc) * 4.92
+            b.box(ax, ay, 0.48 + 0.18, 0.42, 0.32, 0.36, conc, rot=(0, -0.22, a_anc), bevel=0.03)
+            b.tube([(tx, ty, z_top - 0.05), (ax, ay, 0.48 + 0.28)], 0.050, cable, segs=7)
+
+        # High conical canopy peak ocular ring (r = 2.74) suspended inward from masthead via forestay cables
+        r_pk = 2.74
+        z_pk = peak_heights[i]
+        px, py = ca * r_pk, sa * r_pk
+        peak_pts.append(Vector((px, py, z_pk)))
+        b.torus(px, py, z_pk, 0.24, 0.052, tent_trim, major_seg=14, minor_seg=6, rot=(-sa * 0.22, ca * 0.22, 0))
+        for k_ang in (-0.75, 0.0, 0.75):
+            rx_ring = px + math.cos(ang + k_ang * 1.3) * 0.22
+            ry_ring = py + math.sin(ang + k_ang * 1.3) * 0.22
+            b.tube([(tx, ty, z_top - 0.06), (rx_ring, ry_ring, z_pk + 0.02)], 0.048, cable, segs=7)
+
+        # Outer eave tie-down at mast azimuth (underneath mast, anchored to pedestal collar)
+        # and intermediate dipped valley low-point + concrete anchor block & tie-down guy cable
+        ang_val = ang + math.pi / n_bays
+        cv, sv = math.cos(ang_val), math.sin(ang_val)
+        r_val = 4.46
+        z_val = 1.62 + (i % 2) * 0.12
+        vx, vy = cv * r_val, sv * r_val
+        valley_pts.append(Vector((vx, vy, z_val)))
+        vax, vay = cv * 4.92, sv * 4.92
+        b.box(vax, vay, 0.48 + 0.17, 0.44, 0.34, 0.34, conc, rot=(0, -0.25, ang_val), bevel=0.03)
+        b.tube([(vx, vy, z_val), (vax, vay, 0.48 + 0.26)], 0.052, cable, segs=7)
+
+    # Helper evaluating broad sheltering Frei-Otto anticlastic tent canopy for bay i:
+    # v in [0, 1] runs radially from inner tower collar (v=0) UP over conical peak zone (v=0.48)
+    # and DOWN/OUTWARD to wide scalloped outer eaves (v=1.0), keeping cz ~ 3.05 m cleanly above z=0.48 podium!
+    half_bay = math.pi / n_bays
+
+    def eval_canopy_bay(i, u, v):
+        ang_c = (2.0 * math.pi * i) / n_bays + base_phase
+        ang = ang_c + u * half_bay
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        v_left = valley_pts[(i - 1) % n_bays]
+        v_right = valley_pts[i]
+        pk = peak_pts[i]
+        z_val_end = v_left.z if u < 0.0 else v_right.z
+        s = abs(u)
+
+        # Inner tower collar ring (v = 0): z = 2.95 .. 3.40, r = 1.28 .. 1.42
+        r_in = 1.28 + 0.14 * (1.0 - s * s)
+        z_in = 2.95 + 0.45 * (1.0 - s * s)
+
+        # Mid-radial crest / saddle spine (v = 0.48): rises to conical ocular peak z_pk at u=0, dips to valley saddle at s=1
+        w_crest = (1.0 - s) ** 1.45
+        r_mid = 2.74 * w_crest + 2.92 * (1.0 - w_crest)
+        z_mid = pk.z * w_crest + 2.38 * (1.0 - w_crest)
+
+        # Outer scalloped catenary roof eave (v = 1.0): sweeps outward to r = 3.76..4.46, z = 2.28 -> 1.62
+        w_eave = (1.0 - s) ** 1.25
+        r_out = 3.76 * w_eave + 4.46 * (1.0 - w_eave)
+        z_out = 2.32 * w_eave + z_val_end * (1.0 - w_eave) - 0.18 * s * (1.0 - s)
+
+        # Smooth 3-point quadratic Bezier-like anticlastic radial interpolation across v in [0, 1]
+        b0 = (1.0 - v) ** 2
+        b1 = 2.0 * (1.0 - v) * v
+        b2 = v * v
+        # Boost peak sharpness near (u=0, v=0.48) so the ocular peak rises crisply to z_pk!
+        r_ctrl = 2.0 * r_mid - 0.5 * (r_in + r_out)
+        z_ctrl = 2.0 * z_mid - 0.5 * (z_in + z_out)
+        r = b0 * r_in + b1 * r_ctrl + b2 * r_out
+        z = b0 * z_in + b1 * z_ctrl + b2 * z_out
+        return Vector((ca * r, sa * r, z))
+
+    # Build the 5 tensioned translucent acrylic glass canopy sails + edge trim frames & ridge/valley tension cables
+    nu, nv = 16, 10
+    for i in range(n_bays):
+        tb = bmesh.new()
+        grid = []
+        for iu in range(nu + 1):
+            u = -1.0 + (2.0 * iu) / nu
+            row = []
+            for iv in range(nv + 1):
+                v = iv / nv
+                row.append(tb.verts.new(eval_canopy_bay(i, u, v)))
+            grid.append(row)
+        for iu in range(nu):
+            for iv in range(nv):
+                f = tb.faces.new([grid[iu][iv], grid[iu + 1][iv], grid[iu + 1][iv + 1], grid[iu][iv + 1]])
+                f.smooth = True
+        bmesh.ops.recalc_face_normals(tb, faces=tb.faces)
+        b._append_bm(tb, tent, None, smooth=True)
+
+        # Crisp white/steel scalloped outer eave edge trim frames, inner collar arch & acrylic panel ribs
+        outer_eave = [eval_canopy_bay(i, -1.0 + (2.0 * k) / 14, 1.0) for k in range(15)]
+        inner_arch = [eval_canopy_bay(i, -1.0 + (2.0 * k) / 10, 0.0) for k in range(11)]
+        crest_span = [eval_canopy_bay(i, -1.0 + (2.0 * k) / 14, 0.50) for k in range(15)]
+        b.tube(outer_eave, 0.052, tent_trim, segs=7)
+        b.tube(inner_arch, 0.046, tent_trim, segs=7)
+        b.tube(crest_span, 0.032, tent_trim, segs=6)
+
+        # Main radial ridge cable (tower collar -> high peak -> outer eave -> mast pedestal tie-down) & valley tension cable
+        ridge_pts = [eval_canopy_bay(i, 0.0, iv / 10.0) + Vector((0, 0, 0.025)) for iv in range(11)]
+        valley_cable_pts = [eval_canopy_bay(i, 1.0, iv / 10.0) + Vector((0, 0, 0.02)) for iv in range(11)]
+        b.tube(ridge_pts, 0.050, cable, segs=7)
+        b.tube(valley_cable_pts, 0.050, cable, segs=7)
+
+        # Tie outer ridge eave tip cleanly down to mast pedestal collar + inter-peak ridge cable
+        ang = (2.0 * math.pi * i) / n_bays + base_phase
+        eave_tip = eval_canopy_bay(i, 0.0, 1.0)
+        b.tube([eave_tip, Vector((math.cos(ang) * 3.92, math.sin(ang) * 3.92, 1.05))], 0.046, cable, segs=7)
+
+        pk_curr = peak_pts[i]
+        pk_next = peak_pts[(i + 1) % n_bays]
+        val_saddle = eval_canopy_bay(i, 1.0, 0.50) + Vector((0, 0, 0.03))
+        b.tube([pk_curr, val_saddle, pk_next], 0.045, cable, segs=7)
+
     b.export(os.path.join(LANDMARK_OUT, "olympiaturm.glb"), target_height=24.0)
 
 

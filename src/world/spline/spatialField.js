@@ -4,6 +4,7 @@ import {
   buildArcLengthTable,
   circleVsObbResolve,
   clamp,
+  createObb,
   dist2D,
   distanceToPolygonEdge,
   obbContainsPoint,
@@ -192,11 +193,17 @@ export function createSpatialField(bp = getWorldBlueprint()) {
         }
       }
 
-      // Roads, Sidewalks, Bridges
+      // Roads, Sidewalks, Bridges (stairways / pedestrian-only walkways bake as FLAG_SIDEWALK, never FLAG_ROAD)
       for (let i = 0; i < roads.length; i++) {
         const rd = roads[i];
         if (wx < rd.minX || wx > rd.maxX || wy < rd.minY || wy > rd.maxY) continue;
         const proj = projectPointToPolyline(wx, wy, rd.pts);
+        if (rd.isStairway || rd.pedestrianOnly) {
+          if (proj.dist <= rd.halfWidth + (rd.sidewalkWidth || 0)) {
+            f |= FLAG_SIDEWALK;
+          }
+          continue;
+        }
         if (proj.dist <= rd.halfWidth) {
           f |= FLAG_ROAD;
           if (rd.isBridge) f |= FLAG_BRIDGE;
@@ -231,7 +238,27 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     .map((l) => l.obb);
   const houseObbs = (bp.residentialHouses || []).map((h) => h.obb);
   const rowHouseObbs = (bp.rowHouses || []).map((r) => r.obb);
-  const allObbs = [...buildingObbs, ...landmarkObbs, ...houseObbs, ...rowHouseObbs];
+  const subwayPortalObbs = (bp.subwayPortals || [])
+    .filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
+    .map(
+      (p) =>
+        p.obb ||
+        createObb(
+          p.x,
+          p.y,
+          p.colliderW || p.footprintW || 0.54,
+          p.colliderD || p.footprintD || 0.48,
+          p.yaw || 0,
+          { id: `subway_${p.id}`, kind: 'subwayPortal' }
+        )
+    );
+  const allObbs = [
+    ...buildingObbs,
+    ...landmarkObbs,
+    ...houseObbs,
+    ...rowHouseObbs,
+    ...subwayPortalObbs,
+  ];
 
   const treeCircles = (bp.trees || []).map((t) => ({
     id: t.id,
@@ -250,7 +277,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
 
   // ---------------------------------------------------------------------------
   // Phase 2.1 & 4.1: Watertight Bridge Parapet, Rail Girder, Guardrail,
-  // Shoreline & Property Fence Segment Colliders + O(1) 38x24 Spatial Hash Grid
+  // Shoreline, Bastion & Property Fence Segment Colliders + O(1) 38x24 Spatial Hash Grid
   // ---------------------------------------------------------------------------
   function isRawWaterPolygonPoint(px, py) {
     if (museumsInsel && pointInPolygon(px, py, museumsInsel)) return false;
@@ -266,17 +293,68 @@ export function createSpatialField(bp = getWorldBlueprint()) {
         if (pointInPolygon(px, py, wp.straitAndSea[i])) return true;
       }
     }
+    if (wp.sea && pointInPolygon(px, py, wp.sea)) return true;
     return false;
   }
 
-  function isNearRawWater(px, py, marginDist = 0.28) {
-    return (
-      isRawWaterPolygonPoint(px, py) ||
-      isRawWaterPolygonPoint(px + marginDist, py) ||
-      isRawWaterPolygonPoint(px - marginDist, py) ||
-      isRawWaterPolygonPoint(px, py + marginDist) ||
-      isRawWaterPolygonPoint(px, py - marginDist)
-    );
+  const nonStairNonBridgeRoads = nonBridgeRoads.filter((r) => !r.isStairway && !r.pedestrianOnly);
+  const allCorridorRoads = roads.filter((r) => !r.isStairway && !r.pedestrianOnly);
+
+  function isPointClearOfRoadList(px, py, roadList, extraMargin = 0.04) {
+    for (let j = 0; j < roadList.length; j++) {
+      const other = roadList[j];
+      if (px < other.minX || px > other.maxX || py < other.minY || py > other.maxY) continue;
+      const proj = projectPointToPolyline(px, py, other.pts);
+      const clearW = (other.halfWidth || 0.36) + (other.sidewalkWidth || 0) + extraMargin;
+      if (proj.dist < clearW) return false;
+    }
+    return true;
+  }
+
+  function clipSubSegmentOutsideRoadList(ax, ay, bx, by, roadList, extraMargin = 0.04) {
+    const okA = isPointClearOfRoadList(ax, ay, roadList, extraMargin);
+    const okB = isPointClearOfRoadList(bx, by, roadList, extraMargin);
+    const mx = (ax + bx) * 0.5;
+    const my = (ay + by) * 0.5;
+    const okM = isPointClearOfRoadList(mx, my, roadList, extraMargin);
+    if (okA && okB && okM) return { x1: ax, y1: ay, x2: bx, y2: by };
+    if (!okA && !okB) return null;
+
+    let lo = 0;
+    let hi = 1;
+    if (okA && !okB) {
+      for (let it = 0; it < 7; it++) {
+        const mid = (lo + hi) * 0.5;
+        const tx = ax + (bx - ax) * mid;
+        const ty = ay + (by - ay) * mid;
+        if (isPointClearOfRoadList(tx, ty, roadList, extraMargin)) lo = mid;
+        else hi = mid;
+      }
+      if (lo <= 1e-4) return null;
+      const nx2 = ax + (bx - ax) * lo;
+      const ny2 = ay + (by - ay) * lo;
+      if (!isPointClearOfRoadList((ax + nx2) * 0.5, (ay + ny2) * 0.5, roadList, extraMargin - 1e-4)) {
+        return null;
+      }
+      return { x1: ax, y1: ay, x2: nx2, y2: ny2 };
+    }
+    if (!okA && okB) {
+      for (let it = 0; it < 7; it++) {
+        const mid = (lo + hi) * 0.5;
+        const tx = ax + (bx - ax) * mid;
+        const ty = ay + (by - ay) * mid;
+        if (isPointClearOfRoadList(tx, ty, roadList, extraMargin)) hi = mid;
+        else lo = mid;
+      }
+      if (hi >= 1 - 1e-4) return null;
+      const nx1 = ax + (bx - ax) * hi;
+      const ny1 = ay + (by - ay) * hi;
+      if (!isPointClearOfRoadList((nx1 + bx) * 0.5, (ny1 + by) * 0.5, roadList, extraMargin - 1e-4)) {
+        return null;
+      }
+      return { x1: nx1, y1: ny1, x2: bx, y2: by };
+    }
+    return null;
   }
 
   const barrierSegments = [];
@@ -285,6 +363,8 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   let guardrailSegments = 0;
   let shorelineSegments = 0;
   let propertyFenceSegments = 0;
+  let bastionSegments = 0;
+  let stairwayBalustradeSegments = 0;
 
   function pushBarrierSegment(x1, y1, x2, y2, kind, id) {
     if (Math.hypot(x2 - x1, y2 - y1) < 1e-5) return;
@@ -302,50 +382,64 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     else if (kind === 'guardrail') guardrailSegments++;
     else if (kind === 'shoreline') shorelineSegments++;
     else if (kind === 'property_fence') propertyFenceSegments++;
+    else if (kind === 'bastion') bastionSegments++;
+    else if (kind === 'stairway_balustrade') stairwayBalustradeSegments++;
   }
 
   // A. Bridge Parapet Walls (kind: 'bridge_parapet')
+  // Placed cleanly outside bridge sidewalk (+0.045u) and trimmed outside otherRoad.halfWidth + otherRoad.sidewalkWidth + 0.04
+  // at all bridgeheads while remaining 100% solid over water and across shoreline quay walls!
   for (let i = 0; i < bridgeRoads.length; i++) {
     const rd = bridgeRoads[i];
     if (rd.pts.length < 2) continue;
-    const wallOff = (rd.halfWidth || 0.36) + (rd.sidewalkWidth || 0.18);
+    const wallOff = (rd.halfWidth || 0.36) + (rd.sidewalkWidth || 0.18) + 0.045;
     for (const side of [1, -1]) {
       const sideTag = side > 0 ? 'r' : 'l';
       const wallPts = offsetPolyline(rd.pts, rd.normals, side * wallOff);
       for (let k = 0; k < wallPts.length - 1; k++) {
         const pA = wallPts[k];
         const pB = wallPts[k + 1];
-        const mx = (pA.x + pB.x) * 0.5;
-        const my = (pA.y + pB.y) * 0.5;
+        const segLen = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+        if (segLen < 1e-6) continue;
+        const subCount = Math.max(1, Math.ceil(segLen / 0.08));
+        for (let s = 0; s < subCount; s++) {
+          const sx1 = pA.x + ((pB.x - pA.x) * s) / subCount;
+          const sy1 = pA.y + ((pB.y - pA.y) * s) / subCount;
+          const sx2 = pA.x + ((pB.x - pA.x) * (s + 1)) / subCount;
+          const sy2 = pA.y + ((pB.y - pA.y) * (s + 1)) / subCount;
+          const smx = (sx1 + sx2) * 0.5;
+          const smy = (sy1 + sy2) * 0.5;
 
-        // Open dry-land perpendicular T-junction mouths (e.g. east_coast_bridge x algarve_prom / giesinger_ring)
-        // while keeping 100% of parapet segments over water and across shoreline abutments!
-        let inDryCrossJunction = false;
-        if (!isNearRawWater(mx, my, 0.28)) {
-          const segLen = Math.hypot(pB.x - pA.x, pB.y - pA.y) || 1;
-          const btx = (pB.x - pA.x) / segLen;
-          const bty = (pB.y - pA.y) / segLen;
-          for (let j = 0; j < nonBridgeRoads.length; j++) {
-            const other = nonBridgeRoads[j];
-            if (mx < other.minX || mx > other.maxX || my < other.minY || my > other.maxY) continue;
-            const proj = projectPointToPolyline(mx, my, other.pts);
-            const clearW = (other.halfWidth || 0.36) + (other.sidewalkWidth || 0.16) + 0.06;
-            if (proj.dist <= clearW && Math.abs(btx * proj.tx + bty * proj.ty) < 0.72) {
-              inDryCrossJunction = true;
-              break;
-            }
+          if (isRawWaterPolygonPoint(smx, smy)) {
+            pushBarrierSegment(
+              sx1,
+              sy1,
+              sx2,
+              sy2,
+              'bridge_parapet',
+              `${rd.id}_parapet_${sideTag}_${k}_${s}`
+            );
+            continue;
           }
-        }
-        if (inDryCrossJunction) continue;
 
-        pushBarrierSegment(
-          pA.x,
-          pA.y,
-          pB.x,
-          pB.y,
-          'bridge_parapet',
-          `${rd.id}_parapet_${sideTag}_${k}`
-        );
+          const clipped = clipSubSegmentOutsideRoadList(
+            sx1,
+            sy1,
+            sx2,
+            sy2,
+            nonStairNonBridgeRoads,
+            0.042
+          );
+          if (!clipped) continue;
+          pushBarrierSegment(
+            clipped.x1,
+            clipped.y1,
+            clipped.x2,
+            clipped.y2,
+            'bridge_parapet',
+            `${rd.id}_parapet_${sideTag}_${k}_${s}`
+          );
+        }
       }
     }
   }
@@ -386,7 +480,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   const nonSandRoads = [];
   for (let i = 0; i < roads.length; i++) {
     const rd = roads[i];
-    if (rd.style !== 'sand_road') {
+    if (rd.style !== 'sand_road' && !rd.isStairway && !rd.pedestrianOnly) {
       nonSandRoads.push(rd);
       for (const nid of rd.nodes || []) nonSandNodeIds.add(nid);
     }
@@ -430,16 +524,25 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       sampledNorms.push({ x: sp.nx, y: sp.ny });
     }
 
-    const guardOff = (rd.halfWidth || 0.3) + (rd.sidewalkWidth || 0.08) * 0.86;
+    const guardOff = (rd.halfWidth || 0.3) + (rd.sidewalkWidth || 0) + 0.028;
     for (const side of [1, -1]) {
       const sideTag = side > 0 ? 'r' : 'l';
       const railPtsSide = offsetPolyline(sampledPts, sampledNorms, side * guardOff);
       for (let k = 0; k < railPtsSide.length - 1; k++) {
-        pushBarrierSegment(
+        const clipped = clipSubSegmentOutsideRoadList(
           railPtsSide[k].x,
           railPtsSide[k].y,
           railPtsSide[k + 1].x,
           railPtsSide[k + 1].y,
+          nonSandRoads,
+          0.04
+        );
+        if (!clipped) continue;
+        pushBarrierSegment(
+          clipped.x1,
+          clipped.y1,
+          clipped.x2,
+          clipped.y2,
           'guardrail',
           `${rd.id}_guardrail_${sideTag}_${k}`
         );
@@ -448,6 +551,11 @@ export function createSpatialField(bp = getWorldBlueprint()) {
   }
 
   // D. Continuous Waterline / Stone Quay / Lake & Sea Shoreline Segments (kind: 'shoreline')
+  // Clips out full bridge.halfWidth + (bridge.sidewalkWidth || 0) + 0.032 across ALL bridges & ALL water polygons!
+  function clipSegmentOutsideBridges(ax, ay, bx, by) {
+    return clipSubSegmentOutsideRoadList(ax, ay, bx, by, bridgeRoads, 0.032);
+  }
+
   function addPolyEdges(poly, idPrefix, mode = 'default', selfPoly = null) {
     const raw = Array.isArray(poly) ? poly : poly?.points || [];
     if (raw.length < 3) return;
@@ -460,13 +568,13 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       const edgeLen = Math.hypot(b.x - a.x, b.y - a.y);
       if (edgeLen < 1e-6) continue;
 
-      // Subdivide each polygon edge into sub-segments <= 0.22 (<= 0.40 requirement)
-      const subCount = Math.max(1, Math.ceil(edgeLen / 0.22));
+      // Subdivide each polygon edge into fine sub-segments <= 0.12 for crisp bridge & throat clipping
+      const subCount = Math.max(1, Math.ceil(edgeLen / 0.12));
       for (let s = 0; s < subCount; s++) {
-        let x1 = a.x + ((b.x - a.x) * s) / subCount;
-        let y1 = a.y + ((b.y - a.y) * s) / subCount;
-        let x2 = a.x + ((b.x - a.x) * (s + 1)) / subCount;
-        let y2 = a.y + ((b.y - a.y) * (s + 1)) / subCount;
+        const x1 = a.x + ((b.x - a.x) * s) / subCount;
+        const y1 = a.y + ((b.y - a.y) * s) / subCount;
+        const x2 = a.x + ((b.x - a.x) * (s + 1)) / subCount;
+        const y2 = a.y + ((b.y - a.y) * (s + 1)) / subCount;
         const mx = (x1 + x2) * 0.5;
         const my = (y1 + y2) * 0.5;
 
@@ -496,44 +604,18 @@ export function createSpatialField(bp = getWorldBlueprint()) {
           if (gravelBanks.some((g) => g !== selfPoly && pointInPolygon(mx, my, g))) continue;
         }
 
-        // 1) Bridge clear-deck opening + exact parapet trim so bridges stay 100% open & snag-free
-        let skipForBridge = false;
-        for (let bi = 0; bi < bridgeRoads.length; bi++) {
-          const br = bridgeRoads[bi];
-          if (
-            Math.max(x1, x2) < br.minX ||
-            Math.min(x1, x2) > br.maxX ||
-            Math.max(y1, y2) < br.minY ||
-            Math.min(y1, y2) > br.maxY
-          ) {
-            continue;
-          }
-          const wallOff = (br.halfWidth || 0.36) + (br.sidewalkWidth || 0.18);
-          const clearDeck = wallOff - 0.03;
-          const projMid = projectPointToPolyline((x1 + x2) * 0.5, (y1 + y2) * 0.5, br.pts);
-          if (projMid.dist <= clearDeck) {
-            skipForBridge = true;
-            break;
-          }
-          const proj1 = projectPointToPolyline(x1, y1, br.pts);
-          const proj2 = projectPointToPolyline(x2, y2, br.pts);
-          if (proj1.dist < wallOff && proj2.dist < wallOff) {
-            skipForBridge = true;
-            break;
-          }
-          if (proj1.dist < wallOff && proj2.dist > proj1.dist + 1e-5) {
-            const tClip = clamp((wallOff - proj1.dist) / (proj2.dist - proj1.dist), 0, 1);
-            x1 += (x2 - x1) * tClip;
-            y1 += (y2 - y1) * tClip;
-          } else if (proj2.dist < wallOff && proj1.dist > proj2.dist + 1e-5) {
-            const tClip = clamp((wallOff - proj2.dist) / (proj1.dist - proj2.dist), 0, 1);
-            x2 += (x1 - x2) * tClip;
-            y2 += (y1 - y2) * tClip;
-          }
-        }
-        if (skipForBridge) continue;
+        // 1) Bridge clear-deck opening across ALL bridges (+0.032u outside bridge outer sidewalk)
+        const clipped = clipSegmentOutsideBridges(x1, y1, x2, y2);
+        if (!clipped) continue;
 
-        pushBarrierSegment(x1, y1, x2, y2, 'shoreline', `${idPrefix}_${i}_${s}`);
+        pushBarrierSegment(
+          clipped.x1,
+          clipped.y1,
+          clipped.x2,
+          clipped.y2,
+          'shoreline',
+          `${idPrefix}_${i}_${s}`
+        );
       }
     }
   }
@@ -550,6 +632,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
       addPolyEdges(wp.straitAndSea[si], `shore_sea_${si}`, 'strait');
     }
   }
+  if (wp.sea) addPolyEdges(wp.sea, 'shore_sea_main', 'strait');
   if (westSandSpit) addPolyEdges(westSandSpit, 'shore_spit', 'spit');
 
   // E. Wooden Garden Property Fences (kind: 'property_fence')
@@ -568,14 +651,80 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     ) {
       continue;
     }
+    const clipped = clipSubSegmentOutsideRoadList(fx1, fy1, fx2, fy2, allCorridorRoads, 0.04);
+    if (!clipped) continue;
     pushBarrierSegment(
-      fx1,
-      fy1,
-      fx2,
-      fy2,
+      clipped.x1,
+      clipped.y1,
+      clipped.x2,
+      clipped.y2,
       'property_fence',
       pf.id || `property_fence_${fi + 1}`
     );
+  }
+
+  // F. Heidelberg Natural-Stone Retaining Bastion Walls (kind: 'bastion')
+  for (let bi = 0; bi < (bp.heidelbergBastionWalls || []).length; bi++) {
+    const bw = bp.heidelbergBastionWalls[bi];
+    const rawPts = bw?.points || bw?.controlPoints || [];
+    if (rawPts.length < 2) continue;
+    const bPts = rawPts.map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }));
+    for (let k = 0; k < bPts.length - 1; k++) {
+      const clipped = clipSubSegmentOutsideRoadList(
+        bPts[k].x,
+        bPts[k].y,
+        bPts[k + 1].x,
+        bPts[k + 1].y,
+        allCorridorRoads,
+        0.05
+      );
+      if (!clipped) continue;
+      pushBarrierSegment(
+        clipped.x1,
+        clipped.y1,
+        clipped.x2,
+        clipped.y2,
+        'bastion',
+        `${bw.id || `bastion_${bi + 1}`}_${k}`
+      );
+    }
+  }
+
+  // G. 3D Grand Stairway Stone Cheek Balustrades (kind: 'stairway_balustrade')
+  for (let si = 0; si < (bp.stairways3D || []).length; si++) {
+    const st = bp.stairways3D[si];
+    if (!st?.hasBalustrade) continue;
+    const rawPts = st.points || st.controlPoints || [];
+    if (rawPts.length < 2) continue;
+    const sPts = rawPts.map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }));
+    const sNorms =
+      Array.isArray(st.normals) && st.normals.length === sPts.length
+        ? st.normals
+        : computePolylineNormals(sPts);
+    const balOff = (st.width || 0.40) * 0.5 + 0.095;
+    for (const side of [1, -1]) {
+      const sideTag = side > 0 ? 'r' : 'l';
+      const cheekPts = offsetPolyline(sPts, sNorms, side * balOff);
+      for (let k = 0; k < cheekPts.length - 1; k++) {
+        const clipped = clipSubSegmentOutsideRoadList(
+          cheekPts[k].x,
+          cheekPts[k].y,
+          cheekPts[k + 1].x,
+          cheekPts[k + 1].y,
+          allCorridorRoads,
+          0.05
+        );
+        if (!clipped) continue;
+        pushBarrierSegment(
+          clipped.x1,
+          clipped.y1,
+          clipped.x2,
+          clipped.y2,
+          'stairway_balustrade',
+          `${st.id || `stair_${si + 1}`}_bal_${sideTag}_${k}`
+        );
+      }
+    }
   }
 
   // 38 x 24 integer tile bucket spatial hash grid (AABB expanded by 0.45)
@@ -610,6 +759,8 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     shorelineSegments,
     guardrailSegments,
     propertyFenceSegments,
+    bastionSegments,
+    stairwayBalustradeSegments,
     totalBarrierSegments: barrierSegments.length,
   });
 
@@ -1031,6 +1182,7 @@ export function createSpatialField(bp = getWorldBlueprint()) {
     landmarkObbs,
     houseObbs,
     rowHouseObbs,
+    subwayPortalObbs,
     allObbs,
     treeCircles,
     propCircles,

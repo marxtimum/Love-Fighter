@@ -12,6 +12,8 @@ import * as HeightField from '../schema/heightField.js';
 import {
   applyPalworldStyle,
   attachPalworldRimShader,
+  createPath3DCurbMaterial,
+  createSoftDirtSkirtMaterial,
   createSoftGroundAoDisc,
   ensureArchitecturalUVs,
   getPalworldSurfaceMaps,
@@ -500,8 +502,8 @@ function buildPalworldGroundCanvas(bp) {
   // Note: Park paths are rendered as true subdivided 3D cobble ribbons with granite curbs
   // in buildCurvedParkPaths3D, so we omit flat 2D cream strokes on groundCanvas to prevent hillside offset smears.
 
-  // Mirror warm stone/cobble footprints under heidelbergCobblePlazas, cafeSchwabingTerrace & oktoberfestPlaza
-  // so distant LOD/edge seams never bleed green grass beneath those paved plazas.
+  // Mirror regional stone/cobble/sandstone footprints under ALL 24 plazas so distant LOD/edge seams
+  // never bleed bright green grass beneath any civic, Heidelberg, Museumsinsel, or Algarve plaza.
   const paintNamedStonePlaza = (plzObj, fillCol, edgeRgba) => {
     const poly = plzObj?.polygon || plzObj;
     if (!poly) return;
@@ -511,15 +513,51 @@ function buildPalworldGroundCanvas(bp) {
       ctx.fill();
     }
   };
-  for (const hcp of bp.heidelbergCobblePlazas || []) {
-    paintNamedStonePlaza(hcp, '#c9b79f', 'rgba(182, 162, 134, 0.45)');
+  const plazaMetaByPoly = new Map();
+  for (const lp of bp.landmarkPlazas || []) {
+    if (lp?.polygon) plazaMetaByPoly.set(lp.polygon, lp);
   }
-  if (bp.cafeSchwabingTerrace) {
-    paintNamedStonePlaza(bp.cafeSchwabingTerrace, '#d8ccb8', 'rgba(196, 184, 164, 0.45)');
+  for (const sb of bp.subwayBays || []) {
+    if (sb?.polygon) plazaMetaByPoly.set(sb.polygon, sb);
   }
-  if (bp.oktoberfestPlaza) {
-    paintNamedStonePlaza(bp.oktoberfestPlaza, '#d2c2a3', 'rgba(188, 170, 138, 0.42)');
-  }
+  const paintAllRegionalPlazaGroundTints = (onlyIslandsAndSouth = false) => {
+    const seenPolys = new Set();
+    const candidates = [
+      ...(bp.landmarkPlazas || []),
+      ...(bp.heidelbergCobblePlazas || []),
+      ...(bp.subwayBays || []),
+      bp.cafeSchwabingTerrace,
+      bp.oktoberfestPlaza,
+      ...(bp.plazas || []),
+    ].filter(Boolean);
+    for (const item of candidates) {
+      const poly = item?.polygon || item;
+      if (!poly || seenPolys.has(poly)) continue;
+      seenPolys.add(poly);
+      const meta = plazaMetaByPoly.get(poly) || item;
+      const bounds = computePolyBounds(poly);
+      const cy = Number.isFinite(meta?.cy) ? meta.cy : (bounds.minY + bounds.maxY) * 0.5;
+      const cx = Number.isFinite(meta?.cx) ? meta.cx : (bounds.minX + bounds.maxX) * 0.5;
+      const isIslandOrSouth =
+        cy >= 16.5 || (wp.museumsInsel && pointInPolygon(cx, cy, wp.museumsInsel));
+      if (onlyIslandsAndSouth && !isIslandOrSouth) continue;
+
+      const surface = meta?.surface || poly?.surface || '';
+      const id = String(meta?.id || '');
+      if (surface === 'heidelberg_cobble' || id.includes('heidelberg') || id === 'schloss_plaza' || id === 'helmut_plaza') {
+        paintNamedStonePlaza(poly, '#c9b79f', 'rgba(182, 162, 134, 0.45)');
+      } else if (surface === 'coastal_sandstone' || cy >= 16.8) {
+        paintNamedStonePlaza(poly, '#e6d2a4', 'rgba(206, 184, 134, 0.46)');
+      } else if (surface === 'cafe_terrace' || id.includes('cafe_schwabing')) {
+        paintNamedStonePlaza(poly, '#d8ccb8', 'rgba(196, 184, 164, 0.45)');
+      } else if (id.includes('oktoberfest')) {
+        paintNamedStonePlaza(poly, '#d2c2a3', 'rgba(188, 170, 138, 0.42)');
+      } else {
+        paintNamedStonePlaza(poly, '#dbd3c3', 'rgba(194, 184, 166, 0.42)');
+      }
+    }
+  };
+  paintAllRegionalPlazaGroundTints(false);
 
   // Soft warm root-earth & cool canopy dapple discs under every bp.trees coordinate
   const paintTreeDapples = (filterFn = null) => {
@@ -564,6 +602,7 @@ function buildPalworldGroundCanvas(bp) {
   // Restore Algarve land, beach, west sand spit, gravel banks & Museumsinsel over cutouts
   ctx.globalCompositeOperation = 'source-over';
   paintAlgarveAndIslands();
+  paintAllRegionalPlazaGroundTints(true);
   paintTreeDapples((tx, ty) => ty >= 14.5 || (wp.museumsInsel && pointInPolygon(tx, ty, wp.museumsInsel)));
   ctx.restore();
 
@@ -1019,43 +1058,82 @@ function orientSegmentTowardWater(p0, p1, nx, ny) {
   const tz = bz - az;
   // Cross(T, Up=(0,1,0)) = (-tz, 0, tx)
   const dot = -tz * unx + tx * unz;
+  let swapped = false;
   if (dot < 0) {
     [ax, bx] = [bx, ax];
     [az, bz] = [bz, az];
+    swapped = true;
   }
-  return { ax, az, bx, bz, nx: unx, nz: unz, segLenM: Math.hypot(bx - ax, bz - az) };
+  return { ax, az, bx, bz, nx: unx, nz: unz, segLenM: Math.hypot(bx - ax, bz - az), swapped };
 }
 
 function buildQuaysAndEmbankments(bp, groundBumpTex) {
   const grp = new THREE.Group();
   grp.name = 'ShorelineQuaysAndEmbankments';
   const disposables = [];
+  const renderedQuaySegments = [];
   const wp = bp.waterPolygons || {};
 
-  const bridgeRoads = (bp.roadSplines || []).filter((r) => r.isBridge && r._table?.points?.length > 1);
+  // v3.9 Modul 3.1: clip shoreline walls against EVERY road corridor (bridges + bridgehead roads such as
+  // `algarve_prom`), not just bridges — a quay wall must never cross a carriageway or sidewalk.
+  const bridgeRoads = (bp.roadSplines || []).filter(
+    (r) => !r.isStairway && r._table?.points?.length > 1
+  );
   const railBridgePts = bp.railBridgeSpan?.points || [];
   const gravelBanks = wp.isarGravelBanks || [];
   const piers = bp.piers || [];
   const isarPoly = wp.isar || null;
   const straitPoly = Array.isArray(wp.straitAndSea) ? wp.straitAndSea[0] : wp.straitAndSea;
 
-  const isInBridgeCrossing = (wx, wy, extraPad = 0.14) => {
-    for (let i = 0; i < bridgeRoads.length; i++) {
-      const r = bridgeRoads[i];
-      const proj = projectPointToPolyline(wx, wy, r._table.points);
-      if (proj.dist <= (r.halfWidth || 0.3) + (r.sidewalkWidth || 0.14) + extraPad) return true;
+  // Precompute exact bridgehead cutout envelopes: carriageway + both sidewalks + 0.025u (0.25m) flush abutment margin
+  const bridgeCutSpecs = bridgeRoads.map((b) => {
+    const pts = b._table.points;
+    const cutDist = (b.halfWidth || 0.36) + (b.sidewalkWidth || 0) + 0.025;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p.x - cutDist < minX) minX = p.x - cutDist;
+      if (p.x + cutDist > maxX) maxX = p.x + cutDist;
+      if (p.y - cutDist < minY) minY = p.y - cutDist;
+      if (p.y + cutDist > maxY) maxY = p.y + cutDist;
     }
-    if (railBridgePts.length > 1) {
-      const proj = projectPointToPolyline(wx, wy, railBridgePts);
-      if (proj.dist <= 0.36) return true;
-    }
-    return false;
-  };
+    return { id: b.id, pts, cutDist, minX, maxX, minY, maxY };
+  });
 
-  const isInGravelBank = (wx, wy) => {
-    for (let i = 0; i < gravelBanks.length; i++) {
-      if (pointInPolygon(wx, wy, gravelBanks[i])) return true;
-      if (distanceToPolygonEdge(wx, wy, gravelBanks[i]) <= 0.18) return true;
+  let railCutSpec = null;
+  if (railBridgePts.length > 1) {
+    const cutDist = 0.36;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < railBridgePts.length; i++) {
+      const p = ptXY(railBridgePts[i]);
+      if (p.x - cutDist < minX) minX = p.x - cutDist;
+      if (p.x + cutDist > maxX) maxX = p.x + cutDist;
+      if (p.y - cutDist < minY) minY = p.y - cutDist;
+      if (p.y + cutDist > maxY) maxY = p.y + cutDist;
+    }
+    railCutSpec = { pts: railBridgePts, cutDist, minX, maxX, minY, maxY };
+  }
+
+  const isInExactBridgeCutout = (wx, wy) => {
+    for (let i = 0; i < bridgeCutSpecs.length; i++) {
+      const bs = bridgeCutSpecs[i];
+      if (wx < bs.minX || wx > bs.maxX || wy < bs.minY || wy > bs.maxY) continue;
+      if (projectPointToPolyline(wx, wy, bs.pts).dist < bs.cutDist) return true;
+    }
+    if (
+      railCutSpec &&
+      wx >= railCutSpec.minX &&
+      wx <= railCutSpec.maxX &&
+      wy >= railCutSpec.minY &&
+      wy <= railCutSpec.maxY
+    ) {
+      if (projectPointToPolyline(wx, wy, railCutSpec.pts).dist < railCutSpec.cutDist) return true;
     }
     return false;
   };
@@ -1069,9 +1147,101 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       const sy = Math.sin(-(pr.yaw || 0));
       const lx = dx * cy - dy * sy;
       const lz = dx * sy + dy * cy;
-      if (Math.abs(lx) <= (pr.width || 0.3) * 0.5 + 0.28 && Math.abs(lz) <= (pr.length || 1.0) * 0.5 + 0.28) {
+      if (
+        Math.abs(lx) <= (pr.width || 0.3) * 0.5 + 0.10 &&
+        Math.abs(lz) <= (pr.length || 1.0) * 0.5 + 0.12
+      ) {
         return true;
       }
+    }
+    return false;
+  };
+
+  /**
+   * True geometric segment-clipping helper: subdivides & clips ANY shoreline segment (p0, p1)
+   * against all bridge corridors (and optional pier footprints) using <= 0.04u sub-stepping
+   * + 16-iteration binary search (< 1e-4u precision) at entry/exit cut planes.
+   */
+  const clipQuaySegmentOutsideBridges = (p0, p1, includePiers = false) => {
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 1e-5) return [];
+
+    const isBlocked = includePiers
+      ? (wx, wy) => isInExactBridgeCutout(wx, wy) || isInPier(wx, wy)
+      : isInExactBridgeCutout;
+
+    const steps = Math.max(2, Math.ceil(segLen / 0.04));
+    const refineBoundary = (tA, blockedA, tB) => {
+      let lo = tA;
+      let hi = tB;
+      for (let it = 0; it < 16; it++) {
+        const mid = (lo + hi) * 0.5;
+        if (isBlocked(p0.x + dx * mid, p0.y + dy * mid) === blockedA) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      // Always pick the strictly unblocked side of the cut boundary
+      return blockedA ? hi : lo;
+    };
+
+    const intervals = [];
+    let prevT = 0;
+    let prevBlocked = isBlocked(p0.x, p0.y);
+    let activeStart = prevBlocked ? null : 0;
+    let activeCapStart = false;
+
+    if (!prevBlocked) {
+      const ux = dx / segLen;
+      const uy = dy / segLen;
+      if (isBlocked(p0.x - ux * 0.015, p0.y - uy * 0.015)) {
+        activeCapStart = true;
+      }
+    }
+
+    for (let s = 1; s <= steps; s++) {
+      const curT = s / steps;
+      const curBlocked = isBlocked(p0.x + dx * curT, p0.y + dy * curT);
+      if (curBlocked !== prevBlocked) {
+        const tCut = refineBoundary(prevT, prevBlocked, curT);
+        if (!prevBlocked && curBlocked) {
+          // Exiting unblocked quay into bridge/pier cutout -> close interval with capEnd = true
+          if (activeStart !== null && (tCut - activeStart) * segLen >= 0.015) {
+            intervals.push({ t0: activeStart, t1: tCut, capP0: activeCapStart, capP1: true });
+          }
+          activeStart = null;
+        } else {
+          // Exiting bridge/pier cutout back onto unblocked shoreline -> open interval with capStart = true
+          activeStart = tCut;
+          activeCapStart = true;
+        }
+      }
+      prevT = curT;
+      prevBlocked = curBlocked;
+    }
+
+    if (activeStart !== null && (1.0 - activeStart) * segLen >= 0.015) {
+      const ux = dx / segLen;
+      const uy = dy / segLen;
+      const capEnd = isBlocked(p1.x + ux * 0.015, p1.y + uy * 0.015);
+      intervals.push({ t0: activeStart, t1: 1.0, capP0: activeCapStart, capP1: capEnd });
+    }
+
+    return intervals.map((iv) => ({
+      p0: { x: p0.x + dx * iv.t0, y: p0.y + dy * iv.t0 },
+      p1: { x: p0.x + dx * iv.t1, y: p0.y + dy * iv.t1 },
+      capP0: iv.capP0,
+      capP1: iv.capP1,
+    }));
+  };
+
+  const isInGravelBank = (wx, wy) => {
+    for (let i = 0; i < gravelBanks.length; i++) {
+      if (pointInPolygon(wx, wy, gravelBanks[i])) return true;
+      if (distanceToPolygonEdge(wx, wy, gravelBanks[i]) <= 0.18) return true;
     }
     return false;
   };
@@ -1090,10 +1260,16 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
   const copeOut = 0.06;
   let arcU = 0;
 
-  const pushQuaySegment = (p0, p1, waterDirX, waterDirY) => {
+  const pushQuaySegment = (p0, p1, waterDirX, waterDirY, capP0 = false, capP1 = false) => {
     const seg = orientSegmentTowardWater(p0, p1, waterDirX, waterDirY);
-    if (!seg || seg.segLenM < 0.15) return;
-    const { ax, az, bx, bz, nx, nz, segLenM } = seg;
+    if (!seg || seg.segLenM < 0.12) return;
+    const { ax, az, bx, bz, nx, nz, segLenM, swapped } = seg;
+    const capA = swapped ? capP1 : capP0;
+    const capB = swapped ? capP0 : capP1;
+
+    const utx = (bx - ax) / segLenM;
+    const utz = (bz - az) / segLenM;
+
     const u0 = arcU / ashlarRepeatM;
     const u1 = (arcU + segLenM) / ashlarRepeatM;
     arcU += segLenM;
@@ -1122,7 +1298,7 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
 
     const cu0 = u0 * 0.8;
     const cu1 = u1 * 0.8;
-    // Top face (+Up) — note winding verified earlier: (v0, v2, v1)
+    // Top face (+Up)
     quayCopingBuilder.addQuad(
       [aox, yCopeTop, aoz],
       [aix, yCopeTop, aiz],
@@ -1159,10 +1335,59 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       [cu0, 0, cu1, 0, cu1, 0.05, cu0, 0.05]
     );
 
+    // Watertight vertical stone end-cap quads at bridgehead/pier cut planes (flush against outer sidewalk edge!)
+    const uCapSpan = copeIn / ashlarRepeatM;
+    if (capA) {
+      quayWallBuilder.addQuad(
+        [aix, yWallBot, aiz],
+        [ax, yWallBot, az],
+        [ax, yWallTop, az],
+        [aix, yWallTop, aiz],
+        [-utx, 0, -utz],
+        [0, vBot, uCapSpan, vBot, uCapSpan, vTop, 0, vTop]
+      );
+      quayCopingBuilder.addQuad(
+        [aix, -0.02, aiz],
+        [aox, yWallTop, aoz],
+        [aox, yCopeTop, aoz],
+        [aix, yCopeTop, aiz],
+        [-utx, 0, -utz],
+        [0, 0, 0.16, 0, 0.16, 0.12, 0, 0.12]
+      );
+    }
+    if (capB) {
+      quayWallBuilder.addQuad(
+        [bx, yWallBot, bz],
+        [bix, yWallBot, biz],
+        [bix, yWallTop, biz],
+        [bx, yWallTop, bz],
+        [utx, 0, utz],
+        [0, vBot, uCapSpan, vBot, uCapSpan, vTop, 0, vTop]
+      );
+      quayCopingBuilder.addQuad(
+        [box, yWallTop, boz],
+        [bix, -0.02, biz],
+        [bix, yCopeTop, biz],
+        [box, yCopeTop, boz],
+        [utx, 0, utz],
+        [0, 0, 0.16, 0, 0.16, 0.12, 0, 0.12]
+      );
+    }
+
+    renderedQuaySegments.push({
+      ax: p0.x,
+      ay: p0.y,
+      bx: p1.x,
+      by: p1.y,
+      minX: Math.min(p0.x, p1.x),
+      maxX: Math.max(p0.x, p1.x),
+      minY: Math.min(p0.y, p1.y),
+      maxY: Math.max(p0.y, p1.y),
+    });
     quaySegments++;
   };
 
-  // (a) Isar west & east stone quays (skip northern < -0.2, southern mouth > 15.05, bridges, gravel banks, piers)
+  // (a) Isar west & east stone quays (exact bridgehead & pier clipping, skip northern < -0.2, southern mouth > 15.05, gravel banks)
   if (isarPoly) {
     const pts = getPolyPts(isarPoly);
     for (let i = 0; i < pts.length; i++) {
@@ -1171,9 +1396,7 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       const mx = (p0.x + p1.x) * 0.5;
       const my = (p0.y + p1.y) * 0.5;
       if (my < -0.2 || my > 15.05) continue;
-      if (isInBridgeCrossing(mx, my)) continue;
       if (isInGravelBank(mx, my)) continue;
-      if (isInPier(mx, my)) continue;
       const dx = p1.x - p0.x;
       const dy = p1.y - p0.y;
       const len = Math.hypot(dx, dy);
@@ -1185,11 +1408,18 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
         nx = -nx;
         ny = -ny;
       }
-      pushQuaySegment(p0, p1, nx, ny);
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, true);
+      for (let c = 0; c < clipped.length; c++) {
+        const sub = clipped[c];
+        const smx = (sub.p0.x + sub.p1.x) * 0.5;
+        const smy = (sub.p0.y + sub.p1.y) * 0.5;
+        if (smy < -0.2 || smy > 15.05 || isInGravelBank(smx, smy)) continue;
+        pushQuaySegment(sub.p0, sub.p1, nx, ny, sub.capP0, sub.capP1);
+      }
     }
   }
 
-  // (b) Museumsinsel perimeter quay framing Deutsches Museum
+  // (b) Museumsinsel perimeter quay framing Deutsches Museum (exact Ludwigsbrücke West & Ost cutouts)
   if (wp.museumsInsel) {
     const pts = getPolyPts(wp.museumsInsel);
     for (let i = 0; i < pts.length; i++) {
@@ -1197,8 +1427,6 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       const p1 = ptXY(pts[(i + 1) % pts.length]);
       const mx = (p0.x + p1.x) * 0.5;
       const my = (p0.y + p1.y) * 0.5;
-      if (isInBridgeCrossing(mx, my, 0.12)) continue;
-      if (isInPier(mx, my)) continue;
       const dx = p1.x - p0.x;
       const dy = p1.y - p0.y;
       const len = Math.hypot(dx, dy);
@@ -1210,11 +1438,16 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
         nx = -nx;
         ny = -ny;
       }
-      pushQuaySegment(p0, p1, nx, ny);
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, true);
+      for (let c = 0; c < clipped.length; c++) {
+        const sub = clipped[c];
+        pushQuaySegment(sub.p0, sub.p1, nx, ny, sub.capP0, sub.capP1);
+      }
     }
   }
 
   // (c) Northern mainland harbor wall of straitAndSea[0] (y in [14.8, 15.6], x in [5.45, 37.8])
+  //     Clips 40m-long segments to 1e-4u precision right at east_coast_bridge's outer sidewalk edges!
   if (straitPoly) {
     const pts = getPolyPts(straitPoly);
     for (let i = 0; i < pts.length; i++) {
@@ -1223,35 +1456,47 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       const mx = (p0.x + p1.x) * 0.5;
       const my = (p0.y + p1.y) * 0.5;
       if (my < 14.8 || my > 15.6) continue;
-      if (mx < 5.45 || mx > 37.8) continue;
-      if (isarPoly && pointInPolygon(mx, my + 0.04, isarPoly)) continue;
+      if (Math.max(p0.x, p1.x) < 5.45 || Math.min(p0.x, p1.x) > 37.8) continue;
       if (wp.westSandSpit && (pointInPolygon(mx, my, wp.westSandSpit) || distanceToPolygonEdge(mx, my, wp.westSandSpit) < 0.25)) continue;
-      if (isInBridgeCrossing(mx, my, 0.16)) continue;
-      if (isInPier(mx, my)) continue;
       const dx = p1.x - p0.x;
       const dy = p1.y - p0.y;
       const len = Math.hypot(dx, dy);
       if (len < 1e-5) continue;
-      // Split long straight shoreline edges into ~2.5-unit segments for even texture & skipping accuracy
-      const subCount = Math.max(1, Math.ceil(len / 1.4));
-      for (let s = 0; s < subCount; s++) {
-        const t0 = s / subCount;
-        const t1 = (s + 1) / subCount;
-        const sp0 = { x: p0.x + dx * t0, y: p0.y + dy * t0 };
-        const sp1 = { x: p0.x + dx * t1, y: p0.y + dy * t1 };
-        const smx = (sp0.x + sp1.x) * 0.5;
-        const smy = (sp0.y + sp1.y) * 0.5;
-        if (smx < 5.45 || smx > 37.8) continue;
-        if (isarPoly && pointInPolygon(smx, smy + 0.04, isarPoly)) continue;
-        if (isInBridgeCrossing(smx, smy, 0.16)) continue;
-        if (isInPier(smx, smy)) continue;
-        let nx = -dy / len;
-        let ny = dx / len;
-        if (!pointInPolygon(smx + nx * 0.12, smy + ny * 0.12, straitPoly)) {
-          nx = -nx;
-          ny = -ny;
+      let nx = -dy / len;
+      let ny = dx / len;
+      if (!pointInPolygon(mx + nx * 0.12, my + ny * 0.12, straitPoly)) {
+        nx = -nx;
+        ny = -ny;
+      }
+
+      // First clip exact bridgehead & pier intervals along the full edge, then subdivide unblocked spans for even ashlar UVs
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, true);
+      for (let c = 0; c < clipped.length; c++) {
+        const seg = clipped[c];
+        const sdx = seg.p1.x - seg.p0.x;
+        const sdy = seg.p1.y - seg.p0.y;
+        const sLen = Math.hypot(sdx, sdy);
+        if (sLen < 0.015) continue;
+        const subCount = Math.max(1, Math.ceil(sLen / 0.85));
+        for (let s = 0; s < subCount; s++) {
+          const t0 = s / subCount;
+          const t1 = (s + 1) / subCount;
+          const sp0 = { x: seg.p0.x + sdx * t0, y: seg.p0.y + sdy * t0 };
+          const sp1 = { x: seg.p0.x + sdx * t1, y: seg.p0.y + sdy * t1 };
+          const smx = (sp0.x + sp1.x) * 0.5;
+          const smy = (sp0.y + sp1.y) * 0.5;
+          if (smx < 5.45 || smx > 37.8) continue;
+          if (isarPoly && pointInPolygon(smx, smy + 0.04, isarPoly)) continue;
+          if (wp.westSandSpit && (pointInPolygon(smx, smy, wp.westSandSpit) || distanceToPolygonEdge(smx, smy, wp.westSandSpit) < 0.25)) continue;
+          pushQuaySegment(
+            sp0,
+            sp1,
+            nx,
+            ny,
+            s === 0 ? seg.capP0 : false,
+            s === subCount - 1 ? seg.capP1 : false
+          );
         }
-        pushQuaySegment(sp0, sp1, nx, ny);
       }
     }
   }
@@ -1300,7 +1545,7 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
 
   const pushEmbankmentSegment = (p0, p1, waterDirX, waterDirY, dryHex, midHex, wetHex, slopeOutM = 1.35) => {
     const seg = orientSegmentTowardWater(p0, p1, waterDirX, waterDirY);
-    if (!seg || seg.segLenM < 0.14) return;
+    if (!seg || seg.segLenM < 0.12) return;
     const { ax, az, bx, bz, nx, nz } = seg;
 
     // 2-strip curved slope from tucked dry bank (+0.02) -> shoreline (-0.18) -> submerged bed (-0.48)
@@ -1346,7 +1591,7 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
     embankmentSegments++;
   };
 
-  // (a) Algarve landmass & crescentBeach outer water-facing shores
+  // (a) Algarve landmass & crescentBeach outer water-facing shores (exact east_coast_bridge south bridgehead clipping!)
   for (const poly of [wp.algarveLand, wp.crescentBeach]) {
     if (!poly) continue;
     const pts = getPolyPts(poly);
@@ -1367,12 +1612,18 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
       }
       // Skip internal seam edges where the other Algarve land/beach polygon sits on the outside
       if (isAlgarveDry(mx + nx * 0.28, my + ny * 0.28)) continue;
-      if (isInBridgeCrossing(mx, my, 0.12)) continue;
-      const isNorthGrass = my < 18.2 && mx > 3.2 && mx < 34.8;
-      if (isNorthGrass) {
-        pushEmbankmentSegment(p0, p1, nx, ny, 0x99bc62, 0xd4be7e, 0x9b8252, 1.35);
-      } else {
-        pushEmbankmentSegment(p0, p1, nx, ny, 0xf2d996, 0xd9b974, 0x9e8150, 1.45);
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, false);
+      for (let c = 0; c < clipped.length; c++) {
+        const sub = clipped[c];
+        const smx = (sub.p0.x + sub.p1.x) * 0.5;
+        const smy = (sub.p0.y + sub.p1.y) * 0.5;
+        if (isAlgarveDry(smx + nx * 0.28, smy + ny * 0.28)) continue;
+        const isNorthGrass = smy < 18.2 && smx > 3.2 && smx < 34.8;
+        if (isNorthGrass) {
+          pushEmbankmentSegment(sub.p0, sub.p1, nx, ny, 0x99bc62, 0xd4be7e, 0x9b8252, 1.35);
+        } else {
+          pushEmbankmentSegment(sub.p0, sub.p1, nx, ny, 0xf2d996, 0xd9b974, 0x9e8150, 1.45);
+        }
       }
     }
   }
@@ -1396,7 +1647,10 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
         ny = -ny;
       }
       if (isAlgarveDry(mx + nx * 0.22, my + ny * 0.22)) continue;
-      pushEmbankmentSegment(p0, p1, nx, ny, 0xf0d794, 0xd3b572, 0x9b8052, 1.35);
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, false);
+      for (let c = 0; c < clipped.length; c++) {
+        pushEmbankmentSegment(clipped[c].p0, clipped[c].p1, nx, ny, 0xf0d794, 0xd3b572, 0x9b8052, 1.35);
+      }
     }
   }
 
@@ -1418,7 +1672,10 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
         nx = -nx;
         ny = -ny;
       }
-      pushEmbankmentSegment(p0, p1, nx, ny, 0xdcd0b6, 0xbab096, 0x7e7663, 1.25);
+      const clipped = clipQuaySegmentOutsideBridges(p0, p1, false);
+      for (let c = 0; c < clipped.length; c++) {
+        pushEmbankmentSegment(clipped[c].p0, clipped[c].p1, nx, ny, 0xdcd0b6, 0xbab096, 0x7e7663, 1.25);
+      }
     }
   }
 
@@ -1692,7 +1949,14 @@ function buildQuaysAndEmbankments(bp, groundBumpTex) {
     disposables.push(embGeo, embMat);
   }
 
-  return { group: grp, quaySegments, embankmentSegments, lakeShoreSegments, disposables };
+  return {
+    group: grp,
+    quaySegments,
+    embankmentSegments,
+    lakeShoreSegments,
+    renderedQuaySegments,
+    disposables,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2244,49 +2508,18 @@ function createParkWalkwayMaterialSet() {
   const aCtx = albedoC.getContext('2d');
   const bCtx = bumpC.getContext('2d');
 
-  // 1) Center cobble bed: 10 rows × 12 columns of finely rounded natural granite/sandstone cobble setts
-  const curbW = Math.round(size * 0.11);
-  paintSeamlessCobbleField(aCtx, bCtx, size, curbW, size - curbW, 10, 12, 0x4f91c2a7);
-
-  // Hewn pale-granite curb edging blocks along left (u in [0, 0.11]) & right (u in [0.89, 1.0]) borders
-  const curbBlocks = 5;
-  const cbH = size / curbBlocks;
-  for (const xBase of [0, size - curbW]) {
-    aCtx.fillStyle = '#cfc0a5';
-    aCtx.fillRect(xBase, 0, curbW, size);
-    bCtx.fillStyle = 'rgb(68,68,68)';
-    bCtx.fillRect(xBase, 0, curbW, size);
-
-    for (let k = 0; k < curbBlocks; k++) {
-      const cy = k * cbH;
-      for (const oy of [-size, 0, size]) {
-        const dy = cy + oy;
-        if (dy + cbH < 0 || dy > size) continue;
-        aCtx.fillStyle = k % 2 === 0 ? '#ebe1cf' : '#e2d6c0';
-        aCtx.beginPath();
-        aCtx.roundRect(xBase + 3, dy + 2.5, curbW - 6, cbH - 5, 5);
-        aCtx.fill();
-        aCtx.strokeStyle = 'rgba(126, 110, 88, 0.40)';
-        aCtx.lineWidth = 1.6;
-        aCtx.stroke();
-
-        bCtx.fillStyle = 'rgb(216,216,216)';
-        bCtx.beginPath();
-        bCtx.roundRect(xBase + 4.5, dy + 4, curbW - 9, cbH - 8, 4);
-        bCtx.fill();
-      }
-    }
-  }
+  // 1) Full-width 2D RepeatWrapping natural granite/sandstone cobble deck (curbs are now true 3D beveled stone meshes!)
+  paintSeamlessCobbleField(aCtx, bCtx, size, 0, size, 10, 14, 0x4f91c2a7);
 
   const map = new THREE.CanvasTexture(albedoC);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 8;
   map.needsUpdate = true;
 
   const bumpMap = new THREE.CanvasTexture(bumpC);
-  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.anisotropy = 8;
   bumpMap.needsUpdate = true;
@@ -2294,15 +2527,15 @@ function createParkWalkwayMaterialSet() {
   const mat = new THREE.MeshStandardMaterial({
     map,
     bumpMap,
-    bumpScale: 0.048,
-    roughness: 0.89,
+    bumpScale: 0.052,
+    roughness: 0.88,
     metalness: 0.0,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
 
-  // 2) Matching 2D RepeatWrapping fine cobble-sett material for level Paved Overlook Bays
+  // 2) Matching 2D RepeatWrapping fine cobble-sett material for level Paved Overlook Bays & Pergola Plateaus
   const bayAlbC = makeSafeCanvas(size, size);
   const bayBmpC = makeSafeCanvas(size, size);
   paintSeamlessCobbleField(
@@ -2337,10 +2570,28 @@ function createParkWalkwayMaterialSet() {
     metalness: 0.0,
   });
 
+  // 3) Dedicated 3D beveled stone curb materials ('granite' & 'sandstone') + 0.48 m Soft Dirt/Grass Edge Skirt material
+  const pathCurbGraniteMat = createPath3DCurbMaterial('granite');
+  const pathCurbSandstoneMat = createPath3DCurbMaterial('sandstone');
+  const pathSoftDirtSkirtMat = createSoftDirtSkirtMaterial({ side: THREE.DoubleSide });
+
   return {
     mat,
     bayCobbleMat,
-    disposables: [map, bumpMap, mat, bayMap, bayBump, bayCobbleMat],
+    pathCurbGraniteMat,
+    pathCurbSandstoneMat,
+    pathSoftDirtSkirtMat,
+    disposables: [
+      map,
+      bumpMap,
+      mat,
+      bayMap,
+      bayBump,
+      bayCobbleMat,
+      pathCurbGraniteMat,
+      pathCurbSandstoneMat,
+      pathSoftDirtSkirtMat,
+    ],
   };
 }
 
@@ -2350,31 +2601,42 @@ function resolveParkPathDefs(blueprint) {
 
   for (let i = 0; i < rawList.length; i++) {
     const p = rawList[i];
+    if (!p || p.isStairway === true || p.style === 'stairway') continue;
     const rawPts = p?.points || p?.controlPoints || p;
     if (!Array.isArray(rawPts) || rawPts.length < 2) continue;
-    // Slim park walkways elegantly: halfWidth clamped to 0.095..0.118u (1.9–2.36 m total width; olympia_path = 0.105u = 2.1 m)
     const id = p?.id || `park_path_${i + 1}`;
-    let hw = 0.102;
+    let hw = 0.098;
     if (id === 'olympia_path') {
       hw = 0.105;
     } else if (typeof p?.halfWidth === 'number') {
-      hw = Math.max(0.095, Math.min(0.118, p.halfWidth * 0.75));
+      hw = Math.max(0.088, Math.min(0.118, p.halfWidth));
     } else if (typeof p?.width === 'number') {
-      const scaled = p.width >= 0.24 ? p.width * 0.5 * 0.75 : p.width * 0.6;
-      hw = Math.max(0.095, Math.min(0.118, scaled));
+      hw = Math.max(0.085, Math.min(0.115, p.width * 0.55));
     }
+    const useSandstoneCurb =
+      p?.style === 'cobble_walk' ||
+      p?.style === 'sand_boardwalk' ||
+      id.includes('heidelberg') ||
+      id.includes('barranco');
     defs.push({
       id,
+      style: p?.style || 'park_gravel',
+      useSandstoneCurb,
       halfWidth: hw,
       isExplicit: true,
       rawPts: rawPts.map(ptXY),
     });
   }
 
+  // Modul 2.1 & 2.3: When blueprint.parkPaths defines verified, seamlessly connected paths,
+  // NEVER inject unverified default_* fallback duplicate worms!
+  if (rawList.length > 0) {
+    return defs;
+  }
+
   const hasPathInBox = (x0, x1, y0, y1) =>
     defs.some((d) => d.rawPts.some((q) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1));
 
-  // Ensure lush curved paths exist in Olympiapark, Westpark, Schlossgarten Heidelberg, and Isarauen (West & Ost)
   if (!hasPathInBox(7.0, 12.2, 0.4, 4.0)) {
     defs.push({
       id: 'default_olympiapark_walk',
@@ -2404,73 +2666,53 @@ function resolveParkPathDefs(blueprint) {
       ],
     });
   }
-  if (!hasPathInBox(0.4, 6.3, 0.4, 4.4)) {
-    defs.push({
-      id: 'heidelberg_schlossgarten_terrace',
-      halfWidth: 0.098,
-      isExplicit: false,
-      rawPts: [
-        { x: 0.85, y: 1.02 },
-        { x: 1.72, y: 0.74 },
-        { x: 3.35, y: 0.76 },
-        { x: 4.68, y: 0.86 },
-        { x: 5.85, y: 1.16 },
-      ],
-    });
-    defs.push({
-      id: 'heidelberg_schlossgarten_south',
-      halfWidth: 0.096,
-      isExplicit: false,
-      rawPts: [
-        { x: 0.78, y: 4.08 },
-        { x: 1.48, y: 4.30 },
-        { x: 2.28, y: 4.18 },
-      ],
-    });
-  }
-  if (!hasPathInBox(17.8, 20.3, 5.5, 14.0)) {
-    defs.push({
-      id: 'default_isarauen_west_walk',
-      halfWidth: 0.095,
-      isExplicit: false,
-      rawPts: [
-        { x: 19.45, y: 7.25 },
-        { x: 19.22, y: 9.85 },
-        { x: 18.55, y: 11.65 },
-        { x: 18.18, y: 12.25 },
-      ],
-    });
-  }
-  if (!hasPathInBox(24.4, 26.8, 0.8, 5.0)) {
-    defs.push({
-      id: 'isarauen_east_meadow_walk',
-      halfWidth: 0.098,
-      isExplicit: false,
-      rawPts: [
-        { x: 25.08, y: 0.95 },
-        { x: 25.68, y: 1.75 },
-        { x: 25.18, y: 2.65 },
-        { x: 25.78, y: 3.55 },
-        { x: 26.08, y: 4.32 },
-      ],
-    });
-  }
 
   return defs;
 }
 
-function buildParkRibbonGeometry(pts, normals, halfWidthUnits, blueprint) {
-  const n = pts.length;
-  if (n < 3) return null;
+function evalSmoothPathHillLift(baseE) {
+  if (baseE <= 0.04) return 0.0;
+  const t = Math.min(1.0, (baseE - 0.04) / 0.30);
+  return t * t * (3.0 - 2.0 * t) * 0.016;
+}
 
-  const vertsPerSlice = 6;
-  const positions = new Float32Array(n * vertsPerSlice * 3);
-  const uvs = new Float32Array(n * vertsPerSlice * 2);
-  const indices = [];
+/**
+ * Modul 2.1 True 3D Extruded Park Path Profile:
+ *  1) Paved Crowned Center Deck (+0.044 m center -> +0.036 m inner curb seam, 1.15 m 3D arc-length UVs)
+ *  2) Hard-Split 3D Beveled Stone Curb Chamfers (+0.048 m inner arris -> +0.046 m outer arris -> 45° chamfer +0.012 m -> -0.08 m buried skirt)
+ *  3) 0.48 m (0.048 u) Soft Dirt/Grass Edge Skirt (tucked at ±(hw - 0.004 u) at +0.014 m out to ±(hw + 0.048 u) at +0.008 m, suppressed over roads/water)
+ */
+function buildParkRibbonGeometry(pts, normals, halfWidthUnits, blueprint, canEmitSkirtAt = null) {
+  const n = pts.length;
+  if (n < 2) return null;
 
   const baseHwM = halfWidthUnits * TILE;
-  const curbM = 0.165;
-  const uProfile = [0.0, 0.032, 0.11, 0.89, 0.968, 1.0];
+  const curbWidthM = 0.14;
+
+  // 1) Crowned Center Deck (5 lateral vertices per slice)
+  const deckVertsPerSlice = 5;
+  const deckPos = new Float32Array(n * deckVertsPerSlice * 3);
+  const deckUv = new Float32Array(n * deckVertsPerSlice * 2);
+  const deckIdx = [];
+
+  // 2) Hard-Split 3D Beveled Stone Curb Builder (unshared face quads for razor-sharp 45° chamfer lighting!)
+  const curbBuilder = makeGeoBuilder();
+
+  // 3) 0.48 m Soft Dirt/Grass Edge Skirt (3 lateral stations per side: v=0 -> v=0.5 -> v=1.0)
+  const skirtSideVerts = 3;
+  const skirtLeftPos = new Float32Array(n * skirtSideVerts * 3);
+  const skirtLeftUv = new Float32Array(n * skirtSideVerts * 2);
+  const skirtRightPos = new Float32Array(n * skirtSideVerts * 3);
+  const skirtRightUv = new Float32Array(n * skirtSideVerts * 2);
+  const skirtLeftIdx = [];
+  const skirtRightIdx = [];
+
+  // Store per-slice left & right curb stations for hard-split quad emission
+  const leftCurbRings = new Array(n);
+  const rightCurbRings = new Array(n);
+  const sliceArcsM = new Float32Array(n);
+  const leftSkirtClear = new Uint8Array(n);
+  const rightSkirtClear = new Uint8Array(n);
 
   let arcM = 0;
   let prevElev = 0;
@@ -2480,105 +2722,312 @@ function buildParkRibbonGeometry(pts, normals, halfWidthUnits, blueprint) {
     const curElev = getBaseElev(p.x, p.y, blueprint);
     if (i > 0) {
       const prev = pts[i - 1];
-      // TRUE 3D arc length so cobblestone setts stay crisp and undistorted on hillside slopes
       arcM += Math.hypot((p.x - prev.x) * TILE, curElev - prevElev, (p.y - prev.y) * TILE);
     }
     prevElev = curElev;
+    sliceArcsM[i] = arcM;
 
-    // Gentle end-cap taper so walkway mouths blend cleanly into turf/curbs
+    // Modul 2.3: Broad / gently flared mouth width (1.0 -> 1.12) at endpoints so paths join sidewalks,
+    // piers, stairways, and plazas flush without ever pinching to a disconnected worm tip!
     const endDist = Math.min(i, n - 1 - i);
-    const widthScale = endDist === 0 ? 0.68 : endDist === 1 ? 0.88 : 1.0;
-    const heightScale = endDist === 0 ? 0.35 : endDist === 1 ? 0.78 : 1.0;
+    const widthScale = endDist === 0 ? 1.12 : endDist === 1 ? 1.05 : endDist === 2 ? 1.015 : 1.0;
 
     const hwM = baseHwM * widthScale;
-    const innerM = Math.max(0.25, hwM - curbM * widthScale);
-    const offsetsM = [-hwM - 0.05, -hwM, -innerM, innerM, hwM, hwM + 0.05];
-    const yLifts = [
-      -0.045,
-      0.050 * heightScale,
-      0.038 * heightScale,
-      0.038 * heightScale,
-      0.050 * heightScale,
-      -0.045,
-    ];
+    const innerCurbM = Math.max(0.24, hwM - curbWidthM);
+    const deckOuterM = innerCurbM + 0.014; // tucked 1.4 cm under inner stone curb face
 
-    // 3x finer world cobble UV tiling: 1.15m per tile repeat -> crisp 18-22cm cobble setts!
-    const vCoord = arcM / 1.15;
-    for (let k = 0; k < vertsPerSlice; k++) {
-      const offUnits = offsetsM[k] / TILE;
-      const wx = p.x + nr.x * offUnits;
-      const wy = p.y + nr.y * offUnits;
+    const deckOffsetsM = [-deckOuterM, -innerCurbM * 0.5, 0.0, innerCurbM * 0.5, deckOuterM];
+    const deckLiftsM = [0.036, 0.042, 0.044, 0.042, 0.036];
+    const vDeck = arcM / 1.15;
+
+    for (let k = 0; k < deckVertsPerSlice; k++) {
+      const offM = deckOffsetsM[k];
+      const wx = p.x + nr.x * (offM / TILE);
+      const wy = p.y + nr.y * (offM / TILE);
       const baseE = getBaseElev(wx, wy, blueprint);
-      const slopeLift = baseE > 0.08 && yLifts[k] > 0 ? 0.052 : 0.0;
-      const y = baseE + yLifts[k] + slopeLift;
+      const y = baseE + deckLiftsM[k] + evalSmoothPathHillLift(baseE);
 
-      const vi = (i * vertsPerSlice + k) * 3;
-      positions[vi + 0] = wx * TILE;
-      positions[vi + 1] = y;
-      positions[vi + 2] = wy * TILE;
+      const vi = (i * deckVertsPerSlice + k) * 3;
+      deckPos[vi + 0] = wx * TILE;
+      deckPos[vi + 1] = y;
+      deckPos[vi + 2] = wy * TILE;
 
-      const ui = (i * vertsPerSlice + k) * 2;
-      uvs[ui + 0] = uProfile[k];
-      uvs[ui + 1] = vCoord;
+      const ui = (i * deckVertsPerSlice + k) * 2;
+      deckUv[ui + 0] = (offM + baseHwM) / 1.15;
+      deckUv[ui + 1] = vDeck;
     }
 
     if (i < n - 1) {
-      const rowA = i * vertsPerSlice;
-      const rowB = (i + 1) * vertsPerSlice;
-      for (let k = 0; k < vertsPerSlice - 1; k++) {
+      const rowA = i * deckVertsPerSlice;
+      const rowB = (i + 1) * deckVertsPerSlice;
+      for (let k = 0; k < deckVertsPerSlice - 1; k++) {
         const a0 = rowA + k;
         const a1 = rowA + k + 1;
         const b0 = rowB + k;
         const b1 = rowB + k + 1;
-        indices.push(a0, a1, b0, a1, b1, b0);
+        deckIdx.push(a0, a1, b0, a1, b1, b0);
+      }
+    }
+
+    // Evaluate 5 curb profile stations per side (ordered monotonically from -nr to +nr):
+    // Right (+nr): [innerLip(+0.032), innerArris(+0.048), outerArris(+0.046), chamferToe(+0.012), skirtBot(-0.080)]
+    // Left (-nr):  [skirtBot(-0.080), chamferToe(+0.012), outerArris(+0.046), innerArris(+0.048), innerLip(+0.032)]
+    const sampleCurbPt = (offM, liftM) => {
+      const wx = p.x + nr.x * (offM / TILE);
+      const wy = p.y + nr.y * (offM / TILE);
+      const baseE = getBaseElev(wx, wy, blueprint);
+      const hillLift = liftM > 0 ? evalSmoothPathHillLift(baseE) : 0.0;
+      return [wx * TILE, baseE + liftM + hillLift, wy * TILE];
+    };
+
+    rightCurbRings[i] = [
+      sampleCurbPt(innerCurbM - 0.015, 0.032),
+      sampleCurbPt(innerCurbM, 0.048),
+      sampleCurbPt(hwM - 0.034, 0.046),
+      sampleCurbPt(hwM, 0.012),
+      sampleCurbPt(hwM + 0.012, -0.080),
+    ];
+
+    leftCurbRings[i] = [
+      sampleCurbPt(-(hwM + 0.012), -0.080),
+      sampleCurbPt(-hwM, 0.012),
+      sampleCurbPt(-(hwM - 0.034), 0.046),
+      sampleCurbPt(-innerCurbM, 0.048),
+      sampleCurbPt(-(innerCurbM - 0.015), 0.032),
+    ];
+
+    // 3) 0.48 m Soft Dirt/Grass Edge Skirt stations:
+    //    Right (+nr): s0 = hwM - 0.04 (v=0, +0.014m), s1 = hwM + 0.22 (v=0.5, +0.011m), s2 = hwM + 0.48 (v=1, +0.008m)
+    //    Left (-nr):  s0 = -(hwM + 0.48) (v=1, +0.008m), s1 = -(hwM + 0.22) (v=0.5, +0.011m), s2 = -(hwM - 0.04) (v=0, +0.014m)
+    const uSkirt = arcM / 2.2;
+    const rightOffs = [hwM - 0.04, hwM + 0.22, hwM + 0.48];
+    const rightLifts = [0.014, 0.011, 0.008];
+    const rightVs = [0.0, 0.5, 1.0];
+    for (let k = 0; k < 3; k++) {
+      const wx = p.x + nr.x * (rightOffs[k] / TILE);
+      const wy = p.y + nr.y * (rightOffs[k] / TILE);
+      const baseE = getBaseElev(wx, wy, blueprint);
+      const vi = (i * 3 + k) * 3;
+      skirtRightPos[vi + 0] = wx * TILE;
+      skirtRightPos[vi + 1] = baseE + rightLifts[k];
+      skirtRightPos[vi + 2] = wy * TILE;
+      const ui = (i * 3 + k) * 2;
+      skirtRightUv[ui + 0] = uSkirt;
+      skirtRightUv[ui + 1] = rightVs[k];
+    }
+
+    const leftOffs = [-(hwM + 0.48), -(hwM + 0.22), -(hwM - 0.04)];
+    const leftLifts = [0.008, 0.011, 0.014];
+    const leftVs = [1.0, 0.5, 0.0];
+    for (let k = 0; k < 3; k++) {
+      const wx = p.x + nr.x * (leftOffs[k] / TILE);
+      const wy = p.y + nr.y * (leftOffs[k] / TILE);
+      const baseE = getBaseElev(wx, wy, blueprint);
+      const vi = (i * 3 + k) * 3;
+      skirtLeftPos[vi + 0] = wx * TILE;
+      skirtLeftPos[vi + 1] = baseE + leftLifts[k];
+      skirtLeftPos[vi + 2] = wy * TILE;
+      const ui = (i * 3 + k) * 2;
+      skirtLeftUv[ui + 0] = uSkirt;
+      skirtLeftUv[ui + 1] = leftVs[k];
+    }
+
+    const rMidX = p.x + nr.x * ((hwM + 0.24) / TILE);
+    const rMidY = p.y + nr.y * ((hwM + 0.24) / TILE);
+    const rOutX = p.x + nr.x * ((hwM + 0.46) / TILE);
+    const rOutY = p.y + nr.y * ((hwM + 0.46) / TILE);
+    rightSkirtClear[i] =
+      !canEmitSkirtAt || (canEmitSkirtAt(rMidX, rMidY) && canEmitSkirtAt(rOutX, rOutY)) ? 1 : 0;
+
+    const lMidX = p.x - nr.x * ((hwM + 0.24) / TILE);
+    const lMidY = p.y - nr.y * ((hwM + 0.24) / TILE);
+    const lOutX = p.x - nr.x * ((hwM + 0.46) / TILE);
+    const lOutY = p.y - nr.y * ((hwM + 0.46) / TILE);
+    leftSkirtClear[i] =
+      !canEmitSkirtAt || (canEmitSkirtAt(lMidX, lMidY) && canEmitSkirtAt(lOutX, lOutY)) ? 1 : 0;
+  }
+
+  // Emit hard-split 3D beveled stone curb quads & active soft dirt skirt triangles
+  const curbRepM = 1.6;
+  const rightFaceVs = [
+    [0.0, 0.06],
+    [0.06, 0.26],
+    [0.26, 0.36],
+    [0.36, 0.56],
+  ];
+  const leftFaceVs = [
+    [0.56, 0.36],
+    [0.36, 0.26],
+    [0.26, 0.06],
+    [0.06, 0.0],
+  ];
+
+  const computeQuadNormal = (a, b, d) => {
+    // e1 = b - a, e2 = d - a -> e1 x e2
+    const e1x = b[0] - a[0];
+    const e1y = b[1] - a[1];
+    const e1z = b[2] - a[2];
+    const e2x = d[0] - a[0];
+    const e2y = d[1] - a[1];
+    const e2z = d[2] - a[2];
+    const cx = e1y * e2z - e1z * e2y;
+    const cy = e1z * e2x - e1x * e2z;
+    const cz = e1x * e2y - e1y * e2x;
+    const l = Math.hypot(cx, cy, cz) || 1;
+    return [cx / l, cy / l, cz / l];
+  };
+
+  for (let i = 0; i < n - 1; i++) {
+    const u0 = sliceArcsM[i] / curbRepM;
+    const u1 = sliceArcsM[i + 1] / curbRepM;
+
+    const rA = rightCurbRings[i];
+    const rB = rightCurbRings[i + 1];
+    for (let f = 0; f < 4; f++) {
+      const a0 = rA[f];
+      const a1 = rA[f + 1];
+      const b0 = rB[f];
+      const b1 = rB[f + 1];
+      const nrm = computeQuadNormal(a0, a1, b0);
+      const [v0, v1] = rightFaceVs[f];
+      curbBuilder.addQuad(a0, a1, b1, b0, nrm, [u0, v0, u0, v1, u1, v1, u1, v0]);
+    }
+
+    const lA = leftCurbRings[i];
+    const lB = leftCurbRings[i + 1];
+    for (let f = 0; f < 4; f++) {
+      const a0 = lA[f];
+      const a1 = lA[f + 1];
+      const b0 = lB[f];
+      const b1 = lB[f + 1];
+      const nrm = computeQuadNormal(a0, a1, b0);
+      const [v0, v1] = leftFaceVs[f];
+      curbBuilder.addQuad(a0, a1, b1, b0, nrm, [u0, v0, u0, v1, u1, v1, u1, v0]);
+    }
+
+    if (rightSkirtClear[i] && rightSkirtClear[i + 1]) {
+      const sA = i * 3;
+      const sB = (i + 1) * 3;
+      for (let k = 0; k < 2; k++) {
+        skirtRightIdx.push(sA + k, sA + k + 1, sB + k, sA + k + 1, sB + k + 1, sB + k);
+      }
+    }
+    if (leftSkirtClear[i] && leftSkirtClear[i + 1]) {
+      const sA = i * 3;
+      const sB = (i + 1) * 3;
+      for (let k = 0; k < 2; k++) {
+        skirtLeftIdx.push(sA + k, sA + k + 1, sB + k, sA + k + 1, sB + k + 1, sB + k);
       }
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  // Watertight curb end-caps at start (i = 0) and end (i = n - 1)
+  {
+    const r0 = rightCurbRings[0];
+    const rN = rightCurbRings[n - 1];
+    const l0 = leftCurbRings[0];
+    const lN = leftCurbRings[n - 1];
+    const nStartR = computeQuadNormal(r0[4], r0[1], r0[3]);
+    curbBuilder.addQuad(r0[4], r0[1], r0[2], r0[3], nStartR, [0, 0, 0.2, 0, 0.2, 0.2, 0, 0.2]);
+    const nEndR = computeQuadNormal(rN[1], rN[4], rN[2]);
+    curbBuilder.addQuad(rN[1], rN[4], rN[3], rN[2], nEndR, [0, 0, 0.2, 0, 0.2, 0.2, 0, 0.2]);
+    const nStartL = computeQuadNormal(l0[3], l0[0], l0[2]);
+    curbBuilder.addQuad(l0[3], l0[0], l0[1], l0[2], nStartL, [0, 0, 0.2, 0, 0.2, 0.2, 0, 0.2]);
+    const nEndL = computeQuadNormal(lN[0], lN[3], lN[1]);
+    curbBuilder.addQuad(lN[0], lN[3], lN[2], lN[1], nEndL, [0, 0, 0.2, 0, 0.2, 0.2, 0, 0.2]);
+  }
+
+  const deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.BufferAttribute(deckPos, 3));
+  deckGeo.setAttribute('uv', new THREE.BufferAttribute(deckUv, 2));
+  deckGeo.setIndex(deckIdx);
+  deckGeo.computeVertexNormals();
+
+  const curbGeo = curbBuilder.build();
+
+  let skirtGeo = null;
+  if (skirtLeftIdx.length > 0 || skirtRightIdx.length > 0) {
+    const vertOffset = n * 3;
+    const mergedPos = new Float32Array(vertOffset * 2 * 3);
+    mergedPos.set(skirtLeftPos, 0);
+    mergedPos.set(skirtRightPos, vertOffset * 3);
+    const mergedUv = new Float32Array(vertOffset * 2 * 2);
+    mergedUv.set(skirtLeftUv, 0);
+    mergedUv.set(skirtRightUv, vertOffset * 2);
+    const mergedIdx = [...skirtLeftIdx];
+    for (let i = 0; i < skirtRightIdx.length; i++) {
+      mergedIdx.push(skirtRightIdx[i] + vertOffset);
+    }
+    skirtGeo = new THREE.BufferGeometry();
+    skirtGeo.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
+    skirtGeo.setAttribute('uv', new THREE.BufferAttribute(mergedUv, 2));
+    skirtGeo.setIndex(mergedIdx);
+    skirtGeo.computeVertexNormals();
+  }
+
+  return { deckGeo, curbGeo, skirtGeo };
 }
 
 function buildCurvedParkPaths3D(blueprint, env) {
   const grp = new THREE.Group();
   grp.name = 'CurvedParkPathways3D';
-  const { mat, bayCobbleMat, disposables } = createParkWalkwayMaterialSet();
+  const {
+    mat,
+    bayCobbleMat,
+    pathCurbGraniteMat,
+    pathCurbSandstoneMat,
+    pathSoftDirtSkirtMat,
+    disposables,
+  } = createParkWalkwayMaterialSet();
   const defs = resolveParkPathDefs(blueprint);
   const renderedRuns = [];
   let parkPathCount = 0;
 
-  const isPathSampleClear = (wx, wy, nx, ny, hw, isExplicit = false) => {
+  const stairways = blueprint.stairways3D || [];
+  const isTouchingEndpointHub = (wx, wy) => {
+    if (env.isOnAnyPier && env.isOnAnyPier(wx, wy, 0.05)) return true;
+    if (env.isOnPlaza && env.isOnPlaza(wx, wy, 0.05)) return true;
+    if (env.isNearRoadOrSidewalkExact && env.isNearRoadOrSidewalkExact(wx, wy, 0.05)) return true;
+    for (let i = 0; i < stairways.length; i++) {
+      const sw = stairways[i];
+      if (!sw?.points?.length) continue;
+      const hw = sw.halfWidth ?? (sw.width ? sw.width * 0.5 : 0.16);
+      if (projectPointToPolyline(wx, wy, sw.points).dist <= hw + 0.05) return true;
+    }
+    return false;
+  };
+
+  const canEmitSkirtAt = (wx, wy) => {
+    if (wx < 0.25 || wx > WORLD_UNITS_W - 0.25 || wy < 0.25 || wy > WORLD_UNITS_H - 0.25) return false;
+    if (env.spatialField) {
+      if (env.spatialField.isWaterExact(wx, wy)) return false;
+      if (env.spatialField.isOnRoad(wx, wy) || env.spatialField.isSidewalk(wx, wy)) return false;
+    }
+    if (env.isInWaterExact && env.isInWaterExact(wx, wy)) return false;
+    if (env.isNearLakeShoreCoping && env.isNearLakeShoreCoping(wx, wy, 0.05)) return false;
+    if (env.isNearRoadOrSidewalkExact && env.isNearRoadOrSidewalkExact(wx, wy, 0.01)) return false;
+    if (env.isOnPlaza && env.isOnPlaza(wx, wy, 0.0)) return false;
+    if (env.isOnAnyPier && env.isOnAnyPier(wx, wy, 0.03)) return false;
+    return true;
+  };
+
+  const isPathSampleClear = (wx, wy, nx, ny, hw, isExplicit = false, isEndpointSample = false) => {
     if (isExplicit) {
-      // Explicit blueprint.parkPaths connect seamlessly onto sidewalks, plazas, culDeSacCircles & pergola plateaus.
-      // Only reject samples that enter water polygons, buildings, rail bed, or DEEP road asphalt (dist < halfWidth - 0.02).
-      const waterProbeHw = Math.min(hw * 0.4, 0.035);
-      const waterProbes = [
-        [wx, wy],
-        [wx - nx * waterProbeHw, wy - ny * waterProbeHw],
-        [wx + nx * waterProbeHw, wy + ny * waterProbeHw],
-      ];
-      for (let i = 0; i < waterProbes.length; i++) {
-        const [px, py] = waterProbes[i];
-        if (px < 0.35 || px > WORLD_UNITS_W - 0.35 || py < 0.35 || py > WORLD_UNITS_H - 0.35) return false;
-        if (env.spatialField && env.spatialField.isWaterExact(px, py)) return false;
-        if (env.isInWaterExact && env.isInWaterExact(px, py)) return false;
+      // Modul 2.3: NEVER drop endpoint or near-endpoint samples that touch a pier, plaza, stairway, or sidewalk!
+      if (isEndpointSample || isTouchingEndpointHub(wx, wy)) {
+        if (env.isInsideAnyBuildingObb && env.isInsideAnyBuildingObb(wx, wy, -0.02)) return false;
+        if (env.isNearRoadAsphaltExact && env.isNearRoadAsphaltExact(wx, wy, -0.03)) return false;
+        return true;
       }
-      const solidProbes = [
-        [wx, wy],
-        [wx - nx * hw, wy - ny * hw],
-        [wx + nx * hw, wy + ny * hw],
-      ];
-      for (let i = 0; i < solidProbes.length; i++) {
-        const [px, py] = solidProbes[i];
-        if (env.spatialField && env.spatialField.containsAnyBuilding(px, py, 0.08)) return false;
-        if (env.isInsideAnyBuildingObb && env.isInsideAnyBuildingObb(px, py, 0.08)) return false;
-        if (env.isNearRoadAsphaltExact && env.isNearRoadAsphaltExact(px, py, -0.02)) return false;
-        if (env.isOnRailBed(px, py, 0.30)) return false;
+      // Interior explicit sample: only reject if [wx, wy] itself is strictly deep inside water (and not on a pier),
+      // strictly inside a building OBB (margin = -0.02), or deep inside road asphalt (dist < road.halfWidth - 0.03).
+      const onPier = env.isOnAnyPier && env.isOnAnyPier(wx, wy, 0.04);
+      if (!onPier) {
+        if (env.spatialField && env.spatialField.isWaterExact(wx, wy)) return false;
+        if (env.isInWaterExact && env.isInWaterExact(wx, wy)) return false;
       }
+      if (env.isInsideAnyBuildingObb && env.isInsideAnyBuildingObb(wx, wy, -0.02)) return false;
+      if (env.isNearRoadAsphaltExact && env.isNearRoadAsphaltExact(wx, wy, -0.03)) return false;
       return true;
     }
 
@@ -2605,41 +3054,77 @@ function buildCurvedParkPaths3D(blueprint, env) {
   };
 
   for (const def of defs) {
-    // Coarsen pre-sampled polylines slightly before Catmull-Rom arc-length resampling for silky smooth curves
+    // Modul 2.3: NEVER drop or coarsen control points on def.isExplicit (blueprint.parkPaths)!
+    // Preserve rawPts[0], all intermediate points (e.g. pier_olympiasee 9.32,1.74 & stair_olympiaberg_pergola 8.95,1.74),
+    // and rawPts[last] verbatim within 0.000 u!
     let ctrl = def.rawPts;
-    if (ctrl.length > (def.isExplicit ? 24 : 14)) {
-      const targetDiv = def.isExplicit ? 22 : 8;
-      const step = Math.max(2, Math.floor(ctrl.length / targetDiv));
+    if (!def.isExplicit && ctrl.length > 14) {
+      const step = Math.max(2, Math.floor(ctrl.length / 8));
       const slim = [ctrl[0]];
       for (let i = step; i < ctrl.length - 1; i += step) slim.push(ctrl[i]);
       slim.push(ctrl[ctrl.length - 1]);
       ctrl = slim;
     }
+    const samplesPerSeg = def.isExplicit ? (ctrl.length >= 16 ? 2 : 6) : 14;
     const table = buildArcLengthTable(
       ctrl.map((q) => [q.x, q.y]),
-      { closed: false, samplesPerSeg: 14 }
+      { closed: false, samplesPerSeg }
     );
-    if (!table || table.totalLength < 0.45) continue;
+    const minTotalLen = def.isExplicit ? 0.08 : 0.45;
+    if (!table || table.totalLength < minTotalLen) continue;
 
-    const sampleStep = 0.13;
+    const sampleStep = def.isExplicit
+      ? Math.min(0.11, Math.max(0.022, table.totalLength / 6))
+      : 0.13;
     const count = Math.max(4, Math.ceil(table.totalLength / sampleStep));
     let curPts = [];
     let curNorms = [];
 
     const flushRun = () => {
-      if (curPts.length >= 4) {
+      const minPts = def.isExplicit ? 3 : 4;
+      const minRunLen = def.isExplicit ? 0.08 : 0.42;
+      if (curPts.length >= minPts) {
         let runLen = 0;
         for (let k = 1; k < curPts.length; k++) {
           runLen += Math.hypot(curPts[k].x - curPts[k - 1].x, curPts[k].y - curPts[k - 1].y);
         }
-        if (runLen >= 0.42) {
-          const geo = buildParkRibbonGeometry(curPts, curNorms, def.halfWidth, blueprint);
-          if (geo) {
-            const mesh = new THREE.Mesh(geo, mat);
-            mesh.receiveShadow = true;
-            mesh.name = `park_path_${def.id}_${parkPathCount + 1}`;
-            grp.add(mesh);
-            disposables.push(geo);
+        if (runLen >= minRunLen) {
+          const built = buildParkRibbonGeometry(
+            curPts,
+            curNorms,
+            def.halfWidth,
+            blueprint,
+            canEmitSkirtAt
+          );
+          if (built?.deckGeo) {
+            const runIdx = parkPathCount + 1;
+            const deckMesh = new THREE.Mesh(built.deckGeo, mat);
+            deckMesh.receiveShadow = true;
+            deckMesh.name = `park_path_${def.id}_${runIdx}`;
+            grp.add(deckMesh);
+            disposables.push(built.deckGeo);
+
+            if (built.curbGeo) {
+              const curbMesh = new THREE.Mesh(
+                built.curbGeo,
+                def.useSandstoneCurb ? pathCurbSandstoneMat : pathCurbGraniteMat
+              );
+              curbMesh.castShadow = true;
+              curbMesh.receiveShadow = true;
+              curbMesh.name = `park_path_${def.id}_${runIdx}_curb`;
+              grp.add(curbMesh);
+              disposables.push(built.curbGeo);
+            }
+
+            if (built.skirtGeo) {
+              const skirtMesh = new THREE.Mesh(built.skirtGeo, pathSoftDirtSkirtMat);
+              skirtMesh.receiveShadow = true;
+              skirtMesh.renderOrder = 1;
+              skirtMesh.name = `park_path_${def.id}_${runIdx}_dirt_skirt`;
+              grp.add(skirtMesh);
+              disposables.push(built.skirtGeo);
+            }
+
             renderedRuns.push({
               id: def.id,
               halfWidth: def.halfWidth,
@@ -2655,11 +3140,17 @@ function buildCurvedParkPaths3D(blueprint, env) {
       curNorms = [];
     };
 
+    const rawFirst = ctrl[0];
+    const rawLast = ctrl[ctrl.length - 1];
     for (let i = 0; i <= count; i++) {
       const s = (table.totalLength * i) / count;
       const sp = sampleByArcLength(table, s);
-      if (isPathSampleClear(sp.x, sp.y, sp.nx, sp.ny, def.halfWidth, def.isExplicit)) {
-        curPts.push({ x: sp.x, y: sp.y });
+      // Pin exact first & last sample coordinates to rawPts[0] / rawPts[last] within 0.000 u!
+      const sx = def.isExplicit && i === 0 ? rawFirst.x : def.isExplicit && i === count ? rawLast.x : sp.x;
+      const sy = def.isExplicit && i === 0 ? rawFirst.y : def.isExplicit && i === count ? rawLast.y : sp.y;
+      const isEndpointSample = i <= 1 || i >= count - 1;
+      if (isPathSampleClear(sx, sy, sp.nx, sp.ny, def.halfWidth, def.isExplicit, isEndpointSample)) {
+        curPts.push({ x: sx, y: sy });
         curNorms.push({ x: sp.nx, y: sp.ny });
       } else {
         flushRun();
@@ -3224,6 +3715,747 @@ function buildParkPergolaPlateaus3D(blueprint, bayCobbleMat) {
     group: grp,
     pergolaPlateauCount: plateaus.length,
     plateaus,
+    disposables,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 8d. Modul 5.1 & 5.2 — All 24 Plazas (Civic, Heidelberg Cobble, Museumsinsel,
+//     Olympia Campus & Algarve Coastal Sandstone) with +0.045 m Decks,
+//     Hard-Split 3D Beveled Stone Curbs (-0.45 m Skirt) & 0.48 m Soft Dirt Skirts
+// ---------------------------------------------------------------------------
+function paintRegionalPaverCanvas(aCtx, bCtx, size, rows, cols, mortarHex, tones, roundFrac, seed) {
+  const rand = makeRng(seed);
+  const rowH = size / rows;
+  const colW = size / cols;
+
+  aCtx.fillStyle = mortarHex;
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(64,64,64)';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 64; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const rx = 16 + rand() * 34;
+    const bright = rand() > 0.48;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const cx = px + ox;
+        const cy = py + oy;
+        if (cx + rx < 0 || cx - rx > size || cy + rx < 0 || cy - rx > size) continue;
+        const g = aCtx.createRadialGradient(cx, cy, 1, cx, cy, rx);
+        g.addColorStop(0, bright ? 'rgba(255, 251, 240, 0.20)' : 'rgba(148, 126, 98, 0.18)');
+        g.addColorStop(1, 'rgba(200, 185, 160, 0)');
+        aCtx.fillStyle = g;
+        aCtx.beginPath();
+        aCtx.arc(cx, cy, rx, 0, Math.PI * 2);
+        aCtx.fill();
+      }
+    }
+  }
+
+  for (let row = 0; row < rows; row++) {
+    const yBase = row * rowH;
+    const stagger = (row % 2) * (colW * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const gap = 2.8 + (rand() - 0.5) * 0.8;
+      const jx = (rand() - 0.5) * 1.3;
+      const jy = (rand() - 0.5) * 1.2;
+      const sx = col * colW + stagger + gap * 0.5 + jx;
+      const sy = yBase + gap * 0.5 + jy;
+      const sw = Math.max(8, colW - gap);
+      const sh = Math.max(8, rowH - gap);
+      const rad = Math.max(2.0, Math.min(sw, sh) * roundFrac);
+      const fillHex = tones[Math.floor(rand() * tones.length)];
+      const bumpCrown = 186 + Math.floor((rand() - 0.5) * 28);
+
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const dx = sx + ox;
+          const dy = sy + oy;
+          if (dx + sw < 0 || dx > size || dy + sh < 0 || dy > size) continue;
+
+          aCtx.fillStyle = 'rgba(110, 94, 74, 0.30)';
+          aCtx.beginPath();
+          aCtx.roundRect(dx + 0.7, dy + 1.1, sw, sh, rad);
+          aCtx.fill();
+
+          aCtx.fillStyle = fillHex;
+          aCtx.beginPath();
+          aCtx.roundRect(dx, dy, sw, sh, rad);
+          aCtx.fill();
+
+          aCtx.fillStyle = 'rgba(255, 252, 245, 0.22)';
+          aCtx.beginPath();
+          aCtx.roundRect(
+            dx + 1.8,
+            dy + 1.5,
+            Math.max(4, sw - 3.6),
+            Math.max(4, sh * 0.44),
+            Math.max(1.5, rad - 1.2)
+          );
+          aCtx.fill();
+
+          aCtx.strokeStyle = 'rgba(126, 108, 86, 0.34)';
+          aCtx.lineWidth = 1.1;
+          aCtx.beginPath();
+          aCtx.roundRect(dx, dy, sw, sh, rad);
+          aCtx.stroke();
+
+          bCtx.fillStyle = `rgb(${bumpCrown - 22},${bumpCrown - 22},${bumpCrown - 22})`;
+          bCtx.beginPath();
+          bCtx.roundRect(dx, dy, sw, sh, rad);
+          bCtx.fill();
+
+          bCtx.fillStyle = `rgb(${bumpCrown + 16},${bumpCrown + 16},${bumpCrown + 16})`;
+          bCtx.beginPath();
+          bCtx.roundRect(
+            dx + 2.2,
+            dy + 2.2,
+            Math.max(3, sw - 4.4),
+            Math.max(3, sh - 4.4),
+            Math.max(1.5, rad - 1.2)
+          );
+          bCtx.fill();
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < 900; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const r = 0.8 + rand() * 1.4;
+    aCtx.fillStyle = rand() > 0.48 ? 'rgba(255, 252, 245, 0.22)' : 'rgba(136, 118, 94, 0.18)';
+    aCtx.fillRect(px, py, r, r);
+  }
+}
+
+function createRegionalPlazaMaterialSet() {
+  const size = 512;
+  const disposables = [];
+
+  const buildDeckMat = (rows, cols, mortarHex, tones, roundFrac, seed, roughness = 0.86) => {
+    const albC = makeSafeCanvas(size, size);
+    const bmpC = makeSafeCanvas(size, size);
+    paintRegionalPaverCanvas(
+      albC.getContext('2d'),
+      bmpC.getContext('2d'),
+      size,
+      rows,
+      cols,
+      mortarHex,
+      tones,
+      roundFrac,
+      seed
+    );
+    const map = new THREE.CanvasTexture(albC);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 8;
+    map.needsUpdate = true;
+
+    const bumpMap = new THREE.CanvasTexture(bmpC);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.anisotropy = 8;
+    bumpMap.needsUpdate = true;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map,
+      bumpMap,
+      bumpScale: 0.048,
+      roughness,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    attachPalworldRimShader(mat, { strength: 0.1, power: 2.9 });
+    disposables.push(map, bumpMap, mat);
+    return mat;
+  };
+
+  // 1) Crisp Munich / Olympia / Museumsinsel / Deggendorf granite & travertine flagstones
+  const civicGraniteMat = buildDeckMat(
+    7,
+    6,
+    '#bfb5a2',
+    ['#eee8dc', '#e6ded0', '#dfd6c5', '#f3eee4', '#e3dacb', '#ebe4d6'],
+    0.09,
+    0x61a8b321,
+    0.85
+  );
+
+  // 2) Warm Neckar Buntsandstein cobblestone setts for Heidelberg plazas (Schloss, Helmut, Altstadt)
+  const heidelbergCobbleMat = buildDeckMat(
+    10,
+    12,
+    '#977a65',
+    ['#c99776', '#d6aa8b', '#b98465', '#dec0a5', '#c28f70', '#cfa081'],
+    0.24,
+    0x38d2e94f,
+    0.88
+  );
+
+  // 3) Warm golden Algarve coastal limestone/sandstone pavers (6 Barranco beach/cliff terraces + Café Schwabing)
+  const coastalSandstoneMat = buildDeckMat(
+    7,
+    7,
+    '#c0a36c',
+    ['#f0dda9', '#e7ce92', '#f5e6bc', '#dcc082', '#ebd59e', '#e3c78a'],
+    0.12,
+    0x94c17a53,
+    0.86
+  );
+
+  // 4) Festive Bavarian warm sandstone-granite cobble for Oktoberfest Theresienwiese
+  const oktoberfestCobbleMat = buildDeckMat(
+    9,
+    11,
+    '#b19d7e',
+    ['#e6d8be', '#dccbb0', '#efe3cd', '#d3c0a1', '#e2d2b7'],
+    0.20,
+    0x52f9a10c,
+    0.87
+  );
+
+  const curbGraniteMat = createPath3DCurbMaterial('granite');
+  const curbSandstoneMat = createPath3DCurbMaterial('sandstone');
+  const softDirtSkirtMat = createSoftDirtSkirtMaterial({ side: THREE.DoubleSide });
+  disposables.push(curbGraniteMat, curbSandstoneMat, softDirtSkirtMat);
+
+  return {
+    civicGraniteMat,
+    heidelbergCobbleMat,
+    coastalSandstoneMat,
+    oktoberfestCobbleMat,
+    curbGraniteMat,
+    curbSandstoneMat,
+    softDirtSkirtMat,
+    disposables,
+  };
+}
+
+function clipPlazaPolyAgainstHalfPlane(pts, evalFn) {
+  const out = [];
+  const n = pts.length;
+  if (n === 0) return out;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const da = evalFn(a);
+    const db = evalFn(b);
+    const inA = da >= -1e-9;
+    const inB = db >= -1e-9;
+    if (inA && inB) {
+      out.push(b);
+    } else if (inA && !inB) {
+      const t = da / (da - db || 1e-12);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    } else if (!inA && inB) {
+      const t = da / (da - db || 1e-12);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      out.push(b);
+    }
+  }
+  return out;
+}
+
+function clipPlazaPolyToCellRect(poly, cx0, cx1, cy0, cy1) {
+  let res = clipPlazaPolyAgainstHalfPlane(poly, (p) => p.x - cx0);
+  if (res.length < 3) return [];
+  res = clipPlazaPolyAgainstHalfPlane(res, (p) => cx1 - p.x);
+  if (res.length < 3) return [];
+  res = clipPlazaPolyAgainstHalfPlane(res, (p) => p.y - cy0);
+  if (res.length < 3) return [];
+  res = clipPlazaPolyAgainstHalfPlane(res, (p) => cy1 - p.y);
+  return res;
+}
+
+function buildGridSubdividedPlazaDeckGeo(poly, blueprint, yOffset = 0.045, uvRepeatM = 1.85, gridStep = 0.14) {
+  if (!Array.isArray(poly) || poly.length < 3) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const q = poly[i];
+    if (q.x < minX) minX = q.x;
+    if (q.x > maxX) maxX = q.x;
+    if (q.y < minY) minY = q.y;
+    if (q.y > maxY) maxY = q.y;
+  }
+  if (!Number.isFinite(minX) || maxX - minX < 1e-4 || maxY - minY < 1e-4) return null;
+
+  const nx = Math.max(2, Math.ceil((maxX - minX) / gridStep));
+  const ny = Math.max(2, Math.ceil((maxY - minY) / gridStep));
+  const dx = (maxX - minX) / nx;
+  const dy = (maxY - minY) / ny;
+  const invRep = 1.0 / (uvRepeatM > 0 ? uvRepeatM : 1.85);
+
+  const posArr = [];
+  const uvArr = [];
+  const idxArr = [];
+  const vertMap = new Map();
+
+  const getVertIdx = (wx, wy) => {
+    const key = `${Math.round(wx * 100000)}_${Math.round(wy * 100000)}`;
+    const hit = vertMap.get(key);
+    if (hit !== undefined) return hit;
+    const idx = posArr.length / 3;
+    const vx = wx * TILE;
+    const vz = wy * TILE;
+    const vy = Math.max(0, getBaseElev(wx, wy, blueprint)) + yOffset;
+    posArr.push(vx, vy, vz);
+    uvArr.push(vx * invRep, vz * invRep);
+    vertMap.set(key, idx);
+    return idx;
+  };
+
+  for (let iy = 0; iy < ny; iy++) {
+    const cy0 = minY + iy * dy;
+    const cy1 = iy === ny - 1 ? maxY : minY + (iy + 1) * dy;
+    for (let ix = 0; ix < nx; ix++) {
+      const cx0 = minX + ix * dx;
+      const cx1 = ix === nx - 1 ? maxX : minX + (ix + 1) * dx;
+      const cellPoly = clipPlazaPolyToCellRect(poly, cx0, cx1, cy0, cy1);
+      if (cellPoly.length < 3) continue;
+
+      const clean = [];
+      for (let k = 0; k < cellPoly.length; k++) {
+        const cur = cellPoly[k];
+        const prev = clean[clean.length - 1];
+        if (!prev || Math.hypot(cur.x - prev.x, cur.y - prev.y) > 1e-6) {
+          clean.push(cur);
+        }
+      }
+      if (
+        clean.length >= 2 &&
+        Math.hypot(clean[0].x - clean[clean.length - 1].x, clean[0].y - clean[clean.length - 1].y) <= 1e-6
+      ) {
+        clean.pop();
+      }
+      if (clean.length < 3) continue;
+
+      const i0 = getVertIdx(clean[0].x, clean[0].y);
+      for (let k = 1; k < clean.length - 1; k++) {
+        const pA = clean[0];
+        const pB = clean[k];
+        const pC = clean[k + 1];
+        const crossY = (pB.y - pA.y) * (pC.x - pA.x) - (pB.x - pA.x) * (pC.y - pA.y);
+        if (Math.abs(crossY) <= 1e-11) continue;
+        const iB = getVertIdx(pB.x, pB.y);
+        const iC = getVertIdx(pC.x, pC.y);
+        if (crossY > 0) {
+          idxArr.push(i0, iB, iC);
+        } else {
+          idxArr.push(i0, iC, iB);
+        }
+      }
+    }
+  }
+
+  if (idxArr.length < 3) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+  geo.setIndex(idxArr);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addOutwardSplitQuad(builder, a, b, c, d, desiredDir, uvs) {
+  const e1x = b[0] - a[0];
+  const e1y = b[1] - a[1];
+  const e1z = b[2] - a[2];
+  const e2x = d[0] - a[0];
+  const e2y = d[1] - a[1];
+  const e2z = d[2] - a[2];
+  let nx = e1y * e2z - e1z * e2y;
+  let ny = e1z * e2x - e1x * e2z;
+  let nz = e1x * e2y - e1y * e2x;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  nx /= len;
+  ny /= len;
+  nz /= len;
+
+  const dot = nx * desiredDir[0] + ny * desiredDir[1] + nz * desiredDir[2];
+  if (dot >= 0) {
+    builder.addQuad(a, b, c, d, [nx, ny, nz], uvs);
+  } else {
+    builder.addQuad(
+      a,
+      d,
+      c,
+      b,
+      [-nx, -ny, -nz],
+      [uvs[0], uvs[1], uvs[6], uvs[7], uvs[4], uvs[5], uvs[2], uvs[3]]
+    );
+  }
+}
+
+function buildPlazaCurbAndSoftSkirtGeometries(polyObj, rawPts, blueprint, canEmitPlazaSkirtAt) {
+  if (!Array.isArray(rawPts) || rawPts.length < 3) return { curbGeo: null, skirtGeo: null };
+  const basePts = rawPts.map(ptXY);
+  if (
+    basePts.length > 3 &&
+    Math.hypot(
+      basePts[0].x - basePts[basePts.length - 1].x,
+      basePts[0].y - basePts[basePts.length - 1].y
+    ) < 1e-5
+  ) {
+    basePts.pop();
+  }
+  if (basePts.length < 3) return { curbGeo: null, skirtGeo: null };
+
+  let signedArea2 = 0;
+  for (let i = 0; i < basePts.length; i++) {
+    const a = basePts[i];
+    const b = basePts[(i + 1) % basePts.length];
+    signedArea2 += a.x * b.y - b.x * a.y;
+  }
+  const ccwSign = signedArea2 >= 0 ? 1 : -1;
+
+  // Subdivide perimeter edges to <= 0.12 u (1.2 m) so curbs & 0.48 m soft dirt skirts hug hills cleanly
+  const ring = [];
+  for (let i = 0; i < basePts.length; i++) {
+    const a = basePts[i];
+    const b = basePts[(i + 1) % basePts.length];
+    const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.ceil(segLen / 0.12));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      ring.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  if (ring.length < 3) return { curbGeo: null, skirtGeo: null };
+
+  const curbBuilder = makeGeoBuilder();
+  const skirtBuilder = makeGeoBuilder();
+  let runM = 0;
+
+  // 3D beveled stone perimeter curb profile (meters from polygon boundary along outward normal):
+  //   d0 = -0.09 m (y = +0.040 m inner seam) -> d1 = -0.074 m (y = +0.053 m inner arris)
+  //   -> d2 = +0.012 m (y = +0.051 m outer arris) -> d3 = +0.048 m (y = +0.015 m 45° chamfer)
+  //   -> d4 = +0.068 m (y = -0.450 m buried stone foundation skirt!)
+  const curbDM = [-0.09, -0.074, 0.012, 0.048, 0.068];
+  const curbYM = [0.040, 0.053, 0.051, 0.015, -0.450];
+  const curbVs = [
+    [0.0, 0.06],
+    [0.06, 0.25],
+    [0.25, 0.36],
+    [0.36, 0.85],
+  ];
+
+  // 0.48 m Soft Dirt/Grass Edge Skirt profile (meters from boundary along outward normal):
+  //   s0 = +0.024 m (v = 0.0, +0.014 m) -> s1 = +0.25 m (v = 0.5, +0.011 m) -> s2 = +0.48 m (v = 1.0, +0.008 m)
+  const skirtDM = [0.024, 0.25, 0.48];
+  const skirtYM = [0.014, 0.011, 0.008];
+  const skirtVs = [
+    [0.0, 0.5],
+    [0.5, 1.0],
+  ];
+
+  const evalPt3D = (baseP, outX, outY, offM, liftM) => {
+    const wx = baseP.x + outX * (offM / TILE);
+    const wy = baseP.y + outY * (offM / TILE);
+    const e = Math.max(0, getBaseElev(wx, wy, blueprint));
+    return [wx * TILE, e + liftM, wy * TILE];
+  };
+
+  for (let i = 0; i < ring.length; i++) {
+    const p0 = ring[i];
+    const p1 = ring[(i + 1) % ring.length];
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const segLenU = Math.hypot(dx, dy);
+    if (segLenU <= 1e-6) continue;
+
+    let outX = (dy / segLenU) * ccwSign;
+    let outY = (-dx / segLenU) * ccwSign;
+    const mx = (p0.x + p1.x) * 0.5;
+    const my = (p0.y + p1.y) * 0.5;
+    if (pointInPolygon(mx + outX * 0.025, my + outY * 0.025, polyObj)) {
+      outX = -outX;
+      outY = -outY;
+    }
+
+    const segLenM = segLenU * TILE;
+    const u0C = runM / 1.6;
+    const u1C = (runM + segLenM) / 1.6;
+    const u0S = runM / 2.2;
+    const u1S = (runM + segLenM) / 2.2;
+    runM += segLenM;
+
+    const c0 = curbDM.map((d, k) => evalPt3D(p0, outX, outY, d, curbYM[k]));
+    const c1 = curbDM.map((d, k) => evalPt3D(p1, outX, outY, d, curbYM[k]));
+    const curbDirs = [
+      [-outX * 0.65, 0.75, -outY * 0.65],
+      [0, 1, 0],
+      [outX * 0.707, 0.707, outY * 0.707],
+      [outX, 0, outY],
+    ];
+    for (let f = 0; f < 4; f++) {
+      const [v0, v1] = curbVs[f];
+      addOutwardSplitQuad(
+        curbBuilder,
+        c0[f],
+        c1[f],
+        c1[f + 1],
+        c0[f + 1],
+        curbDirs[f],
+        [u0C, v0, u1C, v0, u1C, v1, u0C, v1]
+      );
+    }
+
+    // Emit 0.48 m Soft Dirt/Grass Edge Skirt ONLY along dry grass/dune perimeter edges
+    const midOutX = mx + outX * 0.026;
+    const midOutY = my + outY * 0.026;
+    const farOutX = mx + outX * 0.048;
+    const farOutY = my + outY * 0.048;
+    if (
+      !canEmitPlazaSkirtAt ||
+      (canEmitPlazaSkirtAt(midOutX, midOutY, polyObj) && canEmitPlazaSkirtAt(farOutX, farOutY, polyObj))
+    ) {
+      const s0 = skirtDM.map((d, k) => evalPt3D(p0, outX, outY, d, skirtYM[k]));
+      const s1 = skirtDM.map((d, k) => evalPt3D(p1, outX, outY, d, skirtYM[k]));
+      for (let f = 0; f < 2; f++) {
+        const [v0, v1] = skirtVs[f];
+        addOutwardSplitQuad(
+          skirtBuilder,
+          s0[f],
+          s1[f],
+          s1[f + 1],
+          s0[f + 1],
+          [0, 1, 0],
+          [u0S, v0, u1S, v0, u1S, v1, u0S, v1]
+        );
+      }
+    }
+  }
+
+  return {
+    curbGeo: curbBuilder.build(),
+    skirtGeo: skirtBuilder.build(),
+  };
+}
+
+function buildAllLandmarkPlazas3D(blueprint, env) {
+  const grp = new THREE.Group();
+  grp.name = 'LandmarkAndCivicPlazas3D';
+
+  const mats = createRegionalPlazaMaterialSet();
+  const disposables = [...mats.disposables];
+
+  // Index metadata across landmarkPlazas, heidelbergCobblePlazas, subwayBays & named blueprint fields
+  const metaByPoly = new Map();
+  const registerMeta = (item, fallbackSurface = null) => {
+    if (!item) return;
+    const poly = item.polygon || item;
+    if (!poly) return;
+    if (!metaByPoly.has(poly)) {
+      metaByPoly.set(poly, {
+        id: item.id || null,
+        surface: item.surface || poly.surface || fallbackSurface,
+        cx: item.cx,
+        cy: item.cy,
+      });
+    }
+  };
+  for (const lp of blueprint.landmarkPlazas || []) registerMeta(lp);
+  for (const hcp of blueprint.heidelbergCobblePlazas || []) registerMeta(hcp, 'heidelberg_cobble');
+  for (const sb of blueprint.subwayBays || []) registerMeta(sb, 'subway_bay');
+  registerMeta(blueprint.schlossPlaza, 'heidelberg_cobble');
+  registerMeta(blueprint.helmutPlaza, 'heidelberg_cobble');
+  registerMeta(blueprint.heidelbergAltstadtPlaza, 'heidelberg_cobble');
+  registerMeta(blueprint.cafeSchwabingTerrace, 'cafe_terrace');
+  registerMeta(blueprint.oktoberfestPlaza, 'oktoberfest');
+  registerMeta(blueprint.allianzEsplanade, 'civic_granite');
+  registerMeta(blueprint.olympiaCampusPlaza, 'civic_granite');
+  registerMeta(blueprint.museumsInselPlaza, 'civic_granite');
+
+  const uniqueEntries = [];
+  const seenPolys = new Set();
+  const seenIds = new Set();
+
+  const candidateList = [
+    ...(blueprint.plazas || []),
+    ...(blueprint.landmarkPlazas || []),
+    ...(blueprint.heidelbergCobblePlazas || []),
+    ...(blueprint.subwayBays || []),
+  ];
+
+  for (let i = 0; i < candidateList.length; i++) {
+    const item = candidateList[i];
+    if (!item) continue;
+    const poly = item.polygon || item;
+    const pts = getPolyPts(poly);
+    if (pts.length < 3 || seenPolys.has(poly)) continue;
+    const meta = metaByPoly.get(poly) || item;
+    const id = meta?.id || item?.id || `plaza_${uniqueEntries.length + 1}`;
+    if (meta?.id && seenIds.has(meta.id)) continue;
+
+    const bounds = computePolyBounds(poly);
+    const cx = Number.isFinite(meta?.cx) ? meta.cx : (bounds.minX + bounds.maxX) * 0.5;
+    const cy = Number.isFinite(meta?.cy) ? meta.cy : (bounds.minY + bounds.maxY) * 0.5;
+    if (
+      uniqueEntries.some(
+        (e) =>
+          Math.hypot(e.cx - cx, e.cy - cy) < 0.06 &&
+          Math.abs(e.bounds.maxX - e.bounds.minX - (bounds.maxX - bounds.minX)) < 0.06
+      )
+    ) {
+      continue;
+    }
+
+    seenPolys.add(poly);
+    if (meta?.id) seenIds.add(meta.id);
+    uniqueEntries.push({
+      id,
+      surface: meta?.surface || poly?.surface || 'civic_granite',
+      poly,
+      pts: pts.map(ptXY),
+      bounds,
+      cx,
+      cy,
+    });
+  }
+
+  const canEmitPlazaSkirtAt = (wx, wy, selfPoly) => {
+    if (wx < 0.25 || wx > WORLD_UNITS_W - 0.25 || wy < 0.25 || wy > WORLD_UNITS_H - 0.25) return false;
+    if (env.spatialField) {
+      if (env.spatialField.isWaterExact(wx, wy)) return false;
+      if (env.spatialField.isOnRoad(wx, wy) || env.spatialField.isSidewalk(wx, wy)) return false;
+    }
+    if (env.isInWaterExact && env.isInWaterExact(wx, wy)) return false;
+    if (env.isNearLakeShoreCoping && env.isNearLakeShoreCoping(wx, wy, 0.05)) return false;
+    if (env.isNearRoadOrSidewalkExact && env.isNearRoadOrSidewalkExact(wx, wy, 0.015)) return false;
+    if (env.isOnAnyPier && env.isOnAnyPier(wx, wy, 0.03)) return false;
+    for (let i = 0; i < uniqueEntries.length; i++) {
+      const other = uniqueEntries[i];
+      if (other.poly === selfPoly) continue;
+      if (pointInPolyFast(wx, wy, other.poly, other.bounds)) return false;
+    }
+    return true;
+  };
+
+  let plazaRenderedCount = 0;
+  for (let i = 0; i < uniqueEntries.length; i++) {
+    const entry = uniqueEntries[i];
+    if (typeof env.skipEntry === 'function' && env.skipEntry(entry)) continue;
+    let effectivePts = entry.pts;
+    let effectivePoly = entry.poly;
+
+    // Tuck SCHLOSS_PLAZA westward under Schloss Heidelberg's eastern gatehouse wall (2.16) & eastward to grand stair landing (3.42)
+    if (
+      entry.id === 'schloss_plaza' ||
+      (Math.abs(entry.cx - 2.78) < 0.3 && Math.abs(entry.cy - 3.35) < 0.25)
+    ) {
+      const sMinX = Math.min(entry.bounds.minX, 2.16);
+      const sMaxX = Math.max(entry.bounds.maxX, 3.42);
+      effectivePts = [
+        { x: sMinX, y: entry.bounds.minY },
+        { x: sMaxX, y: entry.bounds.minY },
+        { x: sMaxX, y: entry.bounds.maxY },
+        { x: sMinX, y: entry.bounds.maxY },
+      ];
+      effectivePoly = effectivePts;
+    } else if (
+      entry.id === 'allianz_esplanade' ||
+      (Math.abs(entry.cx - 26.575) < 0.3 && Math.abs(entry.cy - 11.75) < 0.25)
+    ) {
+      const aMinX = Math.min(entry.bounds.minX, 25.92);
+      const aMaxX = Math.max(entry.bounds.maxX, 27.0);
+      effectivePts = [
+        { x: aMinX, y: entry.bounds.minY },
+        { x: aMaxX, y: entry.bounds.minY },
+        { x: aMaxX, y: entry.bounds.maxY },
+        { x: aMinX, y: entry.bounds.maxY },
+      ];
+      effectivePoly = effectivePts;
+    }
+
+    const idLower = String(entry.id || '').toLowerCase();
+    const isHeidelbergCobble =
+      entry.surface === 'heidelberg_cobble' ||
+      idLower.includes('heidelberg') ||
+      idLower === 'schloss_plaza' ||
+      idLower === 'helmut_plaza';
+    const isCoastalSandstone =
+      entry.surface === 'coastal_sandstone' ||
+      entry.surface === 'cafe_terrace' ||
+      idLower.includes('barranco') ||
+      idLower.includes('schmuggel') ||
+      idLower.includes('strand_waffen') ||
+      idLower.includes('ayahuasca') ||
+      idLower.includes('spielplatz_sued') ||
+      idLower.includes('cafe_schwabing');
+    const isOktoberfest =
+      entry.surface === 'oktoberfest' || idLower.includes('oktoberfest');
+
+    let deckMat = mats.civicGraniteMat;
+    let uvRepeatM = 1.85;
+    let curbMat = mats.curbGraniteMat;
+    if (isHeidelbergCobble) {
+      deckMat = mats.heidelbergCobbleMat;
+      uvRepeatM = 1.45;
+      curbMat = mats.curbSandstoneMat;
+    } else if (isCoastalSandstone) {
+      deckMat = mats.coastalSandstoneMat;
+      uvRepeatM = 1.75;
+      curbMat = mats.curbSandstoneMat;
+    } else if (isOktoberfest) {
+      deckMat = mats.oktoberfestCobbleMat;
+      uvRepeatM = 1.65;
+      curbMat = mats.curbGraniteMat;
+    }
+
+    const pGroup = new THREE.Group();
+    pGroup.name = `plaza3d_${entry.id}`;
+
+    const deckGeo = buildGridSubdividedPlazaDeckGeo(effectivePts, blueprint, 0.045, uvRepeatM, 0.14);
+    if (deckGeo) {
+      const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+      deckMesh.receiveShadow = true;
+      deckMesh.name = `${entry.id}_stone_deck`;
+      pGroup.add(deckMesh);
+      disposables.push(deckGeo);
+    }
+
+    const { curbGeo, skirtGeo } = buildPlazaCurbAndSoftSkirtGeometries(
+      effectivePoly,
+      effectivePts,
+      blueprint,
+      canEmitPlazaSkirtAt
+    );
+    if (curbGeo) {
+      const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+      curbMesh.castShadow = true;
+      curbMesh.receiveShadow = true;
+      curbMesh.name = `${entry.id}_beveled_curb`;
+      pGroup.add(curbMesh);
+      disposables.push(curbGeo);
+    }
+    if (skirtGeo) {
+      const skirtMesh = new THREE.Mesh(skirtGeo, mats.softDirtSkirtMat);
+      skirtMesh.receiveShadow = true;
+      skirtMesh.renderOrder = 1;
+      skirtMesh.name = `${entry.id}_soft_dirt_skirt`;
+      pGroup.add(skirtMesh);
+      disposables.push(skirtGeo);
+    }
+
+    grp.add(pGroup);
+    plazaRenderedCount++;
+  }
+
+  return {
+    group: grp,
+    plazaRenderedCount,
+    entries: uniqueEntries,
     disposables,
   };
 }
@@ -5023,6 +6255,31 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
   const propertyFencesBuilt = buildPropertyFences3D(blueprint, gltfLoader, sharedParkEnv);
   group.add(propertyFencesBuilt.group);
 
+  // Modul 5: 3D forecourts for every landmark / special-building plaza (stone deck + beveled curb + soft skirt)
+  const landmarkPlazasBuilt = buildAllLandmarkPlazas3D(blueprint, {
+    spatialField,
+    isNearLakeShoreCoping,
+    isNearRoadOrSidewalkExact,
+    isOnAnyPier,
+    skipEntry: (e) => {
+      const id = String(e.id || '').toLowerCase();
+      return (
+        e.surface === 'heidelberg_cobble' ||
+        e.surface === 'cafe_terrace' ||
+        e.surface === 'subway_bay' ||
+        e.surface === 'oktoberfest' ||
+        id.includes('oktoberfest') ||
+        id.includes('cafe_schwabing') ||
+        id.includes('subway_bay') ||
+        id === 'schloss_plaza' ||
+        id === 'helmut_plaza' ||
+        id.includes('heidelberg')
+      );
+    },
+  });
+  group.add(landmarkPlazasBuilt.group);
+  disposables.push(...landmarkPlazasBuilt.disposables);
+
   const simplePolyBuilt = buildSimplePolyParkFurniture3D(blueprint, gltfLoader, sharedParkEnv);
   group.add(simplePolyBuilt.group);
   disposables.push(...simplePolyBuilt.disposables);
@@ -5101,6 +6358,22 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     return false;
   };
 
+  const toXY = (p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p?.x ?? p?.wx, y: p?.y ?? p?.wy });
+  const renderedQuaysForGrass = shoreBuilt?.renderedQuaySegments || [];
+  const tentPolyForGrass = getPolyPts(blueprint.olympiaTentExclusionPoly || []).map(toXY).filter((p) => Number.isFinite(p.x));
+  const stairsForGrass = (blueprint.stairways3D || [])
+    .filter((st) => Array.isArray(st.points) && st.points.length > 1)
+    .map((st) => ({
+      pts: getPolyPts(st.points).map(toXY),
+      hw: (Number(st.halfWidth) || 0.2) + (Number(st.cheekWidth) || 0.046),
+    }));
+  const bastionsForGrass = (blueprint.heidelbergBastionWalls || [])
+    .map((bw) => ({
+      pts: getPolyPts(bw.points || bw.controlPoints || []).map(toXY).filter((p) => Number.isFinite(p.x)),
+      halfT: (Number(bw.thickness) || 0.14) * 0.5,
+    }))
+    .filter((bw) => bw.pts.length > 1);
+
   // Exact check verifying ALL Strict Exclusion Zones (ZERO grass clipping anywhere!)
   const isInGrassExclusionZone = (wx, wy, { buildingPad = 0.22, roadMargin = 0.14 } = {}) => {
     if (spatialField) {
@@ -5129,6 +6402,23 @@ export function buildParksAndCoast3D(blueprint, gltfLoader, spatialField = null)
     if (isOnAnyPier(wx, wy, 0.08)) return true;
     // 9) Every Special Building, Landmark, Residential House & Row House OBB (+ 0.22u margin)
     if (isInsideAnyBuildingObb(wx, wy, Math.max(0.22, buildingPad))) return true;
+    // 10) v3.9: rendered quay walls, Olympia Zeltdach podium, 3D stairways & Heidelberg bastion walls
+    for (let i = 0; i < renderedQuaysForGrass.length; i++) {
+      const q = renderedQuaysForGrass[i];
+      if (wx < q.minX - 0.2 || wx > q.maxX + 0.2 || wy < q.minY - 0.2 || wy > q.maxY + 0.2) continue;
+      const qdx = q.bx - q.ax;
+      const qdy = q.by - q.ay;
+      const ql = qdx * qdx + qdy * qdy;
+      const qt = ql > 1e-10 ? Math.max(0, Math.min(1, ((wx - q.ax) * qdx + (wy - q.ay) * qdy) / ql)) : 0;
+      if (Math.hypot(wx - (q.ax + qdx * qt), wy - (q.ay + qdy * qt)) < 0.18) return true;
+    }
+    if (tentPolyForGrass.length > 2 && pointInPolygon(wx, wy, tentPolyForGrass)) return true;
+    for (const st of stairsForGrass) {
+      if (projectPointToPolyline(wx, wy, st.pts).dist < st.hw + 0.12) return true;
+    }
+    for (const bw of bastionsForGrass) {
+      if (projectPointToPolyline(wx, wy, bw.pts).dist < bw.halfT + 0.1) return true;
+    }
     return false;
   };
 

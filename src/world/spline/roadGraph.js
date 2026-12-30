@@ -74,6 +74,19 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
     const table =
       road._table ||
       buildArcLengthTable(road.controlPoints, { closed: !!road.closed, samplesPerSeg: 14 });
+
+    // Pedestrian-only 3D staircases (e.g. schloss_auffahrt, polarlicht_weg) are excluded from vehicle routing
+    if (road.isStairway || road.pedestrianOnly) {
+      pedestrianPaths.push({
+        id: `${road.id}_stair`,
+        roadId: road.id,
+        side: 'stairway',
+        isStairway: true,
+        points: table.points.map((p) => ({ x: p.x, y: p.y })),
+      });
+      continue;
+    }
+
     const laneOffset = Math.min(0.24, (road.halfWidth || 0.36) * 0.50);
 
     // Build sidewalk pedestrian paths on both sides (skip country roads without sidewalks)
@@ -179,9 +192,17 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
     }
   }
 
-  for (const n of nodes) {
+  for (let idx = nodes.length - 1; idx >= 0; idx--) {
+    const n = nodes[idx];
     const adj = adjacency.get(n.id) || [];
     n.degree = adj.length;
+    if (n.degree === 0) {
+      // Prune pedestrian-only terminal nodes (e.g. N_SCHLOSS_HOF, N_POLARLICHT) from drivable vehicle node graph
+      nodes.splice(idx, 1);
+      nodeMap.delete(n.id);
+      adjacency.delete(n.id);
+      continue;
+    }
     if (n.degree >= 2) {
       let maxAdjacentHalfWidth = 0;
       let maxAdjacentOuterWidth = 0;
@@ -200,7 +221,7 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
     }
   }
 
-  // Add park paths into pedestrian paths
+  // Add park paths & standalone 3D stairways into pedestrian paths
   for (const pp of bp.parkPaths || []) {
     pedestrianPaths.push({
       id: pp.id,
@@ -208,6 +229,18 @@ export function buildRoadGraph(bp = getWorldBlueprint()) {
       side: 'park',
       points: pp.points.map((p) => ({ x: p.x, y: p.y })),
     });
+  }
+  for (const st of bp.stairways3D || []) {
+    if (st.roadId && pedestrianPaths.some((p) => p.roadId === st.roadId)) continue;
+    if (Array.isArray(st.points) && st.points.length >= 2) {
+      pedestrianPaths.push({
+        id: st.id,
+        roadId: null,
+        side: 'stairway',
+        isStairway: true,
+        points: st.points.map((p) => ({ x: p.x ?? p[0], y: p.y ?? p[1] })),
+      });
+    }
   }
 
   const getIncomingLaneTangent = (pts, fallbackNode) => {

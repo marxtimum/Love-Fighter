@@ -28,6 +28,11 @@ const getBaseElev = (wx, wy, bp) =>
     ? HeightField.getTerrainBaseElevation(wx, wy, bp)
     : 0;
 
+const getGroundElev = (wx, wy, bp) =>
+  typeof HeightField.getGroundElevation === 'function'
+    ? HeightField.getGroundElevation(wx, wy, bp)
+    : getBaseElev(wx, wy, bp);
+
 let _sharedBastionWallMat = null;
 let _sharedBastionCopingMat = null;
 
@@ -77,8 +82,21 @@ const PERIMETER_12_OFFSETS = [
   [-1.0, 0.0],
 ];
 
-function computeBuildingSeating(wx, wy, footprintW, footprintD, yaw, blueprint) {
+function isPointOnAnyPlaza(wx, wy, blueprint) {
+  const plazas = blueprint?.plazas || [];
+  for (let i = 0; i < plazas.length; i++) {
+    const poly = plazas[i]?.polygon || plazas[i];
+    if (poly && pointInPolygon(wx, wy, poly)) return true;
+  }
+  return false;
+}
+
+function computeBuildingSeating(wx, wy, footprintW, footprintD, yaw, blueprint, opts = {}) {
   const baseY = getBaseElev(wx, wy, blueprint);
+  const hasDoor = Number.isFinite(opts?.doorX) && Number.isFinite(opts?.doorY);
+  const doorY = hasDoor ? getBaseElev(opts.doorX, opts.doorY, blueprint) : baseY;
+  const onPlaza = Boolean(opts?.onPlaza) || isPointOnAnyPlaza(wx, wy, blueprint);
+
   const hw = (footprintW || 1.0) * 0.50;
   const hd = (footprintD || 0.8) * 0.50;
   const cy = Math.cos(yaw || 0);
@@ -101,11 +119,30 @@ function computeBuildingSeating(wx, wy, footprintW, footprintD, yaw, blueprint) 
 
   const avgPerimeterY = perimSum / PERIMETER_12_OFFSETS.length;
   const elevSpread = maxCornerY - minCornerY;
+
+  // When a building's center and front entrance sit on a level terrace/plaza (e.g. helmut_huette on
+  // HELMUT_PLAZA at +1.85 m or airport_ost on FLUGPLATZ_DEGGENDORF_PLAZA at 0.00 m), prevent a single
+  // rear corner touching a hill bluff behind the building from lifting the front entrance into the air.
+  const isLevelEntranceTerrace = Math.abs(baseY - doorY) <= 0.08;
+  const effectiveMaxCornerY = isLevelEntranceTerrace
+    ? Math.min(maxCornerY, Math.max(baseY, doorY) + 0.14)
+    : maxCornerY;
+
   const isHillside = elevSpread > 0.08 || baseY > 0.20;
-  const seatY = isHillside
-    ? Math.max(0, baseY - 0.06, maxCornerY - 0.14)
-    : Math.max(0, baseY, maxCornerY - 0.08);
-  const needsPlinth = isHillside || seatY > 0.05 || seatY - minCornerY > 0.05;
+  let seatY;
+  if (onPlaza && elevSpread <= 0.06) {
+    // Flat stone plaza (+0.045 m deck): seat building podium/base flush on the plaza surface
+    seatY = Math.max(0, baseY) + 0.042;
+  } else if (isHillside) {
+    seatY = Math.max(0, baseY - 0.06, effectiveMaxCornerY - 0.14);
+  } else {
+    seatY = Math.max(0, baseY, effectiveMaxCornerY - 0.08);
+  }
+
+  const needsPlinth =
+    isHillside ||
+    (!onPlaza && seatY > 0.055) ||
+    seatY - minCornerY > 0.055;
 
   return {
     baseY,
@@ -114,6 +151,7 @@ function computeBuildingSeating(wx, wy, footprintW, footprintD, yaw, blueprint) 
     avgPerimeterY,
     elevSpread,
     isHillside,
+    onPlaza,
     seatY,
     needsPlinth,
   };
@@ -621,7 +659,10 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     const fw = b.footprintW || 1.2;
     const fd = b.footprintD || 0.95;
     const yaw = b.yaw || 0;
-    const seating = computeBuildingSeating(b.wx, b.wy, fw, fd, yaw, blueprint);
+    const seating = computeBuildingSeating(b.wx, b.wy, fw, fd, yaw, blueprint, {
+      doorX: b.doorX,
+      doorY: b.doorY,
+    });
     const { seatY, minCornerY, needsPlinth } = seating;
 
     const slot = new THREE.Group();
@@ -713,7 +754,10 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     const isOffshore = Boolean(lm.isOffshore || lm.id === 'barranco_sea_arch');
     const seating = isOffshore
       ? { baseY: -0.35, seatY: -0.35, minCornerY: -0.35, maxCornerY: -0.35, elevSpread: 0, needsPlinth: false }
-      : computeBuildingSeating(lm.wx, lm.wy, fw, fd, yaw, blueprint);
+      : computeBuildingSeating(lm.wx, lm.wy, fw, fd, yaw, blueprint, {
+          doorX: lm.doorX ?? lm.wx,
+          doorY: lm.doorY ?? lm.wy,
+        });
 
     const slot = new THREE.Group();
     slot.name = `landmark_${lm.id}`;
@@ -770,6 +814,14 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
           fd,
           lm.height3D ? lm.height3D * 0.92 : null
         );
+        // olympiaturm.glb has a built-in -0.25 m foundation skirt (auto-grounded by +0.2524 m in node space).
+        // Sink that underground skirt beneath OLYMPIA_CAMPUS_PLAZA (+0.042 m) so the stepped stone podium
+        // and front/rear entrance steps sit flush on the plaza rather than floating +0.19 m in the air!
+        let skirtOffsetY = 0;
+        if (lm.id === 'olympiaturm') {
+          skirtOffsetY = -(0.2524 * fitted.scale);
+          fitted.group.position.y = skirtOffsetY;
+        }
         if (bastionRecord && syncBastionToFittedGlb(bastionRecord, fitted, blueprint)) {
           bastionSyncedToGlbCount++;
         }
@@ -777,7 +829,7 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
         fitted.group.rotation.y = yaw;
         slot.add(fitted.group);
         collectSpinners(fitted.group, spinWheels, spinDishes);
-        if (badge) badge.position.set(0, Math.max(12, fitted.topY + 2.4), 0);
+        if (badge) badge.position.set(0, Math.max(12, fitted.topY + skirtOffsetY + 2.4), 0);
         landmarkLoaded.add(lm.id);
       },
       undefined,
@@ -791,6 +843,7 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     ...(blueprint.rowHouses || []).map((h) => ({ ...h, isRes: false })),
   ];
   const housesByKey = new Map();
+  const apronByBuildingId = new Map((blueprint.buildingAprons || []).map((ap) => [ap.buildingId, ap]));
   for (const h of allHouses) {
     const k = h.modelKey || 'house_munich_1';
     if (!housesByKey.has(k)) housesByKey.set(k, []);
@@ -805,7 +858,10 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
           const fw = h.footprintW || 0.92;
           const fd = h.footprintD || 0.7;
           const yaw = h.yaw || 0;
-          const seating = computeBuildingSeating(h.wx, h.wy, fw, fd, yaw, blueprint);
+          const seating = computeBuildingSeating(h.wx, h.wy, fw, fd, yaw, blueprint, {
+            doorX: h.doorX,
+            doorY: h.doorY,
+          });
           const { seatY, minCornerY, needsPlinth } = seating;
 
           const houseSlot = new THREE.Group();
@@ -838,12 +894,17 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
 
           if (h.isRes) {
             houseInstanceCount++;
-            const conformDoor = { doorX: h.doorX, doorY: h.doorY, seatY, yaw, blueprint };
+            // Entrance marker at the foot of the modelled GLB stoop (apron door point), else the legacy approach point
+            const hid = h.houseId || h.id;
+            const ap = apronByBuildingId.get(hid);
+            const markX = ap && ap.glbDoorStoop && Number.isFinite(ap.doorX) ? ap.doorX : h.doorX;
+            const markY = ap && ap.glbDoorStoop && Number.isFinite(ap.doorY) ? ap.doorY : h.doorY;
+            const conformDoor = { doorX: markX, doorY: markY, seatY, yaw, blueprint };
             const mat = createEntranceThresholdMat('#fb923c', 1.15, 0.58, conformDoor);
             mat.position.set(
-              (h.doorX - h.wx) * TILE,
+              (markX - h.wx) * TILE,
               0,
-              (h.doorY - h.wy) * TILE
+              (markY - h.wy) * TILE
             );
             mat.rotation.y = yaw;
             houseSlot.add(mat);
@@ -858,17 +919,42 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
   }
 
   // 4) Interactive Street Props (`firehydrant`, `vending_machine`, `bbq_grill`, `travel_jet`)
+  const hydrantCollarMat = new THREE.MeshStandardMaterial({
+    color: 0x4b5563,
+    roughness: 0.72,
+    metalness: 0.25,
+  });
+  attachPalworldRimShader(hydrantCollarMat, { strength: 0.1, power: 2.9 });
+
   const propProtos = {};
   const loadPropProto = (key, url, targetSize = 1.4) => {
     gltfLoader.load(
       url,
       (gltf) => {
-        applyPalworldStyle(gltf.scene, 'building', { rimStrength: 0.18 });
-        const box = new THREE.Box3().setFromObject(gltf.scene);
+        const inner = gltf.scene.clone(true);
+        applyPalworldStyle(inner, 'building', { rimStrength: 0.18 });
+        const box = new THREE.Box3().setFromObject(inner);
         const sz = box.getSize(new THREE.Vector3());
+        const ctr = box.getCenter(new THREE.Vector3());
         const sc = sz.y > 0.05 ? targetSize / sz.y : 1;
-        gltf.scene.scale.setScalar(sc);
-        propProtos[key] = gltf.scene;
+        inner.scale.setScalar(sc);
+        inner.position.set(-ctr.x * sc, -box.min.y * sc, -ctr.z * sc);
+
+        const wrap = new THREE.Group();
+        wrap.add(inner);
+
+        if (key === 'hydrant') {
+          // Buried cast-iron mounting flange collar (-0.16 m .. +0.015 m) so sidewalk hydrants
+          // sit 100% watertight on raised outer sidewalks & curbs with zero underside gap.
+          const collarGeo = new THREE.CylinderGeometry(0.105, 0.128, 0.175, 10);
+          const collar = new THREE.Mesh(collarGeo, hydrantCollarMat);
+          collar.position.y = -0.0725;
+          collar.castShadow = true;
+          collar.receiveShadow = true;
+          wrap.add(collar);
+        }
+
+        propProtos[key] = wrap;
       },
       undefined,
       () => {}
@@ -885,12 +971,66 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
   const propRoadSplines = blueprint?.roadSplines || [];
   const propParkPaths = blueprint?.parkPaths || [];
   const propPlazaPolys = (blueprint?.plazas || []).filter(Boolean);
+  const propHydrantCatalog = blueprint?.fireHydrants || [];
   const propPierObbs = (blueprint?.piers || [])
     .filter((pr) => Number.isFinite(pr?.x) && Number.isFinite(pr?.y))
     .map((pr) => createObb(pr.x, pr.y, pr.width || 0.3, pr.length || 0.9, pr.yaw || 0));
   const propApronObbs = (blueprint?.buildingAprons || [])
     .filter((ap) => Number.isFinite(ap?.cx) && Number.isFinite(ap?.cy))
     .map((ap) => createObb(ap.cx, ap.cy, ap.w || 0.4, ap.d || 0.4, ap.yaw || 0));
+
+  function resolveInteractivePropSurface(wx, wy, kind) {
+    const baseE = getBaseElev(wx, wy, blueprint);
+    const groundE = getGroundElev(wx, wy, blueprint);
+
+    if (kind === 'smoking_car') {
+      return { y: Math.max(baseE, groundE > baseE + 0.2 ? groundE : baseE) + 0.04, yaw: null };
+    }
+
+    // Check if seated on a raised sidewalk (including promenade sidewalks like algarve_prom)
+    let onSidewalk = Boolean(spatialField && spatialField.isSidewalk(wx, wy));
+    let sidewalkYaw = null;
+    for (let i = 0; i < propRoadSplines.length; i++) {
+      const rd = propRoadSplines[i];
+      if (rd.isBridge || rd.style === 'country' || rd.style === 'sand_road' || !rd?._table?.points?.length) {
+        continue;
+      }
+      const sw = rd.sidewalkWidth ?? 0;
+      if (sw <= 0.02) continue;
+      const hw = rd.halfWidth ?? 0.36;
+      const proj = projectPointToPolyline(wx, wy, rd._table.points);
+      if (proj.dist >= hw - 0.02 && proj.dist <= hw + sw + 0.035) {
+        onSidewalk = true;
+        sidewalkYaw = Math.atan2(proj.x - wx, proj.y - wy);
+        break;
+      }
+    }
+
+    if (kind === 'hydrant') {
+      for (let i = 0; i < propHydrantCatalog.length; i++) {
+        const fh = propHydrantCatalog[i];
+        if (Math.hypot((fh.wx ?? fh.x) - wx, (fh.wy ?? fh.y) - wy) < 0.06 && Number.isFinite(fh.yaw)) {
+          sidewalkYaw = fh.yaw;
+          break;
+        }
+      }
+    }
+
+    if (onSidewalk) {
+      // Raised 3D sidewalk deck sits at baseE + 0.06..0.07 m (while getGroundElevation is baseE + 0.14 m).
+      // Seat hydrant/vending flange right at +0.07 m on the 3D sidewalk surface!
+      const swLift = groundE > baseE + 0.03 ? Math.min(groundE - baseE, 0.072) : 0.07;
+      return { y: baseE + swLift, yaw: sidewalkYaw };
+    }
+
+    for (let i = 0; i < propPlazaPolys.length; i++) {
+      if (pointInPolygon(wx, wy, propPlazaPolys[i]?.polygon || propPlazaPolys[i])) {
+        return { y: baseE + 0.045, yaw: sidewalkYaw };
+      }
+    }
+
+    return { y: baseE + (kind === 'hydrant' ? 0.04 : 0.03), yaw: sidewalkYaw };
+  }
 
   function isGrillLocationForbidden(wx, wy) {
     if (!Number.isFinite(wx) || !Number.isFinite(wy)) return true;
@@ -994,6 +1134,19 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
           }
         }
       } else if (
+        p.kind === 'hydrant' &&
+        getBaseElev(px, py, blueprint) > 0.08 &&
+        typeof blueprint?.snapHydrantToFlatSidewalk === 'function'
+      ) {
+        const snappedH = blueprint.snapHydrantToFlatSidewalk(px, py);
+        if (snappedH) {
+          px = snappedH.x;
+          py = snappedH.y;
+          p.wx = px;
+          p.wy = py;
+          p.yaw = snappedH.yaw;
+        }
+      } else if (
         spatialField &&
         (spatialField.isWaterExact(px, py) ||
           spatialField.containsAnyBuilding(px, py, 0.08) ||
@@ -1033,9 +1186,14 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
         livePropMeshes.set(id, m);
       }
       m.visible = true;
-      m.position.set(px * TILE, getBaseElev(px, py, blueprint) + 0.05, py * TILE);
+      const surf = resolveInteractivePropSurface(px, py, p.kind);
+      m.position.set(px * TILE, surf.y, py * TILE);
       if (p.kind === 'smoking_car' && Number.isFinite(p.heading)) {
         m.rotation.y = -p.heading;
+      } else if (Number.isFinite(p.yaw)) {
+        m.rotation.y = p.yaw;
+      } else if (Number.isFinite(surf.yaw)) {
+        m.rotation.y = surf.yaw;
       }
     }
     for (const [id, m] of livePropMeshes.entries()) {
