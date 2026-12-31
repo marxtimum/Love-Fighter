@@ -25128,7 +25128,7 @@ function Di(e, t, n, r, i, a) {
           `Die gestrichelte Ziellinie über deinem Kopf zeigt deine exakte Schussbahn!`,
         ],
         risk: s
-          ? `Gehst du K.O., verlierst du Bargeld, Energie und Respekt im Viertel!`
+          ? `Gehst du K.O., verlierst du Bargeld und landest zur Erholung im Pokécenter / Krankenhaus!`
           : `Verlierst du das Gefecht, wanderst du direkt ins Gefängnis!`,
         accentColor: `#ef4444`,
       },

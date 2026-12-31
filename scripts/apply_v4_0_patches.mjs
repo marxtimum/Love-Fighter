@@ -4126,6 +4126,12 @@ replaceOnce(
   `e.fillText(\`Ganswoanders\`, i, r + 76));`
 );
 
+replaceOnce(
+  'v4.0 Wave 3 Di Feuergefecht briefing remove Energie text',
+  `? \`Gehst du K.O., verlierst du Bargeld, Energie und Respekt im Viertel!\``,
+  `? \`Gehst du K.O., verlierst du Bargeld und landest zur Erholung im Pokécenter / Krankenhaus!\``
+);
+
 fs.writeFileSync(TARGET, code, 'utf8');
-console.log('[apply_v4_0_patches] Wave 1 + Wave 2 patches applied cleanly.');
+console.log('[apply_v4_0_patches] Wave 1 + Wave 2 + Wave 3 patches applied cleanly.');
 

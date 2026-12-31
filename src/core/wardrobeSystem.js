@@ -1,56 +1,53 @@
-// Project Love Fighter V2 – Wardrobe System (Kleiderschrank, Auto-Situationswechsel & Pop-Art Outfits)
-// Includes critical Handrücken tattoo fix for Tobi (small pink rose-creature tattoo on the BACK of the LEFT hand).
+// Project Love Fighter V4.0 (Wave 3) – Wardrobe System (Kleiderschrank, Live 3D & 2D Outfit Sync & Pop-Art Outfits)
+// Includes Tobi's 4 outfits (Streetwear, Lederjacke, Sport, Date) and Anni's 3 shoulder-length-hair outfits (Streetwear, Sport, Sexy Abend).
 
 export const OUTFIT_CATALOG = {
   prollo: {
     streetwear: {
       id: 'streetwear',
-      label: 'Streetwear (Standard)',
+      label: 'Streetwear',
       emoji: '👕',
+      modelKey3D: 'tobi',
       imageUrl: './assets/outfits/prollo_streetwear.jpg',
-      desc: 'Braunes Tanktop, Jeans & Sneaker — mit korrektem Handrücken-Tattoo!',
+      desc: 'Braunes Tanktop, Jeans & Sneaker mit Handrücken-Tattoo.',
       dateBonus: 1.0,
     },
     casual_leather: {
       id: 'casual_leather',
-      label: 'Lederjacke (Roadtrip)',
+      label: 'Lederjacke',
       emoji: '🧥',
+      modelKey3D: 'tobi_casual_leather',
       imageUrl: './assets/outfits/prollo_casual_leather.jpg',
-      desc: 'Schwarze Lederjacke über Shirt für rasante Touren.',
+      desc: 'Schwarze Biker-Lederjacke über dunklem Shirt & Jeans.',
       dateBonus: 1.0,
     },
     sport_mcfit: {
       id: 'sport_mcfit',
-      label: 'Sport / McFit',
+      label: 'Sport',
       emoji: '🏋️',
+      modelKey3D: 'tobi_sport_mcfit',
       imageUrl: './assets/outfits/prollo_sport_mcfit.jpg',
-      desc: 'Pumper-Tanktop, Jogginghose & Posing-Gürtel.',
+      desc: 'Rotes Athletik-Tanktop, Gewichtheber-Gürtel & graue Jogginghose.',
       dateBonus: 1.0,
-    },
-    beach_shirtless: {
-      id: 'beach_shirtless',
-      label: 'Strand / Oberkörperfrei',
-      emoji: '🏖️',
-      imageUrl: './assets/outfits/prollo_beach_shirtless.jpg',
-      desc: 'Oberkörperfrei in Boardshorts — alle Tattoos inkl. Handrücken voll sichtbar!',
-      dateBonus: 1.1,
     },
     date_sexy: {
       id: 'date_sexy',
-      label: 'Date / Sexy-Abend',
+      label: 'Date',
       emoji: '🔥',
+      modelKey3D: 'tobi_date_sexy',
       imageUrl: './assets/outfits/prollo_date_sexy.jpg',
-      desc: 'Offenes dunkles Hemd — perfekt für Sendling & Bleriotstraße (+10 % ❤️).',
+      desc: 'Offenes dunkles Abendhemd mit hochgekrempelten Ärmeln — +10 % ❤️ beim Date.',
       dateBonus: 1.1,
     },
   },
   mausi: {
     streetwear: {
       id: 'streetwear',
-      label: 'Streetwear (Sport-BH & Jeansrock)',
+      label: 'Streetwear',
       emoji: '🖤',
+      modelKey3D: 'anni',
       imageUrl: './assets/outfits/mausi_streetwear.jpg',
-      desc: 'Schwarzer V-Neck Sport-BH mit feiner Silberkette & blauer Cargo-Jeansrock mit vielen Taschen (Standard-Look).',
+      desc: 'Schulterlange Haare, Pink-Cap, schwarzer V-Neck Sport-BH mit Silberkette & Cargo-Jeansrock.',
       dateBonus: 1.0,
       palette: {
         top: '#111827',
@@ -68,63 +65,48 @@ export const OUTFIT_CATALOG = {
         hair: '#7c2d12',
       },
     },
-    casual_denim: {
-      id: 'casual_denim',
-      label: 'Jeansjacke & Hoodie',
-      emoji: '🧢',
-      imageUrl: './assets/outfits/mausi_casual_denim.jpg',
-      desc: 'Klassische blaue Jeansjacke über weißem Hoodie & Rosa Snapback-Cap.',
+    sport_mcfit: {
+      id: 'sport_mcfit',
+      label: 'Sport',
+      emoji: '🏋️',
+      modelKey3D: 'anni_sport_mcfit',
+      imageUrl: './assets/outfits/mausi_sport_mcfit.jpg',
+      desc: 'Schulterlange Haare, weißer Sport-BH mit Swoosh, graue High-Waist-Leggings & weiße Sneaker.',
       dateBonus: 1.0,
       palette: {
-        top: '#1d4ed8',
-        topAccent: '#ec4899',
-        midriff: '#f8fafc',
-        skirt: '#312e81',
-        skirtPocket: '#1e3a8a',
-        pants: '#312e81',
-        bottom: '#312e81',
+        top: '#f8fafc',
+        topAccent: '#090d16',
+        midriff: '#f5cba7',
+        pants: '#64748b',
+        bottom: '#64748b',
         shoes: '#f8fafc',
-        shoeAccent: '#f43f5e',
-        cap: '#ec4899',
+        shoeAccent: '#94a3b8',
         hair: '#7c2d12',
       },
     },
-    casual_roadtrip: {
-      id: 'casual_roadtrip',
-      label: 'Casual / Roadtrip',
-      emoji: '👚',
-      imageUrl: './assets/outfits/mausi_casual_roadtrip.jpg',
-      desc: 'Hellgraues lockeres Shirt & braune Wellen.',
-      dateBonus: 1.0,
-    },
-    sport_mcfit: {
-      id: 'sport_mcfit',
-      label: 'Sport / McFit',
-      emoji: '🏋️',
-      imageUrl: './assets/outfits/mausi_sport_mcfit.jpg',
-      desc: 'Sport-Top, Leggings & Sneaker.',
-      dateBonus: 1.0,
-    },
-    beach_sexy: {
-      id: 'beach_sexy',
-      label: 'Strand / Sexy-Bikini',
-      emoji: '👙',
-      imageUrl: './assets/outfits/mausi_beach_sexy.jpg',
-      desc: 'Sommer-Bikini-Top & Strand-Shorts für Praia do Barranco (+10 % ❤️).',
-      dateBonus: 1.1,
-    },
     date_sexy: {
       id: 'date_sexy',
-      label: 'Date / Sexy-Abend',
+      label: 'Sexy Abend',
       emoji: '💃',
+      modelKey3D: 'anni_date_sexy',
       imageUrl: './assets/outfits/mausi_date_sexy.jpg',
-      desc: 'Sexy Abendkleid / Rock mit Geheimtasche & AirTag (+10 % ❤️).',
+      desc: 'Schulterlange Wellen, verführerische bordeauxrote Spitzen-Korsage, Strapse & Overknee-Strümpfe — +10 % ❤️ beim Date.',
       dateBonus: 1.1,
+      palette: {
+        top: '#881337',
+        topAccent: '#fb7185',
+        midriff: '#f5cba7',
+        skirt: '#881337',
+        pants: '#4c0519',
+        bottom: '#881337',
+        shoes: '#090d16',
+        shoeAccent: '#be123c',
+        hair: '#7c2d12',
+      },
     },
   },
 };
 
-const BEACH_BUILDINGS = new Set(['strand_waffen', 'airbnb_sued', 'schmuggel_bucht', 'ayahuasca']);
 const ROMANTIC_BUILDINGS = new Set(['bleriot', 'cafe_schwabing', 'sendling']);
 
 function normalizeHeroKind(kindOrPlayer) {
@@ -152,7 +134,7 @@ export function ensureWardrobeState(player) {
   return player;
 }
 
-export function resolveEffectiveOutfitId(player, contextBuildingId = null, tileY = null) {
+export function resolveEffectiveOutfitId(player, contextBuildingId = null, _tileY = null) {
   const kind = normalizeHeroKind(player);
   const catalog = OUTFIT_CATALOG[kind];
   const manual = player?.outfitId && catalog[player.outfitId] ? player.outfitId : 'streetwear';
@@ -160,19 +142,22 @@ export function resolveEffectiveOutfitId(player, contextBuildingId = null, tileY
 
   if (!auto) return manual;
 
-  if (contextBuildingId === 'mcfit') {
+  if (contextBuildingId === 'mcfit' || contextBuildingId === 'sonebite') {
     return 'sport_mcfit';
-  }
-  const isBeach =
-    (tileY !== null && tileY !== undefined && Number(tileY) >= 17) ||
-    (contextBuildingId && BEACH_BUILDINGS.has(contextBuildingId));
-  if (isBeach) {
-    return kind === 'prollo' ? 'beach_shirtless' : 'beach_sexy';
   }
   if (contextBuildingId && ROMANTIC_BUILDINGS.has(contextBuildingId)) {
     return 'date_sexy';
   }
   return manual;
+}
+
+export function resolveHero3DModelKey(player, contextBuildingId = null, tileY = null) {
+  const kind = normalizeHeroKind(player);
+  const catalog = OUTFIT_CATALOG[kind];
+  const effId = resolveEffectiveOutfitId(player, contextBuildingId, tileY);
+  const entry = catalog?.[effId] || catalog?.streetwear;
+  if (entry?.modelKey3D) return entry.modelKey3D;
+  return kind === 'mausi' ? 'anni' : 'tobi';
 }
 
 export function resolveHeroOutfitPortrait(player, fallbackUrl = '', gameState = null) {
@@ -186,9 +171,9 @@ export function resolveHeroOutfitPortrait(player, fallbackUrl = '', gameState = 
     const py = Number.isFinite(player.wy) ? player.wy : player.y + 0.5;
     for (const b of gameState.buildings) {
       if (!b) continue;
-      const bx = (Number(b.tileX ?? b.x) || 0) + 0.5;
-      const by = (Number(b.tileY ?? b.y) || 0) + 0.5;
-      if (Math.hypot(px - bx, py - by) <= 1.65) {
+      const bx = Number.isFinite(b.wx) ? b.wx : (Number(b.tileX ?? b.x) || 0) + 0.5;
+      const by = Number.isFinite(b.wy) ? b.wy : (Number(b.tileY ?? b.y) || 0) + 0.5;
+      if (Math.hypot(px - bx, py - by) <= 1.25) {
         contextBuildingId = b.id;
         break;
       }
@@ -201,11 +186,8 @@ export function resolveHeroOutfitPortrait(player, fallbackUrl = '', gameState = 
 
 export function getOutfitDateBonus(player, contextBuildingId = null, tileY = null) {
   const eff = resolveEffectiveOutfitId(player, contextBuildingId, tileY);
-  const isBeach =
-    (tileY !== null && tileY !== undefined && Number(tileY) >= 17) ||
-    (contextBuildingId && BEACH_BUILDINGS.has(contextBuildingId));
   const isRomantic = Boolean(contextBuildingId && ROMANTIC_BUILDINGS.has(contextBuildingId));
-  if ((isBeach || isRomantic) && (eff === 'date_sexy' || eff === 'beach_shirtless' || eff === 'beach_sexy')) {
+  if (isRomantic && eff === 'date_sexy') {
     return 1.1;
   }
   return 1.0;
@@ -704,35 +686,22 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.fillRect(6.6, 1.4, 1.0, 1.6);
     }
   } else {
-    // ===== ANNI (mausi) — 1.75 m / 58 kg, tall & slim athletic silhouette =====
+    // ===== ANNI (mausi) — 1.75 m / 58 kg, tall & slim athletic silhouette, ALL 3 outfits with shoulder-length hair! =====
     const skin = opts.skin || '#f5cba7';
-    const isBikini = outfit === 'beach_sexy';
     const isDate = outfit === 'date_sexy';
     const isSport = outfit === 'sport_mcfit';
-    const isCasual = outfit === 'casual_roadtrip';
-    const isCasualDenim = outfit === 'casual_denim';
-    const isStreet = !isBikini && !isDate && !isSport && !isCasual && !isCasualDenim;
-    const hasCap = isStreet || isCasualDenim;
+    const isStreet = !isDate && !isSport;
+    const hasCap = isStreet;
 
     // Taller (~8-10%) & slimmer waist/torso silhouette
     ctx.scale(1.09, 0.93);
 
-    const pantsColor = isBikini
-      ? '#38bdf8'
-      : isSport
-        ? '#0f172a'
-        : isDate
-          ? '#831843'
-          : isCasual
-            ? '#1e40af'
-            : isCasualDenim
-              ? '#312e81'
-              : '#3b6ea5';
-    const shoeColor = isBikini ? skin : isDate ? '#be185d' : '#f8fafc';
-    const shoeAccent = isStreet ? '#111827' : isSport ? '#ec4899' : '#f43f5e';
-    const bareLegs = isBikini || isDate || isStreet;
+    const pantsColor = isSport ? '#64748b' : isDate ? '#4c0519' : '#3b6ea5';
+    const shoeColor = isDate ? '#090d16' : '#f8fafc';
+    const shoeAccent = isStreet ? '#111827' : isSport ? '#94a3b8' : '#be123c';
+    const bareLegs = isStreet;
 
-    // Long slender legs, ankle socks (for streetwear) & sneakers
+    // Long slender legs: bare + ankle socks (streetwear), grey leggings (sport_mcfit), burgundy thigh-high stockings (date_sexy)
     for (const leg of [
       { hipY: -4.4, footX: footSwing * 1.12, footY: -4.9 },
       { hipY: 4.4, footX: -footSwing * 1.12, footY: 4.9 },
@@ -744,14 +713,30 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.moveTo(0, leg.hipY);
       ctx.lineTo(leg.footX * 0.8, leg.footY);
       ctx.stroke();
-      ctx.strokeStyle = bareLegs ? skin : pantsColor;
-      ctx.lineWidth = 3.6;
-      ctx.beginPath();
-      ctx.moveTo(0, leg.hipY);
-      ctx.lineTo(leg.footX * 0.8, leg.footY);
-      ctx.stroke();
 
-      // Black ankle socks for streetwear
+      if (isDate) {
+        // Bare upper thigh + burgundy thigh-high stocking
+        ctx.strokeStyle = skin;
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(0, leg.hipY);
+        ctx.lineTo(leg.footX * 0.34, leg.footY);
+        ctx.stroke();
+        ctx.strokeStyle = '#6b0f2a';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(leg.footX * 0.32, leg.footY);
+        ctx.lineTo(leg.footX * 0.82, leg.footY);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = bareLegs ? skin : pantsColor;
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(0, leg.hipY);
+        ctx.lineTo(leg.footX * 0.8, leg.footY);
+        ctx.stroke();
+      }
+
       if (isStreet) {
         ctx.strokeStyle = '#111827';
         ctx.lineWidth = 4.0;
@@ -769,17 +754,14 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.65;
       ctx.stroke();
-      if (!isBikini) {
-        ctx.fillStyle = shoeAccent;
-        ctx.fillRect(0.2, -1.6, 2.6, 3.2);
-      }
+      ctx.fillStyle = shoeAccent;
+      ctx.fillRect(0.2, -1.6, 2.6, 3.2);
       ctx.restore();
     }
 
-    // Slender bare arms (or denim jacket / roadtrip sleeves)
+    // Slender bare arms
     const shY = 9.8;
     const armWidth = 4.0;
-    const sleeveColor = isCasualDenim ? '#1d4ed8' : isCasual ? '#cbd5e1' : skin;
     for (const a of [
       { shY: -shY, elbowX: (armSwing + 1.8) * 0.48, elbowY: -(shY + 1.1), handX: armSwing + 1.8, handY: -(shY + 1.0) },
       { shY: shY, elbowX: (-armSwing + 1.8) * 0.48, elbowY: shY + 1.1, handX: -armSwing + 1.8, handY: shY + 1.0 },
@@ -791,20 +773,12 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.moveTo(-1, a.shY);
       ctx.quadraticCurveTo(a.elbowX, a.elbowY, a.handX, a.handY);
       ctx.stroke();
-      ctx.strokeStyle = sleeveColor;
+      ctx.strokeStyle = skin;
       ctx.lineWidth = armWidth;
       ctx.beginPath();
       ctx.moveTo(-1, a.shY);
       ctx.quadraticCurveTo(a.elbowX, a.elbowY, a.handX, a.handY);
       ctx.stroke();
-      if (isCasualDenim && showDetail) {
-        ctx.strokeStyle = '#ec4899';
-        ctx.lineWidth = 3.0;
-        ctx.beginPath();
-        ctx.moveTo(a.handX * 0.62, a.handY * 0.96);
-        ctx.lineTo(a.handX * 0.85, a.handY * 0.98);
-        ctx.stroke();
-      }
       ctx.beginPath();
       ctx.arc(a.handX, a.handY, 3.0, 0, Math.PI * 2);
       ctx.fillStyle = skin;
@@ -823,7 +797,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.9;
       ctx.stroke();
-      // Prominent side flap cargo pockets (#2b5482)
       ctx.fillStyle = '#2b5482';
       drawRoundedRect(ctx, -7.2, -12.2, 5.2, 3.4, 1.3);
       ctx.fill();
@@ -831,7 +804,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       drawRoundedRect(ctx, -7.2, 8.8, 5.2, 3.4, 1.3);
       ctx.fill();
       ctx.stroke();
-      // Skirt center seam & belt loops
       ctx.strokeStyle = '#1e3a5f';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
@@ -844,7 +816,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
         ctx.fillRect(-2.6, 5.3, 1.6, 2.2);
       }
 
-      // Slim bare tanned torso & exposed toned midriff
       drawRoundedRect(ctx, -5.6, -9.8, 12.2, 19.6, 5.8);
       ctx.fillStyle = skin;
       ctx.fill();
@@ -852,7 +823,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.lineWidth = 2.0;
       ctx.stroke();
 
-      // Subtle delicate silver underbust/waist chain (#cbd5e1)
       if (showDetail) {
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 1.0;
@@ -865,7 +835,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
         ctx.fill();
       }
 
-      // Black V-neck sports bra / bralette (#111827)
       ctx.fillStyle = '#111827';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.6;
@@ -874,7 +843,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.ellipse(2.6, 4.1, 3.4, 4.3, -0.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // V-neck center bridge & slim shoulder straps
       ctx.fillRect(1.2, -2.0, 2.2, 4.0);
       ctx.strokeStyle = '#111827';
       ctx.lineWidth = 1.8;
@@ -884,162 +852,96 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.moveTo(1.2, 5.8);
       ctx.lineTo(-4.4, 3.4);
       ctx.stroke();
-      // Crisp slate highlight on bralette
+    } else if (isDate) {
+      // Seductive wine-red burgundy lace corset bustier + garter straps over bare hips
+      drawRoundedRect(ctx, -7.8, -10.4, 6.2, 20.8, 3.0);
+      ctx.fillStyle = '#881337';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.85;
+      ctx.stroke();
+      // Bare shoulders & waist highlight
+      drawRoundedRect(ctx, -5.6, -9.8, 12.2, 19.6, 5.8);
+      ctx.fillStyle = skin;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      // Wine-red structured corset bustier with sweetheart cups & lace seam lines
+      drawRoundedRect(ctx, -3.8, -8.8, 9.6, 17.6, 4.4);
+      ctx.fillStyle = '#9f1239';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#be123c';
+      ctx.beginPath();
+      ctx.ellipse(2.8, -4.1, 3.3, 4.1, 0.14, 0, Math.PI * 2);
+      ctx.ellipse(2.8, 4.1, 3.3, 4.1, -0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4c0519';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      // Burgundy garter straps & gold clasp glints
       if (showDetail) {
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(3.0, -4.1, 2.3, -0.5, 0.8);
-        ctx.moveTo(3.9, 2.0);
-        ctx.arc(3.0, 4.1, 2.3, -0.8, 0.5);
+        ctx.moveTo(-3.6, -6.5);
+        ctx.lineTo(-7.6, -6.5);
+        ctx.moveTo(-3.6, 6.5);
+        ctx.lineTo(-7.6, 6.5);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(-5.4, -6.5, 0.95, 0, Math.PI * 2);
+        ctx.arc(-5.4, 6.5, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // sport_mcfit: Heather-grey high-waist leggings rim + bare toned midriff + crisp WHITE sports bra with black swoosh!
+      drawRoundedRect(ctx, -8.0, -10.4, 6.4, 20.8, 3.0);
+      ctx.fillStyle = '#64748b';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.85;
+      ctx.stroke();
+
+      drawRoundedRect(ctx, -5.6, -9.6, 12.0, 19.2, 5.6);
+      ctx.fillStyle = skin;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      // White athletic sports bra (#f8fafc)
+      drawRoundedRect(ctx, -1.6, -8.6, 7.8, 17.2, 4.2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.75;
+      ctx.stroke();
+      // Sleek black curved swoosh emblem on left chest (-Y)
+      if (showDetail) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(2.4, -5.6);
+        ctx.quadraticCurveTo(3.6, -4.5, 4.4, -2.4);
         ctx.stroke();
       }
-    } else if (isBikini) {
-      // Bare tanned shoulders + summer pink bikini top
-      drawRoundedRect(ctx, -6.4, -9.8, 12.8, 19.6, 5.8);
-      ctx.fillStyle = skin;
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.1;
-      ctx.stroke();
-      // Pink bikini cups on front edge
-      ctx.fillStyle = '#ec4899';
-      ctx.strokeStyle = '#831843';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.ellipse(2.7, -4.0, 3.3, 4.0, 0.15, 0, Math.PI * 2);
-      ctx.ellipse(2.7, 4.0, 3.3, 4.0, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Bikini halter tie straps over shoulders
-      ctx.strokeStyle = '#f472b6';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(1.4, -4.8);
-      ctx.lineTo(-4.4, -2.2);
-      ctx.moveTo(1.4, 4.8);
-      ctx.lineTo(-4.4, 2.2);
-      ctx.stroke();
-    } else if (isDate) {
-      // Crimson/magenta evening dress with bare tanned shoulders & gold AirTag pocket glint
-      drawRoundedRect(ctx, -6.8, -10.2, 13.6, 20.4, 6.2);
-      ctx.fillStyle = '#be185d';
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.15;
-      ctx.stroke();
-      // Bare shoulders
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.ellipse(0.4, -8.2, 3.9, 2.2, 0.2, 0, Math.PI * 2);
-      ctx.ellipse(0.4, 8.2, 3.9, 2.2, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-      // Shimmer dress panel
-      ctx.fillStyle = '#e11d48';
-      drawRoundedRect(ctx, -4.2, -5.8, 9.0, 11.6, 3.8);
-      ctx.fill();
-      // Tiny AirTag hidden pocket zip sparkle on right hip
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(-2.2, 7.6, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (isSport) {
-      // Sporty coral/magenta top with dark cross-straps
-      drawRoundedRect(ctx, -6.2, -9.6, 12.4, 19.2, 5.6);
-      ctx.fillStyle = skin;
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.05;
-      ctx.stroke();
-      drawRoundedRect(ctx, -3.8, -8.6, 9.0, 17.2, 4.2);
-      ctx.fillStyle = '#f43f5e';
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.7;
-      ctx.beginPath();
-      ctx.moveTo(-3.6, -5.0);
-      ctx.lineTo(1.8, 5.0);
-      ctx.moveTo(-3.6, 5.0);
-      ctx.lineTo(1.8, -5.0);
-      ctx.stroke();
-    } else if (isCasual) {
-      // Relaxed light-grey roadtrip tee
-      drawRoundedRect(ctx, -6.4, -9.8, 12.8, 19.6, 5.8);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.1;
-      ctx.stroke();
-      ctx.fillStyle = '#e2e8f0';
-      drawRoundedRect(ctx, -4.1, -6.6, 7.6, 13.2, 3.0);
-      ctx.fill();
-      // Subtle pastel stripe
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(-0.9, -9.4, 2.0, 18.8);
-    } else {
-      // casual_denim: previous blue denim jacket + pink accents + white hoodie!
-      drawRoundedRect(ctx, -6.6, -10.2, 13.2, 20.4, 6.2);
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fill();
-      ctx.save();
-      drawRoundedRect(ctx, -6.6, -10.2, 13.2, 20.4, 6.2);
-      ctx.clip();
-      ctx.fillStyle = '#ec4899';
-      ctx.fillRect(-6.8, -10.4, 7.6, 7.0);
-      ctx.fillRect(-6.8, 3.4, 7.6, 7.0);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(0.6, -10.4, 6.4, 5.8);
-      ctx.fillRect(0.6, 4.6, 6.4, 5.8);
-      ctx.restore();
-      drawRoundedRect(ctx, -6.6, -10.2, 13.2, 20.4, 6.2);
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.15;
-      ctx.stroke();
-      // White hoodie bunched behind neck
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.4;
-      drawRoundedRect(ctx, -7.6, -5.4, 5.8, 10.8, 3.8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(3.3, 0, 3.0, 4.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
     }
 
-    // Flowing wavy chestnut-brown hair (unless high sporty ponytail)
-    const hairWobble = Math.sin(walkPhase * 0.9) * 0.8;
+    // Neat shoulder-length chestnut-brown wavy hair on ALL 3 Anni outfits (strictly at shoulder level!)
+    const hairWobble = Math.sin(walkPhase * 0.9) * 0.6;
     const hairShades = ['#7c2d12', '#92400e', '#b45309', '#7c2d12'];
-    if (isSport) {
-      // High ponytail with pink scrunchie
-      ctx.fillStyle = '#ec4899';
+    for (let r = 0; r < 4; r++) {
+      const hy = -5.4 + r * 3.6 + hairWobble * (r % 2 === 0 ? 0.4 : -0.4);
+      ctx.fillStyle = hairShades[r];
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(-6.0, 0, 3.1, 0, Math.PI * 2);
+      ctx.ellipse(-4.4 - (r === 1 || r === 2 ? 0.7 : 0), hy, 3.8, 2.3, hy * 0.04, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#7c2d12';
-      ctx.beginPath();
-      ctx.ellipse(-9.8, hairWobble, 5.0, 3.1, hairWobble * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      for (let r = 0; r < 4; r++) {
-        const hy = -6.2 + r * 4.1 + hairWobble * (r % 2 === 0 ? 0.5 : -0.5);
-        ctx.fillStyle = hairShades[r];
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.ellipse(-6.2 - (r === 1 || r === 2 ? 1.4 : 0), hy, 5.4, 2.6, hy * 0.04, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
     }
 
     // Counter-scale head slightly so it stays naturally crisp/round
@@ -1065,7 +967,6 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
     ctx.stroke();
 
     if (hasCap) {
-      // Iconic pink snapback cap!
       ctx.fillStyle = '#ec4899';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.85;
@@ -1073,33 +974,17 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
       ctx.arc(-0.6, 0, 8.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Cap visor facing +X
       ctx.fillStyle = '#db2777';
       ctx.beginPath();
       ctx.ellipse(5.8, 0, 4.8, 5.6, 0, -Math.PI * 0.52, Math.PI * 0.52);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Top button
       ctx.fillStyle = '#fbcfe8';
       ctx.beginPath();
       ctx.arc(-1.0, 0, 1.7, 0, Math.PI * 2);
       ctx.fill();
-    } else if (isBikini) {
-      // Sunglasses resting on top of head
-      ctx.fillStyle = '#090d16';
-      drawRoundedRect(ctx, -0.2, -5.6, 3.0, 4.4, 1.2);
-      ctx.fill();
-      drawRoundedRect(ctx, -0.2, 1.2, 3.0, 4.4, 1.2);
-      ctx.fill();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(1.3, -1.2);
-      ctx.lineTo(1.3, 1.2);
-      ctx.stroke();
     } else if (isDate) {
-      // Gold earring glint
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
       ctx.arc(1.3, -8.3, 1.5, 0, Math.PI * 2);
@@ -1112,8 +997,8 @@ export function drawHeroOutfitSprite(ctx, kind, outfitId, opts = {}) {
   ctx.restore();
 }
 
-function isBeachOutfit(outfitId) {
-  return outfitId === 'beach_shirtless' || outfitId === 'beach_sexy';
+function isBeachOutfit(_outfitId) {
+  return false;
 }
 
 /**
@@ -1256,9 +1141,7 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fde047';
-      ctx.font = '900 10px "Space Grotesk", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('McFIT', 0, -14);
+      ctx.fillRect(-16, -20, 32, 4);
       drawSunflowerForearmTattoo(ctx, 35, -14, 1.4);
     } else if (outfit === 'date_sexy') {
       // Open dark burgundy/charcoal shirt showing chest V + gold chain
@@ -1351,7 +1234,7 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
     ctx.stroke();
 
     // Eyes / sunglasses
-    if (outfit === 'beach_shirtless' || outfit === 'casual_leather') {
+    if (outfit === 'casual_leather') {
       ctx.fillStyle = ink;
       drawRoundedRect(ctx, -15, -78, 13, 8, 2);
       ctx.fill();
@@ -1387,7 +1270,6 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
     drawRoundedRect(ctx, -9, -11, 18, 20, 6);
     ctx.fill();
     ctx.stroke();
-    // Knuckle lines indicating the BACK of the hand (Handrücken)
     ctx.strokeStyle = 'rgba(120,53,15,0.55)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1396,162 +1278,98 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
     ctx.moveTo(0, -7);
     ctx.lineTo(4, -7);
     ctx.stroke();
-    // Prominent Handrücken pink rose-creature tattoo!
     drawLeftHandBackRoseTattoo(ctx, 0, 1, 2.5);
     ctx.restore();
   } else {
-    // ===== ANNI (mausi) =====
+    // ===== ANNI (mausi) — ALL 3 outfits strictly with shoulder-length chestnut-brown hair! =====
     const skin = '#f5cba7';
-    // Flowing brown waves behind shoulders
     ctx.fillStyle = '#7c2d12';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.8;
-    if (outfit === 'sport_mcfit') {
-      // High sporty ponytail
-      ctx.beginPath();
-      ctx.ellipse(22, -76, 10, 18, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ec4899';
-      ctx.beginPath();
-      ctx.arc(14, -84, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.ellipse(-22, -52, 12, 26, 0.14, 0, Math.PI * 2);
-      ctx.ellipse(22, -52, 12, 26, -0.14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    ctx.beginPath();
+    ctx.ellipse(-18, -56, 10, 18, 0.12, 0, Math.PI * 2);
+    ctx.ellipse(18, -56, 10, 18, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3.0;
-    if (outfit === 'beach_sexy') {
-      // Bare shoulders + pink bikini top
+    if (outfit === 'date_sexy') {
+      // Bare shoulders + seductive burgundy lace corset bustier
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.moveTo(-42, 0);
-      ctx.quadraticCurveTo(-39, -43, -12, -45);
-      ctx.lineTo(12, -45);
-      ctx.quadraticCurveTo(39, -43, 42, 0);
+      ctx.moveTo(-38, 0);
+      ctx.quadraticCurveTo(-36, -44, -11, -46);
+      ctx.lineTo(11, -46);
+      ctx.quadraticCurveTo(36, -44, 38, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Halter straps
-      ctx.strokeStyle = '#ec4899';
-      ctx.lineWidth = 3.2;
+      ctx.fillStyle = '#881337';
       ctx.beginPath();
-      ctx.moveTo(-14, -24);
-      ctx.lineTo(-9, -46);
-      ctx.moveTo(14, -24);
-      ctx.lineTo(9, -46);
+      ctx.moveTo(-22, -32);
+      ctx.quadraticCurveTo(-11, -39, 0, -29);
+      ctx.quadraticCurveTo(11, -39, 22, -32);
+      ctx.lineTo(20, -6);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-20, -6);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
-      // Bikini cups
-      ctx.fillStyle = '#ec4899';
+      // Sweetheart straps
+      ctx.strokeStyle = '#881337';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-16, -34);
+      ctx.lineTo(-14, -46);
+      ctx.moveTo(16, -34);
+      ctx.lineTo(14, -46);
+      ctx.stroke();
+    } else if (outfit === 'sport_mcfit') {
+      // Bare shoulders & midriff + white sports bra with black swoosh + grey high-waist leggings rim
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.moveTo(-38, 0);
+      ctx.quadraticCurveTo(-36, -44, -11, -46);
+      ctx.lineTo(11, -46);
+      ctx.quadraticCurveTo(36, -44, 38, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-26, -4);
-      ctx.lineTo(-14, -28);
-      ctx.lineTo(0, -4);
-      ctx.lineTo(14, -28);
-      ctx.lineTo(26, -4);
+      ctx.moveTo(-22, -24);
+      ctx.lineTo(-19, -45);
+      ctx.lineTo(-10, -46);
+      ctx.lineTo(0, -32);
+      ctx.lineTo(10, -46);
+      ctx.lineTo(19, -45);
+      ctx.lineTo(22, -24);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (outfit === 'date_sexy') {
-      // Bare shoulders + crimson/magenta evening dress
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.moveTo(-42, 0);
-      ctx.quadraticCurveTo(-39, -43, -12, -45);
-      ctx.lineTo(12, -45);
-      ctx.quadraticCurveTo(39, -43, 42, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#be185d';
-      ctx.beginPath();
-      ctx.moveTo(-28, -32);
-      ctx.quadraticCurveTo(0, -20, 28, -32);
-      ctx.lineTo(34, 0);
-      ctx.lineTo(-34, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Sparkly AirTag secret pocket badge
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(20, -10, 4.2, 0, Math.PI * 2);
-      ctx.fill();
+      // Black curved swoosh check on left chest
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    } else if (outfit === 'sport_mcfit') {
-      ctx.fillStyle = skin;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(-42, 0);
-      ctx.quadraticCurveTo(-39, -43, -12, -45);
-      ctx.lineTo(12, -45);
-      ctx.quadraticCurveTo(39, -43, 42, 0);
+      ctx.moveTo(7, -33);
+      ctx.quadraticCurveTo(10, -30, 16, -35);
+      ctx.stroke();
+      // Heather-grey high-waisted leggings band
+      ctx.fillStyle = '#64748b';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-22, -8);
+      ctx.lineTo(22, -8);
+      ctx.lineTo(25, 0);
+      ctx.lineTo(-25, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#f43f5e';
-      ctx.beginPath();
-      ctx.moveTo(-24, -40);
-      ctx.lineTo(-10, -45);
-      ctx.lineTo(0, -30);
-      ctx.lineTo(10, -45);
-      ctx.lineTo(24, -40);
-      ctx.lineTo(26, 0);
-      ctx.lineTo(-26, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-26, -8, 52, 8);
-    } else if (outfit === 'casual_roadtrip') {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.moveTo(-44, 0);
-      ctx.quadraticCurveTo(-40, -44, -12, -46);
-      ctx.lineTo(12, -46);
-      ctx.quadraticCurveTo(40, -44, 44, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(-20, -24, 40, 6);
-    } else if (outfit === 'casual_denim') {
-      // Previous streetwear: blue denim jacket + white hoodie
-      ctx.fillStyle = '#1d4ed8';
-      ctx.beginPath();
-      ctx.moveTo(-44, 0);
-      ctx.quadraticCurveTo(-42, -45, -13, -46);
-      ctx.lineTo(13, -46);
-      ctx.quadraticCurveTo(42, -45, 44, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // White hoodie center
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(-14, -46);
-      ctx.lineTo(14, -46);
-      ctx.lineTo(10, 0);
-      ctx.lineTo(-10, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Pink denim pocket flaps
-      ctx.fillStyle = '#ec4899';
-      ctx.fillRect(-30, -26, 12, 8);
-      ctx.fillRect(18, -26, 12, 8);
     } else {
-      // New default streetwear (1.75 m / 58 kg): Black V-neck sports bra, silver underbust chain, toned midriff & blue cargo denim mini skirt
-      // Slim bare shoulders, arms & toned midriff
+      // Default streetwear: Black V-neck sports bra, silver underbust chain, toned midriff & blue cargo denim mini skirt
       ctx.fillStyle = skin;
       ctx.beginPath();
       ctx.moveTo(-38, 0);
@@ -1562,7 +1380,6 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.fill();
       ctx.stroke();
 
-      // Delicate silver underbust / waist chain (#cbd5e1) with center charm
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1575,13 +1392,11 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.arc(0, -18, 2.0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle navel piercing glint
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.arc(0, -10.5, 1.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Black V-neck sports bra / bralette (#111827)
       ctx.fillStyle = '#111827';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.4;
@@ -1596,17 +1411,7 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Subtle bralette fabric highlight
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(-16, -34);
-      ctx.quadraticCurveTo(-11, -30, -6, -32);
-      ctx.moveTo(6, -32);
-      ctx.quadraticCurveTo(11, -30, 16, -34);
-      ctx.stroke();
 
-      // Medium-blue high-waisted denim cargo mini skirt rim peeking at bottom (#3b6ea5)
       ctx.fillStyle = '#3b6ea5';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.4;
@@ -1618,17 +1423,9 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Belt loops, button & side pocket accents (#2b5482)
       ctx.fillStyle = '#2b5482';
       ctx.fillRect(-25, -4, 6, 4);
       ctx.fillRect(19, -4, 6, 4);
-      ctx.fillStyle = '#60a5fa';
-      ctx.fillRect(-11, -8, 3, 5);
-      ctx.fillRect(8, -8, 3, 5);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(0, -5, 1.8, 0, Math.PI * 2);
-      ctx.fill();
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3.0;
     }
@@ -1652,8 +1449,7 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
     ctx.fill();
     ctx.stroke();
 
-    if (outfit === 'streetwear' || outfit === 'casual_denim') {
-      // Pink Snapback Cap!
+    if (outfit === 'streetwear') {
       ctx.fillStyle = '#ec4899';
       ctx.beginPath();
       ctx.arc(0, -79, 21.5, Math.PI, Math.PI * 2);
@@ -1663,19 +1459,6 @@ export function drawWardrobePreviewPortrait(ctx, kind, outfitId, w = 136, h = 11
       ctx.fillStyle = '#db2777';
       drawRoundedRect(ctx, -21.5, -82, 43, 7.5, 3.8);
       ctx.fill();
-      ctx.stroke();
-    } else if (outfit === 'beach_sexy') {
-      // Retro sunglasses perched on hair
-      ctx.fillStyle = ink;
-      drawRoundedRect(ctx, -15, -93, 12, 7, 3);
-      ctx.fill();
-      drawRoundedRect(ctx, 3, -93, 12, 7, 3);
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-3, -89.5);
-      ctx.lineTo(3, -89.5);
       ctx.stroke();
     } else if (outfit === 'date_sexy') {
       ctx.fillStyle = '#fde047';
@@ -1719,10 +1502,18 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
   const kind = normalizeHeroKind(player);
   const catalog = OUTFIT_CATALOG[kind];
   const entries = Object.values(catalog);
-  const heroTitle = kind === 'prollo' ? 'Tobi (Prollo)' : 'Anni (Mausi)';
+  const heroTitle = kind === 'prollo' ? 'Tobi' : 'Anni';
   const portraitSrc = portraits?.[kind] || '';
 
   let closed = false;
+
+  const syncLiveOutfitEverywhere = () => {
+    onUpdate?.(player.outfitId, player.autoOutfit);
+    if (typeof window !== 'undefined') {
+      window._plf3D?.rebuildPlayerActors?.();
+      window.__PLF_HUD_SYNC__?.();
+    }
+  };
 
   const render = () => {
     if (closed) return;
@@ -1736,7 +1527,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
             : `<span style="font-size:32px;">👗</span>`}
           <div>
             <h2 style="margin:0; font-size:21px; color:#fbbf24; letter-spacing:0.6px;">👗 KLEIDERSCHRANK · ${heroTitle.toUpperCase()}</h2>
-            <span style="font-size:12.5px; color:#e2e8f0;">Wähle deinen Pop-Art-Look — im Strand- &amp; Date-Kontext gibt’s +10 % ❤️ Bonus!</span>
+            <span style="font-size:12.5px; color:#e2e8f0;">Wähle deinen Live-3D- &amp; Pop-Art-Look — beim Date gibt’s +10 % ❤️ Bonus!</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1782,7 +1573,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
         <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.92); border:2.5px solid #334155;">
           <div style="display:flex; flex-direction:column; gap:2px;">
             <span style="font-size:13.5px; font-weight:800; color:#fde047;">Aktives Outfit: ${current.emoji} ${current.label}</span>
-            <span style="font-size:12px; color:#cbd5e1;">${current.desc}${player.autoOutfit ? ' · Wechselt automatisch bei McFit, Strand & Date!' : ' · Manuelle Auswahl fixiert.'}</span>
+            <span style="font-size:12px; color:#cbd5e1;">${current.desc}${player.autoOutfit ? ' · Wechselt automatisch bei Sport & Date!' : ' · Manuelle Auswahl fixiert.'}</span>
           </div>
           <button type="button" id="ws-exit-btn" data-plf-finish-exit="1" class="btn btn-emerald" style="padding:9px 22px; font-size:15px; font-weight:900;">
             🚪 EXIT / Fertig [ENTER]
@@ -1805,7 +1596,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
         const chosen = btn.dataset.outfitId;
         if (!chosen || !catalog[chosen]) return;
         player.outfitId = chosen;
-        onUpdate?.(player.outfitId, player.autoOutfit);
+        syncLiveOutfitEverywhere();
         render();
       });
     });
@@ -1816,7 +1607,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
 
     container.querySelector('#ws-auto-btn')?.addEventListener('click', () => {
       player.autoOutfit = !player.autoOutfit;
-      onUpdate?.(player.outfitId, player.autoOutfit);
+      syncLiveOutfitEverywhere();
       render();
     });
 
@@ -1845,7 +1636,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
     } else if (k === 't' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       player.autoOutfit = !player.autoOutfit;
-      onUpdate?.(player.outfitId, player.autoOutfit);
+      syncLiveOutfitEverywhere();
       render();
     } else if (e.key === 'ArrowRight' || k === 'd' || e.key === 'ArrowLeft' || k === 'a') {
       e.preventDefault();
@@ -1854,7 +1645,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
       const dir = e.key === 'ArrowRight' || k === 'd' ? 1 : -1;
       const next = (idx + dir + ids.length) % ids.length;
       player.outfitId = ids[next];
-      onUpdate?.(player.outfitId, player.autoOutfit);
+      syncLiveOutfitEverywhere();
       render();
       try {
         container.querySelector(`.ws-outfit-card[data-outfit-id="${player.outfitId}"]`)?.scrollIntoView?.({ block: 'nearest' });
@@ -1870,7 +1661,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
       const dir = e.key === 'ArrowDown' || k === 's' ? step : -step;
       const next = (idx + dir + ids.length * 2) % ids.length;
       player.outfitId = ids[next];
-      onUpdate?.(player.outfitId, player.autoOutfit);
+      syncLiveOutfitEverywhere();
       render();
       try {
         container.querySelector(`.ws-outfit-card[data-outfit-id="${player.outfitId}"]`)?.scrollIntoView?.({ block: 'nearest' });
@@ -1884,6 +1675,7 @@ export function openWardrobeModal(container, player, portraits = {}, { onUpdate 
     if (closed) return;
     closed = true;
     window.removeEventListener('keydown', onKeyDown);
+    syncLiveOutfitEverywhere();
     onClose?.(player.outfitId, player.autoOutfit);
   }
 

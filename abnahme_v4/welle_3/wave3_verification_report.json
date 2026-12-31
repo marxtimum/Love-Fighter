@@ -1,0 +1,27 @@
+{
+  "wave": "v4.0-wave-3",
+  "passed": 15,
+  "total": 15,
+  "checks": {
+    "all_7_hero_3d_outfits_loaded": true,
+    "all_4_crossover_npc_3d_glbs_loaded": true,
+    "all_23_pokemon_3d_glbs_loaded": true,
+    "tobi_exact_4_outfits": true,
+    "anni_exact_3_outfits_clean_labels": true,
+    "live_3d_outfit_hotswap_all_7_models": true,
+    "brian_and_spongebob_3d_companions": true,
+    "pokebox_shows_brian_and_spongebob_of_23": true,
+    "gang_catalog_4_crossovers_and_portraits": true,
+    "f9_dev_center_registers_all_wave3_3d_models": true,
+    "feuergefecht_topdown_pokemon_and_crossover_gang_active": true,
+    "zero_console_errors": true,
+    "zero_webgl_warnings": true,
+    "zero_page_errors": true,
+    "zero_http_404s": true
+  },
+  "console_errors": [],
+  "webgl_warnings": [],
+  "page_errors": [],
+  "http_404s": [],
+  "failed_reqs": []
+}

@@ -26,6 +26,8 @@ export const POKEMON_IDS = [
   'mew',
   'die_maus',
   'saskia',
+  'brian_griffin',
+  'spongebob',
 ];
 
 const BIOME_RING_COLORS = {
@@ -101,6 +103,18 @@ function upgradePlushMaterial(mat) {
   const isEye = nm.includes('eye') || nm.includes('catchlight');
   const isMetallic = (mat.metalness ?? 0) > 0.35;
   const isEmissive = (mat.emissiveIntensity ?? 0) > 0.35;
+
+  if (mat.map) {
+    mat.map.colorSpace = THREE.SRGBColorSpace;
+    mat.color = new THREE.Color(0xb8c0cc);
+    mat.emissive = new THREE.Color(0xfff9ee);
+    mat.emissiveMap = mat.map;
+    mat.emissiveIntensity = 0.48;
+    mat.roughness = 0.82;
+    mat.metalness = 0.02;
+    mat.userData.__plfUpgraded = true;
+    return mat;
+  }
 
   if (!isEye && !isMetallic && !isEmissive) {
     // Soft Palworld-toon matte plush roughness
@@ -408,9 +422,32 @@ export function createPokemon3DSystem(scene, gltfLoader, options = {}) {
               }
             }
           });
-          model.name = `PokemonGLB_${pokeId}`;
-          templates.set(pokeId, model);
-          resolve(model);
+          let finalRoot = model;
+          const existingParts = captureArticulation(model);
+          if (Object.keys(existingParts).length === 0) {
+            // Single-mesh Tripo3D Pokemon (+X forward, centered at origin): align +X -> +Z, ground at y=0, normalize height, wrap in Body node
+            model.rotation.set(0, -Math.PI * 0.5, 0);
+            model.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(model);
+            const sz = new THREE.Vector3();
+            const ctr = new THREE.Vector3();
+            box.getSize(sz);
+            box.getCenter(ctr);
+            const targetH = pokeId === 'brian_griffin' ? 1.02 : 0.96;
+            const sc = targetH / Math.max(0.05, sz.y);
+            model.scale.setScalar(sc);
+            model.position.set(-ctr.x * sc, -box.min.y * sc, -ctr.z * sc);
+
+            const bodyNode = new THREE.Group();
+            bodyNode.name = 'Body';
+            bodyNode.add(model);
+            const rootWrap = new THREE.Group();
+            rootWrap.add(bodyNode);
+            finalRoot = rootWrap;
+          }
+          finalRoot.name = `PokemonGLB_${pokeId}`;
+          templates.set(pokeId, finalRoot);
+          resolve(finalRoot);
         },
         undefined,
         () => {

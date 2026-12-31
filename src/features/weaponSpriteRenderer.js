@@ -495,6 +495,68 @@ export function drawGangAccessory(ctx, accessory, nowMs = 0) {
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(-7, -7, 10, 14);
       break;
+    case 'mage_hat':
+      // Blue-pink sorceress pointed hat with golden gem
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 9.8, 8.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ec4899';
+      ctx.beginPath();
+      ctx.moveTo(4, -5.2);
+      ctx.lineTo(-9.5, 0);
+      ctx.lineTo(4, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(4.8, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'millennium_puzzle':
+      // Tri-color spiky hair crown + golden pyramid pendant forward
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(3, -8.5);
+      ctx.lineTo(8.5, -5.5);
+      ctx.lineTo(4.5, -2.2);
+      ctx.moveTo(3, 8.5);
+      ctx.lineTo(8.5, 5.5);
+      ctx.lineTo(4.5, 2.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(8.6, 0);
+      ctx.lineTo(5.6, -2.4);
+      ctx.lineTo(5.6, 2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    case 'raygun_goggles':
+      // Red suspender straps + glowing cyan sci-fi raygun emitter
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-3.5, -6.5, 7, 2.1);
+      ctx.fillRect(-3.5, 4.4, 7, 2.1);
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(8.5, 4.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    case 'round_glasses':
+      // Iconic round spectacles forward
+      ctx.fillStyle = 'rgba(224,242,254,0.85)';
+      ctx.beginPath();
+      ctx.arc(5.2, -2.8, 2.2, 0, Math.PI * 2);
+      ctx.arc(5.2, 2.8, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
     default:
       break;
   }
