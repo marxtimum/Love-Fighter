@@ -2564,7 +2564,6 @@ export function openDeveloperModeModal(deps = {}) {
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Schwarzgeld 🔥</div><div class="plf-dev-stat-v" style="color:#fb923c;">${escapeHtml(hotStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Herzen ❤️</div><div class="plf-dev-stat-v" style="color:#f472b6;">${escapeHtml(loveStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">HP</div><div class="plf-dev-stat-v" style="color:#38bdf8;">${escapeHtml(hpStr)}</div></div>
-          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Energie</div><div class="plf-dev-stat-v">${escapeHtml(enStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Hirn / Kraft / Charme</div><div class="plf-dev-stat-v" style="font-size:13.5px;">${escapeHtml(statsStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Fahndung</div><div class="plf-dev-stat-v" style="color:#facc15;">${escapeHtml(starsStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Waffe</div><div class="plf-dev-stat-v" style="font-size:12.5px;">${escapeHtml(wepStr)}</div></div>
@@ -2592,7 +2591,7 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
 
         <div class="plf-dev-panel">
-          <h4 class="plf-dev-section-title">💪 Stats, HP &amp; Energie</h4>
+          <h4 class="plf-dev-section-title">💪 Stats &amp; HP</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-cheat="stats_85">Alle Stats → 85 (Endboss-Ready)</button>
             <button type="button" class="plf-dev-btn plf-dev-btn-sky" data-cheat="heal_full">HP 100% heilen</button>
@@ -2722,9 +2721,8 @@ export function openDeveloperModeModal(deps = {}) {
             p.stats = { ...(p.stats || {}), hirn: 85, kraft: 85, charme: 85 };
           });
         } else if (id === 'heal_full') {
-          mutatePlayer('HP & Energie auf 100%', (p) => {
+          mutatePlayer('HP auf 100%', (p) => {
             p.hp = p.maxHp ?? 100;
-            p.energy = p.maxEnergy ?? 100;
           });
         } else if (id === 'dmg_25') {
           if (typeof api.applyDamageTest === 'function') {

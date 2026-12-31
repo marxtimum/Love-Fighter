@@ -64,8 +64,13 @@ export function mountComicStageShell(
   const headerEl = document.createElement('header');
   headerEl.className = 'comic-halftone-header comic-shell-header';
 
+  const cleanTitle = String(title ?? '')
+    .replace(/\s*\([^()]*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
   const portraitHtml = portraitUrl
-    ? `<div class="comic-shell-portrait"><img src="${escapeHtml(portraitUrl)}" alt="${escapeHtml(title)}" /></div>`
+    ? `<div class="comic-shell-portrait"><img src="${escapeHtml(portraitUrl)}" alt="${escapeHtml(cleanTitle)}" /></div>`
     : '';
 
   const subtitleHtml = subtitle
@@ -81,7 +86,7 @@ export function mountComicStageShell(
     <div class="comic-shell-header-left">
       ${portraitHtml}
       <div class="comic-shell-title-wrap">
-        <h3 class="comic-shell-title">${escapeHtml(title)}</h3>
+        <h3 class="comic-shell-title">${escapeHtml(cleanTitle)}</h3>
         ${subtitleHtml}
       </div>
     </div>

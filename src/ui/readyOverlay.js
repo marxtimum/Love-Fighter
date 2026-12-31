@@ -1,5 +1,11 @@
-// Project Love Fighter v2.3.0 – Reusable Semi-Transparent Pop-Art Ready Overlay
-// Shows player identity, controls, and transparent rewards over the live stage before starting.
+// Project Love Fighter v4.0 – Reusable Semi-Transparent Pop-Art Ready Overlay + 5s Countdown
+// Shows player identity, controls, and transparent rewards over the live stage before starting,
+// then counts down 5 -> 4 -> 3 -> 2 -> 1 -> LOS! (with __PLAYWRIGHT_FAST_COUNTDOWN__ test bypass).
+
+import {
+  runMinigameCountdown,
+  wasCountdownRecentlyCompleted,
+} from './countdownOverlay.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -8,6 +14,21 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function stripTitleParens(str) {
+  return String(str ?? '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function stripEnergyMentions(str) {
+  return String(str ?? '')
+    .replace(/\s*[·•|+-]*\s*\d+\s*%\s*(?:En\.|Energie)/gi, '')
+    .replace(/\s*[·•|+-]*\s*[+-]?\d+\s*(?:⚡\s*)?(?:En\.|Energie)/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 function sanitizeColor(value, fallback = '#facc15') {
@@ -21,19 +42,8 @@ function sanitizeColor(value, fallback = '#facc15') {
 
 /**
  * Mounts a semi-transparent Neo-Retro Pop-Art ready overlay inside `hostEl`.
- * Keeps the live game canvas/board clearly visible beneath the card.
- *
- * @param {HTMLElement} hostEl
- * @param {object} [options]
- * @param {string} [options.title='']
- * @param {string} [options.badge='']
- * @param {string} [options.playerColor='#facc15']
- * @param {string} [options.playerLabel='']
- * @param {string[]} [options.controls=[]]
- * @param {string} [options.rewardText='']
- * @param {string} [options.accentColor='#fbbf24']
- * @param {Function|null} [options.onStart=null]
- * @returns {{ isWaiting: () => boolean, dismiss: () => void, destroy: () => void }}
+ * Keeps the live game canvas/board clearly visible beneath the card, and runs the
+ * universal 5-second countdown before firing `onStart`.
  */
 export function mountReadyOverlay(
   hostEl,
@@ -56,7 +66,19 @@ export function mountReadyOverlay(
     };
   }
 
-  // Ensure overlay positions cleanly relative to hostEl
+  // If a parent briefing (`We`) JUST completed the 5s countdown right before mounting this game,
+  // start seamlessly without forcing a second button click or second 5s countdown!
+  if (wasCountdownRecentlyCompleted()) {
+    if (typeof onStart === 'function') {
+      onStart();
+    }
+    return {
+      isWaiting: () => false,
+      dismiss: () => {},
+      destroy: () => {},
+    };
+  }
+
   try {
     const inlinePos = hostEl.style?.position || '';
     const computedPos =
@@ -74,13 +96,15 @@ export function mountReadyOverlay(
     }
   }
 
-  // Remove any stale ready overlay on the same host
   try {
     hostEl.querySelectorAll?.('[data-plf-ready-overlay="1"]').forEach((el) => el.remove());
   } catch {
     // Ignore
   }
 
+  const cleanTitle = stripTitleParens(title);
+  const cleanBadge = stripTitleParens(badge);
+  const cleanReward = stripEnergyMentions(rewardText);
   const safePlayerColor = sanitizeColor(playerColor, '#facc15');
   const safeAccentColor = sanitizeColor(accentColor, '#fbbf24');
   const controlItems = Array.isArray(controls)
@@ -90,6 +114,7 @@ export function mountReadyOverlay(
   let waiting = true;
   let destroyed = false;
   let started = false;
+  let countdownHandle = null;
 
   const overlayEl = document.createElement('div');
   overlayEl.setAttribute('data-plf-ready-overlay', '1');
@@ -112,17 +137,17 @@ export function mountReadyOverlay(
   ].join(';');
 
   const headerRowHtml =
-    badge || title
+    cleanBadge || cleanTitle
       ? `
         <div style="display:flex; flex-direction:column; align-items:center; gap:5px; width:100%;">
           ${
-            badge
-              ? `<span style="display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px; border:2px solid #090d16; box-shadow:2px 2px 0 #090d16; background:${safeAccentColor}; color:#090d16; font-size:11px; font-weight:900; letter-spacing:0.04em; text-transform:uppercase; line-height:1.15;">${escapeHtml(badge)}</span>`
+            cleanBadge
+              ? `<span style="display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px; border:2px solid #090d16; box-shadow:2px 2px 0 #090d16; background:${safeAccentColor}; color:#090d16; font-size:11px; font-weight:900; letter-spacing:0.04em; text-transform:uppercase; line-height:1.15;">${escapeHtml(cleanBadge)}</span>`
               : ''
           }
           ${
-            title
-              ? `<div style="font-size:18px; font-weight:900; color:#f8fafc; line-height:1.2; text-shadow:2px 2px 0 #090d16; letter-spacing:0.01em;">${escapeHtml(title)}</div>`
+            cleanTitle
+              ? `<div style="font-size:18px; font-weight:900; color:#f8fafc; line-height:1.2; text-shadow:2px 2px 0 #090d16; letter-spacing:0.01em;">${escapeHtml(cleanTitle)}</div>`
               : ''
           }
         </div>
@@ -138,11 +163,11 @@ export function mountReadyOverlay(
     `
     : '';
 
-  const rewardPillHtml = rewardText
+  const rewardPillHtml = cleanReward
     ? `
       <div data-plf-ready-reward="1" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:5px 12px; border-radius:10px; border:2px solid #090d16; box-shadow:2px 2px 0 #090d16; background:linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(250, 204, 21, 0.22)); color:#fde047; font-size:12px; font-weight:800; line-height:1.25; max-width:100%; box-sizing:border-box;">
         <span style="color:#34d399; font-weight:900;">🏆</span>
-        <span style="color:#ecfdf5;">${escapeHtml(rewardText)}</span>
+        <span style="color:#ecfdf5;">${escapeHtml(cleanReward)}</span>
       </div>
     `
     : '';
@@ -179,10 +204,7 @@ export function mountReadyOverlay(
 
   const startBtn = overlayEl.querySelector('#plf-ready-start-btn');
 
-  function cleanup() {
-    if (destroyed) return;
-    destroyed = true;
-    waiting = false;
+  function detachCard() {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', onKey, true);
     }
@@ -198,12 +220,34 @@ export function mountReadyOverlay(
     }
   }
 
+  function cleanup() {
+    if (destroyed) return;
+    destroyed = true;
+    waiting = false;
+    if (countdownHandle) {
+      countdownHandle.cancel();
+      countdownHandle = null;
+    }
+    detachCard();
+  }
+
   function triggerStart() {
     if (started || destroyed) return;
     started = true;
     const cb = typeof onStart === 'function' ? onStart : null;
-    cleanup();
-    if (cb) cb();
+    detachCard();
+    // Keep `waiting = true` during the 5-second countdown so gameplay timers & enemies remain frozen!
+    countdownHandle = runMinigameCountdown(
+      hostEl,
+      () => {
+        countdownHandle = null;
+        if (destroyed) return;
+        destroyed = true;
+        waiting = false;
+        if (cb) cb();
+      },
+      { title: cleanTitle, accentColor: safeAccentColor }
+    );
   }
 
   function onStartClick(e) {
@@ -225,7 +269,7 @@ export function mountReadyOverlay(
   }
 
   function onKey(e) {
-    if (!waiting || destroyed) return;
+    if (!waiting || started || destroyed) return;
     if (e.repeat) return;
     if (typeof document !== 'undefined' && document.getElementById('plf-keybind-overlay')) {
       return;
@@ -235,7 +279,6 @@ export function mountReadyOverlay(
       e.stopPropagation();
       triggerStart();
     }
-    // Intentionally do NOT swallow Escape so abort/exit remains active.
   }
 
   if (startBtn) {

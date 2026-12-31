@@ -5,27 +5,27 @@ export const ENDBOSS_THRESHOLD = 80;
 export const ENDBOSS_BUILDINGS = [
   {
     id: 'helmut_huette',
-    name: 'Helmuts Polarlicht-Hütte (Endboss)',
-    shortLabel: 'Helmut (Endboss)',
-    emoji: '🏔️',
-    district: 'Nordwest-Gipfel (Polarlicht)',
-    archRegion: 'alps',
+    name: 'IKEA-Filiale',
+    shortLabel: 'IKEA-Filiale',
+    emoji: '🛋️',
+    district: 'Nordwest-Plateau',
+    archRegion: 'munich',
     tileX: 3,
     tileY: 2,
-    roofColor: '#1e3a8a',
-    wallColor: '#92400e',
-    accentColor: '#fbbf24',
+    roofColor: '#0058a3',
+    wallColor: '#0058a3',
+    accentColor: '#ffdb00',
     npcName: 'Helmut',
     npcPortrait: 'helmut',
-    introProllo: '„Das Polarlicht wartet! Zeig, dass du bereit für das große Finale bist!“',
-    introMausi: '„Komm rein ans Kaminfeuer – das goldene Kapitel für Helmut wartet!“',
+    introProllo: '„Ab zwei Fähigkeiten auf 80 wartet Helmut draußen vor dem Eingang: Zeit für nen IKEA Einkauf!“',
+    introMausi: '„Helmut winkt schon vor dem gelb-blauen Eingang – bereit für das große IKEA-Abenteuer?“',
   },
   {
     id: 'werner_hof',
-    name: 'Werners Satelliten-Hof (Endboss)',
-    shortLabel: 'Werner (Endboss)',
+    name: 'Werners Hof',
+    shortLabel: 'Werners Hof',
     emoji: '📡',
-    district: 'Bayerischer Wald (Ostkamm)',
+    district: 'Allhartsmais',
     archRegion: 'forest',
     tileX: 35,
     tileY: 3,
@@ -34,8 +34,8 @@ export const ENDBOSS_BUILDINGS = [
     accentColor: '#38bdf8',
     npcName: 'Werner',
     npcPortrait: 'werner',
-    introProllo: '„Aluhut sitzt, Schüssel glüht – bist du bereit für das große Finale?“',
-    introMausi: '„Die Sendung mit der Maus läuft gleich an – zeig, was in dir steckt!“',
+    introProllo: '„Aluhut sitzt, Werner schlurft durchs Haus – Zeit für einen Streich in Allhartsmais!“',
+    introMausi: '„Beobachten, schleichen, Streiche kombinieren – bring Werner in seinem Haus zur Weißglut!“',
   },
 ];
 
@@ -93,12 +93,12 @@ export function getEndbossUnlockStatus(player) {
 export function getEndbossPillLabel(buildingId, player) {
   const { unlocked } = getEndbossUnlockStatus(player);
   if (buildingId === 'helmut_huette') {
-    return unlocked ? '👑 Helmut FREI!' : '🔒 Helmut · 2×80';
+    return unlocked ? '🛋️ IKEA · Helmut!' : '🔒 IKEA · 2×80';
   }
   if (buildingId === 'werner_hof') {
-    return unlocked ? '👑 Werner FREI!' : '🔒 Werner · 2×80';
+    return unlocked ? '👑 Werners Hof!' : '🔒 Werners Hof · 2×80';
   }
-  return unlocked ? '👑 Endboss FREI!' : '🔒 Endboss · 2×80';
+  return unlocked ? '👑 Finale FREI!' : '🔒 Finale · 2×80';
 }
 
 function drawRoundedRect(ctx, roundRectFn, x, y, w, h, r) {

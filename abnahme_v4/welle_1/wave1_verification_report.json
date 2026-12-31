@@ -1,0 +1,108 @@
+{
+  "initialStatsAndStock": {
+    "ok": true,
+    "players": [
+      {
+        "id": "prollo",
+        "nickname": "Tobi",
+        "stats": {
+          "kraft": 40,
+          "hirn": 34,
+          "charme": 35
+        },
+        "sum": 109,
+        "cleanMoney": 370
+      },
+      {
+        "id": "mausi",
+        "nickname": "Anni",
+        "stats": {
+          "kraft": 35,
+          "hirn": 32,
+          "charme": 34
+        },
+        "sum": 101,
+        "cleanMoney": 410
+      }
+    ],
+    "buyStock": [
+      "hyundai_pony",
+      "vw_golf_gti",
+      "fairheaven_lt80",
+      "jaguar_project_xe"
+    ],
+    "stealStock": [
+      "mercedes_lp608",
+      "mustang_fastback",
+      "bmw_e38_cyber",
+      "lamborghini_diablo_sv"
+    ]
+  },
+  "popArtTopdownSprites": {
+    "total": 47,
+    "loadedCount": 47,
+    "failed": []
+  },
+  "hudAndMenusAudit": {
+    "hasAlexBtn": false,
+    "hasChrisBtn": false,
+    "hasEnergyHud": false,
+    "hasEnergyZentrale": false,
+    "buildingCount": 41,
+    "keyNames": {
+      "sendling": "Almbachstraße 14",
+      "cafe_schwabing": "Ganswoanders",
+      "hunding": "Am Brunnenweg 2",
+      "schmuggel_bucht": "Barranco Wohnwagen",
+      "airbnb_glockenbach": "Airbnb & Therapie Glockenbach",
+      "bleriot": "Bleriotstr. 45",
+      "helmut_huette": "IKEA-Filiale",
+      "werner_hof": "Werners Hof"
+    },
+    "parenViolations": [],
+    "energyViolations": [],
+    "deletedPresent": [],
+    "hasHandcuffsInGifts": true,
+    "canTrainPokemonAtTum": true,
+    "buyCarsCount": 4,
+    "stealCarsCount": 4
+  },
+  "countdownCheck": {
+    "realMode": {
+      "present": true,
+      "numberText": "5"
+    },
+    "fastBypass": {
+      "stillCountingAfter180ms": false
+    }
+  },
+  "actionCooldownEngine": {
+    "after1CooldownDisabled": true,
+    "after1SecondEnabled": true,
+    "after2ThirdBlockedByLimit2": true,
+    "round13StillPaused": true,
+    "round15ReadyAgain": true,
+    "allCrewLockedAfter1": true,
+    "waggonLocked": true,
+    "giftShopExempt": true
+  },
+  "steeringAndSpeed": {
+    "briefTapDeltaRad": 0.0458,
+    "no10DegSnapOnTap": true,
+    "forwardRightHeadingRad": 0.3923,
+    "reverseRightHeadingRad": -0.5311,
+    "reverseDeltaWy": 0.0265,
+    "reverseMovedScreenRight": true,
+    "footDist15f": 0.8157,
+    "carDist15f": 0.8157,
+    "speedParityRatio": 1.0
+  },
+  "devModeVehicles": {
+    "hasJaguar2020": false,
+    "sampleCount": 24
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "http404s": [],
+  "failedReqs": []
+}

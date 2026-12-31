@@ -20,7 +20,7 @@ export const EXPANSION_GIFTS = [
 export const EXPANSION_BUILDINGS = [
   {
     id: 'bahnwaerter_thiel',
-    name: 'Bahnwärter Thiel (Containerdorf)',
+    name: 'Bahnwärter Thiel',
     shortLabel: 'Bahnwärter Thiel',
     emoji: '🚂',
     district: 'Schlachthofviertel',
@@ -42,8 +42,8 @@ export const EXPANSION_BUILDINGS = [
   },
   {
     id: 'sonebite',
-    name: 'SoneBite (Tanzstudio)',
-    shortLabel: 'SoneBite Studio',
+    name: 'SoneBite',
+    shortLabel: 'SoneBite',
     emoji: '🤸',
     district: 'Schwabing',
     archRegion: 'munich',
@@ -57,7 +57,7 @@ export const EXPANSION_BUILDINGS = [
     bribeCost: 0,
     bribable: false,
     introProllo:
-      '„Schluss mit krummem Rücken – im Spiegel-Studio lernst du endlich saubere Handstände und lockere Moves!“',
+      '„Schluss mit krummem Rücken – bei SoneBite lernst du endlich saubere Handstände und lockere Moves!“',
     introMausi:
       '„Warmer Eichenparkett-Flow, klare Beats und jede Menge Körperspannung – bereit für die Session?“',
     isExpansionLocation: true,
@@ -945,17 +945,19 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
       },
       {
         id: 'thiel_graffiti',
+        activityId: 'thiel_graffiti',
         title: '🎨 Container-Kunstwerk sprühen',
         desc: 'Verewige ein knalliges Pop-Art-Herz auf dem alten Frachtcontainer!',
-        tag: `-${graffitiPrice} €`,
+        tag: `-${graffitiPrice} € · 🎮 SPRAY`,
         badges: [
           { text: `-${graffitiPrice} €`, tone: 'amber' },
-          { text: '+9 ✨ Charme & +110 ❤️', tone: 'emerald' },
+          { text: '+6 ✨ Charme & +110 ❤️', tone: 'emerald' },
         ],
         disabled: totalMoney < graffitiPrice,
       },
       {
         id: 'thiel_waggon_date',
+        activityId: 'thiel_waggon_date',
         title: '🚇 U-Bahn-Waggon-Nachtdate',
         desc: 'Unter Lichterketten im schwebenden Waggon anstoßen — mit Chance auf Schepperlinge!',
         tag: `-${waggonPrice} € 💚`,
@@ -975,24 +977,26 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
     return [
       {
         id: 'sonebite_handstand',
-        title: '🤸 Handstand-Kurs im SoneBite',
-        desc: 'Halte im Spiegel-Studio das Gleichgewicht gegen die Lüftungsböen!',
-        tag: `-${hsPrice} € 💚`,
+        activityId: 'sonebite_handstand',
+        title: '🤸 Handstand-Kurs',
+        desc: 'Halte das Gleichgewicht gegen die Lüftungsböen!',
+        tag: `-${hsPrice} € 💚 · 🎮 BALANCE`,
         badges: [
           { text: `-${hsPrice} € 💚`, tone: 'amber' },
-          { text: '+12 💪 Kraft & +8 ✨ Charme', tone: 'emerald' },
+          { text: '+4 💪 Kraft & +6 ✨ Charme', tone: 'emerald' },
         ],
         customChallenge: { type: 'handstand_class' },
         disabled: totalMoney < hsPrice,
       },
       {
         id: 'sonebite_choreo',
-        title: '💃 Paartanz- & Flow-Session',
+        activityId: 'sonebite_choreo',
+        title: '💃 Choreografie üben',
         desc: 'Gemeinsame Drehungen auf dem Eichenparkett mit Coach Alina!',
-        tag: `-${choreoPrice} € 💚`,
+        tag: `-${choreoPrice} € 💚 · 🎮 RHYTHMUS`,
         badges: [
           { text: `-${choreoPrice} € 💚`, tone: 'amber' },
-          { text: '+10 ✨ Charme & +195 ❤️', tone: 'emerald' },
+          { text: '+6 ✨ Charme · +6 💪 Kraft · +195 ❤️', tone: 'emerald' },
         ],
         disabled: totalMoney < choreoPrice,
       },
@@ -1001,16 +1005,16 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
 
   if (id === 'therme_erding') {
     const oasisPrice = Math.round(140 * scale);
-    const poolbarPrice = Math.round(160 * scale);
 
     return [
       {
         id: 'therme_spanner_defense',
+        activityId: 'therme_spanner_defense',
         title: '👀 Spanner in der Palmenlagune abwehren!',
         desc: 'Vertreibe neugierige Spanner per Wasserstrahl – schone die entspannten Gäste!',
         tag: '🎮 MINI-SPIEL',
         badges: [
-          { text: '+180 € 💚 · +10 ✨ Charme · +210 ❤️', tone: 'emerald' },
+          { text: '+180 € 💚 · +6 ✨ Charme · +4 💪 Kraft · +210 ❤️', tone: 'emerald' },
         ],
         customChallenge: { type: 'therme_spanner' },
       },
@@ -1024,17 +1028,6 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
           { text: '100 % 🩺 HP + komplettes Gang- & Pokémon-Team geheilt!', tone: 'emerald' },
         ],
         disabled: totalMoney < oasisPrice,
-      },
-      {
-        id: 'therme_poolbar_date',
-        title: '🍹 Tropisches Poolbar-Date',
-        desc: 'Cocktails im warmen Wasser unter Palmen genießen!',
-        tag: `-${poolbarPrice} € 💚`,
-        badges: [
-          { text: `-${poolbarPrice} € 💚`, tone: 'amber' },
-          { text: '+285 ❤️ & +20 🩺 HP', tone: 'emerald' },
-        ],
-        disabled: totalMoney < poolbarPrice,
       },
     ];
   }

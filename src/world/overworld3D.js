@@ -635,9 +635,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let orbitYaw = 0;
   let orbitPitch = 0;
   const orbitHeld = { left: false, right: false };
-  const chaseSteerHeld = { left: false, right: false };
-  const CHASE_STEP_RAD = Math.PI / 18; // Exact 10° per key tap!
-  const CHASE_HOLD_RATE = Math.PI * 0.5; // Smooth 90°/s while held
+  const chaseSteerHeld = { left: false, right: false, down: false };
+  const CHASE_STEP_RAD = Math.PI / 18;
+  const CHASE_MAX_STEER_RATE = 1.85; // Smooth responsive ~106°/s continuous turn rate
+  let chaseSteerVelSmooth = 0;
   let isPointerOrbiting = false;
   let pointerDownX = 0;
   let pointerDownY = 0;
@@ -1493,14 +1494,34 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (orbitHeld.left) yawVel -= 2.15;
     if (orbitHeld.right) yawVel += 2.15;
 
-    // Smooth controlled heading turning while holding Left/Right in chase3d (90°/s -> 10° per 111ms)
-    if (mode === 'chase3d' && !document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop')) {
-      let steerVel = 0;
-      if (chaseSteerHeld.left) steerVel -= CHASE_HOLD_RATE;
-      if (chaseSteerHeld.right) steerVel += CHASE_HOLD_RATE;
-      if (steerVel !== 0) {
-        stepChaseHeading(steerVel * dt);
+    // Smooth continuous heading steering while holding Left/Right in chase3d (no discrete 10° snaps; natural reverse steering!)
+    if (mode === 'chase3d' && !mapViewActive && !document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop, #plf-3d-showcase-backdrop')) {
+      const zd = zdGetter();
+      const pk = zd?.pressedKeys;
+      const heldLeft = chaseSteerHeld.left || !!(pk?.has('ArrowLeft') || pk?.has('KeyA'));
+      const heldRight = chaseSteerHeld.right || !!(pk?.has('ArrowRight') || pk?.has('KeyD'));
+      const heldForward = !!(pk?.has('ArrowUp') || pk?.has('KeyW'));
+      const heldBackward = chaseSteerHeld.down || !!(pk?.has('ArrowDown') || pk?.has('KeyS'));
+      const isReversing = lastRawBackward || (heldBackward && !heldForward);
+      const rawSteer = (heldRight ? 1 : 0) - (heldLeft ? 1 : 0);
+      const reverseSign = isReversing ? -1 : 1;
+      const targetSteerVel = rawSteer * CHASE_MAX_STEER_RATE * reverseSign;
+      const ramp = 1 - Math.exp(-(rawSteer !== 0 ? 15 : 22) * dt);
+      chaseSteerVelSmooth += (targetSteerVel - chaseSteerVelSmooth) * ramp;
+      if (Math.abs(chaseSteerVelSmooth) > 0.004) {
+        stepChaseHeading(chaseSteerVelSmooth * dt);
+      } else {
+        chaseSteerVelSmooth = 0;
       }
+      const state = deps.getState?.();
+      const activeIdx = state?.activePlayerIndex ?? 0;
+      const activeVis = zd?.tokenVisuals?.[activeIdx];
+      if (activeVis && rawSteer !== 0) {
+        const targetWheelSteer = rawSteer * 0.34;
+        activeVis.steer = (activeVis.steer ?? 0) + (targetWheelSteer - (activeVis.steer ?? 0)) * (1 - Math.exp(-14 * dt));
+      }
+    } else {
+      chaseSteerVelSmooth = 0;
     }
 
     // Gamepad Right-Stick 360° camera rotation
@@ -2440,13 +2461,14 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     }
     if (mode === 'classic2d') return;
     if (mode === 'chase3d' && !mapViewActive && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
+      if (ev.code === 'ArrowDown' || ev.code === 'KeyS') {
+        chaseSteerHeld.down = true;
+      }
       if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
-        if (!ev.repeat) stepChaseHeading(-CHASE_STEP_RAD); // Exact -10° tap!
         chaseSteerHeld.left = true;
         return;
       }
       if (ev.code === 'ArrowRight' || ev.code === 'KeyD') {
-        if (!ev.repeat) stepChaseHeading(CHASE_STEP_RAD); // Exact +10° tap!
         chaseSteerHeld.right = true;
         return;
       }
@@ -2467,6 +2489,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const onKeyUp = (ev) => {
     if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') chaseSteerHeld.left = false;
     if (ev.code === 'ArrowRight' || ev.code === 'KeyD') chaseSteerHeld.right = false;
+    if (ev.code === 'ArrowDown' || ev.code === 'KeyS') chaseSteerHeld.down = false;
     if (ev.code === 'KeyQ' || ev.code === 'BracketLeft' || ev.code === 'PageUp' || ev.code === 'Numpad7' || ev.code === 'ArrowLeft') {
       orbitHeld.left = false;
     }
@@ -2479,6 +2502,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     orbitHeld.right = false;
     chaseSteerHeld.left = false;
     chaseSteerHeld.right = false;
+    chaseSteerHeld.down = false;
+    chaseSteerVelSmooth = 0;
     isPointerOrbiting = false;
     isMapPanning = false;
     mapGrabWorld = null;

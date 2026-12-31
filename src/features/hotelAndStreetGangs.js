@@ -106,29 +106,29 @@ export function buildHotelExtraChoices(player, accId, priceMult = 1) {
   return [
     {
       id: `hotel_lazarett_${accId}`,
-      title: '🚑 Gang-Lazarett & Moral-Buff (Sofort-Pflege)',
+      title: '🚑 Gang-Lazarett & Moral-Buff',
       desc: buff.active
-        ? `Aktiv: ${buff.label} · +30 ⚡ Energie & +3 Rd. Extra-Moral (+10 % Dmg / +8 % Treffer)!`
-        : 'Päppelt deine gesamte Crew auf (+30 ⚡ Energie & +3 Rd. Moral-Buff im Bandenkampf)!',
+        ? `Aktiv: ${buff.label} · 100 HP & +3 Rd. Extra-Moral!`
+        : 'Päppelt dich, deine Crew und alle Pokémon auf 100 HP auf (+3 Rd. Moral-Buff im Bandenkampf)!',
       tag: `${healCost} € · BUFF`,
       badges: [
         { text: `-${healCost} €`, tone: 'amber' },
-        { text: '❤️ +HP & +10 % Dmg', tone: 'emerald' },
-        { text: '⚡ +30 En.', tone: 'ocean' },
+        { text: '🩺 100 HP & +10 % Dmg', tone: 'emerald' },
+        { text: '⚔️ 3 Rd. Moral', tone: 'ocean' },
       ],
       disabled: player.cleanMoney + player.hotMoney < healCost,
     },
     {
       id: `submenu_disguise_${accId}`,
       title: activeDisguise && dTurns > 0
-        ? `🥸 Undercover-Schrank (Aktiv: ${activeDisguise.shortLabel}, ${dTurns} Rd.)`
-        : '🥸 Undercover-Kostümwechsel (Kleiderschrank)',
+        ? `🥸 Undercover-Schrank: ${activeDisguise.shortLabel}`
+        : '🥸 Undercover-Kostümwechsel',
       desc: 'Schlüpfe in Bauarbeiter-, VIP-Gala- oder Touri-Tarnung für 3 Runden!',
       tag: 'TARNUNG ▸',
       badges: [
         { text: activeDisguise && dTurns > 0 ? `✅ ${activeDisguise.shortLabel}` : '3 Outfits', tone: activeDisguise && dTurns > 0 ? 'emerald' : 'ocean' },
       ],
-      submenuTitle: '🥸 Undercover-Kleiderschrank (3 Runden aktiv)',
+      submenuTitle: '🥸 Undercover-Kleiderschrank',
       submenuChoices: disguiseChoices,
     },
   ];
@@ -303,7 +303,7 @@ export function openStreetGangEncounterModal(container, rival, player, callbacks
       </div>
       <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
         <button id="sg-fight-btn" class="btn btn-coral kb-focus" style="padding:13px 26px; font-size:17px;">⚔️ Bandenkampf aufnehmen! [1 / ENTER]</button>
-        <button id="sg-dodge-btn" class="btn" style="padding:13px 22px; font-size:15.5px;">💨 ${canPayToll ? `Wegzoll zahlen (-${toll} € · Gang zieht ab!)` : 'Ausweichen (-10 ⚡ · Gang zieht ab!)'} [2 / ESC]</button>
+        <button id="sg-dodge-btn" class="btn" style="padding:13px 22px; font-size:15.5px;">💨 ${canPayToll ? `Wegzoll zahlen · -${toll} €` : 'Ausweichen · Gang zieht ab!'} [2 / ESC]</button>
       </div>
       <div style="font-size:12px; color:#cbd5e1; text-align:center; font-weight:700;">
         ⌨️ Pfeiltasten / WASD / TAB: Wählen · [ENTER / SPACE]: Ausführen · [1]: Kampf · [2 / ESC]: Ausweichen
