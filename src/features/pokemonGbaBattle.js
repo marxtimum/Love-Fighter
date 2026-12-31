@@ -2328,10 +2328,6 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     onAbort: abortBattle,
     hasHostAbort,
   });
-  runMinigameCountdown(shell.stageEl, null, {
-    title: shellTitle,
-    accentColor: mode === 'wild' ? '#22c55e' : mode === 'gang_battle' ? '#ef4444' : '#f59e0b',
-  });
 
   // Surrender button in header (gang_battle)
   let elSurrenderBtn = null;
@@ -3679,9 +3675,11 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     window.addEventListener('keydown', onKeyDown);
   }
 
+  let cdHandle = null;
   function cleanup() {
     if (destroyed) return;
     destroyed = true;
+    cdHandle?.cancel?.();
     if (rafId) cancelAnimationFrame(rafId);
     for (const id of timers) clearTimeout(id);
     timers.clear();
@@ -3698,6 +3696,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
 
   renderMenu();
   renderFrame(0.016);
+  cdHandle = runMinigameCountdown(wrap.querySelector('.gba-canvas-frame') || shell.stageEl, null, {
+    title: shellTitle,
+    accentColor: mode === 'wild' ? '#22c55e' : mode === 'gang_battle' ? '#ef4444' : '#f59e0b',
+  });
   rafId = requestAnimationFrame(loop);
 
   return {

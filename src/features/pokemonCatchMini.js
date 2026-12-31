@@ -357,7 +357,6 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     onAbort: () => completeOnce({ caught: false, aborted: true, pokeId, spawnId: options?.spawnId || null }),
     hasHostAbort,
   });
-  runMinigameCountdown(shell.stageEl, null, { title: `Wildes ${def.name}!`, accentColor: def.typeColor || '#ef4444' });
 
   const body = shell.stageEl || shell.bodyEl;
   body.style.cssText = 'display:flex; flex-direction:column; gap:10px; padding:10px 12px; background:#fffbeb; color:#090d16;';
@@ -817,17 +816,19 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     }
 
     if (phase === 'aim') {
-      timeLeft -= dt;
-      const ringSpeed = berryActive ? 0.44 : 0.78;
-      ringValue -= ringSpeed * dt;
-      if (ringValue < 0.22) ringValue = 1.0;
+      if (!cdWaiting) {
+        timeLeft -= dt;
+        const ringSpeed = berryActive ? 0.44 : 0.78;
+        ringValue -= ringSpeed * dt;
+        if (ringValue < 0.22) ringValue = 1.0;
 
-      if (timeLeft <= 0) {
-        timeLeft = 0;
-        finalizeCatchOutcome(false, `Zeit abgelaufen! ${def.name} ist geflohen.`);
-        return;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          finalizeCatchOutcome(false, `Zeit abgelaufen! ${def.name} ist geflohen.`);
+          return;
+        }
+        shell.setBadges(getBadges());
       }
-      shell.setBadges(getBadges());
     } else if (phase === 'flight') {
       flightT += dt * 1.85;
       const t = Math.min(1, flightT);
@@ -968,7 +969,11 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     forceCatch: (didCatch = true) => finalizeCatchOutcome(Boolean(didCatch)),
   });
 
+  let cdWaiting = true;
+  let cdHandle = null;
+
   if (player.pokeballs.pokeball <= 0 && player.pokeballs.superball <= 0) {
+    cdWaiting = false;
     statusBanner = 'Keine Pokébälle im Inventar!';
     syncButtons();
     finalizeCatchOutcome(false, 'Du hast keine Pokébälle! Kaufe welche im Shop.');
@@ -977,10 +982,24 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
 
   syncButtons();
   renderFrame(0);
+  cdHandle = runMinigameCountdown(
+    canvas.parentElement || body,
+    () => {
+      cdWaiting = false;
+      lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    },
+    { title: `Wildes ${def.name}!`, accentColor: def.typeColor || '#ef4444' }
+  );
   rafId = requestAnimationFrame(step);
 
   return {
-    cleanup,
-    destroy: () => completeOnce({ caught, aborted: !finished, pokeId, spawnId: options?.spawnId || null }),
+    cleanup: () => {
+      cdHandle?.cancel?.();
+      cleanup();
+    },
+    destroy: () => {
+      cdHandle?.cancel?.();
+      completeOnce({ caught, aborted: !finished, pokeId, spawnId: options?.spawnId || null });
+    },
   };
 }

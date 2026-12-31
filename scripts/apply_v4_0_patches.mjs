@@ -64,7 +64,13 @@ replaceOnce(
   getTopdownVehicleImage,
   preloadAllTopdownVehicleSprites,
 } from './core/vehicleRegistry.js';
-import { runMinigameCountdown, wasCountdownRecentlyCompleted } from './ui/countdownOverlay.js';
+import {
+  runMinigameCountdown,
+  wasCountdownRecentlyCompleted,
+  isMinigameCountdownActive,
+  markBriefingAccepted,
+  clearBriefingAccepted,
+} from './ui/countdownOverlay.js';
 import {
   rollCappedInitialStats,
   calcInitialCleanMoney,
@@ -314,10 +320,10 @@ replaceOnce(
 );
 
 // ---------------------------------------------------------------------------
-// 4. Universal 5-Second Countdown in We (Briefing), Gn (200 Fragen), and or (Debate)
+// 4. Universal 3-Second Countdown OVER Live Minigame Screen (show screen first, pause timers, count 3-2-1-LOS!)
 // ---------------------------------------------------------------------------
 replaceOnce(
-  'v4.0 We briefing 5s countdown',
+  'v4.0 We briefing mounts new game screen first then runs 3s countdown',
   `  let D = () => {
       i ||
         ((i = !0), h(), m(), window.removeEventListener(\`keydown\`, O), F.tone(520, 0.08, \`triangle\`, 0.12, 780), n());
@@ -331,10 +337,26 @@ replaceOnce(
       m();
       window.removeEventListener(\`keydown\`, O);
       F.tone(520, 0.08, \`triangle\`, 0.12, 780);
-      _cdStop = runMinigameCountdown(e, () => {
-        _cdStop = null;
-        n();
-      }, { title: stripTitleParentheses(t?.title || ''), accentColor: r || '#f59e0b' });
+      markBriefingAccepted();
+      n();
+      const _alreadyCounting =
+        isMinigameCountdownActive() ||
+        Boolean(e?.querySelector?.('[data-plf-countdown-overlay="1"]'));
+      clearBriefingAccepted();
+      if (!_alreadyCounting && e) {
+        const _stageHost =
+          e.querySelector?.('canvas')?.parentElement ||
+          e.querySelector?.('.comic-shell-stage') ||
+          e.querySelector?.('.modal-body') ||
+          e;
+        _cdStop = runMinigameCountdown(
+          _stageHost,
+          () => {
+            _cdStop = null;
+          },
+          { title: stripTitleParentheses(t?.title || ''), accentColor: r || '#f59e0b' }
+        );
+      }
     },`
 );
 
@@ -344,8 +366,217 @@ replaceOnce(
       ((i = !0), h(), m(), window.removeEventListener(\`keydown\`, O));
     }`,
   `    () => {
-      ((i = !0), _cdStop && (_cdStop.cancel?.(), (_cdStop = null)), h(), m(), window.removeEventListener(\`keydown\`, O));
+      ((i = !0), _cdStop && (_cdStop.cancel?.(), (_cdStop = null)), clearBriefingAccepted(), h(), m(), window.removeEventListener(\`keydown\`, O));
     }`
+);
+
+// Freeze timers / enemies / physics while rendering Frame 0 of the live game screen during the 3-second countdown
+replaceOnce(
+  'v4.0 vt riddle interval pauses during 3s countdown',
+  `      (s = setInterval(() => {
+        (u--,`,
+  `      (s = setInterval(() => {
+        if (isMinigameCountdownActive()) return;
+        (u--,`
+);
+
+replaceOnce(
+  'v4.0 dn autoscooter mounts 3s countdown on live #as-canvas and pauses physics',
+  `  let K = !1;
+  function ee(e) {
+    if (K) return;
+    let t = Math.min(0.05, (e - d) / 1e3);
+    ((d = e), H(t), G(e), K || (u = requestAnimationFrame(ee)));
+  }
+  return (
+    (u = requestAnimationFrame(ee)),
+    () => {
+      ((K = !0),`,
+  `  let K = !1,
+    _dnCd = runMinigameCountdown(
+      e.querySelector(\`#as-canvas\`)?.parentElement || e,
+      () => {
+        _dnCd = null;
+      },
+      { title: 'Autoscooter-Derby', accentColor: '#f59e0b' }
+    );
+  function ee(e) {
+    if (K) return;
+    let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - d) / 1e3);
+    ((d = e), H(t), G(e), K || (u = requestAnimationFrame(ee)));
+  }
+  return (
+    (u = requestAnimationFrame(ee)),
+    () => {
+      ((K = !0), _dnCd && (_dnCd.cancel?.(), (_dnCd = null)),`
+);
+
+replaceOnce(
+  'v4.0 An legacy loop pauses during 3s countdown',
+  `      Ae = (e) => {
+        if (r) return;
+        let t = Math.min(0.05, Math.max(0.001, (e - ve) / 1e3));`,
+  `      Ae = (e) => {
+        if (r) return;
+        let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - ve) / 1e3));`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 1 pauses during 3s countdown',
+  `      let D = (i) => {
+        let a = Math.min(0.05, (i - C) / 1e3);
+        if (((C = i), b > 0 && (b -= a), !f)) {`,
+  `      let D = (i) => {
+        let a = isMinigameCountdownActive() ? 0 : Math.min(0.05, (i - C) / 1e3);
+        if (((C = i), b > 0 && (b -= a), !f && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 2 pauses during 3s countdown',
+  `      let b = (a) => {
+        let u = Math.min(0.05, (a - l) / 1e3);
+        if (((l = a), !f)) {`,
+  `      let b = (a) => {
+        let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - l) / 1e3);
+        if (((l = a), !f && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 3 pauses during 3s countdown',
+  `        D = (d) => {
+          let h = Math.min(0.05, (d - x) / 1e3);
+          if (((x = d), !f)) {`,
+  `        D = (d) => {
+          let h = isMinigameCountdownActive() ? 0 : Math.min(0.05, (d - x) / 1e3);
+          if (((x = d), !f && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 4 tactical shootout pauses during 3s countdown',
+  `      let k = (n) => {
+        let r = Math.min(0.05, (n - x) / 1e3);
+        if (((x = n), !f)) {`,
+  `      let k = (n) => {
+        let r = isMinigameCountdownActive() ? 0 : Math.min(0.05, (n - x) / 1e3);
+        if (((x = n), !f && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 5 pauses during 3s countdown',
+  `      let A = performance.now(),
+        j = (a) => {
+          let d = Math.min(0.05, (a - A) / 1e3);
+          if (((A = a), !f)) {`,
+  `      let A = performance.now(),
+        j = (a) => {
+          let d = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - A) / 1e3);
+          if (((A = a), !f && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 6 pauses during 3s countdown',
+  `      let b = performance.now(),
+        x = (a) => {
+          let u = Math.min(0.05, (a - b) / 1e3);
+          ((b = a),
+            f ||`,
+  `      let b = performance.now(),
+        x = (a) => {
+          let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - b) / 1e3);
+          ((b = a),
+            f || isMinigameCountdownActive() ||`
+);
+
+replaceOnce(
+  'v4.0 Lr mode 7 balance meter pauses during 3s countdown',
+  `      let x = (l) => {
+        let u = Math.min(0.05, (l - c) / 1e3);
+        ((c = l),
+          f ||`,
+  `      let x = (l) => {
+        let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (l - c) / 1e3);
+        ((c = l),
+          f || isMinigameCountdownActive() ||`
+);
+
+replaceOnce(
+  'v4.0 Qr parkour pauses during 3s countdown',
+  `    function Qe(e) {
+      if (m) return;
+      let t = Math.min(0.05, Math.max(0.001, (e - Ke) / 1e3));`,
+  `    function Qe(e) {
+      if (m) return;
+      let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - Ke) / 1e3));`
+);
+
+replaceOnce(
+  'v4.0 Di police/bank shootout pauses during 3s countdown while rendering Frame 0',
+  `    let V = performance.now();
+    function H(e) {
+      let o = Math.min(0.05, (e - V) / 1e3);
+      V = e;
+      let c = !1;
+      if (!r) {`,
+  `    let V = performance.now();
+    function H(e) {
+      let o = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - V) / 1e3);
+      V = e;
+      let c = !1;
+      if (!r && !isMinigameCountdownActive()) {`
+);
+
+replaceOnce(
+  'v4.0 qi wimmelbild pauses timer during 3s countdown while rendering full image',
+  `    let W = performance.now();
+    function G(e) {
+      let t = Math.min(0.05, (e - W) / 1e3);
+      if (((W = e), !g)) {`,
+  `    let W = performance.now();
+    function G(e) {
+      let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - W) / 1e3);
+      if (((W = e), !g && !isMinigameCountdownActive())) {`
+);
+
+replaceOnce(
+  'v4.0 qo crossword pauses timer during 3s countdown',
+  `          (v = window.setInterval(() => {
+            !m && !h && (p++, U());
+          }, 1e3)),`,
+  `          (v = window.setInterval(() => {
+            !m && !h && !isMinigameCountdownActive() && (p++, U());
+          }, 1e3)),`
+);
+
+replaceOnce(
+  'v4.0 Ps mixology pauses during 3s countdown',
+  `        Ce = (e) => {
+          if (c) return;
+          let t = Math.min(0.05, Math.max(0.001, (e - I) / 1e3));`,
+  `        Ce = (e) => {
+          if (c) return;
+          let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - I) / 1e3));`
+);
+
+replaceOnce(
+  'v4.0 Zs pool pauses during 3s countdown',
+  `    let Ne = performance.now(),
+      Pe = (e) => {
+        if (l) return;
+        let n = Math.min(0.045, Math.max(0.001, (e - Ne) / 1e3));`,
+  `    let Ne = performance.now(),
+      Pe = (e) => {
+        if (l) return;
+        let n = isMinigameCountdownActive() ? 0 : Math.min(0.045, Math.max(0.001, (e - Ne) / 1e3));`
+);
+
+replaceOnce(
+  'v4.0 Cl tetris pauses gravity & timer during 3s countdown while rendering board',
+  `    function W(e) {
+      let r = Math.min(0.05, (e - H) / 1e3);
+      if (((H = e), !b)) {`,
+  `    function W(e) {
+      let r = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - H) / 1e3);
+      if (((H = e), !b && !isMinigameCountdownActive())) {`
 );
 
 // 200 Fragen (Gn): reduce love points by 100, strip Energie texts, clean title, 5s countdown

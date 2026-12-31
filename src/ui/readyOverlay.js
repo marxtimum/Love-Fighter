@@ -1,8 +1,9 @@
-// Project Love Fighter v4.0 – Reusable Semi-Transparent Pop-Art Ready Overlay + 5s Countdown
-// Shows player identity, controls, and transparent rewards over the live stage before starting,
-// then counts down 5 -> 4 -> 3 -> 2 -> 1 -> LOS! (with __PLAYWRIGHT_FAST_COUNTDOWN__ test bypass).
+// Project Love Fighter v4.0 – Reusable Crystal-Clear Pop-Art Ready Overlay + 3s Countdown
+// Shows the live rendered minigame screen clearly underneath, and counts down 3 -> 2 -> 1 -> LOS!
+// over the unobstructed game screen before gameplay starts (with __PLAYWRIGHT_FAST_COUNTDOWN__ bypass).
 
 import {
+  consumeBriefingAccepted,
   runMinigameCountdown,
   wasCountdownRecentlyCompleted,
 } from './countdownOverlay.js';
@@ -41,9 +42,10 @@ function sanitizeColor(value, fallback = '#facc15') {
 }
 
 /**
- * Mounts a semi-transparent Neo-Retro Pop-Art ready overlay inside `hostEl`.
- * Keeps the live game canvas/board clearly visible beneath the card, and runs the
- * universal 5-second countdown before firing `onStart`.
+ * Mounts a crisp Neo-Retro Pop-Art ready overlay inside `hostEl`.
+ * Keeps the live game canvas/board clearly visible (unblurred) beneath the card.
+ * If the player just confirmed a `We` briefing screen, skips the redundant second
+ * Start card and immediately runs the 3-second countdown directly on the visible game screen!
  */
 export function mountReadyOverlay(
   hostEl,
@@ -66,8 +68,6 @@ export function mountReadyOverlay(
     };
   }
 
-  // If a parent briefing (`We`) JUST completed the 5s countdown right before mounting this game,
-  // start seamlessly without forcing a second button click or second 5s countdown!
   if (wasCountdownRecentlyCompleted()) {
     if (typeof onStart === 'function') {
       onStart();
@@ -116,10 +116,41 @@ export function mountReadyOverlay(
   let started = false;
   let countdownHandle = null;
 
+  // If the player JUST clicked STARTEN [ENTER] on the `We` briefing dialog, immediately show
+  // the newly mounted game screen and count down 3 -> 2 -> 1 -> LOS! while keeping `waiting = true`!
+  if (consumeBriefingAccepted()) {
+    started = true;
+    const cb = typeof onStart === 'function' ? onStart : null;
+    countdownHandle = runMinigameCountdown(
+      hostEl,
+      () => {
+        countdownHandle = null;
+        if (destroyed) return;
+        destroyed = true;
+        waiting = false;
+        if (cb) cb();
+      },
+      { title: cleanTitle, accentColor: safeAccentColor }
+    );
+    return {
+      isWaiting: () => waiting,
+      dismiss: () => {},
+      destroy: () => {
+        if (destroyed) return;
+        destroyed = true;
+        waiting = false;
+        if (countdownHandle) {
+          countdownHandle.cancel();
+          countdownHandle = null;
+        }
+      },
+    };
+  }
+
   const overlayEl = document.createElement('div');
   overlayEl.setAttribute('data-plf-ready-overlay', '1');
-  overlayEl.setAttribute('role', 'dialog');
-  overlayEl.setAttribute('aria-modal', 'false');
+  overlayEl.setAttribute('role', 'region');
+  overlayEl.setAttribute('aria-label', cleanTitle || 'Minispiel bereit');
   overlayEl.style.cssText = [
     'position: absolute',
     'inset: 0',
@@ -129,9 +160,9 @@ export function mountReadyOverlay(
     'justify-content: center',
     'padding: 14px',
     'box-sizing: border-box',
-    'background: rgba(9, 13, 22, 0.54)',
-    'backdrop-filter: blur(1.5px)',
-    '-webkit-backdrop-filter: blur(1.5px)',
+    'background: rgba(9, 13, 22, 0.20)',
+    'backdrop-filter: none',
+    '-webkit-backdrop-filter: none',
     'cursor: pointer',
     'pointer-events: auto',
   ].join(';');
@@ -187,7 +218,7 @@ export function mountReadyOverlay(
       : '';
 
   overlayEl.innerHTML = `
-    <div data-plf-ready-card="1" style="max-width:440px; width:100%; border:3px solid #090d16; box-shadow:5px 5px 0 #090d16; border-radius:14px; background:rgba(15, 23, 42, 0.90); color:#f8fafc; padding:14px 18px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; box-sizing:border-box; cursor:default;">
+    <div data-plf-ready-card="1" style="max-width:440px; width:100%; border:3px solid #090d16; box-shadow:5px 5px 0 #090d16; border-radius:14px; background:rgba(15, 23, 42, 0.88); color:#f8fafc; padding:14px 18px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; box-sizing:border-box; cursor:default;">
       ${headerRowHtml}
       ${playerPillHtml}
       ${rewardPillHtml}
@@ -236,7 +267,7 @@ export function mountReadyOverlay(
     started = true;
     const cb = typeof onStart === 'function' ? onStart : null;
     detachCard();
-    // Keep `waiting = true` during the 5-second countdown so gameplay timers & enemies remain frozen!
+    // Keep `waiting = true` during the 3-second countdown over the unobstructed live game screen!
     countdownHandle = runMinigameCountdown(
       hostEl,
       () => {

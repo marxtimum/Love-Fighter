@@ -313,7 +313,6 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
     onAbort: () => completeOnce({ won: false, aborted: true, paydayBonus: 0, cashReward: 0 }),
     hasHostAbort,
   });
-  runMinigameCountdown(shell.stageEl, null, { title: 'Pokémon 2v2 Duell', accentColor: '#2563eb' });
 
   const body = shell.stageEl || shell.bodyEl;
   body.style.cssText = 'display:flex; flex-direction:column; gap:10px; padding:10px 12px; background:#fffbeb; color:#090d16;';
@@ -891,10 +890,20 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
 
   syncUi();
   renderFrame(0);
+  const cdHandle = runMinigameCountdown(canvas.parentElement || body, null, {
+    title: 'Pokémon 2v2 Duell',
+    accentColor: '#2563eb',
+  });
   rafId = requestAnimationFrame(step);
 
   return {
-    cleanup,
-    destroy: () => completeOnce({ won, aborted: !finished, paydayBonus, cashReward: 0 }),
+    cleanup: () => {
+      cdHandle?.cancel?.();
+      cleanup();
+    },
+    destroy: () => {
+      cdHandle?.cancel?.();
+      completeOnce({ won, aborted: !finished, paydayBonus, cashReward: 0 });
+    },
   };
 }

@@ -670,8 +670,8 @@ def main():
         "zero_deleted_tasks_remaining": len(hm["deletedPresent"]) == 0,
         "handcuffs_inside_gift_handover": hm["hasHandcuffsInGifts"] is True,
         "pokemon_trainable_at_tum": hm["canTrainPokemonAtTum"] is True,
-        "countdown_5s_and_bypass": cd["realMode"]["present"] is True
-            and cd["realMode"]["numberText"] in ("5", "4")
+        "countdown_3s_and_bypass": cd["realMode"]["present"] is True
+            and cd["realMode"]["numberText"] in ("3", "2")
             and cd["fastBypass"]["stillCountingAfter180ms"] is False,
         "action_cooldown_engine_all_rules": all(bool(v) for v in ac.values()),
         "smooth_steering_no_10deg_snap": ss["no10DegSnapOnTap"] is True and ss["forwardRightHeadingRad"] > 0.15,

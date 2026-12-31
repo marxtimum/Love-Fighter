@@ -12,7 +12,13 @@ import {
   getTopdownVehicleImage,
   preloadAllTopdownVehicleSprites,
 } from './core/vehicleRegistry.js';
-import { runMinigameCountdown, wasCountdownRecentlyCompleted } from './ui/countdownOverlay.js';
+import {
+  runMinigameCountdown,
+  wasCountdownRecentlyCompleted,
+  isMinigameCountdownActive,
+  markBriefingAccepted,
+  clearBriefingAccepted,
+} from './ui/countdownOverlay.js';
 import {
   rollCappedInitialStats,
   calcInitialCleanMoney,
@@ -5026,10 +5032,26 @@ function We(e, t, n) {
       m();
       window.removeEventListener(`keydown`, O);
       F.tone(520, 0.08, `triangle`, 0.12, 780);
-      _cdStop = runMinigameCountdown(e, () => {
-        _cdStop = null;
-        n();
-      }, { title: stripTitleParentheses(t?.title || ''), accentColor: r || '#f59e0b' });
+      markBriefingAccepted();
+      n();
+      const _alreadyCounting =
+        isMinigameCountdownActive() ||
+        Boolean(e?.querySelector?.('[data-plf-countdown-overlay="1"]'));
+      clearBriefingAccepted();
+      if (!_alreadyCounting && e) {
+        const _stageHost =
+          e.querySelector?.('canvas')?.parentElement ||
+          e.querySelector?.('.comic-shell-stage') ||
+          e.querySelector?.('.modal-body') ||
+          e;
+        _cdStop = runMinigameCountdown(
+          _stageHost,
+          () => {
+            _cdStop = null;
+          },
+          { title: stripTitleParentheses(t?.title || ''), accentColor: r || '#f59e0b' }
+        );
+      }
     },
     O = (e) => {
       let t = document.activeElement?.tagName;
@@ -5050,7 +5072,7 @@ function We(e, t, n) {
       i || window.addEventListener(`keydown`, O);
     }, 60),
     () => {
-      ((i = !0), _cdStop && (_cdStop.cancel?.(), (_cdStop = null)), h(), m(), window.removeEventListener(`keydown`, O));
+      ((i = !0), _cdStop && (_cdStop.cancel?.(), (_cdStop = null)), clearBriefingAccepted(), h(), m(), window.removeEventListener(`keydown`, O));
     }
   );
 }
@@ -8263,6 +8285,7 @@ Antworte NUR als JSON:
     };
     (window.addEventListener(`keydown`, T),
       (s = setInterval(() => {
+        if (isMinigameCountdownActive()) return;
         (u--,
           y &&
             ((y.textContent = `⏱️ ${Math.max(0, u)}s`),
@@ -13241,16 +13264,23 @@ function dn(e, t, n, r = 0, i = 0, a = `mustang_fastback`, o = `mazda_rx7_fd`) {
           E.fillText(`Fette Rummel-Laune & Liebhaberpunkte eingetütet!`, 398, 292))),
       (E.textBaseline = `alphabetic`));
   }
-  let K = !1;
+  let K = !1,
+    _dnCd = runMinigameCountdown(
+      e.querySelector(`#as-canvas`)?.parentElement || e,
+      () => {
+        _dnCd = null;
+      },
+      { title: 'Autoscooter-Derby', accentColor: '#f59e0b' }
+    );
   function ee(e) {
     if (K) return;
-    let t = Math.min(0.05, (e - d) / 1e3);
+    let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - d) / 1e3);
     ((d = e), H(t), G(e), K || (u = requestAnimationFrame(ee)));
   }
   return (
     (u = requestAnimationFrame(ee)),
     () => {
-      ((K = !0),
+      ((K = !0), _dnCd && (_dnCd.cancel?.(), (_dnCd = null)),
         cancelAnimationFrame(u),
         window.removeEventListener(`keydown`, L),
         window.removeEventListener(`keyup`, R));
@@ -15118,7 +15148,7 @@ function An(e, t, n) {
       },
       Ae = (e) => {
         if (r) return;
-        let t = Math.min(0.05, Math.max(0.001, (e - ve) / 1e3));
+        let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - ve) / 1e3));
         ((ve = e), Se(t), ke(e), !r && !B && (_e = requestAnimationFrame(Ae)));
       };
     _e = requestAnimationFrame(Ae);
@@ -21934,8 +21964,8 @@ function Lr(t, n, r, i) {
           (window.removeEventListener(`keydown`, T), d.removeEventListener(`pointerdown`, E));
         }));
       let D = (i) => {
-        let a = Math.min(0.05, (i - C) / 1e3);
-        if (((C = i), b > 0 && (b -= a), !f)) {
+        let a = isMinigameCountdownActive() ? 0 : Math.min(0.05, (i - C) / 1e3);
+        if (((C = i), b > 0 && (b -= a), !f && !isMinigameCountdownActive())) {
           for (let e of c)
             e.hit ||
               e.missed ||
@@ -22009,8 +22039,8 @@ function Lr(t, n, r, i) {
           (window.removeEventListener(`keydown`, m), d.removeEventListener(`pointerdown`, _));
         }));
       let b = (a) => {
-        let u = Math.min(0.05, (a - l) / 1e3);
-        if (((l = a), !f)) {
+        let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - l) / 1e3);
+        if (((l = a), !f && !isMinigameCountdownActive())) {
           let r = s[Math.min(2, e)],
             i = o * r * c;
           ((n = (n + i * u + 360) % 360), (v.textContent = `Schloss: ${e}/3 · Fehlversuche: ${t}/2`));
@@ -22095,8 +22125,8 @@ function Lr(t, n, r, i) {
           }
         },
         D = (d) => {
-          let h = Math.min(0.05, (d - x) / 1e3);
-          if (((x = d), !f)) {
+          let h = isMinigameCountdownActive() ? 0 : Math.min(0.05, (d - x) / 1e3);
+          if (((x = d), !f && !isMinigameCountdownActive())) {
             ((s -= h), (b = (b + 430 * h) % 60));
             let o = e[t],
               c = o - n;
@@ -22267,8 +22297,8 @@ function Lr(t, n, r, i) {
             window.removeEventListener(`keyup`, O));
         }));
       let k = (n) => {
-        let r = Math.min(0.05, (n - x) / 1e3);
-        if (((x = n), !f)) {
+        let r = isMinigameCountdownActive() ? 0 : Math.min(0.05, (n - x) / 1e3);
+        if (((x = n), !f && !isMinigameCountdownActive())) {
           ((u.has(`arrowleft`) || u.has(`a`)) && (c = Math.max(40, c - 390 * r)),
             (u.has(`arrowright`) || u.has(`d`)) && (c = Math.min(720, c + 390 * r)),
             (u.has(`arrowup`) || u.has(`w`)) && (l = Math.max(40, l - 350 * r)),
@@ -22471,8 +22501,8 @@ function Lr(t, n, r, i) {
         }));
       let A = performance.now(),
         j = (a) => {
-          let d = Math.min(0.05, (a - A) / 1e3);
-          if (((A = a), !f)) {
+          let d = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - A) / 1e3);
+          if (((A = a), !f && !isMinigameCountdownActive())) {
             ((o -= d), i > 0 && (i = Math.max(0, i - d)));
             let a = 0,
               f = 0;
@@ -22635,9 +22665,9 @@ function Lr(t, n, r, i) {
         }));
       let b = performance.now(),
         x = (a) => {
-          let u = Math.min(0.05, (a - b) / 1e3);
+          let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (a - b) / 1e3);
           ((b = a),
-            f ||
+            f || isMinigameCountdownActive() ||
               (r === -1
                 ? ((s -= u), s <= 0 && l())
                 : ((i -= o * u),
@@ -22713,9 +22743,9 @@ function Lr(t, n, r, i) {
             window.removeEventListener(`pointerup`, b));
         }));
       let x = (l) => {
-        let u = Math.min(0.05, (l - c) / 1e3);
+        let u = isMinigameCountdownActive() ? 0 : Math.min(0.05, (l - c) / 1e3);
         ((c = l),
-          f ||
+          f || isMinigameCountdownActive() ||
             ((i += o * u),
             i < 60 + r / 2 || i > 360 - r / 2
               ? ((o *= -1), (i = Math.max(60 + r / 2, Math.min(360 - r / 2, i))))
@@ -23643,7 +23673,7 @@ function Qr(t, n, r) {
     }
     function Qe(e) {
       if (m) return;
-      let t = Math.min(0.05, Math.max(0.001, (e - Ke) / 1e3));
+      let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - Ke) / 1e3));
       ((Ke = e), qe(t, e), Ze(e), c || (h = requestAnimationFrame(Qe)));
     }
     return (
@@ -25398,10 +25428,10 @@ function Di(e, t, n, r, i, a) {
     }
     let V = performance.now();
     function H(e) {
-      let o = Math.min(0.05, (e - V) / 1e3);
+      let o = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - V) / 1e3);
       V = e;
       let c = !1;
-      if (!r) {
+      if (!r && !isMinigameCountdownActive()) {
         (C > 0 && (C -= o),
           w > 0 && (w -= o),
           (A.has(`a`) || A.has(`arrowleft`)) && ((b = Math.max(55, b - 255 * o)), (c = !0)),
@@ -27578,8 +27608,8 @@ function qi(e, t, n, r) {
     }
     let W = performance.now();
     function G(e) {
-      let t = Math.min(0.05, (e - W) / 1e3);
-      if (((W = e), !g)) {
+      let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - W) / 1e3);
+      if (((W = e), !g && !isMinigameCountdownActive())) {
         ((c -= t),
           c <= 0 && ((c = 0), P(!1)),
           (T.textContent = `⏱️ ${c.toFixed(1)}s`),
@@ -34089,7 +34119,7 @@ function qo(e, t, n) {
           (g = !0),
           window.addEventListener(`keydown`, H, !0),
           (v = window.setInterval(() => {
-            !m && !h && (p++, U());
+            !m && !h && !isMinigameCountdownActive() && (p++, U());
           }, 1e3)),
           U());
       }
@@ -35511,7 +35541,7 @@ function Ps(e, t, n) {
         },
         Ce = (e) => {
           if (c) return;
-          let t = Math.min(0.05, Math.max(0.001, (e - I) / 1e3));
+          let t = isMinigameCountdownActive() ? 0 : Math.min(0.05, Math.max(0.001, (e - I) / 1e3));
           ((I = e), Se(t), c || (P = requestAnimationFrame(Ce)));
         };
       P = requestAnimationFrame(Ce);
@@ -36900,7 +36930,7 @@ function Zs(e, t, n) {
     let Ne = performance.now(),
       Pe = (e) => {
         if (l) return;
-        let n = Math.min(0.045, Math.max(0.001, (e - Ne) / 1e3));
+        let n = isMinigameCountdownActive() ? 0 : Math.min(0.045, Math.max(0.001, (e - Ne) / 1e3));
         ((Ne = e), xe(n), d || (Ce(e), (t = requestAnimationFrame(Pe))));
       };
     return (
@@ -45933,8 +45963,8 @@ function Cl(e, t, n, r) {
         D.restore());
     }
     function W(e) {
-      let r = Math.min(0.05, (e - H) / 1e3);
-      if (((H = e), !b)) {
+      let r = isMinigameCountdownActive() ? 0 : Math.min(0.05, (e - H) / 1e3);
+      if (((H = e), !b && !isMinigameCountdownActive())) {
         ((g -= r),
           g <= 0
             ? ((g = 0), (O.textContent = `⏱️ 0.0s`), P(!1, i.timeUpText))

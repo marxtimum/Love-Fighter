@@ -1101,7 +1101,6 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     hasHostAbort,
     onAbort: abortGridCombat,
   });
-  runMinigameCountdown(shell.stageEl, null, { title, accentColor: '#ef4444' });
 
   let elSurrenderBtn = null;
   const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');
@@ -1937,11 +1936,13 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
 
     rafId = requestAnimationFrame(render);
   }
-  rafId = requestAnimationFrame(render);
+  render(performance.now());
+  const cdHandle = runMinigameCountdown(shell.stageEl, null, { title, accentColor: '#ef4444' });
 
   function cleanup() {
     if (destroyed.value) return;
     destroyed.value = true;
+    cdHandle?.cancel?.();
     resultOverlay?.destroy();
     resultOverlay = null;
     cancelAnimationFrame(rafId);
