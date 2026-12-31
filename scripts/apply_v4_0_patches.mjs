@@ -5382,6 +5382,45 @@ replaceOnce(
   },`
 );
 
+// ---------------------------------------------------------------------------
+// WAVE 6: Home Screen v4.0.0 Honey After-Rain Edition Badge & Guide Summary
+// ---------------------------------------------------------------------------
+replaceOnce(
+  'v4.0 Wave 6 Home Screen version badge v4.0.0 Honey After-Rain Edition',
+  `✨ NEO-RETRO POP-ART EDITION · VERSION 3.8.0 (HEIDELBERG ALTSTADT & STADTPARK 3D)`,
+  `🍯 NEO-RETRO POP-ART · VERSION 4.0.0 · HONEY AFTER-RAIN EDITION`
+);
+
+replaceOnce(
+  'v4.0 Wave 6 Home Screen rules & devmode card labels',
+  `                <span class="pop-nav-card-title">[\${t.exists || n ? \`3\` : \`2\`}] Kurz-Anleitung & Neuerungen (v3.2)</span>
+                <span class="pop-nav-card-sub">GTA-Pop-Art 3D-Welt, Option-D-Modelle, GBA-Pixel-Kampf, 21 Pokémon, Sendling-Einbrüche & Entwickler-Modus</span>
+              </div>
+            </div>
+            <span class="pop-count-badge">INFO</span>
+          </button>
+
+          <button id="home-open-devmode" class="pop-nav-card" data-hotkey="d" style="border-color:#38bdf8;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="pop-nav-card-icon" style="background:#38bdf8; color:var(--ink-dark);">🛠️</div>
+              <div>
+                <span class="pop-nav-card-title">[D / F9] Entwickler-Modus &amp; Test-Labor</span>
+                <span class="pop-nav-card-sub">Alle 35+ Minispiele, 3D-Modelle (Tobi, Anni &amp; 23 3D-Fahrzeuge), Eingabefenster, Orte &amp; Cheats sofort testen</span>`,
+  `                <span class="pop-nav-card-title">[\${t.exists || n ? \`3\` : \`2\`}] Kurz-Anleitung & Neuerungen · v4.0</span>
+                <span class="pop-nav-card-sub">Honey-After-Rain 3D-Welt, 22 Pop-Art-Fahrzeuge, 23 Pokémon, 24 Crew-Legenden, Geschenke 2.0 & IKEA-/Böse-Nachbarn-Endbosse</span>
+              </div>
+            </div>
+            <span class="pop-count-badge">INFO</span>
+          </button>
+
+          <button id="home-open-devmode" class="pop-nav-card" data-hotkey="d" style="border-color:#38bdf8;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="pop-nav-card-icon" style="background:#38bdf8; color:var(--ink-dark);">🛠️</div>
+              <div>
+                <span class="pop-nav-card-title">[D / F9] Entwickler-Modus &amp; Test-Labor</span>
+                <span class="pop-nav-card-sub">Alle 46+ Minispiele &amp; Endboss-Editionen, Honey-After-Rain-Grafikregler, 22 Fahrzeuge, Outfits, Fenster &amp; Cheats sofort testen</span>`
+);
+
 fs.writeFileSync(TARGET, code, 'utf8');
-console.log('[apply_v4_0_patches] Wave 1 + Wave 2 + Wave 3 + Wave 4 + Wave 5 patches applied cleanly.');
+console.log('[apply_v4_0_patches] Wave 1 + Wave 2 + Wave 3 + Wave 4 + Wave 5 + Wave 6 patches applied cleanly.');
 

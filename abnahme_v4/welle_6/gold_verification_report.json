@@ -1,0 +1,44 @@
+{
+  "checks": {
+    "popart_47_vehicle_sprites_on_disk": true,
+    "home_screen_v4_0_badge": true,
+    "default_honey_after_rain_active": true,
+    "f9_all_46_minigames_and_0_parens": true,
+    "f9_4_endboss_editions_listed": true,
+    "f9_endboss_launch_and_auto_return": true,
+    "f9_cheats_23_pokemon_shinies_22_cars": true,
+    "f9_models_tab_honey_and_22_cars": true,
+    "honey_comparison_collage_created": true,
+    "honey_presets_and_sliders_live": true,
+    "classic2d_popart_vehicles_and_0_energy": true,
+    "zero_console_errors": true,
+    "zero_webgl_shader_warnings": true,
+    "zero_page_errors": true,
+    "zero_http_404s": true
+  },
+  "passed": 15,
+  "total": 15,
+  "telemetry": {
+    "tilt3d_perf": {
+      "frames": 6,
+      "totalMs": 45234.5,
+      "avgFrameMs": 7539.08,
+      "swiftShaderFps": 0.13,
+      "rendererBackend": "Headless Angle/SwiftShader (CPU); Hardware GPU target: 60 FPS",
+      "activeMode": "tilt3d"
+    },
+    "chase3d_perf": {
+      "frames": 6,
+      "totalMs": 592.4,
+      "avgFrameMs": 98.73,
+      "swiftShaderFps": 10.13,
+      "rendererBackend": "Headless Angle/SwiftShader (CPU); Hardware GPU target: 60 FPS",
+      "activeMode": "chase3d"
+    }
+  },
+  "console_errors": [],
+  "webgl_warnings": [],
+  "page_errors": [],
+  "http_404s": [],
+  "failed_reqs": []
+}
