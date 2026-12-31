@@ -1,0 +1,212 @@
+[
+  {
+    "id": "foto_01",
+    "index": 1,
+    "url": "./assets/fotoalbum/foto_01.webp",
+    "title": "Albumblatt #01 · Sonnentag",
+    "sizeBytes": 36394
+  },
+  {
+    "id": "foto_02",
+    "index": 2,
+    "url": "./assets/fotoalbum/foto_02.webp",
+    "title": "Albumblatt #02 · Schnappschuss",
+    "sizeBytes": 55336
+  },
+  {
+    "id": "foto_03",
+    "index": 3,
+    "url": "./assets/fotoalbum/foto_03.webp",
+    "title": "Albumblatt #03 · Erinnerung",
+    "sizeBytes": 36384
+  },
+  {
+    "id": "foto_04",
+    "index": 4,
+    "url": "./assets/fotoalbum/foto_04.webp",
+    "title": "Albumblatt #04 · Momentaufnahme",
+    "sizeBytes": 16954
+  },
+  {
+    "id": "foto_05",
+    "index": 5,
+    "url": "./assets/fotoalbum/foto_05.webp",
+    "title": "Albumblatt #05 · Herbstlicht",
+    "sizeBytes": 24764
+  },
+  {
+    "id": "foto_06",
+    "index": 6,
+    "url": "./assets/fotoalbum/foto_06.webp",
+    "title": "Albumblatt #06 · Sommertag",
+    "sizeBytes": 27128
+  },
+  {
+    "id": "foto_07",
+    "index": 7,
+    "url": "./assets/fotoalbum/foto_07.webp",
+    "title": "Albumblatt #07 · Ausflug",
+    "sizeBytes": 25794
+  },
+  {
+    "id": "foto_08",
+    "index": 8,
+    "url": "./assets/fotoalbum/foto_08.webp",
+    "title": "Albumblatt #08 · Unterwegs",
+    "sizeBytes": 32908
+  },
+  {
+    "id": "foto_09",
+    "index": 9,
+    "url": "./assets/fotoalbum/foto_09.webp",
+    "title": "Albumblatt #09 · Abendstimmung",
+    "sizeBytes": 20286
+  },
+  {
+    "id": "foto_10",
+    "index": 10,
+    "url": "./assets/fotoalbum/foto_10.webp",
+    "title": "Albumblatt #10 · Gute Laune",
+    "sizeBytes": 33832
+  },
+  {
+    "id": "foto_11",
+    "index": 11,
+    "url": "./assets/fotoalbum/foto_11.webp",
+    "title": "Albumblatt #11 · Neujahr",
+    "sizeBytes": 31178
+  },
+  {
+    "id": "foto_12",
+    "index": 12,
+    "url": "./assets/fotoalbum/foto_12.webp",
+    "title": "Albumblatt #12 · Frühling",
+    "sizeBytes": 31990
+  },
+  {
+    "id": "foto_13",
+    "index": 13,
+    "url": "./assets/fotoalbum/foto_13.webp",
+    "title": "Albumblatt #13 · Gemeinsam",
+    "sizeBytes": 53424
+  },
+  {
+    "id": "foto_14",
+    "index": 14,
+    "url": "./assets/fotoalbum/foto_14.webp",
+    "title": "Albumblatt #14 · Wochenende",
+    "sizeBytes": 40022
+  },
+  {
+    "id": "foto_15",
+    "index": 15,
+    "url": "./assets/fotoalbum/foto_15.webp",
+    "title": "Albumblatt #15 · Sommerabend",
+    "sizeBytes": 60100
+  },
+  {
+    "id": "foto_16",
+    "index": 16,
+    "url": "./assets/fotoalbum/foto_16.webp",
+    "title": "Albumblatt #16 · Morgenstunde",
+    "sizeBytes": 43032
+  },
+  {
+    "id": "foto_17",
+    "index": 17,
+    "url": "./assets/fotoalbum/foto_17.webp",
+    "title": "Albumblatt #17 · Lieblingsplatz",
+    "sizeBytes": 29340
+  },
+  {
+    "id": "foto_18",
+    "index": 18,
+    "url": "./assets/fotoalbum/foto_18.webp",
+    "title": "Albumblatt #18 · Nachmittag",
+    "sizeBytes": 63424
+  },
+  {
+    "id": "foto_19",
+    "index": 19,
+    "url": "./assets/fotoalbum/foto_19.webp",
+    "title": "Albumblatt #19 · Winterabend",
+    "sizeBytes": 30828
+  },
+  {
+    "id": "foto_20",
+    "index": 20,
+    "url": "./assets/fotoalbum/foto_20.webp",
+    "title": "Albumblatt #20 · Märzsonne",
+    "sizeBytes": 58032
+  },
+  {
+    "id": "foto_21",
+    "index": 21,
+    "url": "./assets/fotoalbum/foto_21.webp",
+    "title": "Albumblatt #21 · Spätabend",
+    "sizeBytes": 42920
+  },
+  {
+    "id": "foto_22",
+    "index": 22,
+    "url": "./assets/fotoalbum/foto_22.webp",
+    "title": "Albumblatt #22 · Mittagspause",
+    "sizeBytes": 54900
+  },
+  {
+    "id": "foto_23",
+    "index": 23,
+    "url": "./assets/fotoalbum/foto_23.webp",
+    "title": "Albumblatt #23 · Juni-Vibes",
+    "sizeBytes": 33216
+  },
+  {
+    "id": "foto_24",
+    "index": 24,
+    "url": "./assets/fotoalbum/foto_24.webp",
+    "title": "Albumblatt #24 · Sonnenuntergang",
+    "sizeBytes": 25322
+  },
+  {
+    "id": "foto_25",
+    "index": 25,
+    "url": "./assets/fotoalbum/foto_25.webp",
+    "title": "Albumblatt #25 · Juli-Morgen",
+    "sizeBytes": 47172
+  },
+  {
+    "id": "foto_26",
+    "index": 26,
+    "url": "./assets/fotoalbum/foto_26.webp",
+    "title": "Albumblatt #26 · Sommerwind",
+    "sizeBytes": 36464
+  },
+  {
+    "id": "foto_27",
+    "index": 27,
+    "url": "./assets/fotoalbum/foto_27.webp",
+    "title": "Albumblatt #27 · Goldene Stunde",
+    "sizeBytes": 46022
+  },
+  {
+    "id": "foto_28",
+    "index": 28,
+    "url": "./assets/fotoalbum/foto_28.webp",
+    "title": "Albumblatt #28 · Hochsommer",
+    "sizeBytes": 46820
+  },
+  {
+    "id": "foto_29",
+    "index": 29,
+    "url": "./assets/fotoalbum/foto_29.webp",
+    "title": "Albumblatt #29 · Augustnacht",
+    "sizeBytes": 15894
+  },
+  {
+    "id": "foto_30",
+    "index": 30,
+    "url": "./assets/fotoalbum/foto_30.webp",
+    "title": "Albumblatt #30 · Spätsommer",
+    "sizeBytes": 16316
+  }
+]

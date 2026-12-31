@@ -120,6 +120,29 @@ import {
   openLoanSliderModal,
   launchWheelchairClinicHeist,
 } from './features/wave2LocationsAndLoans.js';
+import {
+  awardRarePokeballToPlayer,
+  getRarePokeballLabel,
+} from './features/rarePokeballHelper.js';
+import {
+  launchBluetenDruckerei,
+  launchMonikasFridgePacMan,
+  launchOmaTheaFotoalbum,
+} from './features/wave4MinigamesA.js';
+import {
+  launchPatrickMarioParcours,
+  launchGefuehlsknotenMini,
+  launchContainerKunstwerkMini,
+  launchChoreografieMini,
+} from './features/wave4MinigamesB.js';
+import {
+  WAVE4_WIMMEL_VARIATIONS,
+  resolveWave4WimmelConfig,
+  getWave4WimmelCanvas,
+  drawCaribbeanSmugglerBlock,
+  computeCollisionDamageAmount,
+  drawVehicleDamageOverlayBar,
+} from './features/wave4GiftsAndWimmel.js';
 import { launchPickpocketV2 } from './features/pickpocketV2.js';
 import { launchRazziaV2 } from './features/razziaV2.js';
 import {
@@ -1075,7 +1098,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
   I = [
     {
       id: `glueckskeks`,
-      name: `Prophetische Glückskekse & Vegane Sommerrolle`,
+      name: `Glückskekse`,
       emoji: `🥠`,
       price: 220,
       baseLovePoints: 180,
@@ -1084,7 +1107,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
     },
     {
       id: `liebesbrief`,
-      name: `Zweisprachiger Liebesbrief („Algen & Eisen“)`,
+      name: `Zweisprachiger Liebesbrief`,
       emoji: `💌`,
       price: 480,
       baseLovePoints: 410,
@@ -1093,7 +1116,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
     },
     {
       id: `pasteis`,
-      name: `Sonnenwarme Vegane Pastéis de Nata (Lagos)`,
+      name: `Sonnenwarme Vegane Pastéis de Nata`,
       emoji: `🥧`,
       price: 750,
       baseLovePoints: 650,
@@ -1117,15 +1140,6 @@ var e = { ...VEHICLE_PREVIEW_URLS },
       baseLovePoints: 1850,
       storyNoteProllo: `Inklusive Verfahren auf dem Heimweg vom MediaMarkt und kippsicherer Wandhalterung!`,
       storyNoteMausi: `Perfekt verkabelt für Mathe, Strategie-Klassiker und gemeinsame Zeichenroutinen!`,
-    },
-    {
-      id: `anni_foundation`,
-      name: `Gala-Urkunde „The Anni Foundation“`,
-      emoji: `🏆`,
-      price: 3200,
-      baseLovePoints: 2850,
-      storyNoteProllo: `Mit 20 Freunden, umgehängten Schildern und Wurfzelt am mystischen Baum!`,
-      storyNoteMausi: `Ein Denkmal für Zusammenhalt, große Herzen und unser trockenes Code-Wort: „OK.“`,
     },
     {
       id: `verlobungsring`,
@@ -1171,21 +1185,12 @@ function R(e) {
 }
 var z = [
     {
-      id: `mm_scanner`,
-      name: `Digitaler Polizeifunk-Scanner „BOS-Pro“`,
-      emoji: `📡`,
-      price: 490,
-      lovePoints: 0,
-      desc: `Warnt frühzeitig vor Streifenkontrollen auf der Straße und gibt dir mehr Zeit bei Alarmanlagen!`,
-      grantsPoliceScanner: !0,
-    },
-    {
       id: `mm_headphones`,
       name: `Noise-Cancelling-Kopfhörer „Silence Deluxe“`,
       emoji: `🎧`,
       price: 340,
       lovePoints: 290,
-      desc: `Perfekt zum konzentrierten Lernen, Zeichnen oder Ausblenden von Baustellenlärm (+290 ❤️ daheim)!`,
+      desc: `Perfekt zum konzentrierten Lernen, Zeichnen oder Ausblenden von Baustellenlärm!`,
     },
     {
       id: `mm_espresso`,
@@ -1193,7 +1198,7 @@ var z = [
       emoji: `☕`,
       price: 690,
       lovePoints: 610,
-      desc: `Chromblitzender Wachmacher für jeden Morgen in Sendling (+610 ❤️ bei Übergabe daheim)!`,
+      desc: `Chromblitzender Wachmacher für jeden Morgen in der Almbachstraße 14!`,
     },
     {
       id: `mm_console`,
@@ -1201,15 +1206,15 @@ var z = [
       emoji: `🎮`,
       price: 560,
       lovePoints: 490,
-      desc: `Für lange Couch-Duelle zu zweit bis tief in die Nacht (+490 ❤️ daheim)!`,
+      desc: `Für lange Couch-Duelle zu zweit bis tief in die Nacht!`,
     },
     {
       id: `mm_oled`,
-      name: `65"-OLED-Heimkino & Soundbar-Paket`,
+      name: `75 Zoll TV`,
       emoji: `📺`,
       price: 1650,
       lovePoints: 1520,
-      desc: `Legal an der Kasse bezahlt statt geschleppt – gigantischer Liebesbeweis (+1.520 ❤️ daheim)!`,
+      desc: `Gigantisches 75-Zoll-Heimkino legal an der Kasse bezahlt statt geschleppt!`,
     },
   ],
   B = [
@@ -26146,20 +26151,20 @@ var Ii = {
       riskDesc: `Weiche Landverkehr, Streifenwagen, Wanderern und tiefen Schlammlöchern aus!`,
     },
     smuggler_run: {
-      title: `⚓ GTA-HAFEN-RUN: Heiße Kai-Lieferung!`,
-      subtitle: `Zollstreifen, Container-Gassen, Hafenbecken & Turbo-Rampen am Kai!`,
-      icon: `🚤`,
-      accent: `#38bdf8`,
-      worldBg: `#0369a1`,
-      sidewalkFill: `#c4cdd6`,
-      roadFill: `#465160`,
-      laneColor: `rgba(248, 250, 252, 0.78)`,
+      title: `🏝️ Schmuggelfahrt`,
+      subtitle: `Türkise Karibik-Lagune, Palmeninseln, Küstenwache & Fahrzeugschaden!`,
+      icon: `🏝️`,
+      accent: `#06b6d4`,
+      worldBg: `#0891b2`,
+      sidewalkFill: `#fde047`,
+      roadFill: `#d97706`,
+      laneColor: `rgba(254, 249, 195, 0.85)`,
       slickColor: `rgba(14, 116, 144, 0.72)`,
-      slickLabel: `Algen-Nässe`,
-      checkpointNames: [`Container-Depot`, `Schmuggel-Kiste`, `Übergabe-Pier`],
-      checkpointIcons: [`📦`, `💎`, `⚓`],
-      goalDesc: `Steuere dein Gefährt mit Vollgas durch das Hafenviertel: Sammle die Ladung an <strong>Punkt 1 & 2</strong> ein und erreiche rechtzeitig den <strong>Übergabe-Pier (Ziel)</strong>!`,
-      riskDesc: `Zollstreifen und Hafenfahrzeuge rammen deinen Rumpf – nutze die blauen ⚡ TURBO-Felder auf den Geraden!`,
+      slickLabel: `Seegras-Pfütze`,
+      checkpointNames: [`Korallen-Bucht`, `Rum-Pier`, `Tiki-Lagune`],
+      checkpointIcons: [`🏝️`, `🍹`, `⚓`],
+      goalDesc: `Steuere dein Fahrzeug über die sonnigen <strong>Karibik-Inselbrücken</strong> von der <strong>Korallen-Bucht ➔ Rum-Pier ➔ Tiki-Lagune</strong>! Jeder Crash senkt deinen Fahrzeugzustand und deinen Schmuggelgewinn (max. 500 € + Faktor)!`,
+      riskDesc: `Kollisionen verursachen echten Fahrzeugschaden — bessere Autos stecken mehr Treffer weg!`,
     },
   },
   Li = [
@@ -26215,7 +26220,7 @@ function zi(e, t, n, r) {
     b = [`#b94e34`, `#9f3a28`, `#3b5978`, `#8c583a`, `#1e5b4f`, `#7c3f58`],
     x = [`#1d4ed8`, `#b91c1c`, `#d97706`, `#0f766e`, `#334155`, `#4338ca`],
     S = [`MCFIT 24H`, `SPÄTI`, `KINO`, `BÄCKEREI`, `BRÄUHAUS`, ` KIOSK`],
-    C = [`PIER 4`, `ZOLL-AMT`, `CONTAINER`, `KAI-LAGER`],
+    C = [`TIKI-BAR`, `RUM-DOCK`, `PALM-KAI`, `LAGUNE`],
     w = [`SÄGEWERK`, `FORSTHOF`, `HOLZLAGER`],
     T = [],
     E = [0, ...l.flatMap((e) => [e - 56, e + 56]), s],
@@ -26479,12 +26484,13 @@ function zi(e, t, n, r) {
       ((I = !0), (L = wonFlag), (R = reason), wonFlag ? F.loveFanfare() : F.stealthAlert());
       let n = w / y.length,
         ratio = wonFlag ? Math.min(1, 0.75 + (E / 38) * 0.25) : Math.min(0.6, n * 0.55);
+      let _dmgPct = Number(((100 - Math.max(0, C)) / 100).toFixed(2));
       showCenteredResultOverlay(_gtaStage, {
         won: !!wonFlag,
-        stampText: wonFlag ? `ZIEL ERREICHT!` : `ABBRUCH`,
-        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Alle 3 Etappen sauber gemeistert!` : reason}</div>`,
+        stampText: wonFlag ? `ZIEL ERREICHT!` : `TOTALSCHADEN`,
+        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Alle 3 Etappen gemeistert · Fahrzeugzustand: ${Math.max(0, Math.round(C))} %!` : reason}</div>`,
         exitBtnId: `gta-exit-btn`,
-        onExit: () => { if (!j) r({ won: wonFlag, performanceRatio: Number(ratio.toFixed(2)), reasonIfFailed: wonFlag ? void 0 : reason }); },
+        onExit: () => { if (!j) r({ won: wonFlag, damagePct: _dmgPct, hullLeft: Math.max(0, Math.round(C)), performanceRatio: Number(ratio.toFixed(2)), reasonIfFailed: wonFlag ? void 0 : reason }); },
       });
     }
     let le = performance.now();
@@ -26583,16 +26589,19 @@ function zi(e, t, n, r) {
             e.y > 1160 && (e.y = 40),
             Math.hypot(e.x - p, e.y - h) < 30 &&
               M <= 0 &&
-              ((M = 0.75),
-              (C = Math.max(0, C - 24)),
-              (g = (p - e.x) * 5),
-              (_ = (h - e.y) * 5),
-              F.bump(),
-              (P = e.isPolice
-                ? `🚔 Streifenwagen touchiert! (-24 % Zustand)`
-                : `💥 Blechschaden im Querverkehr! (-24 % Zustand)`),
-              (re.textContent = P),
-              C <= 0 && ce(!1, `Totalschaden im Straßenverkehr!`)));
+              (() => {
+                let _hit = computeCollisionDamageAmount(26, o);
+                M = 0.75;
+                C = Math.max(0, C - _hit);
+                g = (p - e.x) * 5;
+                _ = (h - e.y) * 5;
+                F.bump();
+                P = e.isPolice
+                  ? `🚔 Küstenwache/Streife gerammt! (-${_hit} % Fahrzeugzustand)`
+                  : `💥 Crash! (-${_hit} % Fahrzeugzustand)`;
+                re.textContent = P;
+                C <= 0 && ce(!1, `Totalschaden nach Crash (0 % Fahrzeugzustand)!`);
+              })());
         for (let t of W) {
           if (((t.prevX = t.x), (t.prevY = t.y), t.scaredTimer > 0)) {
             t.scaredTimer -= r;
@@ -26643,6 +26652,10 @@ function zi(e, t, n, r) {
       for (let e of l) K.fillRect(e - 56, 0, 112, c);
       for (let t of T) {
         if (t.x + t.w < m - 60 || t.x > m + 760 + 60 || t.y + t.h < v - 60 || t.y > v + 430 + 60) continue;
+        if (n === `smuggler_run`) {
+          drawCaribbeanSmugglerBlock(K, t, e);
+          continue;
+        }
         let r = t.x - 14,
           a = t.y - 14,
           o = t.w + 28,
@@ -26796,6 +26809,20 @@ function zi(e, t, n, r) {
         leakyRoofFixed: t.leakyRoofFixed,
       }),
         K.restore());
+      drawVehicleDamageOverlayBar(K, C);
+      window.__PLF_GTA_STATE__ = () => ({
+        scenario: n,
+        title: i.title,
+        hull: C,
+        damagePct: Number(((100 - Math.max(0, C)) / 100).toFixed(2)),
+        checkpoint: w,
+        timeLeft: E,
+        finished: I,
+        readyWaiting: Boolean(_gtaReady?.isWaiting?.()),
+        hasExitBtn: Boolean(document.querySelector('#gta-exit-btn')),
+        simulateCrash: (amt = 25) => { C = Math.max(10, C - amt); te.textContent = `🛡️ Zustand: ${Math.max(0, C)} %`; },
+        forceWin: () => { w = y.length; ce(!0); },
+      });
       let b = y[Math.min(w, y.length - 1)];
       if (b && !I) {
         let e = Math.atan2(b.y - h, b.x - p),
@@ -26975,6 +27002,9 @@ var Bi = [
     { name: `Rotes Akkordeon`, emoji: `🪗`, nx: 0.785, ny: 0.76, r: 0.088 },
   ];
 function Wi(e) {
+  return resolveWave4WimmelConfig(e, Ni, _legacyWi);
+}
+function _legacyWi(e) {
   switch (e) {
     case `heidelberg_piano`:
     case `christiane_piano`:
@@ -27178,14 +27208,29 @@ function qi(e, t, n, r) {
       C = S.getContext(`2d`),
       w = Math.min(window.devicePixelRatio || 1, 2.5);
     ((S.width = Math.round(768 * w)), (S.height = Math.round(432 * w)), C.setTransform(w, 0, 0, w, 0, 0));
+    const _w4DirectCv = getWave4WimmelCanvas(i.imageKey);
+    window.__PLF_WIMMEL_STATE__ = () => ({
+      imageKey: i.imageKey,
+      title: i.title,
+      imageLoaded: Boolean(_w4DirectCv || (o.complete && o.naturalWidth > 0)),
+      targets: n.map((t) => ({ name: t.name, found: t.found, x: t.foundX, y: t.foundY })),
+      foundCount: n.filter((t) => t.found).length,
+      findNextTarget: () => {
+        const nxt = n.find((t) => !t.found);
+        if (nxt) L(nxt.foundX, nxt.foundY);
+        return n.filter((t) => t.found).length;
+      },
+    });
     let T = e.querySelector(`#ho-timer`),
       E = e.querySelector(`#ho-progress`),
       D = e.querySelector(`#ho-checklist`),
       O = e.querySelector(`#ho-hint-btn`);
     function k() {
-      for (let e of n) e.thumbUrl ||= Gi(o, e.nx, e.ny, e.r);
+      const _src = _w4DirectCv || o;
+      for (let e of n) e.thumbUrl ||= Gi(_src, e.nx, e.ny, e.r);
       A();
     }
+    if (_w4DirectCv) { for (let e of n) e.thumbUrl ||= Gi(_w4DirectCv, e.nx, e.ny, e.r); }
     function A() {
       D.innerHTML = n
         .map((e) => {
@@ -27377,8 +27422,8 @@ function qi(e, t, n, r) {
       window.addEventListener(`keydown`, B),
       window.addEventListener(`keyup`, V));
     function H(e, t) {
-      o.complete && o.naturalWidth > 0
-        ? C.drawImage(o, 0, 0, 768, 432)
+      (_w4DirectCv || (o.complete && o.naturalWidth > 0))
+        ? C.drawImage(_w4DirectCv || o, 0, 0, 768, 432)
         : ((C.fillStyle = `#1e293b`),
           C.fillRect(0, 0, 768, 432),
           (C.fillStyle = `#f8fafc`),
@@ -27639,6 +27684,7 @@ function qi(e, t, n, r) {
       }
       _ = requestAnimationFrame(G);
     }
+    G(performance.now());
     return (
       (_ = requestAnimationFrame(G)),
       () => {
@@ -50386,11 +50432,11 @@ function Ru(t, n) {
         },
         {
           id: `submenu_mm_shop`,
-          title: `🛍️ Ehrlich an der Kasse einkaufen (mit Bon!)`,
-          desc: `Polizeifunk-Scanner, Siebträger & Technik-Geschenke ganz ohne Sirenen!`,
+          title: `🛍️ Ehrlich an der Kasse einkaufen`,
+          desc: `75 Zoll TV, Siebträger & Technik-Geschenke ganz ohne Sirenen!`,
           tag: `KASSE ▸`,
           badges: [
-            { text: `📡 Scanner & Geschenke`, tone: `emerald` },
+            { text: `📺 Technik & Geschenke`, tone: `emerald` },
             { text: `0 ⭐ Risiko`, tone: `ocean` },
           ],
           submenuTitle: `🛍️ MediaMarkt – Regulärer Einkauf`,
@@ -50637,19 +50683,31 @@ function Ru(t, n) {
           customChallenge: { type: `gta_topdown`, scenario: `wald_escape` },
         },
         {
+          id: `monika_fridge_raid`,
+          activityId: `monika_fridge_raid`,
+          title: `🧀 Monikas Kühlschrank plündern`,
+          desc: `Klassische Pac-Man-Jagd durch Kühlschrankfächer & Flaschenhalter — der Pudding-Löffel verjagt Monikas Schutzgeister!`,
+          tag: `🎮 PAC-MAN`,
+          badges: [
+            { text: `🧠 +4 Hirn`, tone: `ocean` },
+            { text: `👟 +6 Schritte`, tone: `amber` },
+            { text: `❤️ +180`, tone: `emerald` },
+          ],
+          cutsceneOneLiner: `„Psst, Monika gießt gerade Blumen — ab an Käsewürfel, Trauben und Pudding!“`,
+          customChallenge: { type: `monikas_fridge_pacman` },
+        },
+        {
           id: `quest_oma_thea`,
           activityId: `quest_oma_thea`,
-          title: `🍊 FAMILIEN-MISSION: Oma Theas Fotoalbum & Grapefruit-Saft`,
-          desc: `Herzens-Erinnerungen sortieren – bringt 3 Runden lang +4 Extra-Schritte!`,
-          tag: `-12 En. · 🎮 OMA THEA`,
+          title: `🍊 Oma Theas Fotoalbum`,
+          desc: `Setze echte Pop-Art-Erinnerungsfotos im 4×3-Fotoalbum zusammen — alle 30 Bilder rotieren!`,
+          tag: `🎮 FOTOPUZZLE`,
           badges: [
-            { text: `⚡ -12 En.`, tone: `neutral` },
-            { text: `❤️ +260`, tone: `emerald` },
-            { text: `🍊 +4 Schritte (3 Rd.)`, tone: `amber` },
+            { text: `❤️ +220`, tone: `emerald` },
+            { text: `👟 +4 Schritte`, tone: `amber` },
           ],
-          cutsceneOneLiner: `„Trink erst ein Glas frischen Grapefruitsaft, Schatz – und schau mal, wer auf dem Foto lacht!“`,
-          disabled: false && r.energy < 12,
-          customChallenge: { type: `friend_quest`, questId: `oma_thea_memory` },
+          cutsceneOneLiner: `„Schau mal ins dicke Album, mein Schatz — hilfst du mir beim Zusammensetzen?“`,
+          customChallenge: { type: `oma_thea_fotoalbum` },
         },
         {
           id: `pipe_dream_monika`,
@@ -50699,7 +50757,7 @@ function Ru(t, n) {
           ],
           cutsceneOneLiner: `„Pack den Schraubenschlüssel, Bruderherz – zu zweit regeln wir das in Rekordzeit!“`,
           disabled: false && r.energy < 14,
-          customChallenge: { type: `friend_quest`, questId: `patrick_wingman` },
+          customChallenge: { type: `patrick_mario_parcours` },
         },
         {
           id: `werner_aluhut_boss`,
@@ -51070,6 +51128,20 @@ function Ru(t, n) {
         });
       else if (n.id === `airbnb_glockenbach`) {
         let e = Math.round(95 * l);
+        u.push({
+          id: `glockenbach_gefuehlsknoten`,
+          activityId: `glockenbach_gefuehlsknoten`,
+          title: `🧊 Gefühlsknoten entwirren`,
+          desc: `Tausche die Gefühlsknoten auf dem 4×3-Raster rund um den Eisberg, bis keine Verbindung mehr überkreuzt!`,
+          tag: `🎮 EISBERG-PUZZLE`,
+          badges: [
+            { text: `✨ +4 Charme`, tone: `ocean` },
+            { text: `🧠 +4 Hirn`, tone: `amber` },
+            { text: `❤️ +200`, tone: `emerald` },
+          ],
+          cutsceneOneLiner: `„Atmet tief durch — wir sortieren Nähe, Freiheit und Vertrauen rund um den Eisberg!“`,
+          customChallenge: { type: `gefuehlsknoten_iceberg` },
+        });
         u.push({
           id: `glockenbach_rooftop_date`,
           activityId: `glockenbach_rooftop_date`,
@@ -51480,18 +51552,19 @@ function Ru(t, n) {
     pool_luigi_backroom: '🎱 Ehren-Partie 8-Ball',
     brew_special: '🧪 Spezial-Charge in der Brauküche kochen',
     pipe_dream_christiane: '🔧 Wasserleitung',
+    pipe_dream_monika: '🔧 Wasserleitung',
     quest_oma_thea: '🍊 Oma Theas Fotoalbum',
     quest_patrick_wingman: r.gangMembers.includes('patrick') ? '🚜 Patricks Traktor-Parcours' : '🚜 Patrick ins Team holen',
     quest_jakl_gleis44: '🎛️ Jakls Gleis-44-Turntable-Drop',
     turf_fight_strand: '⚔️ Bandenkampf anzetteln',
     turf_fight_bucht: '⚔️ Bandenkampf anzetteln',
     turf_fight_hafen: '⚔️ Bandenkampf anzetteln',
-    smuggle_lagoon: '🏎️ Schmuggelfahrt',
+    smuggle_lagoon: '🏝️ Schmuggelfahrt',
     airport_pickpocket: '👜 Taschendiebstahl',
     bier_taschendieb: '👜 Taschendiebstahl',
     cafe_pickpocket: '👜 Taschendiebstahl',
     doodle_jump_rooftop: '🪜 Balkon-Kletter-Sprint',
-    pfand_counterfeit_press: '💵 Blüten-Druckerei im Hinterzimmer',
+    pfand_counterfeit_press: '💵 Blüten-Druckerei',
   };
   const _badgeOverrideMap = {
     tum_logic_rotation: [{ text: `-${Math.round(180 * l)} € 💚`, tone: 'amber' }, { text: '🧠 +8 Hirn', tone: 'ocean' }, { text: '❤️ +120', tone: 'emerald' }],
@@ -52586,6 +52659,15 @@ function Uu(e, t, n, r = !0) {
     case `thiel_graffiti`: {
       let _cost = Math.round(60 * o);
       bu(i, _cost);
+      if (!r) {
+        i.stats.charme = Math.min(100, i.stats.charme + 2);
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🎨 Spraydose zu früh leer (+2 Charme)`,
+          text: `Schüttle zwischendurch mit [R] für vollen Sprühdruck auf allen 3 Schablonen!`,
+        };
+      }
       i.stats.charme = Math.min(100, i.stats.charme + 6);
       let _lv = hu(e, i, 110);
       return (
@@ -52594,10 +52676,8 @@ function Uu(e, t, n, r = !0) {
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🎨 Container-Wand verschönert! (+6 Charme & +${_lv} ❤️)`,
-          text: `Dein leuchtendes Neo-Retro-Graffiti ist jetzt der Blickfang am Viehhof!`,
-          instantToast: !0,
-          toastBadges: [`✨ +6 Charme`, `❤️ +${_lv}`, `-${_cost} €`],
+          headline: `🎨 CONTAINER-KUNSTWERK VOLLENDET! (+6 Charme & +${_lv} ❤️)`,
+          text: `Dein dreischichtiges Pop-Art-Mural ist jetzt der neue Blickfang am Bahnwärter Thiel!`,
         }
       );
     }
@@ -53603,7 +53683,7 @@ function Uu(e, t, n, r = !0) {
         id: `geklauter_rollstuhl`,
         name: `Geklauter Rollstuhl`,
         emoji: `🦽`,
-        baseLovePoints: 460,
+        baseLovePoints: 880,
         multiplier: 1,
         isHot: !0,
         storyNote: `Aus dem Pokécenter geschmuggelt — für wilde Wettrennen durch die Almbachstraße!`,
@@ -53613,8 +53693,8 @@ function Uu(e, t, n, r = !0) {
       return {
         speaker: i.name,
         portrait: i.portrait,
-        headline: `🦽 GEKLAUTER ROLLSTUHL ERBEUTET! (Geschenk +460 ❤️)`,
-        text: `Liegt ab sofort im Kofferraum — bring ihn deinem Schatz in der Almbachstraße 14 vorbei (+1 ⭐)!`,
+        headline: `🦽 GEKLAUTER ROLLSTUHL ERBEUTET! (+880 ❤️ Geschenk)`,
+        text: `Liegt ab sofort im Kofferraum — überreiche ihn deinem Schatz in der Almbachstraße 14!`,
       };
     }
     case `buy_loanshark`: {
@@ -54355,13 +54435,53 @@ function Uu(e, t, n, r = !0) {
           text: `Knuspriger Blätterteig, karamellisierter Pudding und Zimtduft wie in Lissabon!`,
         }
       );
+    case `monika_fridge_raid`: {
+      if (!r) {
+        i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 1);
+        return {
+          speaker: `Monika`,
+          portrait: `monika`,
+          headline: `🥗 Beim Naschen am Kühlschrank erwischt (+1 Hirn)!`,
+          text: `Monika drückt dir eine Schüssel Rohkost in die Hand — schnapp dir nächstes Mal zuerst den Pudding-Löffel!`,
+        };
+      }
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 4);
+      i.stepsLeft = Number(((i.stepsLeft || 0) + 6).toFixed(1));
+      let _lv = hu(e, i, 180);
+      return {
+        speaker: `Monika`,
+        portrait: `monika`,
+        headline: `🧀🍮 MONIKAS KÜHLSCHRANK GEPLÜNDERT! (+4 Hirn, +6 Schritte & +${_lv} ❤️)`,
+        text: `Käsewürfel, Weintrauben, Schokoriegel und Pudding restlos verputzt — voller Tatendrang für die Rückfahrt!`,
+      };
+    }
+    case `glockenbach_gefuehlsknoten`: {
+      if (!r) {
+        i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 2);
+        return {
+          speaker: a.name,
+          portrait: a.portrait,
+          headline: `🧊 Schon viel klarer am Eisberg (+2 Hirn)!`,
+          text: `Nutze die 3 freien Slots rund um den Eisberg, um überkreuzte Linien Schritt für Schritt aufzulösen!`,
+        };
+      }
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 4);
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 4);
+      let _lv = hu(e, i, 200);
+      return {
+        speaker: a.name,
+        portrait: a.portrait,
+        headline: `🧊✨ GEFÜHLSKNOTEN KOMPLETT ENTWIRRT! (+4 Charme, +4 Hirn & +${_lv} ❤️)`,
+        text: `Null Kreuzungen rund um den Eisberg — Nähe, Freiheit und Vertrauen schwingen im Einklang!`,
+      };
+    }
     case `quest_oma_thea`:
       if (!r)
         return {
           speaker: `Oma Thea`,
           portrait: `omaThea`,
-          headline: `🍊 Fast fertig gepuzzelt & liebe Umarmung!`,
-          text: `Oma Thea zwinkert: „In Ruhe zusammensetzen, mein Schatz – probier’s gern nochmal!“`,
+          headline: `📸 Fast fertig gepuzzelt & liebe Umarmung!`,
+          text: `Oma Thea zwinkert: „Mit [V] kannst du jederzeit kurz aufs fertige Bild spicken, mein Schatz!“`,
         };
       {
         let e = (i.completedSpecialQuests ??= []);
@@ -54370,12 +54490,12 @@ function Uu(e, t, n, r = !0) {
       return (
         healPlayer(i, 35),
         (i.grapefruitBuffTurns = 3),
-        (i.stepsLeft += 4),
+        (i.stepsLeft = Number(((i.stepsLeft || 0) + 4).toFixed(1))),
         {
           speaker: `Oma Thea`,
           portrait: `omaThea`,
-          headline: `🍊💛 OMA THEAS FOTOALBUM KOMPLETT! (+${hu(e, i, 260)} ❤️, +35 HP & +4 Schritte für 3 Rd.!)`,
-          text: `Wunderschöne Erinnerungen zusammengesetzt – pure Herzenswärme Am Brunnenweg 2!`,
+          headline: `📸💛 OMA THEAS FOTOALBUM KOMPLETT! (+${hu(e, i, 220)} ❤️ & +4 Schritte!)`,
+          text: `Wunderschöne Pop-Art-Erinnerung zusammengesetzt — pure Herzenswärme Am Brunnenweg 2!`,
         }
       );
     case `quest_patrick_wingman`:
@@ -65409,15 +65529,19 @@ function Df(e) {
       let i = ``;
       if (n.gotBonusDirt) {
         let e = Kl(t);
-        i = `\n📂 Bonus-Akte aus der Manteltasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+        i = `\n📂 Beweismaterial aus der Manteltasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
       }
-      (du($, `👜 ${t.name} erbeutet ${r} € 🔥 in der U-Bahn ${e}!`),
+      if (n.gotPokeball) {
+        let bRes = awardRarePokeballToPlayer(t, n.gotPokeball, F, (m) => du($, m));
+        if (bRes) i += `\n${bRes.label} in der Innentasche entdeckt (Bestand: ${bRes.totalNow}×)!`;
+      }
+      (du($, `👜 ${t.name} erbeutet ${r} € 🔥 beim Taschendiebstahl in der U-Bahn ${e}!`),
         gu($),
         vf(),
         Ff({
           speaker: t.name,
           portrait: t.portrait,
-          headline: `👜 U-Bahn-Taschendieb geglückt: +${r} € Heißes Geld (1,95×)!`,
+          headline: `👜 Taschendiebstahl geglückt: +${r} € Heißes Geld (1,95×)!`,
           text: `Flinke Finger im Bahnsteig-Gedränge an der Station ${e} (+1 ⭐)!${i}`,
         }));
     });
@@ -65712,7 +65836,11 @@ function Mf(e, t, n) {
           let e = Math.max(0, n.cashStolen - 400);
           if ((e > 0 && mu(r, e, 1.95), n.gotBonusDirt)) {
             let e = Kl(r);
-            i.text += `\n📂 Bonus-Akte aus der Seitentasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+            i.text += `\n📂 Beweismaterial aus der Seitentasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+          }
+          if (n.gotPokeball) {
+            let bRes = awardRarePokeballToPlayer(r, n.gotPokeball, F, (m) => du($, m));
+            if (bRes) i.text += `\n✨ Seltener Fund in der Tasche: +1 ${bRes.label}!`;
           }
         } else i.busted && n.reasonIfCaught && (i.busted.reason = n.reasonIfCaught);
         (gu($), vf(), $.winnerId || Nf(i, e));
@@ -65940,16 +66068,18 @@ function Mf(e, t, n) {
       );
       break;
     case `counterfeit_press`:
-      Bd = Wc(
+      Bd = launchBluetenDruckerei(
         o,
         {
+          player: r,
           playerName: r.name,
           playerId: r.id,
-          variant: n.mode ?? `launder`,
-          difficulty: r.bribedBuildings.includes(e.id) ? 1 : 2,
+          variant: n.mode ?? `print`,
+          difficulty: r.bribedBuildings.includes(e?.id) ? 1 : 2,
         },
-        (e) => {
-          s(e.won, e.summary);
+        { sound: F, portraits: k },
+        (res) => {
+          s(Boolean(res?.won), res?.summary);
         }
       );
       break;
@@ -65978,13 +66108,49 @@ function Mf(e, t, n) {
       break;
     }
     case `pipe_dream`:
-      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => { s(res.won, res.summary); });
+      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => {
+        if (res?.won && res?.gotPokeball) awardRarePokeballToPlayer(r, res.gotPokeball, F, (m) => du($, m));
+        s(Boolean(res?.won), res?.summary);
+      });
       break;
     case `dstroy_arena`:
       Bd = launchDstroyArena(o, { twoPlayer: n.twoPlayer && $.mode === '2p' }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
       break;
     case `doodle_jump_rooftop`:
-      Bd = launchDoodleJumpRooftop(o, { playerId: r.id }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
+      Bd = launchDoodleJumpRooftop(o, { playerId: r.id }, { showBriefing: We, sound: F }, (res) => {
+        if (res?.won && res?.gotPokeball) awardRarePokeballToPlayer(r, res.gotPokeball, F, (m) => du($, m));
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `monikas_fridge_pacman`:
+      Bd = launchMonikasFridgePacMan(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `oma_thea_fotoalbum`:
+      Bd = launchOmaTheaFotoalbum(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `patrick_mario_parcours`:
+      Bd = launchPatrickMarioParcours(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `gefuehlsknoten_iceberg`:
+      Bd = launchGefuehlsknotenMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `container_kunstwerk`:
+      Bd = launchContainerKunstwerkMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `sonebite_choreo`:
+      Bd = launchChoreografieMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
       break;
     case `airhockey_pong`:
       Bd = launchAirhockeyPong(o, { twoPlayer: n.twoPlayer && $.mode === '2p' }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
@@ -67224,6 +67390,68 @@ window.__PLF_API__ = {
     if (!$) return 0;
     const p = fu($);
     return getHouseCooldownLeft({ houseId }, p, monthOverride ?? ($.roundMonth || $.month || 1));
+  },
+  getGiftsCatalogForTest: () => ({
+    allGifts: I.map((g) => ({ id: g.id, name: g.name, price: g.price, baseLovePoints: g.baseLovePoints, hospitalHeistOnly: !!g.hospitalHeistOnly })),
+    mediaMarkt: z.map((g) => ({ id: g.id, name: g.name, price: g.price, lovePoints: g.lovePoints })),
+    wimmelVariations: WAVE4_WIMMEL_VARIATIONS.map((w) => ({ id: w.id, title: w.title })),
+  }),
+  launchBluetenDruckereiTest: (variant = 'print') => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchBluetenDruckerei(card, { player: $ ? fu($) : null, variant, difficulty: 1 }, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_BLUETEN__ = res; af(); });
+    return true;
+  },
+  launchMonikasFridgeTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchMonikasFridgePacMan(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_FRIDGE__ = res; af(); });
+    return true;
+  },
+  launchOmaTheaFotoalbumTest: (photoIndex = null) => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchOmaTheaFotoalbum(card, $ ? fu($) : null, { sound: F, portraits: k, photoIndex }, (res) => { window.__PLF_LAST_FOTOALBUM__ = res; af(); });
+    return true;
+  },
+  launchPatrickParcoursTest: (courseIndex = null) => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPatrickMarioParcours(card, $ ? fu($) : null, { sound: F, portraits: k, courseIndex }, (res) => { window.__PLF_LAST_PATRICK__ = res; af(); });
+    return true;
+  },
+  launchGefuehlsknotenTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGefuehlsknotenMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_GEFUEHLSKNOTEN__ = res; af(); });
+    return true;
+  },
+  launchContainerKunstwerkTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchContainerKunstwerkMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_GRAFFITI__ = res; af(); });
+    return true;
+  },
+  launchChoreografieTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchChoreografieMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_CHOREO__ = res; af(); });
+    return true;
+  },
+  launchErotikCrosswordTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = qo(card, { theme: 'erotik_hexenhaus', difficulty: 1, title: '💋 Erotik-Kreuzworträtsel' }, (res) => { window.__PLF_LAST_EROTIK_CW__ = res; af(); });
+    return true;
+  },
+  launchWheelchairHeistTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchWheelchairClinicHeist(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_WHEELCHAIR__ = res; af(); });
+    return true;
+  },
+  launchKaribikSchmuggelTest: () => {
+    if (!$) return false;
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = zi(card, fu($), 'smuggler_run', (res) => { window.__PLF_LAST_SMUGGLE__ = res; af(); });
+    return true;
+  },
+  launchWimmelbildTest: (scenario = 'wimmel_v4_festival_soso') => {
+    if (!$) return false;
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = qi(card, fu($), scenario, (res) => { window.__PLF_LAST_WIMMEL__ = res; af(); });
+    return true;
   },
 };
 initGamepadSupport();

@@ -8,6 +8,16 @@
 
 import { ensurePlayerHealth, healPlayer, useNasenspray } from '../core/healthSystem.js';
 import { healAllPokemonAndCrewBattleHp } from '../core/pokemonSystem.js';
+import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
+import {
+  shouldSpawnRarePokeball,
+  pickRarePokeballKind,
+  getRarePokeballLabel,
+  drawPopArtPokeballPickup,
+  awardRarePokeballToPlayer,
+} from './rarePokeballHelper.js';
 
 export const MAX_LOAN_DEBT = 10000;
 export const LOAN_STEP_EUR = 500;
@@ -62,7 +72,7 @@ export const WAVE2_NEW_BUILDINGS = [
 ];
 
 export const EROTIC_CROSSWORD_THEME = {
-  label: 'Hexenhaus-Erotik',
+  label: 'Erotik-Kreuzworträtsel',
   badge: '💋 HEXENHAUS-FLIRT',
   portrait: 'carina',
   hostName: 'Hexenhaus-Barista',
@@ -124,11 +134,43 @@ export const EROTIC_CROSSWORD_PUZZLES = [
     rows: ['KUSS#', 'I#E#F', 'NAEHE', 'O#L#I', '#WEIN'],
     clues: {
       KUSS: 'Süßes Lippenbekenntnis, das nach mehr verlangt',
-      NAEHE: 'Haut an Haut ohne einen einzigen Millimeter Abstand (ä=AE)',
+      NAEHE: 'Haut an Haut ohne einen einzigen Millimeter Abstand',
       WEIN: 'Edler roter Tropfen zum Anstoßen im flackernden Kerzenlicht',
       KINO: 'Dunkle letzte Reihe — der Klassiker für heimliche Zärtlichkeiten',
       SEELE: 'Was man beim tiefen Blick in die Augen komplett offenbart',
       FEIN: 'Zärtlich, sinnlich und mit Fingerspitzengefühl',
+    },
+  },
+  {
+    id: 'erotik_4_baby',
+    theme: 'erotik_hexenhaus',
+    difficulty: 1,
+    title: 'Sauna, Samthaut & Herzschlag',
+    subtitle: '5×5 Ganswoanders-Mini · Heißer Aufguss',
+    rows: ['BABY#', 'I#R#W', 'SAUNA', 'S#S#R', '#ATEM'],
+    clues: {
+      BABY: 'Zärtlicher Kosename, wenn im Dunkeln geflüstert wird',
+      SAUNA: 'Schwitzend heißer Rückzugsort ganz ohne Kleidung',
+      ATEM: 'Geht spürbar schneller, wenn Lippen den Hals berühren',
+      BISS: 'Freches kleines Knabbern am Ohrläppchen',
+      BRUST: 'Wo man das wilde Pochen des Herzens hautnah spürt',
+      WARM: 'Wie sich zwei Körper unter einer Decke anfühlen',
+    },
+  },
+  {
+    id: 'erotik_5_blick',
+    theme: 'erotik_hexenhaus',
+    difficulty: 2,
+    title: 'Tiefer Blick & Puls auf Turbo',
+    subtitle: '5×5 Ganswoanders-Kreuzwort · Knisternde Nacht',
+    rows: ['BLICK', 'R#M#O', 'ATMEN', 'U#E#T', 'TURBO'],
+    clues: {
+      BLICK: 'Sagt quer durch die Bar mehr als tausend Worte',
+      ATMEN: 'Tief und synchron beim gemeinsamen Tantra-Abend',
+      TURBO: 'Wenn das Herzklopfen plötzlich auf Höchstgeschwindigkeit schaltet',
+      BRAUT: 'Strahlende Hauptperson nach dem Ja-Wort',
+      IMMER: 'Versprechen für Nächte, die nie enden sollen',
+      KONTO: 'Was für Champagner, Rosen und Dessous gerne geplündert wird',
     },
   },
 ];
@@ -295,11 +337,11 @@ export function buildPokecenterChoices(player, priceScale = 1) {
     {
       id: 'steal_wheelchair_pokecenter',
       activityId: 'pokecenter_wheelchair_heist',
-      title: '🦽 Geklauter Rollstuhl mitgehen lassen',
+      title: '🦽 Geklauter Rollstuhl',
       desc: 'Schleiche mit dem blitzenden Chrom-Rollstuhl an den Stationsschwestern vorbei zum Notausgang — legendäres Liebes-Geschenk!',
       tag: '🎮 KLINIK-COUP',
       badges: [
-        { text: '🎁 Geschenk +460 ❤️', tone: 'emerald' },
+        { text: '🎁 Geschenk +880 ❤️', tone: 'emerald' },
         { text: '🚨 Stations-Alarm', tone: 'coral' },
       ],
       cutsceneOneLiner: '„Quietschende Gummiräder ölen und leise an Schwester Joys Tresen vorbeirollen!“',
@@ -643,77 +685,204 @@ export function openLoanSliderModal(player, building, onConfirm, onCancel) {
 
 export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComplete) {
   if (!stageEl) return () => {};
-  const W = 780;
-  const H = 440;
+  const W = 800;
+  const H = 460;
+  const INK = '#090d16';
+  const sound = deps?.sound || null;
+  const isAnni = player?.id === 'mausi';
+  const hasHostAbort = Boolean(stageEl.closest?.('.modal-card')?.querySelector?.('.minigame-abort-bar'));
 
-  stageEl.innerHTML = `
-    <div style="display:grid; gap:10px; padding:12px 14px; color:#f8fafc; font-family:'Inter',system-ui,sans-serif;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <div>
-          <div style="font-size:11px; font-weight:900; letter-spacing:0.08em; text-transform:uppercase; color:#fda4af;">
-            🏥 POKÉCENTER-FLUR · LEISE ROLLEN
-          </div>
-          <h3 style="margin:2px 0 0; font-size:19px; font-weight:900;">
-            🦽 Geklauter Rollstuhl — Schleiche zum Notausgang!
-          </h3>
-        </div>
-        <div id="wc-hud" style="font-size:13.5px; font-weight:800; background:#1e293b; border:2px solid #e11d48; padding:6px 12px; border-radius:999px;">
-          🎯 Greife den Rollstuhl &amp; rolle rechts zum Ausgang!
-        </div>
-      </div>
-      <canvas id="wc-heist-canvas" width="${W}" height="${H}" style="width:100%; max-width:${W}px; height:auto; border-radius:14px; border:3.5px solid #090d16; box-shadow:6px 6px 0 #090d16; background:#f8fafc; display:block; margin:0 auto;"></canvas>
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:#cbd5e1;">
-        <span>Steuerung: <strong>[WASD / Pfeiltasten]</strong> bewegen · Weiche den Sichtkegeln der Nachtschwestern aus!</span>
-        <span id="wc-timer" style="font-weight:900; color:#fde047;">⏱️ 35.0 s</span>
-      </div>
+  let stopped = false;
+  let finished = false;
+  let exitDispatched = false;
+  let finishPayload = null;
+  let readyOverlay = null;
+  let resultOverlay = null;
+  let rafId = 0;
+  let lastTs = performance.now();
+  let animTime = 0;
+  let timeLeft = 38.0;
+  let oilBoostTimer = 0;
+  let gotPokeball = null;
+
+  const actor = { x: 58, y: 230, r: 15, hasChair: false, heading: 0, inCurtain: false };
+  const chair = { x: 404, y: 96 };
+  const oilPad = { x: 256, y: 382, taken: false };
+  const rareBall = {
+    active: shouldSpawnRarePokeball(0.26),
+    kind: pickRarePokeballKind(0.3),
+    x: 562,
+    y: 92,
+    taken: false,
+  };
+  const exitZone = { x: 726, y: 174, w: 56, h: 112 };
+
+  // Hospital equipment walls & beds
+  const walls = [
+    { x: 146, y: 66, w: 30, h: 184, kind: 'bed', label: 'BETT 1' },
+    { x: 316, y: 196, w: 30, h: 196, kind: 'scanner', label: 'HEIL-POD' },
+    { x: 502, y: 66, w: 30, h: 188, kind: 'bed', label: 'BETT 2' },
+  ];
+
+  // Turquoise hospital privacy-curtain alcoves (hiding inside makes you invisible to sight cones!)
+  const curtains = [
+    { x: 188, y: 68, w: 56, h: 56 },
+    { x: 358, y: 332, w: 58, h: 56 },
+    { x: 544, y: 68, w: 56, h: 56 },
+  ];
+
+  // Rolling IV Drip Cart patrolling horizontally in lower corridor
+  const ivCart = { x: 420, y: 154, minX: 358, maxX: 486, vx: 68, r: 14 };
+
+  const nurses = [
+    { x: 248, y: 132, minY: 88, maxY: 372, vy: 114, dirAngle: Math.PI * 0.5 },
+    { x: 432, y: 336, minY: 182, maxY: 386, vy: -122, dirAngle: -Math.PI * 0.5 },
+    { x: 626, y: 142, minY: 86, maxY: 374, vy: 132, dirAngle: Math.PI * 0.5 },
+  ];
+
+  const getBadges = () => {
+    const list = [
+      { icon: '⏱️', label: `${Math.max(0, timeLeft).toFixed(1)}s`, tone: timeLeft <= 8 ? 'coral' : 'amber' },
+      actor.hasChair
+        ? { icon: '🦽', label: 'ROLLSTUHL AN BORD!', tone: 'emerald' }
+        : { icon: '🎯', label: 'ROLLSTUHL HOLEN', tone: 'ocean' },
+      actor.inCurtain
+        ? { icon: '🩵', label: 'GETARNT', tone: 'emerald' }
+        : oilBoostTimer > 0
+          ? { icon: '🛢️', label: 'GEÖLT!', tone: 'amber' }
+          : { icon: '👀', label: 'SICHTKEGEL MEIDEN', tone: 'dark' },
+    ];
+    if (gotPokeball) list.push({ icon: '🔴', label: '+1 BALL', tone: 'coral' });
+    return list;
+  };
+
+  stageEl.innerHTML = '';
+  const shell = mountComicStageShell(stageEl, {
+    title: '🦽 GEKLAUTER ROLLSTUHL',
+    subtitle: 'Pokécenter-Stationsflur · Schnapp den Chrom-Rollstuhl, nutze Vorhang-Nischen & rolle zum Ausgang',
+    badges: getBadges(),
+    controlsHint: 'WASD / Pfeiltasten oder Maus ziehen · Türkise Vorhang-Nischen tarnen dich vor den Nachtschwestern!',
+    accent: '#e11d48',
+    hasHostAbort,
+    onAbort: () =>
+      completeOnce({
+        won: false,
+        reason: 'Klinik-Schleichfahrt abgebrochen.',
+        cancelled: true,
+      }),
+  });
+
+  shell.stageEl.style.cssText =
+    'padding:8px 12px; background:#090d16; display:flex; flex-direction:column; align-items:center; gap:6px;';
+  shell.stageEl.innerHTML = `
+    <div id="wc-stage" style="position:relative; width:100%; max-width:${W}px; display:flex; justify-content:center;">
+      <canvas
+        id="wc-heist-canvas"
+        style="width:100%; max-width:${W}px; height:auto; aspect-ratio:${W} / ${H}; border-radius:12px; border:3.5px solid ${INK}; box-shadow:6px 6px 0 ${INK}; background:#f8fafc; display:block;"
+      ></canvas>
     </div>
   `;
 
-  const canvas = stageEl.querySelector('#wc-heist-canvas');
-  const hudEl = stageEl.querySelector('#wc-hud');
-  const timerEl = stageEl.querySelector('#wc-timer');
+  const hostWrap = shell.stageEl.querySelector('#wc-stage');
+  const canvas = shell.stageEl.querySelector('#wc-heist-canvas');
+  const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2.5);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  readyOverlay = mountReadyOverlay(hostWrap, {
+    title: 'Geklauter Rollstuhl',
+    badge: 'KLINIK-COUP',
+    playerColor: isAnni ? '#ec4899' : '#f59e0b',
+    playerLabel: 'LINKS AM EINGANG · TÜRKISE VORHÄNGE TARNEN DICH',
+    rewardText: 'Geschenk Geklauter Rollstuhl (+880 ❤️ in der Almbachstraße 14)',
+    accentColor: '#e11d48',
+    controls: [
+      'WASD / Pfeiltasten oder Maus ziehen',
+      'Türkise Vorhang-Nische = Unsichtbar',
+      'Rollstuhl greifen & rechts durch EXIT',
+    ],
+    onStart: () => {
+      lastTs = performance.now();
+    },
+  });
 
   const keys = new Set();
-  let stopped = false;
-  let rafId = 0;
-  let lastTs = performance.now();
-  let timeLeft = 35.0;
+  let pointerTarget = null;
+  let pointerDown = false;
 
-  const actor = { x: 64, y: 220, r: 16, hasChair: false, heading: 0 };
-  const chair = { x: 390, y: 112 };
-  const exitZone = { x: 706, y: 170, w: 54, h: 100 };
+  function completeOnce(override = null) {
+    if (exitDispatched) return;
+    exitDispatched = true;
+    const p = override || finishPayload || { won: false, reason: 'Abgebrochen' };
+    if (p.won && gotPokeball && player) {
+      awardRarePokeballToPlayer(player, gotPokeball, sound);
+    }
+    cleanup();
+    onComplete?.(p);
+  }
 
-  const walls = [
-    { x: 150, y: 70, w: 28, h: 185, label: 'Infusions-Station' },
-    { x: 310, y: 185, w: 28, h: 195, label: 'Pokéball-Scanner' },
-    { x: 495, y: 65, w: 28, h: 190, label: 'Röntgen-Wand' },
-  ];
-
-  const nurses = [
-    { x: 235, y: 115, minY: 86, maxY: 356, vy: 118, dirAngle: Math.PI * 0.5 },
-    { x: 418, y: 330, minY: 165, maxY: 375, vy: -126, dirAngle: -Math.PI * 0.5 },
-    { x: 604, y: 140, minY: 84, maxY: 356, vy: 138, dirAngle: Math.PI * 0.5 },
-  ];
-
-  const finish = (won, reason) => {
-    if (stopped) return;
-    stopped = true;
-    cancelAnimationFrame(rafId);
-    window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('keyup', onKeyUp);
-    onComplete?.({ won, reason });
-  };
+  function finish(won, reason) {
+    if (finished) return;
+    finished = true;
+    readyOverlay?.destroy();
+    const ballNote = won && gotPokeball ? ` · Bonus: +1 ${getRarePokeballLabel(gotPokeball)}!` : '';
+    finishPayload = { won, reason: `${reason}${ballNote}`, gotPokeball: won ? gotPokeball : null };
+    won ? sound?.loveFanfare?.() : sound?.stealthAlert?.();
+    resultOverlay = showCenteredResultOverlay(hostWrap, {
+      won,
+      stampText: won ? 'ROLLSTUHL ERBEUTET!' : 'ERTAPPT!',
+      summaryHtml: `${reason}${ballNote}`,
+      exitBtnId: 'wc-exit-btn',
+      onExit: () => completeOnce(),
+    });
+  }
 
   const onKeyDown = (e) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
-      keys.add(e.key.toLowerCase());
-      e.preventDefault();
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+    if (finished) {
+      if (k === 'enter' || k === ' ' || k === 'escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        completeOnce();
+      }
+      return;
+    }
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
+      keys.add(k);
+      pointerDown = false;
     }
   };
   const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
+
+  const updatePointer = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      pointerTarget = {
+        x: ((e.clientX - rect.left) / rect.width) * W,
+        y: ((e.clientY - rect.top) / rect.height) * H,
+      };
+    }
+  };
+  const onPointerDown = (e) => {
+    if (finished || readyOverlay?.isWaiting()) return;
+    pointerDown = true;
+    updatePointer(e);
+  };
+  const onPointerMove = (e) => {
+    if (pointerDown) updatePointer(e);
+  };
+  const onPointerUp = () => {
+    pointerDown = false;
+  };
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
 
   function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
     const nx = Math.max(rx, Math.min(rx + rw, cx));
@@ -721,9 +890,21 @@ export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComple
     return Math.hypot(cx - nx, cy - ny) < cr;
   }
 
+  let lastBadgeKey = '';
+  function syncBadges() {
+    const key = `${Math.ceil(timeLeft)}:${actor.hasChair ? 1 : 0}:${actor.inCurtain ? 1 : 0}:${oilBoostTimer > 0 ? 1 : 0}:${gotPokeball || ''}`;
+    if (key !== lastBadgeKey) {
+      lastBadgeKey = key;
+      shell.setBadges(getBadges());
+    }
+  }
+
   function step(dt) {
+    animTime += dt;
+    if (finished || readyOverlay?.isWaiting()) return;
+
     timeLeft = Math.max(0, timeLeft - dt);
-    if (timerEl) timerEl.textContent = `⏱️ ${timeLeft.toFixed(1)} s`;
+    if (oilBoostTimer > 0) oilBoostTimer = Math.max(0, oilBoostTimer - dt);
     if (timeLeft <= 0) {
       finish(false, 'Die Frühschicht hat den Stationsflur abgeriegelt!');
       return;
@@ -736,26 +917,61 @@ export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComple
     if (keys.has('arrowup') || keys.has('w')) dy -= 1;
     if (keys.has('arrowdown') || keys.has('s')) dy += 1;
 
+    if (dx === 0 && dy === 0 && pointerDown && pointerTarget) {
+      const px = pointerTarget.x - actor.x;
+      const py = pointerTarget.y - actor.y;
+      if (Math.hypot(px, py) > 6) {
+        dx = px;
+        dy = py;
+      }
+    }
+
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy) || 1;
-      // Pushing the stolen wheelchair adds slight momentum feel
-      const spd = actor.hasChair ? 186 : 212;
+      const baseSpd = actor.hasChair ? 192 : 216;
+      const spd = baseSpd * (oilBoostTimer > 0 ? 1.32 : 1);
       const nx = Math.max(28, Math.min(W - 28, actor.x + (dx / len) * spd * dt));
-      const ny = Math.max(54, Math.min(H - 28, actor.y + (dy / len) * spd * dt));
+      const ny = Math.max(54, Math.min(H - 26, actor.y + (dy / len) * spd * dt));
       actor.heading = Math.atan2(dy, dx);
       if (!walls.some((w) => circleRectCollide(nx, actor.y, actor.r, w.x, w.y, w.w, w.h))) actor.x = nx;
       if (!walls.some((w) => circleRectCollide(actor.x, ny, actor.r, w.x, w.y, w.w, w.h))) actor.y = ny;
     }
 
-    if (!actor.hasChair && Math.hypot(actor.x - chair.x, actor.y - chair.y) < 32) {
-      actor.hasChair = true;
-      deps.sound?.tone?.(660, 0.08, 'triangle', 0.12, 880);
-      if (hudEl) {
-        hudEl.textContent = '🦽 Rollstuhl geschnappt! Jetzt rechts zum grünen Notausgang!';
-        hudEl.style.borderColor = '#22c55e';
-      }
+    // Check privacy-curtain stealth alcove
+    actor.inCurtain = curtains.some(
+      (c) => actor.x >= c.x && actor.x <= c.x + c.w && actor.y >= c.y && actor.y <= c.y + c.h
+    );
+
+    // Oil-can speed booster
+    if (!oilPad.taken && Math.hypot(actor.x - oilPad.x, actor.y - oilPad.y) < 26) {
+      oilPad.taken = true;
+      oilBoostTimer = 8.0;
+      sound?.tone?.(580, 0.07, 'triangle', 0.1, 920);
     }
 
+    // Rare Pokéball on clinic nightstand
+    if (rareBall.active && !rareBall.taken && Math.hypot(actor.x - rareBall.x, actor.y - rareBall.y) < 26) {
+      rareBall.taken = true;
+      gotPokeball = rareBall.kind;
+      sound?.shinySparkle?.();
+    }
+
+    // Grab Target Chrome Wheelchair
+    if (!actor.hasChair && Math.hypot(actor.x - chair.x, actor.y - chair.y) < 32) {
+      actor.hasChair = true;
+      sound?.tone?.(660, 0.08, 'triangle', 0.12, 920);
+    }
+
+    // Rolling IV drip cart obstacle
+    ivCart.x += ivCart.vx * dt;
+    if (ivCart.x <= ivCart.minX || ivCart.x >= ivCart.maxX) ivCart.vx = -ivCart.vx;
+    if (Math.hypot(actor.x - ivCart.x, actor.y - ivCart.y) < actor.r + ivCart.r) {
+      const pushAng = Math.atan2(actor.y - ivCart.y, actor.x - ivCart.x);
+      actor.x = Math.max(28, Math.min(W - 28, actor.x + Math.cos(pushAng) * 14));
+      actor.y = Math.max(54, Math.min(H - 26, actor.y + Math.sin(pushAng) * 14));
+    }
+
+    // Patrolling Nurses + sight-cone stealth check
     for (const n of nurses) {
       n.y += n.vy * dt;
       if (n.y <= n.minY) {
@@ -770,14 +986,14 @@ export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComple
       const vx = actor.x - n.x;
       const vy = actor.y - n.y;
       const dist = Math.hypot(vx, vy);
-      if (dist < 24) {
+      if (dist < 23 && !actor.inCurtain) {
         finish(false, 'Schwester Joy hat dich direkt auf dem Stationsflur erwischt!');
         return;
       }
-      if (dist < 112) {
+      if (!actor.inCurtain && dist < 110) {
         const ang = Math.atan2(vy, vx);
         const diff = Math.abs(((ang - n.dirAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        if (diff < 0.48) {
+        if (diff < 0.46) {
           finish(false, 'Im Taschenlampen-Kegel der Nachtschwester aufgeflogen!');
           return;
         }
@@ -790,119 +1006,262 @@ export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComple
       actor.y > exitZone.y &&
       actor.y < exitZone.y + exitZone.h
     ) {
-      deps.sound?.loveFanfare?.();
-      finish(true, 'Chrom-Rollstuhl unbemerkt durch den Notausgang geschoben!');
+      finish(true, 'Chrom-Rollstuhl lautlos durch den Notausgang geschoben!');
+      return;
     }
+
+    syncBadges();
+  }
+
+  function drawDetailedWheelchair(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+
+    // Large spoked chrome rear wheels
+    for (const wy of [-13, 13]) {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-12, wy - 2.2, 22, 4.4, 2);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-9, wy - 1, 16, 2);
+    }
+
+    // Blue padded orthopedic seat & backrest
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath();
+    ctx.roundRect(-10, -10, 18, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.roundRect(-12, -10, 5, 20, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Chrome push handles & footrests
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-16, -9, 4, 3);
+    ctx.fillRect(-16, 6, 4, 3);
+    ctx.fillRect(8, -7, 6, 4);
+    ctx.fillRect(8, 3, 6, 4);
+
+    ctx.restore();
   }
 
   function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    // Clean clinic checkerboard tile floor
+
+    // Polished Pop-Art clinic floor tiles
     for (let gx = 0; gx < W; gx += 40) {
-      for (let gy = 0; gy < H; gy += 40) {
+      for (let gy = 38; gy < H; gy += 40) {
         ctx.fillStyle = ((gx + gy) / 40) % 2 === 0 ? '#f1f5f9' : '#e2e8f0';
         ctx.fillRect(gx, gy, 40, 40);
       }
     }
-    // Red clinic wall header bar
+
+    // Red-and-white Pokécenter ward header molding
     ctx.fillStyle = '#e11d48';
-    ctx.fillRect(0, 0, W, 34);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 13px system-ui, sans-serif';
-    ctx.fillText('✚ STATION 1 · POKÉCENTER & CHROM-ORTHOPÄDIE', 16, 22);
-
-    // Exit zone
-    ctx.fillStyle = actor.hasChair ? 'rgba(34, 197, 94, 0.28)' : 'rgba(148, 163, 184, 0.24)';
-    ctx.strokeStyle = actor.hasChair ? '#16a34a' : '#64748b';
+    ctx.fillRect(0, 0, W, 38);
+    ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
-    ctx.fillRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
-    ctx.strokeRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
-    ctx.fillStyle = '#090d16';
-    ctx.font = '900 12px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('EXIT', exitZone.x + exitZone.w * 0.5, exitZone.y + exitZone.h * 0.5 + 4);
-    ctx.textAlign = 'left';
+    ctx.beginPath();
+    ctx.moveTo(0, 38);
+    ctx.lineTo(W, 38);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 13px "Space Grotesk", system-ui, sans-serif';
+    ctx.fillText('✚ POKÉCENTER STATION 1 · CHROM-ORTHOPÄDIE & NACHTWACHE', 16, 24);
 
-    // Partition walls
-    for (const w of walls) {
-      ctx.fillStyle = '#334155';
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 3;
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-      ctx.strokeRect(w.x, w.y, w.w, w.h);
-    }
-
-    // Target Wheelchair if not picked up yet
-    if (!actor.hasChair) {
+    // Turquoise privacy-curtain stealth zones
+    for (const c of curtains) {
       ctx.save();
-      ctx.translate(chair.x, chair.y);
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.fillStyle = 'rgba(20, 184, 166, 0.24)';
+      ctx.strokeStyle = '#0d9488';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.roundRect(c.x, c.y, c.w, c.h, 8);
       ctx.fill();
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 3;
-      ctx.fillRect(-11, -11, 22, 22);
-      ctx.strokeRect(-11, -11, 22, 22);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '18px system-ui, sans-serif';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '900 9.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🦽', 0, 1);
+      ctx.fillText('VORHANG', c.x + c.w * 0.5, c.y + c.h * 0.5 + 3);
       ctx.restore();
     }
 
-    // Patrolling Nurses + forward sight cones
+    // Emergency EXIT door zone
+    ctx.save();
+    ctx.fillStyle = actor.hasChair ? 'rgba(34, 197, 94, 0.34)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.strokeStyle = actor.hasChair ? '#16a34a' : '#64748b';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.roundRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = '900 13px "Space Grotesk", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('EXIT', exitZone.x + exitZone.w * 0.5, exitZone.y + exitZone.h * 0.5 + 4);
+    ctx.restore();
+
+    // Clinic partition beds & Pokéball scanner wall
+    for (const w of walls) {
+      ctx.save();
+      ctx.fillStyle = w.kind === 'bed' ? '#38bdf8' : '#334155';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(w.x, w.y, w.w, w.h, 6);
+      ctx.fill();
+      ctx.stroke();
+      if (w.kind === 'bed') {
+        // Crisp white hospital pillows along partition
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(w.x + 4, w.y + 8, w.w - 8, 22, 4);
+        ctx.roundRect(w.x + 4, w.y + w.h - 30, w.w - 8, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(w.x + w.w * 0.5, w.y + w.h * 0.5, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Oil-can silent wheel speed pickup
+    if (!oilPad.taken) {
+      ctx.save();
+      ctx.translate(oilPad.x, oilPad.y);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-10, -8, 20, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.font = '900 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ÖL', 0, 3);
+      ctx.restore();
+    }
+
+    // Rare Pokéball on nightstand
+    if (rareBall.active && !rareBall.taken) {
+      drawPopArtPokeballPickup(ctx, rareBall.x, rareBall.y, 13, rareBall.kind, animTime);
+    }
+
+    // Rolling IV drip stand
+    ctx.save();
+    ctx.translate(ivCart.x, ivCart.y);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, ivCart.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Target Chrome Wheelchair
+    if (!actor.hasChair) {
+      ctx.save();
+      const pulse = 1 + Math.sin(animTime * 5) * 0.08;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
+      ctx.beginPath();
+      ctx.arc(chair.x, chair.y, 28 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawDetailedWheelchair(chair.x, chair.y, 1.15);
+    }
+
+    // Patrolling Nurses + forward flashlight cones
     for (const n of nurses) {
       ctx.save();
       ctx.translate(n.x, n.y);
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
-      ctx.strokeStyle = 'rgba(225, 29, 72, 0.75)';
+      const coneGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 110);
+      coneGrad.addColorStop(0, 'rgba(244, 63, 94, 0.34)');
+      coneGrad.addColorStop(1, 'rgba(244, 63, 94, 0.06)');
+      ctx.fillStyle = coneGrad;
+      ctx.strokeStyle = 'rgba(225, 29, 72, 0.72)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 112, n.dirAngle - 0.48, n.dirAngle + 0.48);
+      ctx.arc(0, 0, 110, n.dirAngle - 0.46, n.dirAngle + 0.46);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
+      // Nurse Joy top-down Pop-Art cap & uniform
       ctx.fillStyle = '#fb7185';
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(0, 0, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('✚', 0, 0.5);
+      ctx.beginPath();
+      ctx.roundRect(-8, -8, 16, 10, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(-1.8, -6.5, 3.6, 7);
+      ctx.fillRect(-3.5, -4.8, 7, 3.6);
       ctx.restore();
     }
 
-    // Player (+ pushed wheelchair)
+    // Top-Down Hero (+ pushed chrome wheelchair in front!)
     ctx.save();
     ctx.translate(actor.x, actor.y);
+    ctx.rotate(actor.heading);
+    if (actor.inCurtain) ctx.globalAlpha = 0.55;
+
     if (actor.hasChair) {
-      const ox = Math.cos(actor.heading) * 18;
-      const oy = Math.sin(actor.heading) * 18;
-      ctx.fillStyle = '#38bdf8';
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(ox, oy, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      drawDetailedWheelchair(22, 0, 0.96);
     }
-    ctx.fillStyle = player?.id === 'mausi' ? '#ec4899' : '#f59e0b';
-    ctx.strokeStyle = '#090d16';
-    ctx.lineWidth = 3;
+
+    // Shoulders
+    ctx.fillStyle = isAnni ? '#ec4899' : '#f59e0b';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(0, 0, actor.r, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 11, 14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Head
+    ctx.fillStyle = '#f5cba7';
+    ctx.beginPath();
+    ctx.arc(2, 0, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Hair / Cap
+    ctx.fillStyle = isAnni ? '#6b3a19' : '#1e293b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.4, Math.PI * 0.55, Math.PI * 1.45);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -911,18 +1270,40 @@ export function launchWheelchairClinicHeist(stageEl, player, deps = {}, onComple
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
     step(dt);
-    if (!stopped) {
-      render();
-      rafId = requestAnimationFrame(loop);
-    }
+    render();
+    rafId = requestAnimationFrame(loop);
   }
-  render();
-  rafId = requestAnimationFrame(loop);
 
-  return () => {
+  function cleanup() {
+    if (stopped) return;
     stopped = true;
+    readyOverlay?.destroy();
+    resultOverlay?.destroy();
+    resultOverlay = null;
+    shell?.destroy();
     cancelAnimationFrame(rafId);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
-  };
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+  }
+
+  window.__PLF_WHEELCHAIR_STATE__ = () => ({
+    finished,
+    timeLeft,
+    hasChair: actor.hasChair,
+    inCurtain: actor.inCurtain,
+    gotPokeball,
+    readyWaiting: Boolean(readyOverlay?.isWaiting()),
+    hasExitBtn: Boolean(stageEl.querySelector('#wc-exit-btn')),
+    forceFinish: (w = true) => {
+      if (w) actor.hasChair = true;
+      finish(w, w ? 'Chrom-Rollstuhl erbeutet!' : 'Auf dem Flur erwischt!');
+    },
+  });
+
+  render();
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
 }
