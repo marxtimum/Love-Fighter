@@ -27,6 +27,13 @@ import {
   projectPointToPolyline,
   sampleByArcLength,
 } from '../spline/splineMath.js';
+import { HONEY_CLUTTER_LAYER } from '../honeyPostProcessing3D.js';
+import {
+  clearRegisteredHoneyStreetlamps,
+  registerHoneyStreetlamp,
+  getStreetlampFresnelConeMaterial,
+  getStreetlampHdrBulbMaterial,
+} from '../atmosphere3D.js';
 
 const getBaseElev = (wx, wy, bp) =>
   typeof HeightField.getTerrainBaseElevation === 'function'
@@ -5533,10 +5540,16 @@ function buildSimplePolyParkFurniture3D(blueprint, gltfLoader, env) {
           applyPalworldStyle(gltf.scene, 'prop');
           const { wrapper, size } = normalizeSimplePolyPropProto(gltf.scene, kind, spec);
           if (spec.hasBulb) {
-            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            const bulb = new THREE.Mesh(bulbGeo, getStreetlampHdrBulbMaterial());
             bulb.name = 'sp_park_lamp_bulb';
             bulb.position.set(0, size.y * 0.90, 0);
             wrapper.add(bulb);
+
+            const parkConeGeo = new THREE.ConeGeometry(1.05, Math.max(1.8, size.y * 0.88), 12, 1, true);
+            const parkCone = new THREE.Mesh(parkConeGeo, getStreetlampFresnelConeMaterial());
+            parkCone.position.set(0, size.y * 0.46, 0);
+            wrapper.add(parkCone);
+            disposables.push(parkConeGeo);
           }
           for (let i = 0; i < holders.length; i++) {
             const holder = holders[i];
@@ -6396,6 +6409,7 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   const grassInst = new THREE.InstancedMesh(tuftGeo, tuftMat, grassTarget);
   grassInst.frustumCulled = false;
   grassInst.receiveShadow = true;
+  grassInst.layers.set(HONEY_CLUTTER_LAYER);
 
   const { stemGeo, petalGeo } = createWildflowerClusterGeometries();
   const stemMat = new THREE.MeshStandardMaterial({
@@ -6414,6 +6428,8 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
   const petalInst = new THREE.InstancedMesh(petalGeo, petalMat, flowerTarget);
   stemInst.frustumCulled = false;
   petalInst.frustumCulled = false;
+  stemInst.layers.set(HONEY_CLUTTER_LAYER);
+  petalInst.layers.set(HONEY_CLUTTER_LAYER);
 
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
@@ -6772,8 +6788,84 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
     );
   };
 
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffefb8 });
-  const glowGeo = new THREE.SphereGeometry(0.068, 8, 6);
+  clearRegisteredHoneyStreetlamps();
+  for (const pit of simplePolyBuilt.placedItems || []) {
+    if (pit?.kind === 'sp_park_lamp' && Number.isFinite(pit.x) && Number.isFinite(pit.y)) {
+      registerHoneyStreetlamp(pit.x * TILE, getBaseElev(pit.x, pit.y, blueprint) + 2.55, pit.y * TILE);
+    }
+  }
+
+  // Supplement Munich's main boulevards & streets with evenly spaced warm evening streetlamps
+  // so wet asphalt puddles across Sendling, Ludwigstraße, Marienplatz & Südhafen reflect glowing lamps!
+  const lampRoadIds = new Set([
+    'sendling_north',
+    'ludwig_blvd',
+    'marien_ring',
+    'olympia_ave',
+    'south_harbor',
+    'sendling_mid_link',
+    'media_west_ns',
+    'sendling_tor_str',
+    'ost_allee',
+    'tivoli_west_ave',
+  ]);
+  const allRoads = blueprint.roadSplines || [];
+  const specialDoors = (blueprint.specialBuildings || []).map((b) => ({ x: b.doorX, y: b.doorY }));
+  const existingLamps = [...sfByKind.streetlight, ...sfByKind.lantern];
+
+  for (const rd of allRoads) {
+    if (!lampRoadIds.has(rd.id) || rd.isBridge || !rd._table || rd._table.totalLength < 2.2) continue;
+    const hw = rd.halfWidth || 0.36;
+    const sw = rd.sidewalkWidth || 0.19;
+    const lampOffset = hw + Math.max(0.08, sw - 0.045);
+    const stepU = 2.45;
+    let sideToggle = 1;
+    for (let s = 1.25; s < rd._table.totalLength - 1.15; s += stepU) {
+      const smp = sampleByArcLength(rd._table, s);
+      const side = sideToggle;
+      sideToggle *= -1;
+      const lx = smp.x + smp.nx * lampOffset * side;
+      const ly = smp.y + smp.ny * lampOffset * side;
+      if (spatialField && (spatialField.isOnRoad(lx, ly) || spatialField.isWaterExact(lx, ly) || spatialField.containsAnyBuilding(lx, ly, 0.12))) {
+        continue;
+      }
+      // Keep well clear of other road centerlines (intersections), doors, and existing lamps
+      let blocked = false;
+      for (const otherRd of allRoads) {
+        if (otherRd.id === rd.id || !otherRd._table?.points?.length) continue;
+        const pr = projectPointToPolyline(lx, ly, otherRd._table.points);
+        if (pr.dist < (otherRd.halfWidth || 0.36) + (otherRd.sidewalkWidth || 0.18) + 0.18) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      for (const dr of specialDoors) {
+        if (Math.hypot(lx - dr.x, ly - dr.y) < 0.72) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      for (const ex of existingLamps) {
+        if (Math.hypot(lx - ex.x, ly - ex.y) < 1.35) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      const yaw = Math.atan2(smp.x - lx, smp.y - ly) - Math.PI * 0.5;
+      const newLamp = { kind: 'streetlight', x: Number(lx.toFixed(3)), y: Number(ly.toFixed(3)), yaw };
+      sfByKind.streetlight.push(newLamp);
+      existingLamps.push(newLamp);
+    }
+  }
+
+  const hdrBulbMat = getStreetlampHdrBulbMaterial();
+  const fresnelConeMat = getStreetlampFresnelConeMaterial();
+  const glowGeo = new THREE.SphereGeometry(0.088, 10, 8);
+  const streetConeGeo = new THREE.ConeGeometry(1.42, 3.35, 14, 1, true);
+  const lanternConeGeo = new THREE.ConeGeometry(1.08, 2.45, 12, 1, true);
   const fountainWaterMat = new THREE.MeshStandardMaterial({
     color: 0x3ed8cf,
     roughness: 0.16,
@@ -6781,20 +6873,37 @@ transformed.z += cos(uTime * 1.4 + _wx * 0.09 - _wz * 0.13) * 0.09 * _bend;`
     transparent: true,
     opacity: 0.86,
   });
-  disposables.push(glowMat, glowGeo, fountainWaterMat);
+  disposables.push(glowGeo, streetConeGeo, lanternConeGeo, fountainWaterMat);
 
-  loadFurnitureBatch('streetlight', 'streetlight.glb', { height: 3.6 }, (inst, size) => {
-    const bulb = new THREE.Mesh(glowGeo, glowMat);
-    bulb.scale.set(1.15, 0.45, 0.85);
-    bulb.position.set(-size.x * 0.10, size.y * 0.946, 0);
+  loadFurnitureBatch('streetlight', 'streetlight.glb', { height: 3.6 }, (inst, size, it) => {
+    const bx = -size.x * 0.10;
+    const by = size.y * 0.946;
+    const bulb = new THREE.Mesh(glowGeo, hdrBulbMat);
+    bulb.scale.set(1.25, 0.55, 0.95);
+    bulb.position.set(bx, by, 0);
     inst.add(bulb);
+
+    const cone = new THREE.Mesh(streetConeGeo, fresnelConeMat);
+    cone.position.set(bx, by - 1.68, 0);
+    inst.add(cone);
+
+    const baseElev = getBaseElev(it.x, it.y, blueprint);
+    registerHoneyStreetlamp(it.x * TILE, baseElev + by, it.y * TILE);
   });
 
-  loadFurnitureBatch('lantern', 'lantern.glb', { height: 2.7 }, (inst, size) => {
-    const bulb = new THREE.Mesh(glowGeo, glowMat);
-    bulb.scale.setScalar(0.82);
-    bulb.position.set(0, size.y * 0.92, 0);
+  loadFurnitureBatch('lantern', 'lantern.glb', { height: 2.7 }, (inst, size, it) => {
+    const by = size.y * 0.92;
+    const bulb = new THREE.Mesh(glowGeo, hdrBulbMat);
+    bulb.scale.setScalar(0.95);
+    bulb.position.set(0, by, 0);
     inst.add(bulb);
+
+    const cone = new THREE.Mesh(lanternConeGeo, fresnelConeMat);
+    cone.position.set(0, by - 1.22, 0);
+    inst.add(cone);
+
+    const baseElev = getBaseElev(it.x, it.y, blueprint);
+    registerHoneyStreetlamp(it.x * TILE, baseElev + by, it.y * TILE);
   });
 
   loadFurnitureBatch('bench', 'bench.glb', { width: 1.65 });

@@ -1,0 +1,28 @@
+{
+  "passed": 17,
+  "total": 17,
+  "checks": {
+    "default_honey_after_rain": true,
+    "blueprint_43_buildings_0_overlaps": true,
+    "map_fixes_ladenburger_and_names": true,
+    "playground_running_kids": true,
+    "honey_presets_switch_cleanly": true,
+    "f9_honey_sliders_present": true,
+    "ganswoanders_pizza_and_erotik_menu": true,
+    "ikea_3d_helmut_appears_at_2x80": true,
+    "pokecenter_heal_spray_and_ko_routing": true,
+    "loan_slider_10k_15pct_inkasso_and_dual_ownership": true,
+    "global_3_round_burglary_cooldown": true,
+    "street_gang_forward_sight_cone": true,
+    "zero_console_errors": true,
+    "zero_webgl_shader_errors": true,
+    "zero_page_errors": true,
+    "zero_http_404s": true,
+    "zero_failed_requests": true
+  },
+  "console_errors": [],
+  "webgl_warnings": [],
+  "page_errors": [],
+  "http_404s": [],
+  "failed_reqs": []
+}

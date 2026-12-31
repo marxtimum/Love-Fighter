@@ -1,18 +1,173 @@
-// Project Love Fighter v3.3.0 — Palworld Stylized Daylight Atmosphere, Sky Dome, Rolling Hills & Bavarian Alps Horizon
-// Aesthetic: Palworld / Breath of the Wild — luminous sky, airy lavender-blue shadow fill,
-// warm golden sunlight, fluffy cumulus clouds, and continuous green meadow hills + distant Alps
-// around North/West/East (eliminating abrupt ocean behind Munich & Heidelberg!).
+// Project Love Fighter v4.0 (Wave 2) — „Honey After-Rain“ Evening Atmosphere & Classic Daylight Preset Engine
+// - PMREMGenerator Honey-Dusk & Classic-Day HDRI Environment Maps (`scene.environment`)
+// - Warm Honey Evening Sky Dome (#FFB84D / #FFD485 horizon, warm dusk clouds, FogExp2 evening haze)
+// - Low Golden Abendsonne with texel-snapped soft shadows (acne-free)
+// - Dynamic 8-Light Camera-Nearest Streetlamp PointLight Pool + Translucent Downward Fresnel Light Cones
 
 import * as THREE from 'three';
+import {
+  HONEY_SHARED_UNIFORMS,
+  getHoneyGraphicsState,
+  onHoneyGraphicsChange,
+} from './honeyPostProcessing3D.js';
 
 const WORLD_W = 380;
 const WORLD_H = 240;
-const SHADOW_HALF_EXTENT = 46;
+const SHADOW_HALF_EXTENT = 48;
 const SHADOW_MAP_SIZE = 2048;
-const SUN_DISTANCE = 140;
+const SUN_DISTANCE = 145;
 
-const SUN_DIR = new THREE.Vector3(0.54, 0.56, 0.42).normalize();
-const RIM_DIR = new THREE.Vector3(-0.70, 0.38, -0.58).normalize();
+const SUN_DIR_DUSK = new THREE.Vector3(-0.63, 0.27, 0.72).normalize();
+const SUN_DIR_DAY = new THREE.Vector3(0.54, 0.56, 0.42).normalize();
+const RIM_DIR = new THREE.Vector3(0.68, 0.34, -0.64).normalize();
+
+// Global registry of streetlamp head positions (in Three.js meters) for the Dynamic 8-PointLight Pool
+const _registeredStreetlamps = [];
+
+export function clearRegisteredHoneyStreetlamps() {
+  _registeredStreetlamps.length = 0;
+}
+
+export function registerHoneyStreetlamp(worldX, worldY, worldZ) {
+  if (!Number.isFinite(worldX) || !Number.isFinite(worldY) || !Number.isFinite(worldZ)) return;
+  _registeredStreetlamps.push({ x: worldX, y: worldY, z: worldZ });
+}
+
+let _sharedLampConeMat = null;
+export function getStreetlampFresnelConeMaterial() {
+  if (_sharedLampConeMat) return _sharedLampConeMat;
+  _sharedLampConeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: {
+      uCityLights: HONEY_SHARED_UNIFORMS.uCityLights,
+      uConeColor: { value: new THREE.Color('#ffc46b') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDirV;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalV = normalize(normalMatrix * normal);
+        vViewDirV = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uCityLights;
+      uniform vec3 uConeColor;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDirV;
+
+      void main() {
+        if (uCityLights <= 0.02) discard;
+        // Soft center-weighted volumetric beam (fades smoothly at cone sides and toward pavement)
+        float ndv = abs(dot(normalize(vNormalV), normalize(vViewDirV)));
+        float fresnelSoft = pow(ndv, 1.45);
+        float verticalFade = smoothstep(0.0, 0.88, vUv.y) * (1.0 - smoothstep(0.90, 1.0, vUv.y));
+        float alpha = fresnelSoft * verticalFade * 0.165 * clamp(uCityLights, 0.0, 1.4);
+        if (alpha <= 0.003) discard;
+        gl_FragColor = vec4(uConeColor * 1.15, alpha);
+      }
+    `,
+  });
+  return _sharedLampConeMat;
+}
+
+let _sharedLampBulbMat = null;
+export function getStreetlampHdrBulbMaterial() {
+  if (_sharedLampBulbMat) return _sharedLampBulbMat;
+  _sharedLampBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d1,
+    emissive: new THREE.Color(0xffbe4d),
+    emissiveIntensity: 2.95,
+    roughness: 0.15,
+    metalness: 0.0,
+  });
+  onHoneyGraphicsChange((st) => {
+    if (_sharedLampBulbMat) {
+      _sharedLampBulbMat.emissiveIntensity = 0.25 + 2.75 * Math.max(0, Number(st.cityLights) || 0);
+    }
+  });
+  return _sharedLampBulbMat;
+}
+
+function createProceduralEnvMap(renderer, isDusk = true) {
+  if (!renderer) return null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(isDusk ? 0x4b3f5c : 0xbad7f2);
+
+    // Upper sky dome
+    const domeGeo = new THREE.SphereGeometry(22, 20, 14);
+    const domeMat = new THREE.MeshBasicMaterial({
+      color: isDusk ? 0x5c4a68 : 0xfff8e7,
+      side: THREE.BackSide,
+    });
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    // Warm glowing Honey horizon cylinder band (key for car clearcoat & wet asphalt reflections!)
+    const horizonGeo = new THREE.CylinderGeometry(19, 19, 8.5, 28, 1, true);
+    const horizonMat = new THREE.MeshBasicMaterial({
+      color: isDusk ? 0xffb84d : 0x7dd3fc,
+      side: THREE.BackSide,
+    });
+    const horizonBand = new THREE.Mesh(horizonGeo, horizonMat);
+    horizonBand.position.y = 1.6;
+    envScene.add(horizonBand);
+
+    // Secondary golden upper horizon band
+    const midBandGeo = new THREE.CylinderGeometry(19.5, 19.5, 6.0, 28, 1, true);
+    const midBandMat = new THREE.MeshBasicMaterial({
+      color: isDusk ? 0xf59e56 : 0xbbe6ff,
+      side: THREE.BackSide,
+    });
+    const midBand = new THREE.Mesh(midBandGeo, midBandMat);
+    midBand.position.y = 6.2;
+    envScene.add(midBand);
+
+    // Ground bounce plane
+    const groundMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(44, 44).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: isDusk ? 0x2c2433 : 0x64748b })
+    );
+    groundMesh.position.y = -4;
+    envScene.add(groundMesh);
+
+    // Bright sunset / daylight sun disc for crisp clearcoat specular highlight
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(isDusk ? 3.2 : 2.6, 12, 8),
+      new THREE.MeshBasicMaterial({ color: isDusk ? 0xffe09e : 0xffffff })
+    );
+    const sDir = isDusk ? SUN_DIR_DUSK : SUN_DIR_DAY;
+    sunDisc.position.copy(sDir).multiplyScalar(15);
+    envScene.add(sunDisc);
+
+    const rt = pmrem.fromScene(envScene, 0.035);
+    domeGeo.dispose();
+    domeMat.dispose();
+    horizonGeo.dispose();
+    horizonMat.dispose();
+    midBandGeo.dispose();
+    midBandMat.dispose();
+    groundMesh.geometry.dispose();
+    groundMesh.material.dispose();
+    sunDisc.geometry.dispose();
+    sunDisc.material.dispose();
+    pmrem.dispose();
+    return rt;
+  } catch {
+    return null;
+  }
+}
 
 function createSkyDomeMaterial(sunDir) {
   return new THREE.ShaderMaterial({
@@ -21,13 +176,13 @@ function createSkyDomeMaterial(sunDir) {
     fog: false,
     uniforms: {
       uSunDir: { value: sunDir.clone().normalize() },
-      uHorizonColor: { value: new THREE.Color('#eef8ff') },
-      uWarmHorizonColor: { value: new THREE.Color('#fff0d2') },
-      uMidSkyColor: { value: new THREE.Color('#6dc4f7') },
-      uZenithColor: { value: new THREE.Color('#2774d4') },
-      uSunCoreColor: { value: new THREE.Color('#fffdf0') },
-      uSunGlowColor: { value: new THREE.Color('#ffe09e') },
-      uBelowColor: { value: new THREE.Color('#cde7f8') },
+      uHorizonColor: { value: new THREE.Color('#f7c37e') },
+      uWarmHorizonColor: { value: new THREE.Color('#ffd485') },
+      uMidSkyColor: { value: new THREE.Color('#c97d5b') },
+      uZenithColor: { value: new THREE.Color('#3b3556') },
+      uSunCoreColor: { value: new THREE.Color('#fff7dc') },
+      uSunGlowColor: { value: new THREE.Color('#ffb84d') },
+      uBelowColor: { value: new THREE.Color('#78554c') },
       uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -55,23 +210,23 @@ function createSkyDomeMaterial(sunDir) {
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, -1.0, 1.0);
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        vec3 horCol = mix(uHorizonColor, uWarmHorizonColor, pow(sunDot, 2.0) * 0.72);
+        vec3 horCol = mix(uHorizonColor, uWarmHorizonColor, pow(sunDot, 1.6) * 0.84);
 
         vec3 sky;
         if (h < 0.0) {
           sky = mix(horCol, uBelowColor, smoothstep(0.0, -0.25, h));
         } else {
-          float tMid = smoothstep(0.0, 0.22, h);
-          float tTop = smoothstep(0.18, 0.85, h);
+          float tMid = smoothstep(0.0, 0.24, h);
+          float tTop = smoothstep(0.18, 0.82, h);
           sky = mix(horCol, uMidSkyColor, tMid);
           sky = mix(sky, uZenithColor, tTop);
         }
 
-        float horizonMask = 1.0 - smoothstep(-0.04, 0.36, h);
-        sky = mix(sky, uSunGlowColor, clamp(pow(sunDot, 3.2) * horizonMask * 0.38, 0.0, 0.45));
+        float horizonMask = 1.0 - smoothstep(-0.04, 0.42, h);
+        sky = mix(sky, uSunGlowColor, clamp(pow(sunDot, 2.6) * horizonMask * 0.52, 0.0, 0.58));
 
-        float glow = pow(sunDot, 18.0) * 0.45 + pow(sunDot, 72.0) * 0.42;
-        float disc = smoothstep(0.9968, 0.9986, sunDot);
+        float glow = pow(sunDot, 14.0) * 0.54 + pow(sunDot, 64.0) * 0.48;
+        float disc = smoothstep(0.9962, 0.9985, sunDot);
         sky += uSunGlowColor * glow;
         sky = mix(sky, uSunCoreColor, clamp(disc, 0.0, 1.0));
 
@@ -95,10 +250,10 @@ function createCloudClusterMaterial() {
     fog: false,
     transparent: false,
     uniforms: {
-      uSunDir: { value: SUN_DIR.clone() },
-      uLitColor: { value: new THREE.Color('#ffffff') },
-      uMidColor: { value: new THREE.Color('#f4f7fc') },
-      uShadowColor: { value: new THREE.Color('#c8dcf4') },
+      uSunDir: { value: SUN_DIR_DUSK.clone() },
+      uLitColor: { value: new THREE.Color('#ffd89b') },
+      uMidColor: { value: new THREE.Color('#d9946c') },
+      uShadowColor: { value: new THREE.Color('#6a5574') },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormalW;
@@ -118,9 +273,9 @@ function createCloudClusterMaterial() {
         vec3 n = normalize(vNormalW);
         float ndl = dot(n, normalize(uSunDir)) * 0.5 + 0.5;
         float up = n.y * 0.5 + 0.5;
-        float shade = mix(ndl, up, 0.48);
-        vec3 col = mix(uShadowColor, uMidColor, smoothstep(0.26, 0.44, shade));
-        col = mix(col, uLitColor, smoothstep(0.54, 0.70, shade));
+        float shade = mix(ndl, up, 0.44);
+        vec3 col = mix(uShadowColor, uMidColor, smoothstep(0.24, 0.46, shade));
+        col = mix(col, uLitColor, smoothstep(0.54, 0.74, shade));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -145,28 +300,26 @@ function buildFluffyClouds(count = 26) {
   for (let i = 0; i < count; i++) {
     const s = `cloud_${i}`;
     const cluster = new THREE.Group();
-    // Strictly keep all clouds in the outer horizon ring (never directly over Munich / central playable world)
-    // Bands: 0/1 = North (z < -65), 2 = West (x < -85), 3 = East (x > WORLD_W + 85)
     const bandRoll = i % 4;
     let band = 'north';
     let x = 0;
     let z = 0;
     if (bandRoll === 2) {
       band = 'west';
-      x = -96 - hash01(`${s}_x`) * 105; // strictly < -85 (even accounting for puff radius)
+      x = -96 - hash01(`${s}_x`) * 105;
       z = -60 + hash01(`${s}_z`) * (WORLD_H + 90);
     } else if (bandRoll === 3) {
       band = 'east';
-      x = WORLD_W + 96 + hash01(`${s}_x`) * 105; // strictly > WORLD_W + 85
+      x = WORLD_W + 96 + hash01(`${s}_x`) * 105;
       z = -60 + hash01(`${s}_z`) * (WORLD_H + 90);
     } else {
       band = 'north';
       x = -140 + hash01(`${s}_x`) * (WORLD_W + 280);
-      z = -78 - hash01(`${s}_z`) * 115; // strictly < -65
+      z = -78 - hash01(`${s}_z`) * 115;
     }
-    const y = 98 + hash01(`${s}_y`) * 38; // 98..136 m
-    const scale = 0.9 + hash01(`${s}_sc`) * 1.05;
-    const speed = 1.2 + hash01(`${s}_sp`) * 1.6;
+    const y = 94 + hash01(`${s}_y`) * 38;
+    const scale = 0.92 + hash01(`${s}_sc`) * 1.08;
+    const speed = 1.1 + hash01(`${s}_sp`) * 1.5;
 
     const puffCount = 5 + Math.floor(hash01(`${s}_pc`) * 4);
     for (let p = 0; p < puffCount; p++) {
@@ -203,7 +356,6 @@ function createHorizonVariationTexture(kind = 'meadow', size = 256) {
   if (kind === 'rock') {
     ctx.fillStyle = '#8aa1b8';
     ctx.fillRect(0, 0, size, size);
-    // Subtle layered alpine slate strata & sunlit facets
     for (let i = 0; i < 48; i++) {
       const s = `hr_${i}`;
       const y = hash01(`${s}_y`) * size;
@@ -218,7 +370,6 @@ function createHorizonVariationTexture(kind = 'meadow', size = 256) {
       ctx.fillRect(hash01(`${s}_x`) * size, hash01(`${s}_y`) * size, 6 + hash01(`${s}_w`) * 22, 2 + hash01(`${s}_h`) * 6);
     }
   } else {
-    // Painterly sunlit meadow variation for rolling hills & countryside apron
     const isFar = kind === 'hillFar';
     const isNear = kind === 'hillNear';
     ctx.fillStyle = isFar ? '#66a46c' : isNear ? '#5eb347' : '#6dc050';
@@ -271,11 +422,6 @@ function createHorizonVariationTexture(kind = 'meadow', size = 256) {
   return tex;
 }
 
-/**
- * Builds lush Palworld meadow outskirts, rolling hills, instanced ridge pines, and distant snow-tipped Alps
- * around North, West, and East so Munich, Sendling, Heidelberg, and Bayerischer Wald blend seamlessly
- * into green countryside instead of abrupt water. South (z >= 158) remains open for the Algarve ocean coast.
- */
 function buildPalworldHorizonHills() {
   const horizonGroup = new THREE.Group();
   horizonGroup.name = 'PalworldHorizonHillsAndAlps';
@@ -301,7 +447,6 @@ function buildPalworldHorizonHills() {
   const pineFoliageMat = new THREE.MeshStandardMaterial({ color: 0x2f7d3d, roughness: 0.9, metalness: 0.0 });
   disposables.push(meadowMat, hillNearMat, hillFarMat, alpRockMat, alpSnowMat, pineTrunkMat, pineFoliageMat);
 
-  // 1. Outskirt green meadow aprons covering the water plane outside N / W / E land borders (above WATER_Y = -0.26)
   const addApron = (w, d, cx, cz) => {
     const g = new THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
@@ -311,14 +456,10 @@ function buildPalworldHorizonHills() {
     m.receiveShadow = true;
     horizonGroup.add(m);
   };
-  // North countryside apron (extends 260m north of y=0)
   addApron(WORLD_W + 560, 260, WORLD_W * 0.5, -130);
-  // West countryside apron (Heidelberg / Helmut hills, z from -10 to 156)
   addApron(280, 170, -140, 83);
-  // East Bayerischer Wald apron (z from -10 to 148)
   addApron(280, 162, WORLD_W + 140, 79);
 
-  // 2. Smooth rolling Palworld green hills (squashed spheres) along N, W, and E perimeters
   const hillGeo = new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
   disposables.push(hillGeo);
   const placedHills = [];
@@ -332,21 +473,18 @@ function buildPalworldHorizonHills() {
     placedHills.push({ x, z, rx, ry, rz, band });
   };
 
-  // North rolling hills
   for (let i = 0; i < 18; i++) {
     const s = `nh_${i}`;
     const x = -110 + (i / 17) * (WORLD_W + 220) + (hash01(`${s}_x`) - 0.5) * 18;
     const z = -34 - hash01(`${s}_z`) * 42;
     placeHill(x, z, 28 + hash01(`${s}_rx`) * 24, 9 + hash01(`${s}_ry`) * 11, 22 + hash01(`${s}_rz`) * 18, i % 2 === 0 ? hillNearMat : hillFarMat, 'north');
   }
-  // West Heidelberg & Alpine foothill mounds (z = -20 .. 148)
   for (let i = 0; i < 10; i++) {
     const s = `wh_${i}`;
     const z = -15 + (i / 9) * 155;
     const x = -32 - hash01(`${s}_x`) * 38;
     placeHill(x, z, 24 + hash01(`${s}_rx`) * 20, 10 + hash01(`${s}_ry`) * 13, 24 + hash01(`${s}_rz`) * 18, hillNearMat, 'west');
   }
-  // East Bayerischer Wald wooded ridges (z = -20 .. 140)
   for (let i = 0; i < 10; i++) {
     const s = `eh_${i}`;
     const z = -15 + (i / 9) * 148;
@@ -354,7 +492,6 @@ function buildPalworldHorizonHills() {
     placeHill(x, z, 24 + hash01(`${s}_rx`) * 22, 11 + hash01(`${s}_ry`) * 14, 24 + hash01(`${s}_rz`) * 18, hillFarMat, 'east');
   }
 
-  // 2b. ~36 low-cost instanced pine tree silhouettes grounded along the near N/W/E rolling hill ridges
   const northHills = placedHills.filter((h) => h.band === 'north');
   const westHills = placedHills.filter((h) => h.band === 'west');
   const eastHills = placedHills.filter((h) => h.band === 'east');
@@ -415,7 +552,6 @@ function buildPalworldHorizonHills() {
   if (tiersHigh.instanceColor) tiersHigh.instanceColor.needsUpdate = true;
   horizonGroup.add(trunks, tiersLow, tiersHigh);
 
-  // 3. Distant Majestic Snow-Tipped Bavarian Alps Panorama along far North/Northwest/Northeast horizon
   const peakGeo = new THREE.ConeGeometry(1, 1, 7);
   const capGeo = new THREE.ConeGeometry(0.44, 0.42, 7);
   disposables.push(peakGeo, capGeo);
@@ -454,82 +590,230 @@ export function buildAtmosphere3D(scene, renderer) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
-  // Airy Palworld daylight horizon haze (adaptive in update() for map overview vs gameplay)
-  scene.background = new THREE.Color(0x8fd2fa);
-  scene.fog = new THREE.Fog(0xdcf0ff, 140, 395);
+  const duskEnvRT = createProceduralEnvMap(renderer, true);
+  const dayEnvRT = createProceduralEnvMap(renderer, false);
+  const activeSunDir = SUN_DIR_DUSK.clone();
+
+  // Soft warm Honey-Evening FogExp2 (adaptive density in update() for high-altitude 3D map overview)
+  const fogDusk = new THREE.FogExp2(0xd89c6c, 0.0029);
+  const fogDay = new THREE.Fog(0xdcf0ff, 145, 410);
+  scene.background = new THREE.Color(0xd89c6c);
+  scene.fog = fogDusk;
+  if (duskEnvRT?.texture) scene.environment = duskEnvRT.texture;
 
   // 1. Sky Dome
   const skyGeo = new THREE.SphereGeometry(520, 32, 20);
-  const skyMat = createSkyDomeMaterial(SUN_DIR);
+  const skyMat = createSkyDomeMaterial(activeSunDir);
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  skyDome.name = 'PalworldSkyDome';
+  skyDome.name = 'HoneySkyDome';
   skyDome.position.set(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   skyDome.frustumCulled = false;
   skyDome.renderOrder = -10;
   scene.add(skyDome);
 
-  // 2. Fluffy Clouds
+  // 2. Fluffy Evening / Daylight Clouds
   const { cloudsGroup, cloudItems, puffGeo, cloudMat } = buildFluffyClouds(26);
   scene.add(cloudsGroup);
 
-  // 3. Rolling Palworld Hills & Bavarian Alps Horizon Ring
+  // 3. Rolling Hills & Bavarian Alps Horizon Ring
   const horizon = buildPalworldHorizonHills();
   scene.add(horizon.horizonGroup);
 
-  // 4. Warm Golden-Daylight Sun with texel-snapped 2048px PCFSoft shadows
-  const sunLight = new THREE.DirectionalLight(0xfff3d6, 2.12);
-  sunLight.name = 'PalworldSunLight';
+  // 4. Low Golden Abendsonne with texel-snapped 2048px PCFSoft shadows (zero shadow acne!)
+  const sunLight = new THREE.DirectionalLight(0xffb85c, 2.05);
+  sunLight.name = 'HoneySunLight';
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-  sunLight.shadow.radius = 2.6;
-  sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 290;
+  sunLight.shadow.radius = 3.4;
+  sunLight.shadow.camera.near = 18;
+  sunLight.shadow.camera.far = 310;
   sunLight.shadow.camera.left = -SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.right = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.top = SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.bottom = -SHADOW_HALF_EXTENT;
-  sunLight.shadow.bias = -0.0003;
-  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.bias = -0.00034;
+  sunLight.shadow.normalBias = 0.028;
 
   const initTarget = new THREE.Vector3(WORLD_W * 0.5, 0, WORLD_H * 0.5);
   sunLight.target.position.copy(initTarget);
-  sunLight.position.copy(initTarget).addScaledVector(SUN_DIR, SUN_DISTANCE);
+  sunLight.position.copy(initTarget).addScaledVector(activeSunDir, SUN_DISTANCE);
   scene.add(sunLight.target);
   scene.add(sunLight);
 
-  // 5. Airy Sky-Blue / Warm Meadow-Green Palworld Hemisphere Fill
-  const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x8fb074, 1.46);
-  hemiLight.name = 'PalworldHemiLight';
+  // 5. Warm Dusk / Daylight Hemisphere Fill
+  const hemiLight = new THREE.HemisphereLight(0xf6c28b, 0x4c3f4f, 1.18);
+  hemiLight.name = 'HoneyHemiLight';
   scene.add(hemiLight);
 
-  // 6. Sunlit Rim Backlight for Palworld silhouette pop
-  const rimLight = new THREE.DirectionalLight(0xffe0a3, 0.56);
-  rimLight.name = 'PalworldRimLight';
+  // 6. Warm Rim Backlight
+  const rimLight = new THREE.DirectionalLight(0xffcf82, 0.52);
+  rimLight.name = 'HoneyRimLight';
   rimLight.position.copy(initTarget).addScaledVector(RIM_DIR, 125);
   rimLight.castShadow = false;
   scene.add(rimLight);
 
-  const _lightFwd = SUN_DIR.clone().negate().normalize();
-  const _lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), _lightFwd).normalize();
-  const _lightUp = new THREE.Vector3().crossVectors(_lightFwd, _lightRight).normalize();
+  // 7. Dynamic 8-Light Camera-Nearest Streetlamp PointLight Pool (real warm local illumination, 0 shadow overhead!)
+  const LAMP_POOL_COUNT = 8;
+  const lampPool = [];
+  const lampPoolGroup = new THREE.Group();
+  lampPoolGroup.name = 'DynamicHoneyStreetlampPool';
+  for (let i = 0; i < LAMP_POOL_COUNT; i++) {
+    const pl = new THREE.PointLight(0xffb454, 2.8, 19.5, 1.65);
+    pl.castShadow = false;
+    pl.position.set(0, -50, 0);
+    lampPoolGroup.add(pl);
+    lampPool.push(pl);
+  }
+  scene.add(lampPoolGroup);
+
+  const _lightFwd = new THREE.Vector3();
+  const _lightRight = new THREE.Vector3();
+  const _lightUp = new THREE.Vector3();
   const _snappedTarget = new THREE.Vector3();
   const texelWorldSize = (SHADOW_HALF_EXTENT * 2) / SHADOW_MAP_SIZE;
+
+  function recomputeLightFrame() {
+    _lightFwd.copy(activeSunDir).negate().normalize();
+    _lightRight.crossVectors(new THREE.Vector3(0, 1, 0), _lightFwd).normalize();
+    _lightUp.crossVectors(_lightFwd, _lightRight).normalize();
+  }
+  recomputeLightFrame();
+
+  let currentIsDusk = true;
+  let currentCityLights = 1.0;
+
+  function applyAtmosphereTheme(gfxState) {
+    currentIsDusk = Boolean(gfxState.isDusk);
+    currentCityLights = Math.max(0, Number(gfxState.cityLights) || 0);
+
+    if (currentIsDusk) {
+      activeSunDir.copy(SUN_DIR_DUSK);
+      scene.background = new THREE.Color(0xd89c6c);
+      scene.fog = fogDusk;
+      if (duskEnvRT?.texture) scene.environment = duskEnvRT.texture;
+
+      skyMat.uniforms.uSunDir.value.copy(SUN_DIR_DUSK);
+      skyMat.uniforms.uHorizonColor.value.set('#f7c37e');
+      skyMat.uniforms.uWarmHorizonColor.value.set('#ffd485');
+      skyMat.uniforms.uMidSkyColor.value.set('#c97d5b');
+      skyMat.uniforms.uZenithColor.value.set('#3b3556');
+      skyMat.uniforms.uSunCoreColor.value.set('#fff7dc');
+      skyMat.uniforms.uSunGlowColor.value.set('#ffb84d');
+      skyMat.uniforms.uBelowColor.value.set('#78554c');
+
+      cloudMat.uniforms.uSunDir.value.copy(SUN_DIR_DUSK);
+      cloudMat.uniforms.uLitColor.value.set('#ffd89b');
+      cloudMat.uniforms.uMidColor.value.set('#d9946c');
+      cloudMat.uniforms.uShadowColor.value.set('#6a5574');
+
+      sunLight.color.setHex(0xffb85c);
+      sunLight.intensity = 2.02;
+      sunLight.shadow.radius = 3.4;
+
+      hemiLight.color.setHex(0xf6c28b);
+      hemiLight.groundColor.setHex(0x4c3f4f);
+      hemiLight.intensity = 1.18;
+
+      rimLight.color.setHex(0xffcf82);
+      rimLight.intensity = 0.52;
+    } else {
+      activeSunDir.copy(SUN_DIR_DAY);
+      scene.background = new THREE.Color(0x8fd2fa);
+      scene.fog = fogDay;
+      if (dayEnvRT?.texture) scene.environment = dayEnvRT.texture;
+
+      skyMat.uniforms.uSunDir.value.copy(SUN_DIR_DAY);
+      skyMat.uniforms.uHorizonColor.value.set('#eef8ff');
+      skyMat.uniforms.uWarmHorizonColor.value.set('#fff0d2');
+      skyMat.uniforms.uMidSkyColor.value.set('#6dc4f7');
+      skyMat.uniforms.uZenithColor.value.set('#2774d4');
+      skyMat.uniforms.uSunCoreColor.value.set('#fffdf0');
+      skyMat.uniforms.uSunGlowColor.value.set('#ffe09e');
+      skyMat.uniforms.uBelowColor.value.set('#cde7f8');
+
+      cloudMat.uniforms.uSunDir.value.copy(SUN_DIR_DAY);
+      cloudMat.uniforms.uLitColor.value.set('#ffffff');
+      cloudMat.uniforms.uMidColor.value.set('#f4f7fc');
+      cloudMat.uniforms.uShadowColor.value.set('#c8dcf4');
+
+      sunLight.color.setHex(0xfff3d6);
+      sunLight.intensity = 2.12;
+      sunLight.shadow.radius = 2.6;
+
+      hemiLight.color.setHex(0xdff2ff);
+      hemiLight.groundColor.setHex(0x8fb074);
+      hemiLight.intensity = 1.46;
+
+      rimLight.color.setHex(0xffe0a3);
+      rimLight.intensity = 0.56;
+    }
+    recomputeLightFrame();
+  }
+
+  const unsub = onHoneyGraphicsChange(applyAtmosphereTheme);
+  applyAtmosphereTheme(getHoneyGraphicsState());
+
   const minCloudX = -155;
   const cloudSpanX = WORLD_W + 310;
   const minCloudZ = -65;
   const cloudSpanZ = WORLD_H + 100;
+  let lastLampAssignTime = -99;
+
+  function updateLampPool(tx, tz, tSec, camPosY) {
+    if (currentCityLights <= 0.03 || camPosY >= 92 || _registeredStreetlamps.length === 0) {
+      for (let i = 0; i < LAMP_POOL_COUNT; i++) lampPool[i].intensity = 0;
+      return;
+    }
+    // Re-rank nearest 8 lamps every 0.14s to keep CPU overhead near 0.00ms
+    if (tSec - lastLampAssignTime < 0.14) return;
+    lastLampAssignTime = tSec;
+
+    const bestIdx = [-1, -1, -1, -1, -1, -1, -1, -1];
+    const bestDistSq = [1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9];
+
+    for (let i = 0; i < _registeredStreetlamps.length; i++) {
+      const lm = _registeredStreetlamps[i];
+      const dx = lm.x - tx;
+      const dz = lm.z - tz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= bestDistSq[LAMP_POOL_COUNT - 1] || d2 > 4200) continue;
+      let pos = LAMP_POOL_COUNT - 1;
+      while (pos > 0 && d2 < bestDistSq[pos - 1]) {
+        bestDistSq[pos] = bestDistSq[pos - 1];
+        bestIdx[pos] = bestIdx[pos - 1];
+        pos--;
+      }
+      bestDistSq[pos] = d2;
+      bestIdx[pos] = i;
+    }
+
+    const baseInt = 3.1 * Math.min(1.4, currentCityLights);
+    for (let k = 0; k < LAMP_POOL_COUNT; k++) {
+      const pl = lampPool[k];
+      const idx = bestIdx[k];
+      if (idx < 0) {
+        pl.intensity = 0;
+      } else {
+        const lm = _registeredStreetlamps[idx];
+        pl.position.set(lm.x, lm.y, lm.z);
+        pl.intensity = baseInt;
+      }
+    }
+  }
 
   function update(tSec = 0, camTarget = null, camPosY = 20) {
     skyMat.uniforms.uTime.value = tSec;
     cloudsGroup.visible = camPosY < 75;
 
-    if (scene.fog) {
+    if (currentIsDusk) {
+      fogDusk.density = camPosY >= 75 ? 0.00045 : 0.0028;
+    } else if (scene.fog && scene.fog.isFog) {
       if (camPosY >= 75) {
         scene.fog.near = 460;
         scene.fog.far = 1050;
       } else {
-        scene.fog.near = 140;
-        scene.fog.far = 395;
+        scene.fog.near = 145;
+        scene.fog.far = 410;
       }
     }
 
@@ -554,7 +838,9 @@ export function buildAtmosphere3D(scene, renderer) {
 
       sunLight.target.position.copy(_snappedTarget);
       sunLight.target.updateMatrixWorld();
-      sunLight.position.copy(_snappedTarget).addScaledVector(SUN_DIR, SUN_DISTANCE);
+      sunLight.position.copy(_snappedTarget).addScaledVector(activeSunDir, SUN_DISTANCE);
+
+      updateLampPool(tx, tz, tSec, camPosY);
     }
 
     for (let i = 0; i < cloudItems.length; i++) {
@@ -564,7 +850,6 @@ export function buildAtmosphere3D(scene, renderer) {
         nextX = minCloudX + (((nextX - minCloudX) % cloudSpanX) + cloudSpanX) % cloudSpanX;
         c.group.position.x = nextX;
       } else {
-        // West (x < -85) and East (x > WORLD_W + 85) drift strictly along Z so they never cross central Munich
         let nextZ = c.baseZ + tSec * c.speed;
         nextZ = minCloudZ + (((nextZ - minCloudZ) % cloudSpanZ) + cloudSpanZ) % cloudSpanZ;
         c.group.position.z = nextZ;
@@ -573,6 +858,7 @@ export function buildAtmosphere3D(scene, renderer) {
   }
 
   function dispose() {
+    unsub();
     scene.remove(skyDome);
     scene.remove(cloudsGroup);
     scene.remove(horizon.horizonGroup);
@@ -580,12 +866,15 @@ export function buildAtmosphere3D(scene, renderer) {
     scene.remove(sunLight.target);
     scene.remove(hemiLight);
     scene.remove(rimLight);
+    scene.remove(lampPoolGroup);
 
     skyGeo.dispose();
     skyMat.dispose();
     puffGeo.dispose();
     cloudMat.dispose();
     horizon.dispose();
+    duskEnvRT?.dispose?.();
+    dayEnvRT?.dispose?.();
     sunLight.dispose?.();
     hemiLight.dispose?.();
     rimLight.dispose?.();
@@ -596,6 +885,7 @@ export function buildAtmosphere3D(scene, renderer) {
     sunLight,
     hemiLight,
     rimLight,
+    lampPool,
     cloudsGroup,
     horizonGroup: horizon.horizonGroup,
     update,

@@ -907,18 +907,17 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
     const dist = staggerDistOnPath(path, baseDist, pathIdx, idx);
     assignPedIdentityIfMissing(ped, idx, pathIdx, dist);
 
-    // Sync initial coordinates to staggered position when snapped closely onto a crowded sidewalk
-    if (Math.abs(dist - baseDist) > 0.05) {
-      const sp = samplePath(path, dist);
-      ped.wx = sp.x;
-      ped.wy = sp.y;
-      ped.heading = sp.heading;
-    }
+    const initDir = gDir >= 0.5 ? 1 : -1;
+    // Always snap initial coordinates onto the sidewalk path and align heading with walking direction (zero Moonwalk!)
+    const sp = samplePath(path, dist);
+    ped.wx = sp.x;
+    ped.wy = sp.y;
+    ped.heading = initDir < 0 ? wrapAngle(sp.heading + Math.PI) : sp.heading;
 
     m = {
       pathIdx,
       dist,
-      dir: gDir >= 0.5 ? 1 : -1,
+      dir: initDir,
       baseSpeed,
       archetypeKey: ped.archetypeKey,
       shirtColor: ped.shirtColor,
@@ -1039,6 +1038,7 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
         if (m.dist >= path.length - 0.08) {
           m.dist = path.length - 0.08;
           m.dir = -1;
+          ped.heading = wrapAngle((ped.heading ?? 0) + Math.PI);
           if (path.kind === 'park' && Math.random() < 0.38) {
             m.idlePauseTimer = 1.5 + Math.random() * 1.0;
             m.pauseBaseHeading = Number(ped.heading ?? 0);
@@ -1047,6 +1047,7 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
         } else if (m.dist <= 0.08) {
           m.dist = 0.08;
           m.dir = 1;
+          ped.heading = wrapAngle((ped.heading ?? 0) + Math.PI);
         }
       }
 
@@ -1072,20 +1073,27 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
       const dy = ty - wy;
       const gap = Math.hypot(dx, dy);
 
-      if (gap > 2.2) {
-        const stepLen = Math.min(gap, speed * 1.45 * stepDt);
-        ped.wx = wx + (dx / (gap || 1)) * stepLen;
-        ped.wy = wy + (dy / (gap || 1)) * stepLen;
-        ped.heading = lerpAngle(ped.heading ?? moveHeading, Math.atan2(dy, dx), stepDt * 6.0);
+      let nx;
+      let ny;
+      if (gap > 0.45) {
+        const stepLen = Math.min(gap, speed * 1.35 * stepDt);
+        nx = wx + (dx / (gap || 1)) * stepLen;
+        ny = wy + (dy / (gap || 1)) * stepLen;
       } else {
-        const pull = Math.min(1, stepDt * 5.5);
-        ped.wx = wx + dx * pull;
-        ped.wy = wy + dy * pull;
-        ped.heading = lerpAngle(ped.heading ?? moveHeading, moveHeading, stepDt * 6.5);
+        const pull = Math.min(1, stepDt * 7.5);
+        nx = wx + dx * pull;
+        ny = wy + dy * pull;
       }
+      const actualDx = nx - wx;
+      const actualDy = ny - wy;
+      const actualDisp = Math.hypot(actualDx, actualDy);
+      const trueHeading = actualDisp > 1e-4 ? Math.atan2(actualDy, actualDx) : moveHeading;
+      ped.wx = nx;
+      ped.wy = ny;
+      ped.heading = lerpAngle(ped.heading ?? trueHeading, trueHeading, Math.min(1, stepDt * 12.0));
       ped.speed = speed;
       ped.isPaused = false;
-      ped.isMoving = true;
+      ped.isMoving = actualDisp > 1e-5;
       ped.walkPhase = (ped.walkPhase ?? 0) + speed * stepDt * 8.8;
     }
 
@@ -1157,11 +1165,57 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
       const wx = typeof r.wx === 'number' ? r.wx : (r.x ?? 12) + 0.5;
       const wy = typeof r.wy === 'number' ? r.wy : (r.y ?? 7) + 0.5;
 
+      // Forward Line-of-Sight Aggro Cone for Street Gangs (avoidable from behind or opposite sidewalk!)
+      r.sightConeRange = 2.35;
+      r.sightConeHalfAngle = 0.72; // ~41° half-angle
+      if (r.isStreetGang && hasPlayer && !isOnCooldown) {
+        const pdx = px - wx;
+        const pdy = py - wy;
+        const pDist = Math.hypot(pdx, pdy);
+        const angToPlayer = Math.atan2(pdy, pdx);
+        const angDiff = Math.abs(wrapAngle(angToPlayer - (r.heading ?? 0)));
+        const inForwardCone = pDist <= r.sightConeRange && angDiff <= r.sightConeHalfAngle;
+        const inBumpRadius = pDist <= 0.50;
+
+        if (inForwardCone || inBumpRadius) {
+          r.isAlerted = true;
+          r.isPursuing = true;
+          rm.poseDuration = 0;
+          r.isPosing = false;
+          r.heading = lerpAngle(r.heading ?? angToPlayer, angToPlayer, Math.min(1, stepDt * 10.5));
+          if (!r.bubbleText || (rm.bubbleTimer ?? 0) <= 0.1) {
+            r.bubbleText = '🚨 „Ey, stehenbleiben!!“';
+            rm.bubbleTimer = 1.6;
+          }
+          if (pDist <= 0.84) {
+            r.pendingGangTrigger = true;
+            rm.encounterCooldown = 9.0;
+            r.isAlerted = false;
+            r.isPursuing = false;
+            r.isMoving = false;
+            continue;
+          }
+          const chaseSpeed = 1.12;
+          r.wx = Math.max(0.6, Math.min(mapW - 0.6, wx + Math.cos(r.heading) * chaseSpeed * stepDt));
+          r.wy = Math.max(0.6, Math.min(mapH - 0.6, wy + Math.sin(r.heading) * chaseSpeed * stepDt));
+          r.walkPhase = (r.walkPhase ?? 0) + chaseSpeed * stepDt * 10.2;
+          r.isMoving = true;
+          r.x = Math.max(0, Math.min(mapW - 1, Math.floor(r.wx)));
+          r.y = Math.max(0, Math.min(mapH - 1, Math.floor(r.wy)));
+          continue;
+        }
+        r.isAlerted = false;
+        r.isPursuing = false;
+      } else {
+        r.isAlerted = false;
+        r.isPursuing = false;
+      }
+
       if ((rm.poseDuration ?? 0) > 0) {
         rm.poseDuration = Math.max(0, rm.poseDuration - stepDt);
         r.isMoving = false;
         r.isPosing = r.id === 'poser';
-        if (hasPlayer && Math.hypot(px - wx, py - wy) < 3.5 && !isOnCooldown) {
+        if (!r.isStreetGang && hasPlayer && Math.hypot(px - wx, py - wy) < 3.5 && !isOnCooldown) {
           r.heading = lerpAngle(r.heading ?? 0, Math.atan2(py - wy, px - wx), stepDt * 6.0);
         }
         if (rm.poseDuration <= 0) {
@@ -1220,24 +1274,29 @@ export function createSplinePedestrianController(blueprint, roadGraph) {
       const dy = ty - wy;
       const gap = Math.hypot(dx, dy);
 
-      if (gap > 2.4) {
+      let nx;
+      let ny;
+      if (gap > 0.5) {
         const stepLen = Math.min(gap, speed * 1.3 * stepDt);
-        r.wx = wx + (dx / (gap || 1)) * stepLen;
-        r.wy = wy + (dy / (gap || 1)) * stepLen;
+        nx = wx + (dx / (gap || 1)) * stepLen;
+        ny = wy + (dy / (gap || 1)) * stepLen;
       } else {
-        const pull = Math.min(1, stepDt * 6.0);
-        r.wx = wx + dx * pull;
-        r.wy = wy + dy * pull;
+        const pull = Math.min(1, stepDt * 7.0);
+        nx = wx + dx * pull;
+        ny = wy + dy * pull;
       }
 
       const lookDist = path.closed
         ? ls.dist + ls.dir * 0.3
         : Math.max(0, Math.min(path.length, ls.dist + ls.dir * 0.3));
       const look = samplePath(path, lookDist);
-      const aimHeading = Math.atan2(look.y - target.y, look.x - target.x);
-      r.heading = lerpAngle(r.heading ?? aimHeading, aimHeading, stepDt * 7.2);
+      const actualDisp = Math.hypot(nx - wx, ny - wy);
+      const aimHeading = actualDisp > 1e-4 ? Math.atan2(ny - wy, nx - wx) : Math.atan2(look.y - target.y, look.x - target.x);
+      r.wx = nx;
+      r.wy = ny;
+      r.heading = lerpAngle(r.heading ?? aimHeading, aimHeading, Math.min(1, stepDt * 10.5));
       r.walkPhase = (r.walkPhase ?? 0) + speed * stepDt * 8.8;
-      r.isMoving = true;
+      r.isMoving = actualDisp > 1e-5;
       r.isPosing = false;
       r.x = Math.max(0, Math.min(mapW - 1, Math.floor(r.wx)));
       r.y = Math.max(0, Math.min(mapH - 1, Math.floor(r.wy)));

@@ -5,8 +5,20 @@
 // subtle sky/sun Fresnel rim lighting, and crisp multi-scale close-up ground detail (zero harsh wireframes!).
 
 import * as THREE from 'three';
+import { getHoneyGraphicsState, onHoneyGraphicsChange } from '../honeyPostProcessing3D.js';
 
 const RIM_COLOR_DEFAULT = new THREE.Color('#fff2cf');
+const _litWindowMaterials = new Set();
+
+function syncLitWindowMaterials(gfxState) {
+  const f = Math.max(0, Math.min(1.5, Number(gfxState?.cityLights ?? 1.0)));
+  for (const entry of _litWindowMaterials) {
+    if (entry?.mat) {
+      entry.mat.emissiveIntensity = entry.baseIntensity * f;
+    }
+  }
+}
+onHoneyGraphicsChange(syncLitWindowMaterials);
 
 const _pbrStats = {
   texturedMaterials: 0,
@@ -1168,9 +1180,17 @@ export function applyPalworldStyle(root, category = 'building', opts = {}) {
         seenMats.add(m);
 
         if (isGlass) {
-          m.roughness = Math.min(m.roughness ?? 0.2, 0.22);
-          m.metalness = Math.max(m.metalness ?? 0.1, 0.18);
-          m.envMapIntensity = 1.15;
+          m.roughness = Math.min(m.roughness ?? 0.2, 0.16);
+          m.metalness = Math.max(m.metalness ?? 0.1, 0.22);
+          m.envMapIntensity = 1.45;
+          if (isArchitectural && !/water|pool|fountain/.test(combinedName) && !m.userData?.plfEveningWindow) {
+            m.userData = { ...(m.userData || {}), plfEveningWindow: true };
+            // Warm cozy interior light on architectural windows (triggers soft Bloom & wet asphalt reflection!)
+            const baseInt = /dome|vitrine|showroom|lobby/.test(combinedName) ? 1.65 : 1.38;
+            m.emissive = new THREE.Color('#ffb347');
+            m.emissiveIntensity = baseInt * Math.max(0, Number(getHoneyGraphicsState().cityLights) || 0);
+            _litWindowMaterials.add({ mat: m, baseIntensity: baseInt });
+          }
         } else if (isMetal || category === 'car') {
           m.roughness = Math.max(0.18, Math.min(m.roughness ?? 0.35, 0.42));
         } else if (category === 'pokemon') {

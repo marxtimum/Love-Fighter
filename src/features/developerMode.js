@@ -119,15 +119,18 @@ const TOP_CREW_IDS = ['harley_quinn', 'john_wick', 'bud_spencer', 'cyber_arnie']
 const HIGHLIGHT_POKEMON = new Set(['die_maus', 'saskia', 'mew']);
 
 const TELEPORT_PRESETS = [
-  { id: 'sendling', label: 'Sendling Straße', emoji: '🏠', wx: 9.5, wy: 7.5, heading: 0 },
-  { id: 'heidelberg', label: 'Heidelberg (Christiane)', emoji: '🌿', wx: 2.2, wy: 5.5, heading: 0 },
+  { id: 'sendling', label: 'Almbachstraße 14', emoji: '🏠', wx: 9.5, wy: 7.5, heading: 0 },
+  { id: 'ganswoanders', label: 'Ganswoanders Hexenhaus', emoji: '🧙‍♀️', buildingMatch: ['cafe_schwabing', 'ganswoanders'], fallback: { wx: 17.5, wy: 4.5, heading: 0 } },
+  { id: 'pokecenter', label: 'Pokécenter / Krankenhaus', emoji: '🏥', buildingMatch: ['pokecenter'], fallback: { wx: 12.15, wy: 5.7, heading: 0 } },
+  { id: 'kredithai_2', label: 'Kreditstube West', emoji: '💸', buildingMatch: ['kredithai_2'], fallback: { wx: 6.45, wy: 14.7, heading: 0 } },
+  { id: 'heidelberg', label: 'Heidelberg · Christiane', emoji: '🌿', wx: 2.2, wy: 5.5, heading: 0 },
   { id: 'isar_bridge', label: 'Isar-Brücke', emoji: '🌉', wx: 21.5, wy: 7.5, heading: 0 },
   { id: 'praia', label: 'Praia do Barranco Küste', emoji: '🏖️', wx: 18.5, wy: 19.5, heading: 0 },
   { id: 'oktoberfest', label: 'Oktoberfest & Park', emoji: '🎡', wx: 12.5, wy: 11.5, heading: 0 },
   { id: 'tum_mcfit', label: 'TUM / McFit', emoji: '🎓', wx: 13.5, wy: 5.5, heading: 0 },
   { id: 'hafen', label: 'Hafen & Schmuggel', emoji: '⚓', wx: 25.5, wy: 11.5, heading: 0 },
-  { id: 'helmut_huette', label: 'Helmuts Hütte', emoji: '🏔️', buildingMatch: ['helmut_huette', 'helmut'], fallback: { wx: 2.5, wy: 18.5, heading: 0 } },
-  { id: 'werner_hof', label: 'Werners Satelliten-Hof', emoji: '📡', buildingMatch: ['werner_hof', 'werner'], fallback: { wx: 26.5, wy: 2.5, heading: Math.PI } },
+  { id: 'helmut_huette', label: 'IKEA-Filiale · Helmut', emoji: '🛒', buildingMatch: ['helmut_huette', 'ikea'], fallback: { wx: 3.1, wy: 17.6, heading: 0 } },
+  { id: 'werner_hof', label: 'Werners Hof · Allhartsmais', emoji: '📡', buildingMatch: ['werner_hof', 'werner'], fallback: { wx: 26.5, wy: 2.5, heading: Math.PI } },
 ];
 
 const MODEL_CATALOG = [
@@ -2262,6 +2265,56 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div class="plf-dev-panel">
+            <h4 class="plf-dev-section-title">🍯 Honey-After-Rain Grafik &amp; Post-FX [H]</h4>
+            ${(() => {
+              const hs = (typeof window !== 'undefined' && window._plf3D?.getHoneyState?.()) || {
+                preset: 'honey_after_rain',
+                wetness: 0.90,
+                reflections: 0.85,
+                honeyFilter: 0.86,
+                ao: 0.76,
+                bloom: 0.78,
+              };
+              const presets = [
+                ['honey_after_rain', '🌧️🍯 Honey After-Rain'],
+                ['honey_dusk', '🌇 Honey Dusk (Trocken)'],
+                ['classic_day', '☀️ Klassik Tag'],
+              ];
+              const sliders = [
+                ['wetness', 'Wetness / Pfützen-Stärke', 0, 1.35, 0.01, hs.wetness ?? 0.90],
+                ['reflections', 'Reflexions-Intensität', 0, 1.5, 0.01, hs.reflections ?? 0.85],
+                ['honeyFilter', 'Honey-Filter', 0, 1.35, 0.01, hs.honeyFilter ?? 0.86],
+                ['ao', 'Ambient Occlusion (AO)', 0, 1.5, 0.01, hs.ao ?? 0.76],
+                ['bloom', 'Selektiver Bloom', 0, 1.5, 0.01, hs.bloom ?? 0.78],
+              ];
+              return `
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+                  ${presets
+                    .map(
+                      ([pid, lbl]) =>
+                        `<button type="button" class="plf-dev-btn${hs.preset === pid ? ' plf-dev-btn-amber is-active' : ''}" data-honey-preset="${pid}" style="padding:5px 9px;font-size:11.5px;">${lbl}</button>`
+                    )
+                    .join('')}
+                </div>
+                <div style="display:grid;gap:7px;">
+                  ${sliders
+                    .map(
+                      ([key, lbl, min, max, step, val]) => `
+                      <label style="display:grid;gap:2px;font-size:11.5px;color:#cbd5e1;font-weight:700;">
+                        <div style="display:flex;justify-content:space-between;">
+                          <span>${lbl}</span>
+                          <strong data-honey-val="${key}" style="color:#fde047;">${Number(val).toFixed(2)}</strong>
+                        </div>
+                        <input type="range" data-honey-slider="${key}" min="${min}" max="${max}" step="${step}" value="${Number(val)}" style="width:100%;accent-color:#f59e0b;cursor:pointer;" />
+                      </label>
+                    `
+                    )
+                    .join('')}
+                </div>
+              `;
+            })()}
+          </div>
+          <div class="plf-dev-panel">
             <h4 class="plf-dev-section-title">📊 Live-Mesh-Telemetrie</h4>
             <div class="plf-dev-telemetry">
               <span>Dreiecke:</span><span id="plf-dev-tel-tris">–</span>
@@ -2300,6 +2353,39 @@ export function openDeveloperModeModal(deps = {}) {
       </div>
     `;
 
+    bodyEl.querySelectorAll('[data-honey-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-honey-preset');
+        const next = window._plf3D?.setHoneyPreset?.(pid);
+        bodyEl.querySelectorAll('[data-honey-preset]').forEach((b) => {
+          const active = b.getAttribute('data-honey-preset') === pid;
+          b.classList.toggle('is-active', active);
+          b.classList.toggle('plf-dev-btn-amber', active);
+        });
+        if (next) {
+          for (const k of ['wetness', 'reflections', 'honeyFilter', 'ao', 'bloom']) {
+            if (typeof next[k] === 'number') {
+              const sl = bodyEl.querySelector(`[data-honey-slider="${k}"]`);
+              const rd = bodyEl.querySelector(`[data-honey-val="${k}"]`);
+              if (sl) sl.value = String(next[k]);
+              if (rd) rd.textContent = Number(next[k]).toFixed(2);
+            }
+          }
+        }
+        setToast(`Grafik-Preset aktiviert: ${pid}`);
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-honey-slider]').forEach((sl) => {
+      sl.addEventListener('input', () => {
+        const key = sl.getAttribute('data-honey-slider');
+        const val = Number(sl.value);
+        const rd = bodyEl.querySelector(`[data-honey-val="${key}"]`);
+        if (rd) rd.textContent = val.toFixed(2);
+        window._plf3D?.setHoneyParams?.({ [key]: val });
+      });
+    });
+
     bodyEl.querySelector('#plf-dev-tp-cam')?.addEventListener('change', (e) => {
       sessionState.teleportCamera = e.target.value;
     });
@@ -2314,7 +2400,7 @@ export function openDeveloperModeModal(deps = {}) {
     });
 
     initInspector3D();
-    setToast('3D-Inspektor & Teleporter geladen.');
+    setToast('3D-Inspektor, Honey-Grafikregler & Teleporter geladen.');
   }
 
   // ---- TAB 3: WINDOWS & MENUS ----

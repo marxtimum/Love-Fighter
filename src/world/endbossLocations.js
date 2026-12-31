@@ -117,31 +117,20 @@ export function drawEndbossGround(ctx, x, y, buildingId, ink, roundRectFn) {
   ctx.save();
 
   if (buildingId === 'helmut_huette') {
-    // Crisp snowy summit clearing with subtle aurora tint
-    ctx.fillStyle = '#dbeafe';
+    // Crisp IKEA plaza pavement with yellow parking bays
+    ctx.fillStyle = '#cbd5e1';
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.6;
-    drawRoundedRect(ctx, roundRectFn, x + 6, y + 8, 128, 124, 24);
+    drawRoundedRect(ctx, roundRectFn, x + 6, y + 8, 128, 124, 18);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 4, 56, 48, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle snow-cleared stone path
-    ctx.fillStyle = '#cbd5e1';
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.6;
-    for (const [sx, sy, rx, ry] of [
-      [cx - 4, y + 108, 10, 5.5],
-      [cx + 6, y + 119, 9, 5],
-      [cx - 2, y + 128, 8, 4.5],
-    ]) {
+    ctx.strokeStyle = '#ffda1a';
+    ctx.lineWidth = 2;
+    for (let px = x + 22; px <= x + 106; px += 22) {
       ctx.beginPath();
-      ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(px, y + 108);
+      ctx.lineTo(px, y + 126);
       ctx.stroke();
     }
   } else {
@@ -179,75 +168,43 @@ export function drawEndbossBuilding(ctx, x, y, buildingId, ink, roundRectFn, t =
   ctx.save();
 
   if (buildingId === 'helmut_huette') {
-    // Aurora ribbon behind cabin roof
-    const wave = Math.sin(time * 0.0025 + time * 1.4) * 5;
-    ctx.save();
-    const aur = ctx.createLinearGradient(x + 12, y + 10, x + 128, y + 40);
-    aur.addColorStop(0, 'rgba(52, 211, 153, 0.55)');
-    aur.addColorStop(0.5, 'rgba(56, 189, 248, 0.5)');
-    aur.addColorStop(1, 'rgba(167, 139, 250, 0.45)');
-    ctx.fillStyle = aur;
-    ctx.beginPath();
-    ctx.moveTo(x + 14, y + 36);
-    ctx.quadraticCurveTo(x + 48, y + 6 + wave, x + 78, y + 24 - wave * 0.5);
-    ctx.quadraticCurveTo(x + 108, y + 38 + wave, x + 126, y + 16);
-    ctx.lineTo(x + 126, y + 44);
-    ctx.lineTo(x + 14, y + 44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Little snowy pines
-    for (const [px, py] of [
-      [x + 22, y + 92],
-      [x + 118, y + 90],
-    ]) {
-      ctx.fillStyle = '#065f46';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(px, py - 24);
-      ctx.lineTo(px + 12, py);
-      ctx.lineTo(px - 12, py);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(px, py - 24);
-      ctx.lineTo(px + 6, py - 12);
-      ctx.lineTo(px - 6, py - 12);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Drop shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    drawRoundedRect(ctx, roundRectFn, x + 32, y + 58, 82, 46, 8);
+    // Blue-and-yellow Pop-Art IKEA-Filiale warehouse
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    drawRoundedRect(ctx, roundRectFn, x + 18, y + 32, 108, 76, 7);
     ctx.fill();
 
-    // Timber log cabin base
-    ctx.fillStyle = '#92400e';
+    ctx.fillStyle = '#0058a3';
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.8;
-    drawRoundedRect(ctx, roundRectFn, x + 28, y + 56, 84, 46, 6);
+    drawRoundedRect(ctx, roundRectFn, x + 14, y + 28, 112, 76, 7);
     ctx.fill();
     ctx.stroke();
 
-    // Horizontal log lines
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 1.6;
-    for (let ly = 64; ly <= 96; ly += 8) {
-      ctx.beginPath();
-      ctx.moveTo(x + 29, y + ly);
-      ctx.lineTo(x + 111, y + ly);
-      ctx.stroke();
-    }
+    // Yellow fascia band & oval IKEA logo
+    ctx.fillStyle = '#ffda1a';
+    drawRoundedRect(ctx, roundRectFn, x + 18, y + 34, 104, 24, 5);
+    ctx.fill();
+    ctx.stroke();
 
-    // Heavy wooden door
-    ctx.fillStyle = '#78350f';
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2.2;
+    ctx.fillStyle = '#0058a3';
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 46, 36, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffda1a';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('IKEA', cx, y + 46.5);
+
+    // Glass sliding entrance
+    ctx.fillStyle = '#bae6fd';
+    drawRoundedRect(ctx, roundRectFn, cx - 22, y + 72, 44, 32, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (false) {
     drawRoundedRect(ctx, roundRectFn, cx - 10, y + 74, 20, 28, 4);
     ctx.fill();
     ctx.stroke();
@@ -478,8 +435,10 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
       <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:6px;">
         ${
           status.unlocked
-            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:11px 20px; font-size:15px; font-weight:800;">🏆 Finale starten! (+2.500 ❤️)</button>`
-            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:11px 20px; font-size:14px; opacity:0.55; cursor:not-allowed;">🔒 Noch gesperrt (2× ${status.threshold} nötig)</button>`
+            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:11px 20px; font-size:15px; font-weight:900;">${
+                isHelmut ? '🛒 ZEIT FÜR NEN IKEA EINKAUF · +3.000 ❤️ & +7 Werte' : '😈 ZEIT FÜR EINEN STREICH · +3.000 ❤️ & +7 Werte'
+              }</button>`
+            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:11px 20px; font-size:14px; opacity:0.55; cursor:not-allowed;">🔒 Noch gesperrt · 2× ${status.threshold} nötig</button>`
         }
         <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:10px 16px; font-size:14px;">🚪 EXIT / Zurück [ESC]</button>
       </div>

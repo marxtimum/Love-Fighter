@@ -40,6 +40,12 @@ export function ensurePlayerHealth(player) {
   if (!Number.isFinite(player.medikits) || player.medikits < 0) {
     player.medikits = 1;
   }
+  if (!Number.isFinite(player.nasensprayCount) || player.nasensprayCount < 0) {
+    player.nasensprayCount = 0;
+  }
+  if (!Number.isFinite(player.hospitalTurns) || player.hospitalTurns < 0) {
+    player.hospitalTurns = 0;
+  }
   if (!Array.isArray(player.trophies)) {
     player.trophies = [];
   }
@@ -80,15 +86,24 @@ export function applyPlayerDamage(
   player.hp = Math.max(0, Math.round(player.hp - damageTaken));
 
   if (player.hp <= 0) {
-    player.hp = 50;
-    player.jailTurns = Math.max(player.jailTurns || 0, 1);
+    player.hp = player.maxHp || 100;
+    player.hospitalTurns = Math.max(player.hospitalTurns || 0, 1);
     player.stepsLeft = 0;
+
+    // Immediately move player coordinates to Pokécenter / Krankenhaus if gameState has buildings or window.__PLF_API__
+    if (typeof window !== 'undefined' && typeof window.__PLF_ROUTE_PLAYER_TO_POKECENTER__ === 'function') {
+      try {
+        window.__PLF_ROUTE_PLAYER_TO_POKECENTER__(player, gameState);
+      } catch {
+        // Fallback handled at turn start
+      }
+    }
 
     const hotBefore = Math.max(0, Math.round(player.hotMoney || 0));
     const hotLost = Math.round(hotBefore * 0.5);
     player.hotMoney = Math.max(0, hotBefore - hotLost);
 
-    const hospitalCost = 350;
+    const hospitalCost = 220;
     let billAdded = false;
     if ((player.cleanMoney || 0) >= hospitalCost) {
       player.cleanMoney = Math.round((player.cleanMoney || 0) - hospitalCost);
@@ -96,7 +111,7 @@ export function applyPlayerDamage(
       if (!Array.isArray(player.bills)) player.bills = [];
       player.bills.push({
         id: `hospital_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        title: '🏥 Notaufnahme Klinikum Rechts der Isar',
+        title: '🏥 Notaufnahme Pokécenter / Krankenhaus',
         amount: hospitalCost,
         dueTurns: 3,
         category: 'hospital',
@@ -107,13 +122,14 @@ export function applyPlayerDamage(
     const billText = billAdded
       ? `${hospitalCost} € Rechnung offen`
       : `${hospitalCost} € bar bezahlt`;
-    const koSummary = `🏥 Notaufnahme Klinikum Rechts der Isar (${reason})! Auf 50 HP geflickt · 1 Rd. Zwangspause · −${hotLost} € heißes Geld · ${billText}.`;
+    const koSummary = `🏥 Notaufnahme Pokécenter / Krankenhaus (${reason})! Komplettes Team auf 100 HP geheilt · 1 Rd. Erholungspause · −${hotLost} € heißes Geld · ${billText}.`;
     emitLog(logFn, gameState, koSummary);
 
     return {
-      newHp: 50,
+      newHp: player.hp,
       damageTaken,
       knockedOut: true,
+      routedToPokecenter: true,
       koSummary,
       billAdded,
     };
@@ -152,6 +168,24 @@ export function useMedikit(player) {
     healed,
     hp: player.hp,
     medikitsLeft: player.medikits,
+  };
+}
+
+export function useNasenspray(player) {
+  if (!player) {
+    return { ok: false, healed: 0, hp: 0, left: 0 };
+  }
+  ensurePlayerHealth(player);
+  if (player.nasensprayCount <= 0 || player.hp >= player.maxHp) {
+    return { ok: false, healed: 0, hp: player.hp, left: player.nasensprayCount };
+  }
+  player.nasensprayCount -= 1;
+  const healed = healPlayer(player, 40);
+  return {
+    ok: true,
+    healed,
+    hp: player.hp,
+    left: player.nasensprayCount,
   };
 }
 

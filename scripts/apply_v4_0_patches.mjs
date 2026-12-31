@@ -86,7 +86,23 @@ replaceOnce(
   healAllPokemonAndCrewBattleHp,
   awardPokemonBattleXp,
   getEffectivePokemonStats,
-} from './core/pokemonSystem.js';`
+} from './core/pokemonSystem.js';
+import { useNasenspray } from './core/healthSystem.js';
+import {
+  WAVE2_NEW_BUILDINGS,
+  EROTIC_CROSSWORD_THEME,
+  EROTIC_CROSSWORD_PUZZLES,
+  LOAN_TAKEOVER_COST,
+  LOAN_MONTHLY_HOT_INCOME,
+  ensureLoanSharkState,
+  routePlayerToPokecenter,
+  buildGanswoandersChoices,
+  buildPokecenterChoices,
+  buildLoanSharkChoices,
+  settleWave2LoansAndIncome,
+  openLoanSliderModal,
+  launchWheelchairClinicHeist,
+} from './features/wave2LocationsAndLoans.js';`
 );
 
 replaceOnce(
@@ -3352,8 +3368,764 @@ replaceOnce(
     resetPlayerTurnActionLimits(fu($), $);
     return true;
   },
+  openLoanSliderForTest: (buildingId = 'kredithai') => {
+    if (!$) return null;
+    const b = ee.find((x) => x.id === buildingId) || ee.find((x) => x.id === 'kredithai');
+    return openLoanSliderModal(fu($), b, (amt) => {
+      const p = fu($);
+      p.cleanMoney += amt;
+      p.loanDebt = (p.loanDebt || 0) + amt;
+      gu($); vf();
+    });
+  },
+  applyDamageForTest: (amount, reason = 'Test-K.O.') => {
+    if (!$) return null;
+    const p = fu($);
+    const res = applyPlayerDamage($, p, amount, reason, (m) => du($, m), getPlayerBuddyPerks(p));
+    gu($); vf();
+    return res;
+  },
+  settleLoansForTest: () => {
+    if (!$) return false;
+    Pu($);
+    gu($); vf();
+    return true;
+  },
+  getHouseCooldownForTest: (houseId, monthOverride = null) => {
+    if (!$) return 0;
+    const p = fu($);
+    return getHouseCooldownLeft({ houseId }, p, monthOverride ?? ($.roundMonth || $.month || 1));
+  },
 };`
 );
 
+// ===========================================================================
+// WAVE 2 PATCHES: Pokécenter / Krankenhaus, Ganswoanders, Dual 10.000 € Loan
+// Sharks (15 % interest, 4-round Inkasso, 4.500 € takeover -> +550 € 🔥/mo),
+// Global 3-Round Burglary Cooldown, and Street Gang Forward Sight-Cone Trigger
+// ===========================================================================
+
+replaceOnce(
+  'v4.0 Wave 2 K bribable set add kredithai_2',
+  `  K = new Set([\`polizei\`, \`autohaus\`, \`hotel\`, \`bank\`, \`mediamarkt\`, \`tum\`, \`kredithai\`, \`pfandhaus\`]),`,
+  `  K = new Set([\`polizei\`, \`autohaus\`, \`hotel\`, \`bank\`, \`mediamarkt\`, \`tum\`, \`kredithai\`, \`kredithai_2\`, \`pfandhaus\`]),`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 ee register pokecenter & kredithai_2',
+  `    ...ENDBOSS_BUILDINGS,
+    ...NEW_THEMED_SHOP_BUILDINGS,
+    ...EXPANSION_BUILDINGS,
+  ],`,
+  `    ...ENDBOSS_BUILDINGS,
+    ...NEW_THEMED_SHOP_BUILDINGS,
+    ...EXPANSION_BUILDINGS,
+    ...WAVE2_NEW_BUILDINGS,
+  ],`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 dt underworld set add kredithai_2',
+  `  dt = new Set([\`hotel\`, \`kredithai\`, \`hafenpub\`, \`festival\`, \`schmuggel_bucht\`, \`braukueche\`]);`,
+  `  dt = new Set([\`hotel\`, \`kredithai\`, \`kredithai_2\`, \`hafenpub\`, \`festival\`, \`schmuggel_bucht\`, \`braukueche\`]);`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Erotik-Kreuzworträtsel theme & puzzles in Ro/zo',
+  `      winQuips: [
+        \`Prachtvoll gelöst! Dafür gibt es gleich noch ein zweites Stück Kuchen!\`,
+        \`Kein einziges Kästchen offen — so lob ich mir den Sonntagnachmittag!\`,
+      ],
+    },
+  },
+  zo = [`,
+  `      winQuips: [
+        \`Prachtvoll gelöst! Dafür gibt es gleich noch ein zweites Stück Kuchen!\`,
+        \`Kein einziges Kästchen offen — so lob ich mir den Sonntagnachmittag!\`,
+      ],
+    },
+    erotik_hexenhaus: EROTIC_CROSSWORD_THEME,
+  },
+  zo = [
+    ...EROTIC_CROSSWORD_PUZZLES,`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Erotik-Kreuzworträtsel filter tab in qo',
+  `\${[\`tum_science\`, \`munich_life\`, \`culture_travel\`, \`oma_sunday\`]`,
+  `\${[\`tum_science\`, \`munich_life\`, \`culture_travel\`, \`oma_sunday\`, \`erotik_hexenhaus\`]`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 _plfEnsureAllV2State loan shark owners & Pokécenter KO router',
+  `  ensureTurfs(gs);
+  if (typeof gs.tumLogicIndex !== 'number' || !Number.isFinite(gs.tumLogicIndex)) {`,
+  `  ensureTurfs(gs);
+  ensureLoanSharkState(gs);
+  window.__PLF_ROUTE_PLAYER_TO_POKECENTER__ = (pl) => routePlayerToPokecenter(pl, ee);
+  if (typeof gs.tumLogicIndex !== 'number' || !Number.isFinite(gs.tumLogicIndex)) {`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 global 3-round burglary cooldown & roundMonth fix',
+  `function _plfOpenResidentialHouse(house) {
+  if (!$ || !house) return null;
+  const pl = fu($);
+  const month = $.month || 1;
+  rf();
+  return openResidentialHouseModal(house, pl, month, {
+    onClose: () => uf(),
+    onStart: (h, activeMode) => {
+      _plfLaunchHouseBurglary(h, activeMode);
+    },
+  });
+}
+function _plfLaunchHouseBurglary(house, modeOverride = null) {
+  if (!$ || !house) return null;
+  const pl = fu($);
+  const month = $.month || 1;
+  const activeMode = modeOverride || getHouseActiveMode(house, month);
+  rf();
+  const backdrop = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  backdrop.appendChild(card);
+  const cleanup = launchHouseBurglary(card, house, pl, activeMode, { showBriefing: We, sound: F, portraits: k, hasHostAbort: true }, (res) => {
+    af();
+    if (!$ || res?.cancelled) { uf(); return; }
+    if (!pl.burgledHouses || typeof pl.burgledHouses !== 'object') pl.burgledHouses = {};
+    pl.burgledHouses[house.houseId] = month;`,
+  `function _plfOpenResidentialHouse(house) {
+  if (!$ || !house) return null;
+  const pl = fu($);
+  const month = $.roundMonth || $.month || 1;
+  rf();
+  return openResidentialHouseModal(house, pl, month, {
+    onClose: () => uf(),
+    onStart: (h, activeMode) => {
+      _plfLaunchHouseBurglary(h, activeMode);
+    },
+  });
+}
+function _plfLaunchHouseBurglary(house, modeOverride = null) {
+  if (!$ || !house) return null;
+  const pl = fu($);
+  const month = $.roundMonth || $.month || 1;
+  const activeMode = modeOverride || getHouseActiveMode(house, month);
+  rf();
+  const backdrop = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  backdrop.appendChild(card);
+  const cleanup = launchHouseBurglary(card, house, pl, activeMode, { showBriefing: We, sound: F, portraits: k, hasHostAbort: true }, (res) => {
+    af();
+    if (!$ || res?.cancelled) { uf(); return; }
+    if (!pl.burgledHouses || typeof pl.burgledHouses !== 'object') pl.burgledHouses = {};
+    pl.burgledHouses[house.houseId] = month;
+    pl.lastBurglaryMonth = month;`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 renderHouseEntryBadges roundMonth fix',
+  `renderHouseEntryBadges(i, _plfGetResidentialHouses(), n.players[n.activePlayerIndex], n.month || 1, this.camScale),`,
+  `renderHouseEntryBadges(i, _plfGetResidentialHouses(), n.players[n.activePlayerIndex], n.roundMonth || n.month || 1, this.camScale),`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Ou hospitalTurns Pokécenter recovery & 4-round Inkasso ambush',
+  `  if ((s && (e.lastCouplesPromptMonth = e.roundMonth), a.jailTurns > 0)) {
+    let t = ee.find((e) => e.id === \`polizei\`);
+    return (
+      t && ((a.x = t.tileX), (a.y = t.tileY)),
+      (a.wx = a.x + 0.5),
+      (a.wy = a.y + 0.5),
+      (a.servingJailTurn = !0),
+      --a.jailTurns,
+      (a.stepsLeft = 0),
+      du(e, \`⛓️ \${a.name} sitzt diese Runde im Revier Ostbahnhof aus!\`),
+      gu(e),
+      { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s }
+    );
+  }
+  return (
+    (a.servingJailTurn = !1),
+    !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -6) >= 6 && Math.random() < 0.16
+      ? ((a.lastPanicRaidMonth = e.roundMonth),
+        gu(e),
+        { triggeredRaidForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
+      : (gu(e), { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
+  );`,
+  `  if ((s && (e.lastCouplesPromptMonth = e.roundMonth), (a.hospitalTurns || 0) > 0)) {
+    routePlayerToPokecenter(a, ee);
+    a.servingJailTurn = !0;
+    a.hospitalTurns = Math.max(0, (a.hospitalTurns || 0) - 1);
+    a.stepsLeft = 0;
+    du(e, \`🏥 \${a.name} erholt sich diese Runde im Pokécenter / Krankenhaus — Team wieder auf 100 HP!\`);
+    gu(e);
+    return { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s };
+  }
+  if (a.jailTurns > 0) {
+    let t = ee.find((e) => e.id === \`polizei\`);
+    return (
+      t && ((a.x = t.tileX), (a.y = t.tileY)),
+      (a.wx = a.x + 0.5),
+      (a.wy = a.y + 0.5),
+      (a.servingJailTurn = !0),
+      --a.jailTurns,
+      (a.stepsLeft = 0),
+      du(e, \`⛓️ \${a.name} sitzt diese Runde im Revier Ostbahnhof aus!\`),
+      gu(e),
+      { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s }
+    );
+  }
+  a.servingJailTurn = !1;
+  if (!a.isAI && a.pendingInkassoAmbush && (a.loanDebt || 0) > 0) {
+    a.pendingInkassoAmbush = !1;
+    gu(e);
+    return { triggeredInkassoForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s };
+  }
+  return !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -6) >= 6 && Math.random() < 0.16
+    ? ((a.lastPanicRaidMonth = e.roundMonth),
+      gu(e),
+      { triggeredRaidForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
+    : (gu(e), { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s });`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Pu monthly 15% loan interest & +550 EUR hot Kreditstube income',
+  `function Pu(e) {
+  for (let t of e.players)
+    if (
+      (t.ownsLoanShark &&
+        ((t.cleanMoney += 260), du(e, \`💸 Kredithai-Rendite: \${t.name} kassiert +260 € Monatseinkommen!\`)),
+      t.loanDebt > 0)
+    ) {
+      let e = Math.round(t.loanDebt * 0.05);
+      ((t.loanDebt += e),
+        (t.loanTurnsLeft = Math.max(0, t.loanTurnsLeft - 1)),
+        t.loanTurnsLeft === 0 &&
+          t.bills.push({
+            id: \`loan_\${Date.now()}\`,
+            title: \`💸 Kredithai-Überziehungsgebühr\`,
+            amount: 140,
+            dueTurns: 1,
+            category: \`loan\`,
+          }));
+    }
+}`,
+  `function Pu(e) {
+  settleWave2LoansAndIncome(e, du, mu);
+}`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 xf & Sf Inkasso ambush turn-start handler',
+  `function xf(e, t) {
+  let n = () => {
+    e.showTurnMenuForHuman && mf(!0, t);
+  };
+  e.triggeredRaidForPlayer
+    ? Of(() => {
+        e.shouldPromptCouplesCheck ? Af(n) : n();
+      })
+    : e.shouldPromptCouplesCheck
+      ? Af(n)
+      : n();
+}
+function Sf(e = !1) {
+  if (!$ || Hd) return;`,
+  `function _plfRunInkassoAmbush(pl, onDone) {
+  if (!$ || !pl || (pl.loanDebt || 0) <= 0) {
+    onDone?.();
+    return;
+  }
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  du($, \`🥊 Inkasso-Schlägertrupp stellt \${pl.name} wegen \${pl.loanDebt.toLocaleString('de-DE')} € überfälliger Kreditschulden!\`);
+  Bd = launchGangCombat(
+    card,
+    pl,
+    {
+      faction: 'rival_gang',
+      arena: resolveArenaForPosition(pl, null, 'rival_gang'),
+      severity: 3,
+      enemyCount: 4,
+      title: '🥊 INKASSO-SCHLÄGERTRUPP · SCHULDEN FÄLLIG!',
+    },
+    { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
+    (res) => {
+      af();
+      if (!$) return;
+      _plfApplyCombatOutcome(pl, res, 'rival_gang', {
+        onWin: () => {
+          pl.loanRoundsOverdue = 2;
+          pl.pendingInkassoAmbush = !1;
+          mu(pl, 320, 1.35);
+          du($, \`🏆 \${pl.name} schlägt den Inkasso-Trupp in die Flucht (+2 Runden Aufschub & +320 € 🔥)!\`);
+          gu($); vf();
+          onDone?.();
+        },
+        onLoss: () => {
+          const totalAvail = Math.max(0, (pl.cleanMoney || 0) + (pl.hotMoney || 0));
+          const seized = Math.min(pl.loanDebt || 0, Math.round(totalAvail * 0.35));
+          if (seized > 0) {
+            bu(pl, seized, !0);
+            pl.loanDebt = Math.max(0, (pl.loanDebt || 0) - seized);
+          }
+          pl.loanRoundsOverdue = pl.loanDebt > 0 ? 1 : 0;
+          pl.pendingInkassoAmbush = !1;
+          du($, \`🤕 Inkasso-Trupp pfändet \${seized} € direkt aus deinen Taschen (Restschuld: \${pl.loanDebt} €)!\`);
+          gu($); vf();
+          onDone?.();
+        },
+        onSurrender: () => {
+          pl.loanRoundsOverdue = pl.loanDebt > 0 ? 2 : 0;
+          pl.pendingInkassoAmbush = !1;
+          gu($); vf();
+          onDone?.();
+        },
+      });
+    }
+  );
+}
+function xf(e, t) {
+  let n = () => {
+    e.showTurnMenuForHuman && mf(!0, t);
+  };
+  let afterRaid = () => {
+    e.shouldPromptCouplesCheck ? Af(n) : n();
+  };
+  if (e.triggeredInkassoForPlayer) {
+    _plfRunInkassoAmbush(e.triggeredInkassoForPlayer, () => {
+      e.triggeredRaidForPlayer ? Of(afterRaid) : afterRaid();
+    });
+    return;
+  }
+  e.triggeredRaidForPlayer ? Of(afterRaid) : afterRaid();
+}
+function Sf(e = !1) {
+  if (!$ || Hd) return;`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Sf forward triggeredInkassoForPlayer',
+  `        {
+          triggeredRaidForPlayer: r.triggeredRaidForPlayer,
+          showTurnMenuForHuman: r.showTurnMenuForHuman,
+          shouldPromptCouplesCheck: t.shouldPromptCouplesCheck || r.shouldPromptCouplesCheck,
+        },`,
+  `        {
+          triggeredInkassoForPlayer: r.triggeredInkassoForPlayer,
+          triggeredRaidForPlayer: r.triggeredRaidForPlayer,
+          showTurnMenuForHuman: r.showTurnMenuForHuman,
+          shouldPromptCouplesCheck: t.shouldPromptCouplesCheck || r.shouldPromptCouplesCheck,
+        },`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Ru kredithai, kredithai_2 & pokecenter menus',
+  `    case \`kredithai\`: {
+      let e = Math.round(1800 * l);`,
+  `    case \`pokecenter\`: {
+      u = buildPokecenterChoices(r, l);
+      break;
+    }
+    case \`kredithai\`:
+    case \`kredithai_2\`: {
+      u = buildLoanSharkChoices(t, n, r);
+      break;
+    }
+    case \`_legacy_kredithai_unused\`: {
+      let e = Math.round(1800 * l);`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Ru cafe_schwabing Ganswoanders menu',
+  `    case \`cafe_schwabing\`: {
+      let e = Math.round(85 * l);`,
+  `    case \`cafe_schwabing\`: {
+      u = buildGanswoandersChoices(r);
+      break;
+    }
+    case \`_legacy_cafe_schwabing_unused\`: {
+      let e = Math.round(85 * l);`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 dirt document bonus for kredithai_2',
+  `i = n.id === \`polizei\` ? \` + 0 ⭐\` : n.id === \`kredithai\` && r.loanDebt > 0 ? \` + Schuldenerlass\` : \`\`;`,
+  `i = n.id === \`polizei\` ? \` + 0 ⭐\` : (n.id === \`kredithai\` || n.id === \`kredithai_2\`) && r.loanDebt > 0 ? \` + Schuldenerlass\` : \`\`;`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Bu dirt document debt forgiveness for kredithai_2',
+  `n.id === \`kredithai\` && t.loanDebt > 0`,
+  `(n.id === \`kredithai\` || n.id === \`kredithai_2\`) && t.loanDebt > 0`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Cf take_loan_custom opens interactive 10.000 EUR slider modal',
+  `        if ((a.activityId && (n.lastPlayedActivityId = a.activityId), a.triggersBribeMinigame)) {`,
+  `        if (i === \`take_loan_custom\`) {
+          af();
+          openLoanSliderModal(
+            n,
+            e,
+            (amt) => {
+              if (!$) return;
+              n.cleanMoney = Math.round((n.cleanMoney || 0) + amt);
+              n.loanDebt = Math.round((n.loanDebt || 0) + amt);
+              F.cashRegister();
+              du($, \`💵 \${n.name} nimmt +\${amt.toLocaleString('de-DE')} € Kredit bei \${e.npcName} auf (Gesamtschuld: \${n.loanDebt.toLocaleString('de-DE')} €)!\`);
+              gu($);
+              vf();
+              $d({
+                speaker: e.npcName,
+                portrait: e.npcPortrait,
+                headline: \`💵 +\${amt.toLocaleString('de-DE')} € ausgezahlt!\`,
+                text: \`15 % Zinsen pro Runde · Tilgung binnen 4 Runden!\`,
+                instantToast: !0,
+                toastBadges: [\`💚 +\${amt.toLocaleString('de-DE')} €\`, \`15 % Zins/Rd.\`],
+              });
+              Cf(e, o, \`take_loan_custom\`);
+            },
+            () => Cf(e, o, \`take_loan_custom\`)
+          );
+          return;
+        }
+        if ((a.activityId && (n.lastPlayedActivityId = a.activityId), a.triggersBribeMinigame)) {`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Hu loan repayment, Ganswoanders Pizza & Erotik-Kreuzwort, Pokécenter Heal/Nasenspray/Wheelchair',
+  `    case \`repay_loan\`: {
+      let e = i.loanDebt;
+      return (
+        bu(i, e, !0),
+        (i.loanDebt = 0),
+        (i.loanTurnsLeft = 0),
+        F.cashRegister(),
+        {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: \`🧾 Schuldenfrei bei Don Luigi!\`,
+          text: \`Alles abbezahlt!\`,
+          instantToast: !0,
+          toastBadges: [\`🧾 Schuldenfrei!\`, \`-\${e} €\`],
+        }
+      );
+    }`,
+  `    case \`repay_loan\`: {
+      let totalCash = Math.max(0, Math.round((i.cleanMoney || 0) + (i.hotMoney || 0)));
+      let payAmt = Math.min(i.loanDebt || 0, totalCash);
+      bu(i, payAmt, !0);
+      i.loanDebt = Math.max(0, Math.round((i.loanDebt || 0) - payAmt));
+      if (i.loanDebt <= 0) {
+        i.loanDebt = 0;
+        i.loanTurnsLeft = 0;
+        i.loanRoundsOverdue = 0;
+        i.pendingInkassoAmbush = !1;
+      }
+      F.cashRegister();
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: i.loanDebt === 0 ? \`🧾 Komplett schuldenfrei bei \${t.npcName}!\` : \`🧾 \${payAmt.toLocaleString('de-DE')} € abbezahlt!\`,
+        text: i.loanDebt === 0 ? \`Dein Name ist aus dem schwarzen Buch gestrichen — Inkasso gestoppt!\` : \`Restschuld: \${i.loanDebt.toLocaleString('de-DE')} €.\`,
+        instantToast: !0,
+        toastBadges: [i.loanDebt === 0 ? \`✅ Schuldenfrei!\` : \`Rest: \${i.loanDebt} €\`, \`-\${payAmt} €\`],
+      };
+    }
+    case \`gans_pizza_heal\`: {
+      bu(i, 100, !0);
+      i.hp = i.maxHp || 100;
+      healAllPokemonAndCrewBattleHp(i);
+      F.loveFanfare();
+      du(e, \`🍕 \${i.name} bestellt Holzofen-Pizza im Ganswoanders: Komplettes Team auf 100 HP!\`);
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: \`🍕 Steinofen-Pizza heiß serviert — 100 HP!\`,
+        text: \`Du, deine Gang-Crew und alle Pokémon sind wieder komplett bei Kräften!\`,
+        instantToast: !0,
+        toastBadges: [\`❤️‍🩹 100 HP Komplett-Team\`, \`-100 €\`],
+      };
+    }
+    case \`crossword_erotik\`: {
+      if (!r) {
+        i.stats.charme = Math.min(100, (i.stats.charme || 0) + 1);
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: \`💋 Fast geknackt im Kerzenschein (+1 Charme)!\`,
+          text: \`Mit [Leertaste] wechselst du blitzschnell zwischen Waagerecht und Senkrecht!\`,
+        };
+      }
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 4);
+      let lv = hu(e, i, 200);
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: \`💋🔥 EROTIK-KREUZWORTRÄTSEL GELÖST! (+4 Charme & +\${lv} ❤️)\`,
+        text: \`Im ganzen Ganswoanders-Hexenhaus knistert die Luft!\`,
+      };
+    }
+    case \`pokecenter_heal_all\`: {
+      i.hp = i.maxHp || 100;
+      healAllPokemonAndCrewBattleHp(i);
+      F.shinySparkle();
+      du(e, \`🏥 Schwester Joy heilt \${i.name}, Crew & alle Pokémon gratis auf 100 HP!\`);
+      return {
+        speaker: \`Schwester Joy\`,
+        portrait: t.npcPortrait,
+        headline: \`💖 Ding-aling-ding! Komplettes Team auf 100 HP!\`,
+        text: \`Du, deine Crew und alle Pokémon sind gratis auf 100 % geheilt!\`,
+        instantToast: !0,
+        toastBadges: [\`❤️‍🩹 100 HP Gratis\`, \`✅ Team fit\`],
+      };
+    }
+    case \`buy_nasenspray\`: {
+      let cost = Math.max(45, Math.round(85 * o));
+      bu(i, cost, !0);
+      i.nasensprayCount = (i.nasensprayCount || 0) + 1;
+      F.cashRegister();
+      return {
+        speaker: \`Schwester Joy\`,
+        portrait: t.npcPortrait,
+        headline: \`👃 Nasenspray eingepackt (Vorrat: \${i.nasensprayCount}×)!\`,
+        text: \`Gibt bei Bedarf sofort +40 HP!\`,
+        instantToast: !0,
+        toastBadges: [\`👃 Vorrat: \${i.nasensprayCount}×\`, \`-\${cost} €\`],
+      };
+    }
+    case \`use_nasenspray\`: {
+      let res = useNasenspray(i);
+      F.shinySparkle();
+      return {
+        speaker: i.name,
+        portrait: i.portrait,
+        headline: res.ok ? \`💨 Freie Nase! (+\${res.healed} HP → \${res.hp} HP)\` : \`💨 Bereits bei vollen HP!\`,
+        text: \`Verbleibende Nasensprays: \${res.left}×\`,
+        instantToast: !0,
+        toastBadges: [\`❤️‍🩹 \${res.hp} HP\`, \`👃 \${res.left}× übrig\`],
+      };
+    }
+    case \`steal_wheelchair_pokecenter\`: {
+      if (!r) {
+        i.wantedLevel = Math.min(5, (i.wantedLevel || 0) + 1);
+        return {
+          speaker: \`Schwester Joy\`,
+          portrait: t.npcPortrait,
+          headline: \`🚨 Auf dem Stationsflur erwischt! (+1 ⭐ Fahndung)\`,
+          text: \`Die Gummiräder haben auf dem Linoleum gequietscht — beim nächsten Anlauf schaffst du es zum Ausgang!\`,
+        };
+      }
+      i.inventory.push({
+        id: \`geklauter_rollstuhl\`,
+        name: \`Geklauter Rollstuhl\`,
+        emoji: \`🦽\`,
+        baseLovePoints: 460,
+        multiplier: 1,
+        isHot: !0,
+        storyNote: \`Aus dem Pokécenter geschmuggelt — für wilde Wettrennen durch die Almbachstraße!\`,
+      });
+      i.wantedLevel = Math.min(5, (i.wantedLevel || 0) + 1);
+      du(e, \`🦽 \${i.name} lässt im Pokécenter einen blitzenden Chrom-Rollstuhl mitgehen!\`);
+      return {
+        speaker: i.name,
+        portrait: i.portrait,
+        headline: \`🦽 GEKLAUTER ROLLSTUHL ERBEUTET! (Geschenk +460 ❤️)\`,
+        text: \`Liegt ab sofort im Kofferraum — bring ihn deinem Schatz in der Almbachstraße 14 vorbei (+1 ⭐)!\`,
+      };
+    }`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 Mf pokecenter_wheelchair_heist & loanshark_takeover_fight',
+  `    case \`crossword_arena\`:`,
+  `    case \`pokecenter_wheelchair_heist\`:
+      Bd = launchWheelchairClinicHeist(o, r, { sound: F, portraits: k }, (res) => {
+        s(!!res?.won, res?.reason);
+      });
+      break;
+    case \`loanshark_takeover_fight\`:
+      Bd = launchGangCombat(
+        o,
+        r,
+        {
+          faction: 'rival_gang',
+          severity: 3,
+          enemyCount: 4,
+          arena: resolveArenaForPosition(r, e, 'rival_gang'),
+          title: \`🎩 ÜBERNAHME-SCHLACHT: \${(e?.shortLabel || 'KREDITSTUBE').toUpperCase()}!\`,
+        },
+        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
+        (res) => {
+          if ((af(), !$)) return;
+          _plfApplyCombatOutcome(r, res, 'rival_gang', {
+            onWin: (trophyRes) => {
+              bu(r, LOAN_TAKEOVER_COST, !0);
+              const owners = ensureLoanSharkState($);
+              owners[e.id] = r.id;
+              r.ownsLoanShark = !0;
+              r.loanDebt = 0;
+              r.loanRoundsOverdue = 0;
+              let lv = hu($, r, 240);
+              du($, \`🎩 \${r.name} übernimmt \${e.shortLabel}: Ab sofort +\${LOAN_MONTHLY_HOT_INCOME} € 🔥 jeden Monat!\`);
+              gu($); vf();
+              Ff({
+                speaker: r.name,
+                portrait: r.portrait,
+                headline: \`🎩 \${(e.shortLabel || 'KREDITSTUBE').toUpperCase()} ÜBERNOMMEN! (+\${LOAN_MONTHLY_HOT_INCOME} € 🔥/Monat)\`,
+                text: \`Die Inkasso-Garde salutiert jetzt vor dir!\\n💸 Dauerhaft +\${LOAN_MONTHLY_HOT_INCOME} € 🔥 Heißes Geld jeden Monat\\n💘 +\${lv} ❤️\${trophyRes?.summaryLine ? \`\\n\${trophyRes.summaryLine}\` : ''}\`,
+              });
+            },
+            onLoss: (dmgRes) => {
+              gu($); vf();
+              Ff({
+                speaker: e.npcName,
+                portrait: e.npcPortrait,
+                headline: dmgRes.knockedOut ? '🏥 K.O. – AB INS POKÉCENTER!' : '🤕 ÜBERNAHME ABGEWEHRT!',
+                text: dmgRes.knockedOut ? dmgRes.koSummary : \`Die Inkasso-Leibwächter halten die Stellung (−\${dmgRes.damageTaken} HP, jetzt \${dmgRes.newHp} HP).\`,
+              });
+            },
+          });
+        }
+      );
+      break;
+    case \`crossword_arena\`:`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 stepRivals forward sight-cone street gang trigger',
+  `      if (typeof window !== 'undefined' && window._plfWorld?.pedCtrl?.stepRivals) {
+        window._plfWorld.pedCtrl.stepRivals(e, t.rivals, this.rivalMeta, i, a);
+        for (let _o = 0; _o < t.rivals.length; _o++) {
+          const _s = t.rivals[_o];
+          if (_s && typeof _s.wx === 'number' && typeof _s.wy === 'number') {
+            _s.x = Math.max(0, Math.min(W - 1, Math.floor(_s.wx)));
+            _s.y = Math.max(0, Math.min(U - 1, Math.floor(_s.wy)));
+          }
+        }
+        return;
+      }`,
+  `      if (typeof window !== 'undefined' && window._plfWorld?.pedCtrl?.stepRivals) {
+        window._plfWorld.pedCtrl.stepRivals(e, t.rivals, this.rivalMeta, i, a);
+        for (let _o = 0; _o < t.rivals.length; _o++) {
+          const _s = t.rivals[_o];
+          if (_s && typeof _s.wx === 'number' && typeof _s.wy === 'number') {
+            _s.x = Math.max(0, Math.min(W - 1, Math.floor(_s.wx)));
+            _s.y = Math.max(0, Math.min(U - 1, Math.floor(_s.wy)));
+            if (_s.pendingGangTrigger) {
+              _s.pendingGangTrigger = !1;
+              if (
+                !n.isAI &&
+                n.jailTurns <= 0 &&
+                !(n.hospitalTurns > 0) &&
+                !n.servingJailTurn &&
+                !this.findNearbyBuilding(n, 0.55) &&
+                !(_s.safePassUntil && Date.now() < _s.safePassUntil) &&
+                !(_s.safePassMonth && _s.safePassMonth > (t.roundMonth || 1))
+              ) {
+                window.__PLF_TRIGGER_STREET_GANG__?.(_s);
+              }
+            }
+          }
+        }
+        return;
+      }`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 2D street gang 4-member squad & forward sight-cone wedge',
+  `              : o.isStreetGang
+                ? (() => {
+                    let _st = STREET_GANG_DEFS[o.id]?.spriteStyle || { shirt: p, pants: '#0f172a', skin: '#f1c27d', hair: '#334155' };
+                    e.save(); e.translate(c, l); e.rotate(u);
+                    e.fillStyle = 'rgba(9,13,22,0.34)'; e.beginPath(); e.ellipse(-1, 3, 13, 11, 0, 0, Math.PI * 2); e.fill();
+                    e.fillStyle = _st.shirt; e.strokeStyle = '#090d16'; e.lineWidth = 2;
+                    e.beginPath(); e.ellipse(0, 0, 10.5, 13.5, 0, 0, Math.PI * 2); e.fill(); e.stroke();
+                    e.fillStyle = _st.skin; e.beginPath(); e.arc(2.5, 0, 7.5, 0, Math.PI * 2); e.fill(); e.stroke();
+                    o.id === 'street_trump' && ((e.fillStyle = '#fde047'), e.beginPath(), e.ellipse(1.5, 0, 8, 5, 0.1, Math.PI * 0.4, Math.PI * 1.6), e.fill(), e.stroke());
+                    o.id === 'street_bloods' && ((e.strokeStyle = '#dc2626'), e.lineWidth = 3, e.beginPath(), e.arc(2, 0, 7.5, 0, Math.PI * 2), e.stroke());
+                    o.id === 'street_afd' && ((e.fillStyle = '#f8fafc'), e.beginPath(), e.moveTo(8, 5), e.lineTo(16, 2), e.lineTo(16, 10), e.closePath(), e.fill(), e.stroke());
+                    o.id === 'street_nazi' && ((e.fillStyle = 'rgba(255,255,255,0.45)'), e.beginPath(), e.arc(0, -2, 2.8, 0, Math.PI * 2), e.fill());
+                    e.restore();
+                  })()`,
+  `              : o.isStreetGang
+                ? (() => {
+                    let _st = STREET_GANG_DEFS[o.id]?.spriteStyle || { shirt: p, pants: '#0f172a', skin: '#f1c27d', hair: '#334155' };
+                    e.save(); e.translate(c, l); e.rotate(u);
+                    // Forward directional sight-cone wedge (players can pass safely behind their backs!)
+                    const _coneR = 88;
+                    e.fillStyle = o.isPursuing ? 'rgba(239, 68, 68, 0.24)' : 'rgba(250, 204, 21, 0.16)';
+                    e.strokeStyle = o.isPursuing ? 'rgba(239, 68, 68, 0.8)' : 'rgba(250, 204, 21, 0.52)';
+                    e.lineWidth = 1.8;
+                    e.beginPath();
+                    e.moveTo(0, 0);
+                    e.arc(0, 0, _coneR, -0.715, 0.715);
+                    e.closePath();
+                    e.fill();
+                    e.stroke();
+                    // 4-member street gang formation
+                    const _offsets = [[0, 0, 1.0], [-14, -12, 0.86], [-14, 12, 0.86], [-25, 0, 0.84]];
+                    for (const [_ox, _oy, _sc] of _offsets) {
+                      e.save();
+                      e.translate(_ox, _oy);
+                      e.scale(_sc, _sc);
+                      e.fillStyle = 'rgba(9,13,22,0.3)'; e.beginPath(); e.ellipse(-1, 2.5, 11, 9, 0, 0, Math.PI * 2); e.fill();
+                      e.fillStyle = _st.shirt; e.strokeStyle = '#090d16'; e.lineWidth = 2;
+                      e.beginPath(); e.ellipse(0, 0, 9.5, 12, 0, 0, Math.PI * 2); e.fill(); e.stroke();
+                      e.fillStyle = _st.skin; e.beginPath(); e.arc(2.2, 0, 6.8, 0, Math.PI * 2); e.fill(); e.stroke();
+                      o.id === 'street_trump' && ((e.fillStyle = '#fde047'), e.beginPath(), e.ellipse(1.5, 0, 7.2, 4.6, 0.1, Math.PI * 0.4, Math.PI * 1.6), e.fill(), e.stroke());
+                      o.id === 'street_bloods' && ((e.strokeStyle = '#dc2626'), e.lineWidth = 2.6, e.beginPath(), e.arc(2, 0, 6.8, 0, Math.PI * 2), e.stroke());
+                      e.restore();
+                    }
+                    e.restore();
+                  })()`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 legacy 2D facade cases for kredithai_2, pokecenter & Ganswoanders',
+  `        case \`kredithai\`: {`,
+  `        case \`pokecenter\`: {
+          e.strokeStyle = Z;
+          e.lineWidth = 2.5;
+          e.fillStyle = '#f8fafc';
+          Q(e, n + 18, r + 36, 104, 78, 12);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#e11d48';
+          Q(e, n + 16, r + 20, 108, 30, 14);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#ffffff';
+          e.beginPath();
+          e.arc(i, r + 35, 13, 0, Math.PI * 2);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#e11d48';
+          e.fillRect(i - 3, r + 27, 6, 16);
+          e.fillRect(i - 8, r + 32, 16, 6);
+          e.fillStyle = '#bae6fd';
+          Q(e, i - 18, r + 78, 36, 36, 4);
+          e.fill();
+          e.stroke();
+          break;
+        }
+        case \`kredithai\`:
+        case \`kredithai_2\`: {`
+);
+
+replaceOnce(
+  'v4.0 Wave 2 legacy 2D facade cafe_schwabing sign Ganswoanders',
+  `e.fillText(\`Café Schwabing\`, i, r + 76));`,
+  `e.fillText(\`Ganswoanders\`, i, r + 76));`
+);
+
 fs.writeFileSync(TARGET, code, 'utf8');
-console.log('[apply_v4_0_patches] Wave 1 patches applied cleanly.');
+console.log('[apply_v4_0_patches] Wave 1 + Wave 2 patches applied cleanly.');
+

@@ -900,8 +900,8 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_MARIEN_NW,
     ],
   },
-  // Bleriot- & Olympia-Allee Boulevard starting at N_BLERIOT_W [6.00, 4.55] -> N_SCHWAB_N
-  // (NW chord N_WEST_N -> N_BLERIOT_W dissolved so ladenburger_str is the single continuous NW street!)
+  // Bleriot- & Olympia-Allee Boulevard continuous from N_WEST_N [4.25, 4.65] -> N_BLERIOT_W [6.00, 4.55] -> N_SCHWAB_N
+  // Gives both legs of ladenburger_str clean 90° perpendicular junctions with zero curb offset!
   {
     id: 'olympia_ave',
     name: 'Bleriot- & Olympia-Allee',
@@ -909,8 +909,10 @@ const RAW_ROAD_SPECS = [
     halfWidth: 0.42,
     sidewalkWidth: 0.2,
     speedLimit: 50,
-    nodes: ['N_BLERIOT_W', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
+    nodes: ['N_WEST_N', 'N_BLERIOT_W', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
     controlPoints: [
+      ROAD_NODES.N_WEST_N,
+      [5.12, 4.60],
       ROAD_NODES.N_BLERIOT_W,
       [7.72, 4.45],
       ROAD_NODES.N_OLYMPIA_S,
@@ -920,24 +922,25 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_SCHWAB_N,
     ],
   },
-  // Single continuous Northwest Street: Ladenburger Straße from N_WEST_N [4.25, 4.65] north through Heidelberg,
-  // curving smoothly east past Dr. Buch & Ladenburger Str. 80 (Christiane) and south past Bleriotstr. 45 into N_BLERIOT_W!
+  // Northwest Street: Ladenburger Straße matching west_spine 1:1 (halfWidth 0.36, sidewalkWidth 0.19)
+  // with vertical tangents into N_WEST_N [4.25, 4.65] and N_BLERIOT_W [6.00, 4.55] for crisp 90° T-junctions!
   {
     id: 'ladenburger_str',
     name: 'Ladenburger Straße',
     style: 'street',
-    halfWidth: 0.34,
-    sidewalkWidth: 0.17,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 35,
     samplesPerSeg: 18,
     nodes: ['N_WEST_N', 'N_HD_SCHLOSS_JCT', 'N_HD_N', 'N_BLERIOT_W'],
     controlPoints: [
       ROAD_NODES.N_WEST_N,
+      [4.25, 4.02],
       ROAD_NODES.N_HD_SCHLOSS_JCT,
       ROAD_NODES.N_HD_N,
       [5.18, 2.22],
-      [5.68, 2.40],
-      [5.86, 3.18],
+      [5.78, 2.46],
+      [5.98, 3.55],
       ROAD_NODES.N_BLERIOT_W,
     ],
   },
@@ -1487,23 +1490,47 @@ const MARIENPLATZ_PLAZA_POLY = buildMarienplatzOvalPlaza();
 // 2) Siegestor West Forecourt (strictly outside ludwig_blvd asphalt carriageway x = 15.03..15.87!)
 const SIEGESTOR_WEST_PLAZA_POLY = makeDenseRectPolygon(14.52, 14.85, 5.12, 6.02, 5);
 
-// 3) Café Schwabing & Siegestor East Terrace flush with ludwig_blvd east outer sidewalk (16.07)
-const CAFE_SCHWABING_TERRACE_POLY = makeDenseRectPolygon(16.05, 17.75, 5.28, 6.48, 5);
+// 3) Ganswoanders (cafe_schwabing) & Siegestor East Terrace:
+//    - West edge sits cleanly outside ludwig_blvd east curb (16.10) and notches at 16.23 around Siegestor's east pillar (y = 5.20..5.90)
+//    - North edge follows curved tivoli_west_ave south outer sidewalk flush (zero green grass triangle!)
+function buildGanswoandersTerracePoly() {
+  const tiv = roadById('tivoli_west_ave');
+  const northPts = [];
+  const xStart = 16.10;
+  const xEnd = 17.78;
+  for (let i = 0; i <= 10; i++) {
+    const x = xStart + ((xEnd - xStart) * i) / 10;
+    const [px, py] = projectExactOuterRoadEdge(x, 5.15, tiv, -0.012);
+    northPts.push([Number(Math.max(xStart, px).toFixed(4)), Number(py.toFixed(4))]);
+  }
+  return createPolygon([
+    ...northPts,
+    [17.78, 5.65],
+    [17.78, 6.48],
+    [16.95, 6.48],
+    [16.10, 6.48],
+    [16.10, 5.92],
+    [16.23, 5.88],
+    [16.23, 5.22],
+    [16.10, 5.18],
+  ]);
+}
+const CAFE_SCHWABING_TERRACE_POLY = buildGanswoandersTerracePoly();
 CAFE_SCHWABING_TERRACE_POLY.surface = 'cafe_terrace';
 
 export const CAFE_SCHWABING_TERRACE = {
   id: 'cafe_schwabing_terrace',
-  name: 'Café Schwabing Terrasse',
+  name: 'Ganswoanders Hexenhaus-Terrasse',
   surface: 'cafe_terrace',
-  minX: 16.05,
-  maxX: 17.75,
-  minY: 5.28,
+  minX: 16.10,
+  maxX: 17.78,
+  minY: 4.62,
   maxY: 6.48,
-  cx: 16.90,
-  cy: 5.88,
-  width: 1.70,
-  depth: 1.20,
-  curbX: 16.07,
+  cx: 17.02,
+  cy: 5.72,
+  width: 1.68,
+  depth: 1.86,
+  curbX: 16.23,
   polygon: CAFE_SCHWABING_TERRACE_POLY,
   points: CAFE_SCHWABING_TERRACE_POLY.points,
 };
@@ -1529,7 +1556,7 @@ export const OKTOBERFEST_PLAZA = {
   points: OKTOBERFEST_PLAZA_POLY.points,
 };
 
-// 5) Heidelberg Schlosshof-Vorplatz (+3.15 m summit) + Helmut Polarlicht Terrace (+1.85 m) + Altstadt Cobble Forecourt (0.00 m)
+// 5) Heidelberg Schlosshof-Vorplatz (+3.15 m summit) + Enlarged IKEA-Filiale Forecourt (+1.85 m) + Altstadt Cobble Forecourt (0.00 m)
 const SCHLOSS_PLAZA_POLY = makeDenseRectPolygon(2.32, 3.24, 2.68, 4.02, 5);
 SCHLOSS_PLAZA_POLY.surface = 'heidelberg_cobble';
 
@@ -1550,28 +1577,28 @@ export const SCHLOSS_PLAZA = {
 };
 
 const HELMUT_PLAZA_POLY = createPolygon([
-  [2.05, 1.08],
-  [2.78, 1.08],
-  [3.12, 1.34],
-  [3.18, 1.66],
-  [3.04, 1.94],
-  [2.05, 1.92],
-  [1.92, 1.50],
+  [1.22, 0.58],
+  [2.86, 0.58],
+  [3.20, 1.28],
+  [3.22, 1.70],
+  [3.04, 1.98],
+  [1.32, 1.96],
+  [1.18, 1.28],
 ]);
 HELMUT_PLAZA_POLY.surface = 'heidelberg_cobble';
 
 export const HELMUT_PLAZA = {
   id: 'helmut_plaza',
-  name: 'Polarlicht-Terrasse Helmut',
+  name: 'IKEA-Filiale Vorplatz',
   surface: 'heidelberg_cobble',
-  minX: 1.92,
-  maxX: 3.18,
-  minY: 1.08,
-  maxY: 1.94,
-  cx: 2.55,
-  cy: 1.50,
-  width: 1.26,
-  depth: 0.86,
+  minX: 1.18,
+  maxX: 3.22,
+  minY: 0.58,
+  maxY: 1.98,
+  cx: 2.22,
+  cy: 1.32,
+  width: 2.04,
+  depth: 1.40,
   polygon: HELMUT_PLAZA_POLY,
   points: HELMUT_PLAZA_POLY.points,
 };
@@ -3511,7 +3538,7 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Sonnenmilch drauf, Minigun raus – hier am Strand gibt’s die ganz schweren Kaliber!“',
     introMausi: '„Willkommen im Strand-Arsenal von Praia do Barranco! Katana, Railgun oder RPG – was darf’s sein?“',
   },
-  // 34. helmut_huette -> IKEA-Filiale
+  // 34. helmut_huette -> IKEA-Filiale (Enlarged 3D blue-and-yellow box store on Northwest Plateau)
   {
     id: 'helmut_huette',
     name: 'IKEA-Filiale',
@@ -3522,12 +3549,12 @@ const SPECIAL_BUILDING_SPECS = [
     isEndboss: true,
     district: 'Nordwest-Plateau',
     archRegion: 'munich',
-    cx: 2.15,
-    cy: 1.25,
-    footprintW: 1.82,
-    footprintD: 1.28,
+    cx: 2.08,
+    cy: 1.22,
+    footprintW: 1.96,
+    footprintD: 1.36,
     explicitYaw: 1.15,
-    doorOffset: 0.78,
+    doorOffset: 0.84,
     roofColor: '#0058a3',
     wallColor: '#0058a3',
     accentColor: '#ffdb00',
@@ -3716,6 +3743,60 @@ const SPECIAL_BUILDING_SPECS = [
     bribable: false,
     introProllo: '„Palmen, Glaskuppel, Rutschen und leider ein paar neugierige Spanner – hilf mir kurz, dann entspannst du wie im Urlaub!“',
     introMausi: '„Türkise Lagune, warmer Aufguss und Poolbar unter Palmen – hier lädt euer komplettes Team wieder auf 100 %!“',
+  },
+  // 42. pokecenter -> Pokécenter / Krankenhaus (Wave 2)
+  {
+    id: 'pokecenter',
+    name: 'Pokécenter / Krankenhaus',
+    shortName: 'Pokécenter',
+    shortLabel: 'Pokécenter',
+    emoji: '🏥',
+    category: 'wellness',
+    isExpansionLocation: true,
+    district: 'München-Zentrum',
+    archRegion: 'munich',
+    cx: 12.15,
+    cy: 5.06,
+    footprintW: 1.30,
+    footprintD: 0.88,
+    explicitYaw: 0,
+    color: '#ef4444',
+    roofColor: '#dc2626',
+    wallColor: '#f8fafc',
+    accentColor: '#fca5a5',
+    npcName: 'Schwester Joy & Notaufnahme',
+    npcPortrait: 'carina',
+    bribeCost: 0,
+    bribable: false,
+    introProllo: '„Willkommen im Pokécenter & Klinikum! Gratis Vollheilung auf 100 HP, frisches Nasenspray oder steht auf dem Flur ein Rollstuhl unbeaufsichtigt?!“',
+    introMausi: '„Einmal aufs Heilpult: Euer komplettes Team samt Crew und Pokémon strahlt sofort wieder mit 100 HP!“',
+  },
+  // 43. kredithai_2 -> Zweite Kreditstube (Wave 2 — allows Tobi & Anni to each own one simultaneously!)
+  {
+    id: 'kredithai_2',
+    name: 'Kreditstube West „Don Matteo“',
+    shortName: 'Kreditstube West',
+    shortLabel: 'Kreditstube West',
+    emoji: '💸',
+    category: 'underworld',
+    isExpansionLocation: true,
+    district: 'Südhafen / Westend',
+    archRegion: 'munich',
+    cx: 6.45,
+    cy: 14.08,
+    footprintW: 1.28,
+    footprintD: 0.90,
+    explicitYaw: Math.PI,
+    color: '#15803d',
+    roofColor: '#166534',
+    wallColor: '#1e293b',
+    accentColor: '#4ade80',
+    npcName: 'Don Matteo Inkasso',
+    npcPortrait: 'donLuigi',
+    bribeCost: 1450,
+    bribable: true,
+    introProllo: '„Willkommen in der Kreditstube West! Bis zu 10.000 € sofort bar auf die Hand – oder übernimmst du den Laden schuldenfrei?!“',
+    introMausi: '„Buonasera im Südhafen! Flexibler Kredit bis 10.000 € oder eigene monatliche Unterwelt-Rendite!“',
   },
 ];
 
@@ -4055,14 +4136,14 @@ const RESIDENTIAL_PROFILES = [
 
 const RESIDENTIAL_CANDIDATES = [
   // Munich Central / Schwabing / Sendling / Ost (stray isolated TUM meadow house removed; Autohaus-north explicitly faces sendling_north!)
-  { cx: 10.85, cy: 5.2, region: 'munich', w: 0.88, d: 0.62, explicitYaw: Math.PI },
-  { cx: 12.15, cy: 5.18, region: 'munich', w: 0.88, d: 0.66, explicitYaw: Math.PI },
+  { cx: 10.85, cy: 5.2, region: 'munich', w: 0.88, d: 0.62, explicitYaw: 0 },
+  { cx: 8.35, cy: 5.18, region: 'munich', w: 0.88, d: 0.64, explicitYaw: 0 },
   { cx: 7.45, cy: 9.5, region: 'munich', w: 0.86, d: 0.6 },
   { cx: 7.35, cy: 7.55, region: 'munich', w: 0.86, d: 0.6 },
   { cx: 5.45, cy: 7.55, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 5.55, cy: 9.65, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 5.55, cy: 10.9, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 6.85, cy: 14.08, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 12.25, cy: 14.05, region: 'munich', w: 0.9, d: 0.66, explicitYaw: Math.PI },
   { cx: 29.02, cy: 5.92, region: 'munich', w: 0.86, d: 0.62 },
   { cx: 26.45, cy: 8.45, region: 'munich', w: 0.86, d: 0.6 },
   // Giesinger Wohnring (SE)

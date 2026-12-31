@@ -8,6 +8,7 @@
 //   - `bobbers`:  Array<THREE.Object3D> with `userData.bobPhase`, `userData.bobBaseY`, `userData.bobAmp`, `userData.bobSpeed`.
 
 import * as THREE from 'three';
+import { makeSpriteDepthOccluded } from './honeyPostProcessing3D.js';
 
 const TILE_SIZE = 10;
 const INK_HEX = 0x5c4d3c;
@@ -2289,7 +2290,7 @@ export function createCompactBadgeSprite(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
 
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false });
   const sprite = new THREE.Sprite(mat);
   const aspect = canvasW / heightPx;
   const worldH = 1.58;
@@ -2298,5 +2299,5 @@ export function createCompactBadgeSprite(
   sprite.userData.aspect = aspect;
   sprite.userData.baseHeight = worldH;
   sprite.userData.baseWidth = worldH * aspect;
-  return sprite;
+  return makeSpriteDepthOccluded(sprite);
 }

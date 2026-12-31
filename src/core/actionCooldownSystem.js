@@ -166,6 +166,7 @@ export function isExemptLocationChoice(buildingId, choiceOrId) {
     id === 'buy_loanshark_2' ||
     id === 'pokecenter_heal_all' ||
     id === 'buy_nasenspray' ||
+    id === 'use_nasenspray' ||
     id === 'gans_pizza_heal' ||
     id === 'therme_vital_oase' ||
     id === 'thiel_buy_mate' ||

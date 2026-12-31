@@ -1,14 +1,60 @@
-// Project Love Fighter v3.11 — Central 3D Vehicle GLB Loader, Normalizer & Variant Cloner
-// Loads each optimized .glb once into a shared Promise cache, clones via SkeletonUtils when
-// skinned meshes are present, normalizes scale/grounding/orientation via THREE.Box3, applies
-// body-paint color variants cleanly, binds optional wheel meshes, and supports clean dispose().
+// Project Love Fighter v4.0 (Wave 2) — Central 3D Vehicle GLB Loader, PBR Clearcoat & Active Vehicle Lights
+// Upgrades all 22 optimized GLB vehicles (Player + AI City Traffic) to MeshPhysicalMaterial clearcoat
+// (clearcoat: 1.0, clearcoatRoughness: 0.07, strong envMapIntensity) and equips active HDR red taillights
+// + warm headlights that trigger selective Bloom and reflect vividly in wet summer-rain puddles!
 
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { VEHICLE_REGISTRY, resolveValidVehicleId } from '../core/vehicleRegistry.js';
+import { getHoneyGraphicsState, onHoneyGraphicsChange } from './honeyPostProcessing3D.js';
 
 const SHADOW_HEX = 0x090d16;
 const _bundleCache = new Map();
+
+// Shared reactive vehicle lighting materials so preset switching (Honey After-Rain <-> Klassik Tag) updates all cars live!
+const _tailLensMat = new THREE.MeshStandardMaterial({
+  color: 0xff2424,
+  emissive: new THREE.Color(0xff1414),
+  emissiveIntensity: 3.85,
+  roughness: 0.16,
+  metalness: 0.05,
+});
+
+const _headLensMat = new THREE.MeshStandardMaterial({
+  color: 0xfff6d6,
+  emissive: new THREE.Color(0xffdf85),
+  emissiveIntensity: 3.15,
+  roughness: 0.14,
+  metalness: 0.05,
+});
+
+const _headBeamMat = new THREE.MeshBasicMaterial({
+  color: 0xffe596,
+  transparent: true,
+  opacity: 0.13,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+});
+
+const _tailHaloMat = new THREE.MeshBasicMaterial({
+  color: 0xff1e1e,
+  transparent: true,
+  opacity: 0.28,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+});
+
+function syncVehicleLightMaterials(st) {
+  const f = Math.max(0, Math.min(1.5, Number(st?.cityLights ?? 1.0)));
+  _tailLensMat.emissiveIntensity = 0.65 + 3.25 * f;
+  _headLensMat.emissiveIntensity = 0.35 + 2.85 * f;
+  _headBeamMat.opacity = 0.135 * Math.min(1.2, f);
+  _tailHaloMat.opacity = 0.28 * Math.min(1.2, f);
+}
+syncVehicleLightMaterials(getHoneyGraphicsState());
+onHoneyGraphicsChange(syncVehicleLightMaterials);
 
 function hasSkinnedMesh(root) {
   let found = false;
@@ -16,6 +62,68 @@ function hasSkinnedMesh(root) {
     if (o.isSkinnedMesh) found = true;
   });
   return found;
+}
+
+function classifyVehicleMatRole(mat, meshName = '') {
+  const n = `${mat?.name || ''} ${meshName || ''}`.toLowerCase();
+  if (/tire|tyre|rubber|wheel_rubber|tread/.test(n)) return 'rubber';
+  if (/tail|rear_light|brake|stop_light|taillight/.test(n)) return 'taillight';
+  if (/headlight|front_light|lamp_front|drl/.test(n)) return 'headlight';
+  if (/glass|window|windshield|windscreen/.test(n)) return 'glass';
+  if (/chrome|rim|metal|exhaust|grill|silver/.test(n)) return 'chrome';
+  return 'body';
+}
+
+function upgradeToClearcoatPhysical(srcMat, role, tintColor = null) {
+  if (!srcMat) return srcMat;
+  if (role === 'rubber') {
+    const rMat = srcMat.clone();
+    if (rMat.isMeshStandardMaterial) {
+      rMat.roughness = 0.82;
+      rMat.metalness = 0.04;
+      rMat.envMapIntensity = 0.55;
+    }
+    return rMat;
+  }
+  if (role === 'taillight') {
+    return _tailLensMat;
+  }
+  if (role === 'headlight') {
+    return _headLensMat;
+  }
+
+  const baseColor = tintColor
+    ? tintColor.clone()
+    : srcMat.color
+      ? srcMat.color.clone()
+      : new THREE.Color(0xffffff);
+
+  const isGlass = role === 'glass';
+  const isChrome = role === 'chrome';
+
+  const phys = new THREE.MeshPhysicalMaterial({
+    name: srcMat.name || 'VehicleClearcoat',
+    color: baseColor,
+    map: srcMat.map || null,
+    normalMap: srcMat.normalMap || null,
+    bumpMap: srcMat.bumpMap || null,
+    bumpScale: srcMat.bumpScale ?? 1,
+    roughnessMap: srcMat.roughnessMap || null,
+    metalnessMap: srcMat.metalnessMap || null,
+    emissive: srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: srcMat.emissiveMap || null,
+    emissiveIntensity: srcMat.emissiveIntensity ?? 1.0,
+    metalness: isChrome ? 0.86 : isGlass ? 0.16 : Math.min(0.48, Math.max(0.24, srcMat.metalness ?? 0.34)),
+    roughness: isChrome ? 0.14 : isGlass ? 0.08 : Math.min(0.32, Math.max(0.14, srcMat.roughness ?? 0.22)),
+    clearcoat: 1.0,
+    clearcoatRoughness: isGlass ? 0.04 : 0.07,
+    reflectivity: 0.92,
+    envMapIntensity: isGlass ? 2.05 : isChrome ? 1.95 : 1.72,
+    transparent: Boolean(srcMat.transparent),
+    opacity: srcMat.opacity ?? 1.0,
+    side: srcMat.side ?? THREE.FrontSide,
+  });
+  return phys;
 }
 
 export function clearVehicleBundleCache() {
@@ -34,7 +142,6 @@ export function loadVehicleBundle(loader, rawVehicleId) {
     loader.load(
       cfg.url,
       (gltf) => {
-        // Normalize textures & basic PBR flags once on the cached prototype scene
         const scene = gltf.scene;
         scene.traverse((obj) => {
           if (!obj.isMesh) return;
@@ -79,7 +186,13 @@ export function loadVehicleBundle(loader, rawVehicleId) {
 
 export function instantiateVehicle3D(
   bundle,
-  { paintColor = null, withHeadlights = false, showShadow = true, castShadow = true } = {}
+  {
+    paintColor = null,
+    withHeadlights = true,
+    withRoadLights = true,
+    showShadow = true,
+    castShadow = true,
+  } = {}
 ) {
   const { baseScene, cfg, carId, isSkinned, protoSize, protoCenter, protoMinY } = bundle;
   const wrapper = new THREE.Group();
@@ -102,29 +215,19 @@ export function instantiateVehicle3D(
       if (!m) return m;
       const matNameLower = String(m.name || '').toLowerCase();
       const shouldTint = wantTint && tintColor && paintNames.has(matNameLower);
-      if (shouldTint) {
-        const cloned = m.clone();
-        cloned.color.copy(tintColor);
-        if (cloned.isMeshStandardMaterial) {
-          cloned.envMapIntensity = 1.25;
-          cloned.metalness = Math.min(0.52, cloned.metalness ?? 0.35);
-          cloned.roughness = Math.max(0.22, Math.min(0.45, cloned.roughness ?? 0.28));
-        }
-        ownedMaterials.push(cloned);
-        return cloned;
+      const role = shouldTint ? 'body' : classifyVehicleMatRole(m, obj.name);
+      const upgraded = upgradeToClearcoatPhysical(m, role, shouldTint ? tintColor : null);
+      if (upgraded !== m && upgraded !== _tailLensMat && upgraded !== _headLensMat) {
+        ownedMaterials.push(upgraded);
       }
-      if (m.isMeshStandardMaterial && (m.envMapIntensity ?? 1) < 1.15) {
-        m.envMapIntensity = 1.25;
-      }
-      return m;
+      return upgraded;
     });
-    if (wantTint) {
-      obj.material = isArr ? nextMats : nextMats[0];
-    }
+    obj.material = isArr ? nextMats : nextMats[0];
   });
 
   // Strict uniform scaling by THREE.Box3 longest horizontal axis (zero squashing!)
   const targetLen = (cfg.targetLength || 4.4) * (cfg.scaleMultiplier ?? 1.0);
+  const targetWid = cfg.targetWidth || 1.82;
   const maxHoriz = Math.max(0.25, protoSize.x, protoSize.z);
   const scale = targetLen / maxHoriz;
   root.scale.setScalar(scale);
@@ -147,19 +250,19 @@ export function instantiateVehicle3D(
   // Soft ground ambient contact shadow matching scaled vehicle footprint
   const ownedGeometries = [];
   if (showShadow) {
-    const shadowW = Math.max(1.2, targetLen * 0.94);
-    const shadowD = Math.max(1.0, (cfg.targetWidth || 1.8) * 1.04);
+    const shadowW = Math.max(1.2, targetLen * 0.96);
+    const shadowD = Math.max(1.0, targetWid * 1.06);
     const sGeo = new THREE.PlaneGeometry(shadowW, shadowD).rotateX(-Math.PI / 2);
     const sMat = new THREE.MeshBasicMaterial({
       color: SHADOW_HEX,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.34,
       depthWrite: false,
     });
     ownedGeometries.push(sGeo);
     ownedMaterials.push(sMat);
     const contactShadow = new THREE.Mesh(sGeo, sMat);
-    contactShadow.position.y = 0.025;
+    contactShadow.position.y = 0.026;
     wrapper.add(contactShadow);
   }
 
@@ -179,27 +282,48 @@ export function instantiateVehicle3D(
     wheels.push({ pivot, spin, front: isFront });
   }
 
-  // Subtle emissive headlight beams for player vehicle
+  // Active HDR Red Taillights + Warm Front Headlights on all road vehicles (+X forward, -X rear)
   let headlightGroup = null;
-  if (withHeadlights) {
+  if (withRoadLights || withHeadlights) {
     headlightGroup = new THREE.Group();
-    const beamGeo = new THREE.ConeGeometry(0.62, 3.6, 12, 1, true);
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.13,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    ownedGeometries.push(beamGeo);
-    ownedMaterials.push(beamMat);
-    const spread = Math.max(0.45, (cfg.targetWidth || 1.8) * 0.34);
+    const spread = Math.max(0.42, targetWid * 0.34);
+    const lampY = Math.min(0.82, Math.max(0.46, protoSize.y * scale * 0.38));
+    const frontX = targetLen * 0.482;
+    const rearX = -targetLen * 0.485;
+
+    const tailGeo = new THREE.BoxGeometry(0.10, 0.14, 0.30);
+    const tailHaloGeo = new THREE.PlaneGeometry(0.68, 0.34).rotateY(-Math.PI / 2);
+    const headGeo = new THREE.SphereGeometry(0.11, 8, 6);
+    ownedGeometries.push(tailGeo, tailHaloGeo, headGeo);
+
     for (const side of [-spread, spread]) {
-      const cone = new THREE.Mesh(beamGeo, beamMat);
+      // Glowing HDR red taillight bar + rear bloom/reflection halo
+      const tailLens = new THREE.Mesh(tailGeo, _tailLensMat);
+      tailLens.position.set(rearX, lampY + 0.04, side);
+      headlightGroup.add(tailLens);
+
+      const tailHalo = new THREE.Mesh(tailHaloGeo, _tailHaloMat);
+      tailHalo.position.set(rearX - 0.06, lampY + 0.04, side);
+      headlightGroup.add(tailHalo);
+
+      // Warm front headlight bulb
+      const headLens = new THREE.Mesh(headGeo, _headLensMat);
+      headLens.position.set(frontX, lampY, side);
+      headlightGroup.add(headLens);
+    }
+
+    // Soft forward headlight cones (player gets slightly longer reach, traffic gets compact evening beams)
+    const coneLen = withHeadlights ? 3.8 : 2.3;
+    const coneRad = withHeadlights ? 0.62 : 0.44;
+    const beamGeo = new THREE.ConeGeometry(coneRad, coneLen, 12, 1, true);
+    ownedGeometries.push(beamGeo);
+    for (const side of [-spread, spread]) {
+      const cone = new THREE.Mesh(beamGeo, _headBeamMat);
       cone.rotation.z = Math.PI / 2;
-      cone.position.set(targetLen * 0.5 + 1.75, 0.50, side);
+      cone.position.set(frontX + coneLen * 0.5, lampY - 0.04, side);
       headlightGroup.add(cone);
     }
+
     wrapper.add(headlightGroup);
   }
 
