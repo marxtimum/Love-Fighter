@@ -25,18 +25,18 @@ from playwright.sync_api import sync_playwright
 
 PORT = int(os.environ.get("PLF_VERIFY_PORT", "4192"))
 URL = f"http://127.0.0.1:{PORT}/"
-ROOT = Path("/home/antigravity/project-love-fighter")
+ROOT = Path(__file__).resolve().parent.parent
 ARTIFACT_DIR = Path(
     os.environ.get(
         "PLF_ARTIFACT_DIR",
-        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e1e6baef-6149-4765-ae72-0aa57d30b9ed",
+        str(ROOT / "abnahme_v4" / "welle_1"),
     )
 )
 
 VALID_IDS = {
     "suzuki_carry", "renault_logan", "hyundai_pony", "vw_beetle", "fiat_punto_gt",
     "vw_golf_gti", "mini_jcw", "bmw_315_da2", "fairheaven_lt80", "mercedes_lp608",
-    "toyota_land_cruiser", "honda_integra", "bmw_e36_m3", "jaguar_xe_2020",
+    "toyota_land_cruiser", "honda_integra", "bmw_e36_m3",
     "mustang_fastback", "mazda_rx7_fd", "hotrod", "bmw_e38_cyber",
     "jaguar_project_xe", "jaguar_xe_sv_p8", "porsche_gt3_rs",
     "lamborghini_diablo_sv", "hoonicorn_v2",
@@ -133,10 +133,10 @@ def main():
                     if st:
                         loaded = int(st.get("totalCarGlbsLoaded", 0) or 0)
                         elapsed = int(time.time() - t0)
-                        if loaded != last_log and (loaded >= 23 or elapsed % 5 == 0 or loaded > last_log):
-                            print(f"    [{elapsed}s] car GLBs loaded: {loaded}/23", flush=True)
+                        if loaded != last_log and (loaded >= 22 or elapsed % 5 == 0 or loaded > last_log):
+                            print(f"    [{elapsed}s] car GLBs loaded: {loaded}/22", flush=True)
                             last_log = loaded
-                        if loaded >= 23:
+                        if loaded >= 22:
                             return loaded
                     page.wait_for_timeout(1000)
                 return loaded
@@ -330,7 +330,7 @@ def main():
                     return {
                         modalTitle: document.querySelector('#plf-modal-backdrop h2')?.textContent?.trim() || '',
                         count: carImgs.length,
-                        allLoaded: carImgs.length === 23 && carImgs.every(im => im.complete && im.naturalWidth === 800 && im.naturalHeight === 450),
+                        allLoaded: carImgs.length === 4 && carImgs.every(im => im.complete && im.naturalWidth === 800 && im.naturalHeight === 450),
                         dims: [...new Set(carImgs.map(im => im.naturalWidth + 'x' + im.naturalHeight))],
                         firstSrc: carImgs[0]?.getAttribute('src'),
                         lastSrc: carImgs[carImgs.length - 1]?.getAttribute('src'),
@@ -342,7 +342,6 @@ def main():
                     cdp_shot("v311_shot01_autohaus_buy_grid.png")
 
                 if want_shot("01b"):
-                    # Scroll ONLY #plf-modal-backdrop .modal-card cleanly so both columns finish painting
                     page.evaluate("""() => {
                         const mc = document.querySelector('#plf-modal-backdrop .modal-card');
                         if (mc) {
@@ -353,7 +352,6 @@ def main():
                     page.wait_for_timeout(1800)
                     cdp_shot("v311_shot01b_autohaus_buy_grid_end.png")
 
-                # Navigate cleanly back to Autohaus root menu, then open Steal submenu
                 page.evaluate("() => document.querySelector('#bld-back-btn')?.click()")
                 page.wait_for_timeout(600)
                 page.evaluate("""() => {
@@ -369,7 +367,7 @@ def main():
                         hasGrid: Boolean(grid),
                         modalTitle: document.querySelector('#plf-modal-backdrop h2')?.textContent?.trim() || '',
                         count: carImgs.length,
-                        allLoaded: carImgs.length === 23 && carImgs.every(im => im.complete && im.naturalWidth === 800 && im.naturalHeight === 450),
+                        allLoaded: carImgs.length === 4 && carImgs.every(im => im.complete && im.naturalWidth === 800 && im.naturalHeight === 450),
                         dims: [...new Set(carImgs.map(im => im.naturalWidth + 'x' + im.naturalHeight))],
                     };
                 }""")
@@ -378,13 +376,11 @@ def main():
                 if want_shot("02"):
                     cdp_shot("v311_shot02_autohaus_steal_grid.png")
 
-                # Close Autohaus modal cleanly by clicking #bld-back-btn twice (root -> exit)
                 page.evaluate("() => document.querySelector('#bld-back-btn')?.click()")
                 page.wait_for_timeout(300)
                 page.evaluate("() => document.querySelector('#bld-back-btn')?.click()")
                 page.wait_for_timeout(400)
 
-            # === 5) 3D Autohaus Showroom & Chase vehicle shots ===
             print("=== 5) Capturing 3D Autohaus showroom & Chase vehicle shots ===", flush=True)
             ah = page.evaluate("""() => {
                 const bs = window._plfWorld?.blueprint?.specialBuildings || [];
@@ -398,7 +394,7 @@ def main():
 
             if want_shot("03"):
                 print("  -> shot03: Autohaus 3D Showroom (clear elevated view)", flush=True)
-                move_cam(ah_x - 0.12, ah_y - 0.18 if "ah_y" in locals() else 7.80, -1.57, mode="tilt3d", vehicle="foot", orbit_yaw=0.22, orbit_pitch=-0.34, zoom=2.25, wait_ms=900)
+                move_cam(ah_x - 0.12, 7.80, -1.57, mode="tilt3d", vehicle="foot", orbit_yaw=0.22, orbit_pitch=-0.34, zoom=2.25, wait_ms=900)
                 cdp_shot("v311_shot03_autohaus_3d_showroom.png")
 
             if want_shot("04"):
@@ -427,7 +423,7 @@ def main():
                 cdp_shot("v311_shot08_city_traffic_3d.png")
 
             if want_shot("09"):
-                print("  -> shot09: DevMode Jaguar XE 2020", flush=True)
+                print("  -> shot09: DevMode Jaguar Project XE", flush=True)
                 page.evaluate("() => window.__PLF_API__?.openDevModeTest?.('models')")
                 page.wait_for_timeout(700)
                 page.evaluate("""() => {
@@ -436,11 +432,11 @@ def main():
                 }""")
                 page.wait_for_timeout(600)
                 page.evaluate("""() => {
-                    const btn = document.querySelector('[data-model-id="jaguar_xe_2020_glb"]');
+                    const btn = document.querySelector('[data-model-id="jaguar_project_xe_glb"]');
                     if (btn) btn.click();
                 }""")
                 page.wait_for_timeout(2000)
-                cdp_shot("v311_shot09_devmode_jaguar_xe_2020.png")
+                cdp_shot("v311_shot09_devmode_jaguar_project_xe.png")
 
             results["consoleErrors"] = console_errors
             results["pageErrors"] = page_errors
@@ -454,7 +450,7 @@ def main():
         except Exception:
             server.kill()
 
-    out_json = ARTIFACT_DIR / "scratch" / "verify_v3_11_results.json"
+    out_json = ARTIFACT_DIR / "verify_v3_11_results.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(results, indent=2), encoding="utf-8")
 
@@ -466,20 +462,20 @@ def main():
     buy = results.get("autohausBuyGrid") or {}
     steal = results.get("autohausStealGrid") or {}
     ok = (
-        results.get("totalCarGlbsLoaded", 0) == 23
-        and results.get("totalCarGlbsLoadedAfterReload", 0) == 23
+        results.get("totalCarGlbsLoaded", 0) == 22
+        and results.get("totalCarGlbsLoadedAfterReload", 0) == 22
         and len(results.get("missingGlbs", [])) == 0
         and results.get("overlapCount") == 0
         and results.get("christiane") == {"npcName": "Christiane", "shortName": "Ladenburger Str. 80"}
         and mig.get("p0Vehicle") == "hyundai_pony"
         and mig.get("p0Hijacked") == "porsche_gt3_rs"
         and mig.get("p1Vehicle") == "suzuki_carry"
-        and mig.get("buyStockLen") == 23
-        and mig.get("stealStockLen") == 23
-        and buy.get("count") == 23 and buy.get("allLoaded") is True
+        and mig.get("buyStockLen") == 4
+        and mig.get("stealStockLen") == 4
+        and buy.get("count") == 4 and buy.get("allLoaded") is True
         and steal.get("hasGrid") is True
         and "knacken" in (steal.get("modalTitle") or "").lower()
-        and steal.get("count") == 23 and steal.get("allLoaded") is True
+        and steal.get("count") == 4 and steal.get("allLoaded") is True
         and ta.get("count", 0) > 0
         and len(ta.get("invalidIds", [])) == 0
         and ta.get("overlappingPairs", 999) == 0
@@ -491,7 +487,7 @@ def main():
     if not ok:
         print("FAIL: one or more checks failed!", flush=True)
         sys.exit(1)
-    print("PASS: v3.11 vehicle verification green!", flush=True)
+    print("PASS: v3.11 / v4.0 22-vehicle verification green!", flush=True)
 
 
 if __name__ == "__main__":

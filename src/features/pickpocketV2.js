@@ -4,6 +4,12 @@
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
 import { mountReadyOverlay } from '../ui/readyOverlay.js';
+import {
+  shouldSpawnRarePokeball,
+  pickRarePokeballKind,
+  getRarePokeballLabel,
+  drawPopArtPokeballPickup,
+} from './rarePokeballHelper.js';
 
 const CANVAS_W = 820;
 const CANVAS_H = 440;
@@ -247,6 +253,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   let hpDamage = 0;
   let cashStolen = 0;
   let gotBonusDirt = false;
+  let gotPokeball = null;
   let lootCount = 0;
   let reasonIfCaught = '';
 
@@ -281,7 +288,10 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     { id: 'deep', y: 296, progress: 0, open: false, clickAccum: 0, bounceGlow: 0 },
   ];
 
-  // 4 Tiered Loot Items
+  const spawnBall = deps?.forcePokeball === true || shouldSpawnRarePokeball(0.55);
+  const ballKind = pickRarePokeballKind(0.32);
+
+  // Tiered Loot Items + Beweismaterial (Geheimakte) + Rare Hidden Pokéball
   const lootItems = [
     {
       id: 'coins',
@@ -309,8 +319,8 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     },
     {
       id: 'watch',
-      name: 'Vintage-Chronograph',
-      icon: '⌚',
+      name: 'Goldener Siegelring & Etui',
+      icon: '💍',
       x: 626,
       y: 238,
       r: 27,
@@ -320,18 +330,35 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
       compartment: 1,
     },
     {
-      id: 'phone',
-      name: 'Erpresser-Zweithandy',
-      icon: '📱',
-      x: 604,
+      id: 'dossier',
+      name: 'Versiegelte Geheimakte',
+      icon: '📂',
+      x: 590,
       y: 352,
-      r: 27,
-      value: 200,
+      r: 28,
+      value: 210,
       isDirt: true,
       grabbed: false,
       compartment: 2,
     },
   ];
+
+  if (spawnBall) {
+    lootItems.push({
+      id: 'pokeball',
+      name: getRarePokeballLabel(ballKind),
+      icon: ballKind === 'superball' ? '🔵' : '🔴',
+      x: 706,
+      y: 350,
+      r: 24,
+      value: 60,
+      isDirt: false,
+      isPokeball: true,
+      pokeballKind: ballKind,
+      grabbed: false,
+      compartment: 2,
+    });
+  }
 
   // 4 Interactive Traps (pure geometry/audio feedback, zero comic sound words)
   const keyTrap = {
@@ -412,6 +439,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
       won: phase === 'won',
       cashStolen: phase === 'won' ? cashStolen : 0,
       gotBonusDirt: phase === 'won' ? gotBonusDirt : false,
+      gotPokeball: phase === 'won' ? gotPokeball : null,
       reasonIfCaught: phase === 'won' ? '' : reasonIfCaught || 'Erwischt!',
       lootCount: phase === 'won' ? lootCount : 0,
       hpDamage,
@@ -425,8 +453,8 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   }
 
   const shell = mountComicStageShell(container, {
-    title: `🤚 TASCHENDIEB 2.0 — ${safeLocation.toUpperCase()}`,
-    subtitle: 'Split-Screen Röntgen-Griff · Reißverschlüsse öffnen, Fallen meiden & bei ROT sofort stillhalten!',
+    title: `🤚 TASCHENDIEBSTAHL — ${safeLocation.toUpperCase()}`,
+    subtitle: 'Split-Screen Röntgen-Griff · Reißverschlüsse öffnen, Beweismaterial & seltene Bälle schnappen!',
     badges: [
       { label: meta.badge, tone: meta.tone },
       { label: 'RÖNTGEN-GRIFF', tone: 'emerald' },
@@ -439,6 +467,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
         won: false,
         cashStolen: 0,
         gotBonusDirt: false,
+        gotPokeball: null,
         reasonIfCaught: 'Abgebrochen',
         lootCount: 0,
         hpDamage: 0,
@@ -494,7 +523,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
   }
 
   let readyOverlay = mountReadyOverlay(stageWrap, {
-    title: 'Taschendieb 2.0',
+    title: 'Taschendiebstahl',
     badge: meta.badge,
     playerColor: '#fbbf24',
     playerLabel: 'DEIN FINGER-CURSOR · RÖNTGENBLICK',
@@ -545,7 +574,7 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     }
 
     if (lootEl) {
-      lootEl.textContent = `Beute: ${lootCount} · ${cashStolen} €${gotBonusDirt ? ' +DIRT' : ''}`;
+      lootEl.textContent = `Beute: ${lootCount} · ${cashStolen} €${gotBonusDirt ? ' +AKTE' : ''}${gotPokeball ? ' +BALL' : ''}`;
     }
 
     if (distractBtn) {
@@ -591,8 +620,8 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
 
     if (won) {
       stampText = 'SAUBER ABGESAHNT!';
-      summary = `${cashStolen} € Beute${gotBonusDirt ? ' + Erpresser-Zweithandy (Bonus-Dirt)' : ''} aus ${safeLocation} gezogen!`;
-      details = `${lootCount} Gegenstände · Verdacht bei ${Math.round(suspicion)}%${hpDamage > 0 ? ` · −${hpDamage} HP (Mausefalle)` : ' · Makelloser Griff'}`;
+      summary = `${cashStolen} € Beute${gotBonusDirt ? ' + Geheimakte' : ''}${gotPokeball ? ` + ${getRarePokeballLabel(gotPokeball)}` : ''} aus ${safeLocation} gezogen!`;
+      details = `${lootCount} Gegenstände · Verdacht bei ${Math.round(suspicion)}%${hpDamage > 0 ? ` · −${hpDamage} HP` : ' · Makelloser Griff'}`;
       try {
         sound?.cashRegister?.();
       } catch {
@@ -820,10 +849,18 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
         lootCount += 1;
         cashStolen += item.value;
         if (item.isDirt) gotBonusDirt = true;
+        if (item.isPokeball) gotPokeball = item.pokeballKind || 'pokeball';
         hand.grabFlash = 0.45;
-        spawnRing(item.x, item.y, item.isDirt ? '#38bdf8' : '#34d399', 62, 4);
-        spawnParticles(item.x, item.y, item.isDirt ? '#7dd3fc' : '#fde047', 12, 130);
-        if (item.isDirt) {
+        const fxColor = item.isPokeball ? '#ef4444' : item.isDirt ? '#38bdf8' : '#34d399';
+        spawnRing(item.x, item.y, fxColor, 64, 4);
+        spawnParticles(item.x, item.y, item.isPokeball ? '#fde047' : item.isDirt ? '#7dd3fc' : '#fde047', 14, 135);
+        if (item.isPokeball) {
+          try {
+            sound?.shinySparkle?.();
+          } catch {
+            // Ignore
+          }
+        } else if (item.isDirt) {
           safeTone(sound, 640, 0.08, 'triangle', 0.09, 980);
           scheduleTimeout(() => safeTone(sound, 980, 0.12, 'sine', 0.09, 1320), 65);
         } else {
@@ -2119,7 +2156,11 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     ctx.restore();
   }
 
-  function drawLootIcon(id, x, y, scale = 1, isDirt = false) {
+  function drawLootIcon(id, x, y, scale = 1, isDirt = false, pokeballKind = 'pokeball') {
+    if (id === 'pokeball') {
+      drawPopArtPokeballPickup(ctx, x, y, 17 * scale, pokeballKind, animTime);
+      return;
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
@@ -2159,41 +2200,51 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
       ctx.arc(14, 2, 2.8, 0, Math.PI * 2);
       ctx.fill();
     } else if (id === 'watch') {
-      // Vintage gold chronograph
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(-8, -26, 16, 52);
-      ctx.strokeRect(-8, -26, 16, 52);
-      ctx.beginPath();
-      ctx.arc(0, 0, 16, 0, Math.PI * 2);
-      ctx.fillStyle = '#facc15';
+      // Velvet jeweler case with golden signet ring
+      drawRoundedRect(ctx, -18, -16, 36, 32, 7);
+      ctx.fillStyle = '#7c2d12';
       ctx.fill();
       ctx.stroke();
+      drawRoundedRect(ctx, -13, -11, 26, 22, 4);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
-      ctx.fillStyle = '#f8f5ec';
+      ctx.arc(0, 2, 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(6, -4);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-6, -4);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -7);
-      ctx.moveTo(0, 0);
-      ctx.lineTo(6, 2);
-      ctx.stroke();
-    } else if (id === 'phone' || isDirt) {
-      // Burner smartphone
-      drawRoundedRect(ctx, -14, -22, 28, 44, 6);
-      ctx.fillStyle = '#0f172a';
+    } else if (id === 'dossier' || id === 'phone' || isDirt) {
+      // Manila Geheimakte / Beweismaterial folder with crimson wax seal
+      drawRoundedRect(ctx, -21, -18, 18, 8, 3);
+      ctx.fillStyle = '#d97706';
       ctx.fill();
       ctx.stroke();
-      drawRoundedRect(ctx, -10, -16, 20, 30, 3);
-      ctx.fillStyle = '#0ea5e9';
+      drawRoundedRect(ctx, -22, -13, 44, 30, 5);
+      ctx.fillStyle = '#fbbf24';
       ctx.fill();
-      // Alert lock glyph on screen
-      ctx.fillStyle = '#fef08a';
+      ctx.stroke();
+      // Peeking white evidence sheet
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-16, -9, 28, 8);
+      ctx.strokeRect(-16, -9, 28, 8);
+      // Red diagonal classified band & wax seal
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-16, 3, 22, 6);
       ctx.beginPath();
-      ctx.arc(0, -2, 5, 0, Math.PI * 2);
+      ctx.arc(12, 5, 6.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillRect(-5, 2, 10, 7);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -2205,7 +2256,10 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
 
       // Halo glow
       const halo = ctx.createRadialGradient(item.x, item.y, 4, item.x, item.y, item.r + 14 + pulse * 4);
-      if (item.isDirt) {
+      if (item.isPokeball) {
+        halo.addColorStop(0, 'rgba(239, 68, 68, 0.52)');
+        halo.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      } else if (item.isDirt) {
         halo.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
         halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
       } else {
@@ -2217,14 +2271,20 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
       ctx.arc(item.x, item.y, item.r + 18, 0, Math.PI * 2);
       ctx.fill();
 
-      drawLootIcon(item.id, item.x, item.y, 1, item.isDirt);
+      drawLootIcon(item.id, item.x, item.y, 1, item.isDirt, item.pokeballKind);
 
-      // Compact price/dirt pill tag
-      const tag = item.isDirt ? `DIRT +${item.value}€` : `${item.value} €`;
+      // Compact price/dirt/ball pill tag
+      const tag = item.isPokeball
+        ? item.pokeballKind === 'superball'
+          ? 'SUPERBALL'
+          : 'POKÉBALL'
+        : item.isDirt
+          ? `BEWEIS +${item.value}€`
+          : `${item.value} €`;
       ctx.font = '800 10.5px "JetBrains Mono", monospace';
       const tw = ctx.measureText(tag).width + 10;
       drawRoundedRect(ctx, item.x - tw / 2, item.y + item.r - 1, tw, 16, 6);
-      ctx.fillStyle = item.isDirt ? '#38bdf8' : '#fef08a';
+      ctx.fillStyle = item.isPokeball ? '#fca5a5' : item.isDirt ? '#38bdf8' : '#fef08a';
       ctx.fill();
       ctx.strokeStyle = '#090d16';
       ctx.lineWidth = 2;
@@ -2576,6 +2636,9 @@ export function launchPickpocketV2(container, player, locationLabel = 'München'
     zippersOpen: zippers.filter((z) => z.open).length,
     timeLeft: Number(timeLeft.toFixed(2)),
     finished,
+    itemKinds: lootItems.map((it) => it.id),
+    hasDossier: lootItems.some((it) => it.id === 'dossier'),
+    hasPokeball: lootItems.some((it) => it.id === 'pokeball'),
     readyWaiting: Boolean(readyOverlay?.isWaiting()),
     hasExitBtn: Boolean(container?.querySelector?.('[data-plf-finish-exit="1"]')),
   });

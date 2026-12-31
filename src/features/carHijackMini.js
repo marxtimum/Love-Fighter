@@ -346,7 +346,7 @@ export function launchCarHijackMini(container, player, vehicleDef, deps, onFinis
         false,
         tier.pins >= 5 && Math.random() < 0.5,
         foughtBack
-          ? '💥 Der Fahrer wehrt sich und gibt Vollgas! (-12 Energie)'
+          ? '💥 Der Fahrer wehrt sich und gibt Vollgas!'
           : '🚨 Wegfahrsperre ausgelöst – Alarm heult los! (+1 ⭐)'
       );
     }

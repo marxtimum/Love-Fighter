@@ -3,6 +3,7 @@
 // with a crisp 480×264 integer pixel buffer (blitted 2× to 960×528), super-legible bitmap pixel fonts, and 26+ pixel VFX.
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { runMinigameCountdown } from '../ui/countdownOverlay.js';
 import {
   POKEMON_CATALOG,
   ensurePokemonState,
@@ -2326,6 +2327,10 @@ export function launchPokemonGbaBattle(container, player, options = {}, deps = {
     accent: mode === 'wild' ? '#22c55e' : mode === 'gang_battle' ? '#ef4444' : '#f59e0b',
     onAbort: abortBattle,
     hasHostAbort,
+  });
+  runMinigameCountdown(shell.stageEl, null, {
+    title: shellTitle,
+    accentColor: mode === 'wild' ? '#22c55e' : mode === 'gang_battle' ? '#ef4444' : '#f59e0b',
   });
 
   // Surrender button in header (gang_battle)

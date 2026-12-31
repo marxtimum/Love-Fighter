@@ -1,6 +1,7 @@
 // Project Love Fighter V2 – Gen-1 2v2 Pokémon Turn-Based Duel Minigame (ComicStageShell & Pop-Art Arena)
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { runMinigameCountdown } from '../ui/countdownOverlay.js';
 import {
   POKEMON_CATALOG,
   POKEMON_ORDER,
@@ -305,13 +306,14 @@ export function launchPokemonDuelMini(container, player, options = {}, deps = {}
 
   const shell = mountComicStageShell(container, {
     title: 'Pokémon 2v2 Duell',
-    subtitle: usingTrialTeam ? 'Arena-Probelauf (Leih-Team Pikachu & Schiggy)' : 'Rundenbasiertes Gen-1 Arena-Duell',
+    subtitle: usingTrialTeam ? 'Arena-Probelauf · Leih-Team Pikachu & Schiggy' : 'Rundenbasiertes Gen-1 Arena-Duell',
     badges: getBadges(),
     controlsHint: '[1] Angriff · [2] Signatur · [3] Tauschen · [←/→ / A/D] Wählen · [SPACE / ENTER] Ausführen · [ESC] Zurück',
     accent: '#2563eb',
     onAbort: () => completeOnce({ won: false, aborted: true, paydayBonus: 0, cashReward: 0 }),
     hasHostAbort,
   });
+  runMinigameCountdown(shell.stageEl, null, { title: 'Pokémon 2v2 Duell', accentColor: '#2563eb' });
 
   const body = shell.stageEl || shell.bodyEl;
   body.style.cssText = 'display:flex; flex-direction:column; gap:10px; padding:10px 12px; background:#fffbeb; color:#090d16;';

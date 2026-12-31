@@ -1,5 +1,5 @@
 {
-  "version": "3.3.0",
+  "version": "4.0.0",
   "models": {
     "tobi": {
       "modelId": "tobi",
@@ -108,9 +108,73 @@
       "taskId": "d6e20fa8-11a6-4f46-a161-801e77316a38",
       "creditsConsumed": 110,
       "generatedAt": "2026-12-26T01:09:25.454Z"
+    },
+    "anni_sport_mcfit": {
+      "modelId": "anni_sport_mcfit",
+      "file": "./assets/models/anni_sport_mcfit_idle.glb",
+      "polyTarget": 16000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "0036cdba-b38e-4923-a7fc-c6c8a40af9e9",
+      "generatedAt": "2026-12-31T04:47:39.596Z"
+    },
+    "anni_date_sexy": {
+      "modelId": "anni_date_sexy",
+      "file": "./assets/models/anni_date_sexy_idle.glb",
+      "polyTarget": 16000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "7d9c307e-a67e-4509-8efe-8e3f91acc47d",
+      "generatedAt": "2026-12-31T04:47:39.977Z"
+    },
+    "spongebob": {
+      "modelId": "spongebob",
+      "file": "./assets/models/pokemon/spongebob.glb",
+      "sizeBytes": 1048216,
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_stylized",
+      "taskId": "3fb87ca2-6c85-4ddc-b935-7c6874e39ae9",
+      "generatedAt": "2026-12-31T04:47:13.782Z"
+    },
+    "npc_dark_magician_girl": {
+      "modelId": "npc_dark_magician_girl",
+      "file": "./assets/models/npcs/npc_dark_magician_girl_idle.glb",
+      "polyTarget": 12000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "455004c5-0574-4a7c-a2de-a0a8bd76d64f",
+      "generatedAt": "2026-12-31T04:48:17.801Z"
+    },
+    "npc_yugi_muto": {
+      "modelId": "npc_yugi_muto",
+      "file": "./assets/models/npcs/npc_yugi_muto_idle.glb",
+      "polyTarget": 12000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "ee9e34ed-2586-4016-824f-09b6d784784c",
+      "generatedAt": "2026-12-31T04:48:42.613Z"
+    },
+    "npc_stewie_griffin": {
+      "modelId": "npc_stewie_griffin",
+      "file": "./assets/models/npcs/npc_stewie_griffin_idle.glb",
+      "polyTarget": 10000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "1e34688e-0212-4494-8df5-504a3ff59600",
+      "generatedAt": "2026-12-31T04:48:47.899Z"
+    },
+    "npc_peter_griffin": {
+      "modelId": "npc_peter_griffin",
+      "file": "./assets/models/npcs/npc_peter_griffin_idle.glb",
+      "polyTarget": 12000,
+      "tripoModel": "P2-20260801",
+      "mode": "palworld_v40_static_fallback",
+      "taskId": "442b5e1a-c649-4994-9b1c-153c1b7140d5",
+      "generatedAt": "2026-12-31T04:48:57.437Z"
     }
   },
-  "updatedAt": "2026-12-26T01:09:55.830Z",
+  "updatedAt": "2026-12-31T04:48:57.589Z",
   "animations": {
     "tobi": {
       "rigTaskId": "2bed0d5f-d625-478f-911a-88ec40a9157a",
@@ -282,5 +346,90 @@
     "endBalance": 5,
     "creditsSpent": 1615,
     "ranAt": "2026-12-26T01:09:55.830Z"
+  },
+  "lastTripoWave3Ledger": {
+    "startBalance": 4110,
+    "endBalance": 3435,
+    "creditsSpent": 675,
+    "ranAt": "2026-12-31T04:48:57.589Z",
+    "summary": [
+      {
+        "id": "tobi_casual_leather",
+        "skipped": true,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": false,
+        "error": null
+      },
+      {
+        "id": "tobi_sport_mcfit",
+        "skipped": true,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": false,
+        "error": null
+      },
+      {
+        "id": "tobi_date_sexy",
+        "skipped": true,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": false,
+        "error": null
+      },
+      {
+        "id": "anni_sport_mcfit",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      },
+      {
+        "id": "anni_date_sexy",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      },
+      {
+        "id": "brian_griffin",
+        "skipped": true,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": false,
+        "error": null
+      },
+      {
+        "id": "spongebob",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": false,
+        "error": null
+      },
+      {
+        "id": "npc_dark_magician_girl",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      },
+      {
+        "id": "npc_yugi_muto",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      },
+      {
+        "id": "npc_stewie_griffin",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      },
+      {
+        "id": "npc_peter_griffin",
+        "skipped": false,
+        "skippedLowCredits": false,
+        "staticFallbackUsed": true,
+        "error": null
+      }
+    ]
   }
 }

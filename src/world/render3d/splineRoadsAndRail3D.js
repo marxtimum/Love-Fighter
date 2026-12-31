@@ -23,6 +23,7 @@ import {
   createPath3DCurbMaterial,
   createSandstoneBastionMaterial,
 } from './palworldMaterials.js';
+import { attachHoneyWetRoadShader } from '../honeyWetRoad3D.js';
 
 const TILE = 10;
 
@@ -2868,16 +2869,19 @@ function buildCafeSchwabingTerrace3D(blueprint, terrainElevFn, surfaceMaps = {},
   const cafeTex = createCafeTerraceTexture();
   disposables.push(cafeTex);
 
-  const terraceMat = new THREE.MeshStandardMaterial({
-    map: cafeTex,
-    bumpMap: cobbleMaps?.bumpMap ?? null,
-    bumpScale: 0.036,
-    roughness: 0.84,
-    metalness: 0.02,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
+  const terraceMat = attachHoneyWetRoadShader(
+    new THREE.MeshStandardMaterial({
+      map: cafeTex,
+      bumpMap: cobbleMaps?.bumpMap ?? null,
+      bumpScale: 0.036,
+      roughness: 0.84,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    'plaza'
+  );
   const warmCurbMat = new THREE.MeshStandardMaterial({
     color: 0xd8cab2,
     map: ashlarMaps?.map ?? null,
@@ -2937,7 +2941,7 @@ function buildCafeSchwabingTerrace3D(blueprint, terrainElevFn, surfaceMaps = {},
   }
 
   // Place charming Parisian/Schwabing bistro tables + parasols cleanly inside the terrace
-  // (well clear of ludwig_blvd east curb at `curbX = 16.07` and Café Schwabing doorway at `(16.601, 5.69)`)
+  // (well clear of ludwig_blvd east curb / Siegestor notch at `curbX = 16.23` and Ganswoanders doorway)
   const bistroTopGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.045, 16);
   const bistroStemGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.72, 8);
   const bistroFootGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.04, 12);
@@ -2959,10 +2963,10 @@ function buildCafeSchwabingTerrace3D(blueprint, terrainElevFn, surfaceMaps = {},
     finialGeo
   );
 
-  const safeTableX = clamp(curbX + 0.29, curbX + 0.24, 16.46);
+  const safeTableX = clamp(curbX + 0.21, 16.40, 16.48);
   const tablePositions = [
-    [safeTableX, Math.max(minY + 0.22, 5.34), 0],
-    [safeTableX, Math.min(maxY - 0.22, 6.04), 1],
+    [safeTableX, 5.26, 0],
+    [safeTableX, 6.08, 1],
   ];
   let tableCount = 0;
   for (let i = 0; i < tablePositions.length; i++) {
@@ -5540,6 +5544,16 @@ export function buildSplineRoadsAndRail3D(blueprint, roadGraph, gltfLoader) {
     roughness: 0.78,
     side: THREE.DoubleSide,
   });
+  attachHoneyWetRoadShader(asphaltMat, 'asphalt');
+  attachHoneyWetRoadShader(hwyMat, 'asphalt');
+  attachHoneyWetRoadShader(junctionAsphaltMat, 'junction');
+  attachHoneyWetRoadShader(edgeCollarMat, 'asphalt');
+  attachHoneyWetRoadShader(cobbleStreetMat, 'cobble');
+  attachHoneyWetRoadShader(heidelbergCobblePlazaMat, 'cobble');
+  attachHoneyWetRoadShader(plazaMat, 'plaza');
+  attachHoneyWetRoadShader(paleGraniteSidewalkMat, 'sidewalk');
+  attachHoneyWetRoadShader(sidewalkMat, 'sidewalk');
+
   disposables.push(
     asphaltMat,
     hwyMat,

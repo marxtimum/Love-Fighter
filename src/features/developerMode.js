@@ -1,6 +1,6 @@
-// Project Love Fighter v3.2.0 — Entwickler-Modus / Developer Test Center
-// Neo-Retro Pop-Art modal for testing all 35+ minigames, 3D models & teleporter,
-// input dialogs/building menus, and live cheats/status mutations.
+// Project Love Fighter v4.0.0 — Entwickler-Modus / Developer Test Center (Honey After-Rain Edition)
+// Neo-Retro Pop-Art modal for testing all 46+ minigames & Tobi/Anni endboss editions,
+// live Honey-After-Rain 3D graphics presets/sliders, 3D models & teleporter, windows, and cheats.
 // 100% keyboard (1-4, Tab, Arrows/WASD, Enter, ESC/F9) + mouse operable.
 
 import * as THREE from 'three';
@@ -20,10 +20,18 @@ import {
   CAR_MODEL_CONFIGS,
   NPC_MODEL_CONFIGS,
 } from '../world/overworld3D.js';
-import { POKEMON_ORDER, POKEMON_CATALOG, addCaughtPokemon, ensurePokemonState } from '../core/pokemonSystem.js';
+import {
+  POKEMON_ORDER,
+  POKEMON_CATALOG,
+  addCaughtPokemon,
+  awardShinyPokemon,
+  ensurePokemonState,
+  isPokemonShiny,
+} from '../core/pokemonSystem.js';
 import { GANG_CATALOG, ensureGangRoster, hireGangMember } from './gangCatalog.js';
 import { FULL_WEAPON_ORDER, NEW_WEAPONS } from './weaponsCatalog.js';
 import { TUM_LOGIC_VARIANTS } from './tumLogicGames.js';
+import { WAVE4_WIMMEL_VARIATIONS } from './wave4GiftsAndWimmel.js';
 
 // Vite-safe optional loader for npcCharacters3D.js (succeeds cleanly before or after Subagent 2 lands)
 const OPTIONAL_NPC_MODULES =
@@ -67,7 +75,7 @@ const GANG_FACTIONS = [
 ];
 
 const BURGLARY_MODES = [
-  { id: 'stealth_cones', label: 'Schleichen (Sichtkegel)' },
+  { id: 'stealth_cones', label: 'Schleichen · Sichtkegel' },
   { id: 'apartment_search', label: 'Wohnung durchsuchen' },
   { id: 'sokoban_heist', label: 'Tresor-Sokoban' },
 ];
@@ -90,9 +98,19 @@ const POOL_SCENARIOS = [
 ];
 
 const PIPE_HOSTS = [
-  { id: 'christiane', label: 'Christiane' },
-  { id: 'werner', label: 'Werner' },
-  { id: 'tum', label: 'TUM-Labor' },
+  { id: 'christiane', label: 'Christiane · Heidelberg' },
+  { id: 'monika', label: 'Monika · Allhartsmais' },
+];
+
+const BLUETEN_VARIANTS = [
+  { id: 'print', label: '🖨️ Blüten drucken' },
+  { id: 'launder', label: '🧼 Heißes Geld waschen' },
+];
+
+const PATRICK_COURSES = [
+  { id: 0, label: 'Kurs 1 · Eicher-Wiesen-Sprint' },
+  { id: 1, label: 'Kurs 2 · Scheunen-Dächer-Hüpfen' },
+  { id: 2, label: 'Kurs 3 · Allhartsmais-Gipfelsturm' },
 ];
 
 const PICKPOCKET_LOCS = [
@@ -114,20 +132,23 @@ const LEGACY_WEAPON_LABELS = {
   gewehr: '🎯 Scharfschützengewehr',
 };
 
-const TOP_CREW_IDS = ['harley_quinn', 'john_wick', 'bud_spencer', 'cyber_arnie'];
+const TOP_CREW_IDS = ['dark_magician_girl', 'yugi_muto', 'stewie_griffin', 'peter_griffin', 'harley_quinn', 'john_wick'];
 
-const HIGHLIGHT_POKEMON = new Set(['die_maus', 'saskia', 'mew']);
+const HIGHLIGHT_POKEMON = new Set(['brian_griffin', 'spongebob', 'die_maus', 'saskia', 'mew']);
 
 const TELEPORT_PRESETS = [
-  { id: 'sendling', label: 'Sendling Straße', emoji: '🏠', wx: 9.5, wy: 7.5, heading: 0 },
-  { id: 'heidelberg', label: 'Heidelberg (Christiane)', emoji: '🌿', wx: 2.2, wy: 5.5, heading: 0 },
+  { id: 'sendling', label: 'Almbachstraße 14', emoji: '🏠', wx: 9.5, wy: 7.5, heading: 0 },
+  { id: 'ganswoanders', label: 'Ganswoanders Hexenhaus', emoji: '🧙‍♀️', buildingMatch: ['cafe_schwabing', 'ganswoanders'], fallback: { wx: 17.5, wy: 4.5, heading: 0 } },
+  { id: 'pokecenter', label: 'Pokécenter / Krankenhaus', emoji: '🏥', buildingMatch: ['pokecenter'], fallback: { wx: 12.15, wy: 5.7, heading: 0 } },
+  { id: 'kredithai_2', label: 'Kreditstube West', emoji: '💸', buildingMatch: ['kredithai_2'], fallback: { wx: 6.45, wy: 14.7, heading: 0 } },
+  { id: 'heidelberg', label: 'Heidelberg · Christiane', emoji: '🌿', wx: 2.2, wy: 5.5, heading: 0 },
   { id: 'isar_bridge', label: 'Isar-Brücke', emoji: '🌉', wx: 21.5, wy: 7.5, heading: 0 },
   { id: 'praia', label: 'Praia do Barranco Küste', emoji: '🏖️', wx: 18.5, wy: 19.5, heading: 0 },
   { id: 'oktoberfest', label: 'Oktoberfest & Park', emoji: '🎡', wx: 12.5, wy: 11.5, heading: 0 },
   { id: 'tum_mcfit', label: 'TUM / McFit', emoji: '🎓', wx: 13.5, wy: 5.5, heading: 0 },
   { id: 'hafen', label: 'Hafen & Schmuggel', emoji: '⚓', wx: 25.5, wy: 11.5, heading: 0 },
-  { id: 'helmut_huette', label: 'Helmuts Hütte', emoji: '🏔️', buildingMatch: ['helmut_huette', 'helmut'], fallback: { wx: 2.5, wy: 18.5, heading: 0 } },
-  { id: 'werner_hof', label: 'Werners Satelliten-Hof', emoji: '📡', buildingMatch: ['werner_hof', 'werner'], fallback: { wx: 26.5, wy: 2.5, heading: Math.PI } },
+  { id: 'helmut_huette', label: 'IKEA-Filiale · Helmut', emoji: '🛒', buildingMatch: ['helmut_huette', 'ikea'], fallback: { wx: 3.1, wy: 17.6, heading: 0 } },
+  { id: 'werner_hof', label: 'Werners Hof · Allhartsmais', emoji: '📡', buildingMatch: ['werner_hof', 'werner'], fallback: { wx: 26.5, wy: 2.5, heading: Math.PI } },
 ];
 
 const MODEL_CATALOG = [
@@ -135,7 +156,7 @@ const MODEL_CATALOG = [
     id: 'tobi',
     kind: 'hero',
     heroKey: 'tobi',
-    label: '🧑 Tobi (3D Palworld)',
+    label: '🧑 Tobi · Streetwear',
     accent: '#f59e0b',
     pathLabel: './assets/models/tobi_idle.glb (+ walk/run)',
     idleUrl: './assets/models/tobi_idle.glb',
@@ -146,10 +167,52 @@ const MODEL_CATALOG = [
     forwardOffsetY: 0,
   },
   {
+    id: 'tobi_casual_leather',
+    kind: 'hero',
+    heroKey: 'tobi_casual_leather',
+    label: '🧥 Tobi · Lederjacke',
+    accent: '#d97706',
+    pathLabel: './assets/models/tobi_casual_leather.glb',
+    idleUrl: './assets/models/tobi_casual_leather_idle.glb',
+    walkUrl: './assets/models/tobi_casual_leather_walk.glb',
+    runUrl: './assets/models/tobi_casual_leather_walk.glb',
+    staticUrl: './assets/models/tobi_casual_leather.glb',
+    targetH: 3.7,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'tobi_sport_mcfit',
+    kind: 'hero',
+    heroKey: 'tobi_sport_mcfit',
+    label: '💪 Tobi · Sport',
+    accent: '#22c55e',
+    pathLabel: './assets/models/tobi_sport_mcfit.glb',
+    idleUrl: './assets/models/tobi_sport_mcfit_idle.glb',
+    walkUrl: './assets/models/tobi_sport_mcfit_walk.glb',
+    runUrl: './assets/models/tobi_sport_mcfit_walk.glb',
+    staticUrl: './assets/models/tobi_sport_mcfit.glb',
+    targetH: 3.7,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'tobi_date_sexy',
+    kind: 'hero',
+    heroKey: 'tobi_date_sexy',
+    label: '🖤 Tobi · Date',
+    accent: '#a855f7',
+    pathLabel: './assets/models/tobi_date_sexy.glb',
+    idleUrl: './assets/models/tobi_date_sexy_idle.glb',
+    walkUrl: './assets/models/tobi_date_sexy_walk.glb',
+    runUrl: './assets/models/tobi_date_sexy_walk.glb',
+    staticUrl: './assets/models/tobi_date_sexy.glb',
+    targetH: 3.7,
+    forwardOffsetY: 0,
+  },
+  {
     id: 'anni',
     kind: 'hero',
     heroKey: 'anni',
-    label: '👩 Anni (3D Palworld)',
+    label: '👩 Anni · Streetwear',
     accent: '#ec4899',
     pathLabel: './assets/models/anni_idle.glb (+ walk/run)',
     idleUrl: './assets/models/anni_idle.glb',
@@ -160,10 +223,94 @@ const MODEL_CATALOG = [
     forwardOffsetY: 0,
   },
   {
+    id: 'anni_sport_mcfit',
+    kind: 'hero',
+    heroKey: 'anni_sport_mcfit',
+    label: '🏃‍♀️ Anni · Sport',
+    accent: '#38bdf8',
+    pathLabel: './assets/models/anni_sport_mcfit.glb',
+    idleUrl: './assets/models/anni_sport_mcfit_idle.glb',
+    walkUrl: './assets/models/anni_sport_mcfit_walk.glb',
+    runUrl: './assets/models/anni_sport_mcfit_walk.glb',
+    staticUrl: './assets/models/anni_sport_mcfit.glb',
+    targetH: 3.54,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'anni_date_sexy',
+    kind: 'hero',
+    heroKey: 'anni_date_sexy',
+    label: '💋 Anni · Sexy Abend',
+    accent: '#e11d48',
+    pathLabel: './assets/models/anni_date_sexy.glb',
+    idleUrl: './assets/models/anni_date_sexy_idle.glb',
+    walkUrl: './assets/models/anni_date_sexy_walk.glb',
+    runUrl: './assets/models/anni_date_sexy_walk.glb',
+    staticUrl: './assets/models/anni_date_sexy.glb',
+    targetH: 3.54,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_dark_magician_girl',
+    kind: 'hero',
+    heroKey: 'npc_dark_magician_girl',
+    label: '🪄 Dunkles Magier-Mädchen',
+    accent: '#f472b6',
+    pathLabel: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    idleUrl: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    walkUrl: './assets/models/npcs/npc_dark_magician_girl_walk.glb',
+    runUrl: './assets/models/npcs/npc_dark_magician_girl_walk.glb',
+    staticUrl: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    targetH: 3.54,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_yugi_muto',
+    kind: 'hero',
+    heroKey: 'npc_yugi_muto',
+    label: '🃏 Yugi Muto',
+    accent: '#a855f7',
+    pathLabel: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    idleUrl: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    walkUrl: './assets/models/npcs/npc_yugi_muto_walk.glb',
+    runUrl: './assets/models/npcs/npc_yugi_muto_walk.glb',
+    staticUrl: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    targetH: 3.52,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_stewie_griffin',
+    kind: 'hero',
+    heroKey: 'npc_stewie_griffin',
+    label: '🔫 Stewie Griffin',
+    accent: '#ef4444',
+    pathLabel: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    idleUrl: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    walkUrl: './assets/models/npcs/npc_stewie_griffin_walk.glb',
+    runUrl: './assets/models/npcs/npc_stewie_griffin_walk.glb',
+    staticUrl: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    targetH: 2.65,
+    forwardOffsetY: 0,
+  },
+  {
+    id: 'npc_peter_griffin',
+    kind: 'hero',
+    heroKey: 'npc_peter_griffin',
+    label: '🍺 Peter Griffin',
+    accent: '#22c55e',
+    pathLabel: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    idleUrl: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    walkUrl: './assets/models/npcs/npc_peter_griffin_walk.glb',
+    runUrl: './assets/models/npcs/npc_peter_griffin_walk.glb',
+    staticUrl: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    targetH: 3.7,
+    forwardOffsetY: 0,
+  },
+  {
     id: 'npc_trump',
     kind: 'hero',
     heroKey: 'npc_trump',
-    label: '🟧 Trump (3D Palworld)',
+    label: '🟧 Trump · 3D',
     accent: '#fb923c',
     pathLabel: './assets/models/npcs/npc_trump_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_trump_idle.glb',
@@ -177,7 +324,7 @@ const MODEL_CATALOG = [
     id: 'npc_polizei',
     kind: 'hero',
     heroKey: 'npc_polizei',
-    label: '🚓 Polizei (3D Palworld)',
+    label: '🚓 Polizei · 3D',
     accent: '#60a5fa',
     pathLabel: './assets/models/npcs/npc_polizei_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_polizei_idle.glb',
@@ -191,7 +338,7 @@ const MODEL_CATALOG = [
     id: 'npc_oma',
     kind: 'hero',
     heroKey: 'npc_oma',
-    label: '👵 Oma (3D Palworld)',
+    label: '👵 Oma · 3D',
     accent: '#f472b6',
     pathLabel: './assets/models/npcs/npc_oma_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_oma_idle.glb',
@@ -205,7 +352,7 @@ const MODEL_CATALOG = [
     id: 'npc_bloods',
     kind: 'hero',
     heroKey: 'npc_bloods',
-    label: '🟥 Bloods (3D Palworld)',
+    label: '🟥 Bloods · 3D',
     accent: '#ef4444',
     pathLabel: './assets/models/npcs/npc_bloods_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_bloods_idle.glb',
@@ -219,7 +366,7 @@ const MODEL_CATALOG = [
     id: 'npc_afd',
     kind: 'hero',
     heroKey: 'npc_afd',
-    label: '🔵 Wutbürger (3D Palworld)',
+    label: '🔵 Wutbürger · 3D',
     accent: '#38bdf8',
     pathLabel: './assets/models/npcs/npc_afd_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_afd_idle.glb',
@@ -233,7 +380,7 @@ const MODEL_CATALOG = [
     id: 'npc_skinhead',
     kind: 'hero',
     heroKey: 'npc_skinhead',
-    label: '🥾 Rowdy (3D Palworld)',
+    label: '🥾 Rowdy · 3D',
     accent: '#d97706',
     pathLabel: './assets/models/npcs/npc_skinhead_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_skinhead_idle.glb',
@@ -247,7 +394,7 @@ const MODEL_CATALOG = [
     id: 'npc_citizen',
     kind: 'hero',
     heroKey: 'npc_citizen',
-    label: '🚶 Passant (3D Palworld)',
+    label: '🚶 Passant · 3D',
     accent: '#10b981',
     pathLabel: './assets/models/npcs/npc_citizen_idle.glb (+ walk)',
     idleUrl: './assets/models/npcs/npc_citizen_idle.glb',
@@ -288,7 +435,10 @@ const sessionState = {
   selectedBurglaryMode: 'stealth_cones',
   selectedBurglaryTier: 1,
   selectedTumVariant: 0,
-  selectedWernerStage: 1,
+  selectedBluetenVariant: 'print',
+  selectedPatrickCourse: 0,
+  selectedFotoalbumIdx: 1,
+  selectedWimmelScenario: 'wimmel_v4_festival_soso',
   wormsArmed: true,
   razziaPanic: true,
   selectedHijackVehicle: 'porsche_gt3_rs',
@@ -309,6 +459,7 @@ const sessionState = {
   selectedKeybindGame: 'little_fighter',
   buildingFilter: '',
   selectedWeaponId: 'railgun',
+  selectedCheatVehicle: 'porsche_gt3_rs',
 };
 
 let activeModalHandle = null;
@@ -419,15 +570,21 @@ function clearReturnWatcher() {
   }
 }
 
+function isAnyGameModalActive() {
+  const mb = document.querySelector('#modal-backdrop');
+  if (mb && !mb.classList.contains('hidden') && mb.children.length > 0) return true;
+  return Boolean(document.querySelector('#plf-modal-backdrop'));
+}
+
 function armReturnToDevWatcher(deps) {
   clearReturnWatcher();
   if (!sessionState.returnAfterGame || typeof MutationObserver === 'undefined') return;
 
-  let sawGameModal = Boolean(document.querySelector('#plf-modal-backdrop'));
+  let sawGameModal = isAnyGameModalActive();
   const startTime = Date.now();
 
   returnObserver = new MutationObserver(() => {
-    const hasModal = Boolean(document.querySelector('#plf-modal-backdrop'));
+    const hasModal = isAnyGameModalActive();
     if (hasModal) {
       sawGameModal = true;
       return;
@@ -435,7 +592,7 @@ function armReturnToDevWatcher(deps) {
     if (sawGameModal && !hasModal) {
       clearReturnWatcher();
       returnReopenTimer = setTimeout(() => {
-        if (!document.querySelector(`#${BACKDROP_ID}`) && !document.querySelector('#plf-modal-backdrop')) {
+        if (!document.querySelector(`#${BACKDROP_ID}`) && !isAnyGameModalActive()) {
           openDeveloperModeModal(deps);
         }
       }, 140);
@@ -445,6 +602,10 @@ function armReturnToDevWatcher(deps) {
   });
 
   returnObserver.observe(document.body, { childList: true, subtree: false });
+  const mb = document.querySelector('#modal-backdrop');
+  if (mb) {
+    returnObserver.observe(mb, { attributes: true, attributeFilter: ['class'], childList: true });
+  }
 }
 
 function ensureStyles() {
@@ -462,6 +623,7 @@ function ensureStyles() {
       justify-content: center;
       padding: 14px;
       box-sizing: border-box;
+      overscroll-behavior: contain;
       font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
     }
     #${MODAL_ID} {
@@ -473,6 +635,7 @@ function ensureStyles() {
       border: 4px solid #090d16;
       border-radius: 18px;
       box-shadow: 9px 9px 0 #090d16;
+      overscroll-behavior: contain;
       overflow: hidden;
       color: #f8fafc;
       box-sizing: border-box;
@@ -1019,7 +1182,7 @@ function buildMinigameDefinitions() {
       id: 'pokemon_catch',
       title: 'GBA Wild Battle',
       category: 'Pokémon & GBA',
-      desc: 'Wildes Pokémon fangen — inkl. Die Maus, Saskia & Mew.',
+      desc: 'Wildes Pokémon fangen — alle 23 Pokémon inkl. Brian Griffin, SpongeBob, Die Maus, Saskia & Mew.',
       apiName: 'launchPokemonCatchTest',
       extraHtml: () => `
         <select data-ctrl="selectedPokemon" aria-label="Pokémon wählen">
@@ -1051,7 +1214,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'gang_combat',
-      title: 'Bandenkampf (Grid)',
+      title: 'Bandenkampf Grid',
       category: 'Kampf & Gang',
       desc: 'Taktischer Squad-Kampf auf dem Pop-Art-Kampffeld.',
       apiName: 'launchGangCombatTest',
@@ -1064,7 +1227,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'police_fight',
-      title: 'Polizei / Straßen-Schlägerei',
+      title: 'Polizei- & Straßen-Schlägerei',
       category: 'Kampf & Gang',
       desc: 'Direktes Handgemenge mit wählbarer Fraktion & Härte.',
       apiName: 'launchPoliceFightTest',
@@ -1080,9 +1243,9 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'shootout',
-      title: 'Taktisches Shootout',
+      title: 'Feuergefecht',
       category: 'Kampf & Gang',
-      desc: 'Gang Auto-Fire Feuergefecht mit Deckung.',
+      desc: 'Echte Vogelperspektive mit Gang-Crew, Pokémon-Begleitern & Deckung.',
       apiName: 'launchShootoutTest',
       launch: (api) => api.launchShootoutTest?.(),
     },
@@ -1090,7 +1253,7 @@ function buildMinigameDefinitions() {
       id: 'little_fighter',
       title: 'Little Fighter Arena',
       category: 'Kampf & Gang',
-      desc: 'Side-Scrolling Prügel-Arena (nutzt 1P / 2P Toggle).',
+      desc: 'Side-Scrolling Prügel-Arena für 1P oder 2P.',
       apiName: 'launchLittleFighterTest',
       usesTwoPlayer: true,
       launch: (api) => api.launchLittleFighterTest?.(Boolean(sessionState.twoPlayer)),
@@ -1104,14 +1267,14 @@ function buildMinigameDefinitions() {
       extraHtml: () => `
         <select data-ctrl="wormsArmed" aria-label="Bewaffnung">
           <option value="true"${sessionState.wormsArmed ? ' selected' : ''}>🔫 Bewaffnet</option>
-          <option value="false"${!sessionState.wormsArmed ? ' selected' : ''}>👊 Unbewaffnet (Faust)</option>
+          <option value="false"${!sessionState.wormsArmed ? ' selected' : ''}>👊 Unbewaffnet</option>
         </select>
       `,
       launch: (api) => (sessionState.wormsArmed ? api.launchWormsTest?.() : api.launchWormsUnarmedTest?.()),
     },
     {
       id: 'therme_spanner',
-      title: 'Therme Erding Spanner-Jagd',
+      title: 'Therme Erding Spanner abwehren',
       category: 'Trips & Lifestyle',
       desc: 'Werde im Paradies-Becken alle neugierigen Spanner los.',
       apiName: 'launchThermeSpannerTest',
@@ -1119,7 +1282,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'house_burglary',
-      title: 'Haus-Coup (Einbruch)',
+      title: 'Haus-Coup Einbruch',
       category: 'Heist & Einbruch',
       desc: 'Wähle Einbruch-Modus & Sicherheits-Tier.',
       apiName: 'launchHouseBurglaryTest',
@@ -1132,6 +1295,35 @@ function buildMinigameDefinitions() {
         </select>
       `,
       launch: (api) => api.launchHouseBurglaryTest?.(sessionState.selectedBurglaryMode, Number(sessionState.selectedBurglaryTier) || 1),
+    },
+    {
+      id: 'wheelchair_heist',
+      title: 'Geklauter Rollstuhl',
+      category: 'Heist & Einbruch',
+      desc: 'HiDPI Klinik-Schleichen im Pokécenter / Krankenhaus für das 880-❤️-Geschenk.',
+      apiName: 'launchWheelchairHeistTest',
+      launch: (api) => api.launchWheelchairHeistTest?.(),
+    },
+    {
+      id: 'blueten_druckerei',
+      title: 'Blüten-Druckerei',
+      category: 'Heist & Einbruch',
+      desc: 'Förderband-Stempelpresse für frische Blüten & Geldwäsche.',
+      apiName: 'launchBluetenDruckereiTest',
+      extraHtml: () => `
+        <select data-ctrl="selectedBluetenVariant" aria-label="Druckerei-Modus">
+          ${BLUETEN_VARIANTS.map((v) => `<option value="${v.id}"${sessionState.selectedBluetenVariant === v.id ? ' selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+        </select>
+      `,
+      launch: (api) => api.launchBluetenDruckereiTest?.(sessionState.selectedBluetenVariant),
+    },
+    {
+      id: 'karibik_schmuggel',
+      title: 'Schmuggelfahrt',
+      category: 'Heist & Einbruch',
+      desc: 'Karibik-Schmuggelboot-Fahrt mit Küstenwache, Riffen & Schadens-Abzug.',
+      apiName: 'launchKaribikSchmuggelTest',
+      launch: (api) => api.launchKaribikSchmuggelTest?.(),
     },
     {
       id: 'razzia',
@@ -1151,7 +1343,7 @@ function buildMinigameDefinitions() {
       id: 'hijack',
       title: 'Auto-Klau & Kurzschließen',
       category: 'Heist & Einbruch',
-      desc: 'Schloss knacken & Zündkabel verbinden.',
+      desc: 'Schloss knacken & Zündkabel verbinden — alle 22 Modelle.',
       apiName: 'launchHijackTest',
       extraHtml: () => `
         <select data-ctrl="selectedHijackVehicle" aria-label="Fahrzeug">
@@ -1164,7 +1356,7 @@ function buildMinigameDefinitions() {
       id: 'car_heist',
       title: 'Autohaus-Einbruch',
       category: 'Heist & Einbruch',
-      desc: 'Dealership-Heist mit Alarm & Zeitdruck.',
+      desc: 'Dealership-Heist mit Alarm & Zeitdruck — alle 22 Modelle.',
       apiName: 'launchCarHeistTest',
       extraHtml: () => `
         <select data-ctrl="selectedCarHeistVehicle" aria-label="Fahrzeug">
@@ -1175,7 +1367,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'bank_robbery',
-      title: 'Bankfiliale / Tresor-Schlägerei',
+      title: 'Bankfiliale & Tresor-Gefecht',
       category: 'Heist & Einbruch',
       desc: 'Echtzeit-Gefecht in der Bankfiliale mit Waffe & mitfeuernder Crew.',
       apiName: 'launchBankRobberyTest',
@@ -1199,9 +1391,9 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'pickpocket',
-      title: 'Taschendiebstahl V2',
+      title: 'Taschendiebstahl',
       category: 'Heist & Einbruch',
-      desc: 'Unauffällig zugreifen im dichten Gedränge.',
+      desc: 'Unauffällig zugreifen — mit Geheimakte & seltenen Pokébällen.',
       apiName: 'launchPickpocketTest',
       extraHtml: () => `
         <select data-ctrl="selectedPickpocketLoc" aria-label="Ort">
@@ -1212,7 +1404,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'pinball',
-      title: 'Retro-Flipper (Pinball)',
+      title: 'Retro-Flipper',
       category: 'Arcade & Retro',
       desc: 'Pop-Art Flippertisch mit Bonus-Rampen.',
       apiName: 'launchPinballTest',
@@ -1225,7 +1417,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'pool',
-      title: 'Billard / Pool',
+      title: 'Billard & Pool',
       category: 'Arcade & Retro',
       desc: 'Physik-Billard in der Kneipe.',
       apiName: 'launchPoolTest',
@@ -1238,7 +1430,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'airhockey',
-      title: 'Airhockey / Pong',
+      title: 'Airhockey & Pong',
       category: 'Arcade & Retro',
       desc: 'Schnelle Scheiben-Duelle am Automaten.',
       apiName: 'launchAirhockeyTest',
@@ -1262,17 +1454,17 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'doodle_jump',
-      title: 'Doodle Jump Rooftop',
+      title: 'Balkon-Kletter-Sprint',
       category: 'Arcade & Retro',
-      desc: 'Über Münchens Dächer nach oben springen.',
+      desc: 'HiDPI 30s Kletter-Sprint über Balkone mit seltenem Pokéball-Bonus.',
       apiName: 'launchDoodleJumpTest',
       launch: (api) => api.launchDoodleJumpTest?.(),
     },
     {
       id: 'pipe_dream',
-      title: 'Pipe Dream',
+      title: 'Wasserleitung',
       category: 'Arcade & Retro',
-      desc: 'Rohrleitungen rechtzeitig dicht verlegen.',
+      desc: 'Rohrleitungen mit Rohr-Maus, Zahnbürsten & seltenem Pokéball verlegen.',
       apiName: 'launchPipeDreamTest',
       extraHtml: () => `
         <select data-ctrl="selectedPipeHost" aria-label="Host">
@@ -1282,8 +1474,29 @@ function buildMinigameDefinitions() {
       launch: (api) => api.launchPipeDreamTest?.(sessionState.selectedPipeHost),
     },
     {
+      id: 'patrick_parcours',
+      title: 'Patrick ins Team holen',
+      category: 'Arcade & Retro',
+      desc: 'Mario-Parcours über 3 Kurse mit blauem Eicher-Traktor.',
+      apiName: 'launchPatrickParcoursTest',
+      extraHtml: () => `
+        <select data-ctrl="selectedPatrickCourse" aria-label="Kurs wählen">
+          ${PATRICK_COURSES.map((c) => `<option value="${c.id}"${sessionState.selectedPatrickCourse === c.id ? ' selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+        </select>
+      `,
+      launch: (api) => api.launchPatrickParcoursTest?.(Number(sessionState.selectedPatrickCourse) || 0),
+    },
+    {
+      id: 'monikas_fridge',
+      title: 'Monikas Kühlschrank plündern',
+      category: 'Arcade & Retro',
+      desc: 'Pac-Man-Beutezug durch Monikas Kühlschrank-Labyrinth.',
+      apiName: 'launchMonikasFridgeTest',
+      launch: (api) => api.launchMonikasFridgeTest?.(),
+    },
+    {
       id: 'moorhuhn',
-      title: 'Moorhuhn-Schießstand',
+      title: 'Wiesn-Moorhuhn',
       category: 'Arcade & Retro',
       desc: 'Punktejagd mit Zielkreuz & Nachladen.',
       apiName: 'launchMoorhuhnTest',
@@ -1311,17 +1524,85 @@ function buildMinigameDefinitions() {
       launch: (api) => api.launchTumLogicTest?.(null, Number(sessionState.selectedTumVariant) || 0),
     },
     {
+      id: 'erotik_crossword',
+      title: 'Erotik-Kreuzworträtsel',
+      category: 'TUM & Rätsel',
+      desc: '5×5 Kreuzworträtsel im Ganswoanders Hexenhaus.',
+      apiName: 'launchErotikCrosswordTest',
+      launch: (api) => api.launchErotikCrosswordTest?.(),
+    },
+    {
+      id: 'gefuehlsknoten',
+      title: 'Gefühlsknoten entwirren',
+      category: 'TUM & Rätsel',
+      desc: '4×3 Eisberg-Linienrätsel mit 3 freien Slots im Glockenbach-Coaching.',
+      apiName: 'launchGefuehlsknotenTest',
+      launch: (api) => api.launchGefuehlsknotenTest?.(),
+    },
+    {
+      id: 'oma_thea_fotoalbum',
+      title: 'Oma Theas Fotoalbum',
+      category: 'TUM & Rätsel',
+      desc: '4×3 Pop-Art-Erinnerungspuzzle aus 30 Fotos mit [V]-Vorschau.',
+      apiName: 'launchOmaTheaFotoalbumTest',
+      extraHtml: () => `
+        <select data-ctrl="selectedFotoalbumIdx" aria-label="Foto wählen">
+          ${Array.from({ length: 30 }, (_, i) => i + 1)
+            .map((idx) => `<option value="${idx}"${sessionState.selectedFotoalbumIdx === idx ? ' selected' : ''}>📸 Foto #${String(idx).padStart(2, '0')}</option>`)
+            .join('')}
+        </select>
+      `,
+      launch: (api) => api.launchOmaTheaFotoalbumTest?.(Number(sessionState.selectedFotoalbumIdx) || 1),
+    },
+    {
+      id: 'wimmelbilder',
+      title: 'Pop-Art-Wimmelbilder',
+      category: 'TUM & Rätsel',
+      desc: '8 neue Pop-Art-Wimmelszenen inkl. Wo ist Tobi, Anni & Soso?',
+      apiName: 'launchWimmelbildTest',
+      extraHtml: () => `
+        <select data-ctrl="selectedWimmelScenario" aria-label="Wimmelbild wählen">
+          ${WAVE4_WIMMEL_VARIATIONS.map((w) => `<option value="${escapeHtml(w.id)}"${sessionState.selectedWimmelScenario === w.id ? ' selected' : ''}>${escapeHtml(w.icon)} ${escapeHtml(w.title.replace(/^.*?WIMMELBILD:\s*/i, ''))}</option>`).join('')}
+        </select>
+      `,
+      launch: (api) => api.launchWimmelbildTest?.(sessionState.selectedWimmelScenario),
+    },
+    {
+      id: 'brau_balance',
+      title: 'Spezial-Charge Brauküche',
+      category: 'TUM & Rätsel',
+      desc: 'Halte die Synthese in der Brauküche im grünen Druckfenster.',
+      apiName: 'launchBraukuecheBalanceTest',
+      launch: (api) => api.launchBraukuecheBalanceTest?.(),
+    },
+    {
+      id: 'container_kunstwerk',
+      title: 'Container-Kunstwerk',
+      category: 'Trips & Lifestyle',
+      desc: '3-Lagen Schablonen-Graffiti sprühen am Bahnwärter Thiel.',
+      apiName: 'launchContainerKunstwerkTest',
+      launch: (api) => api.launchContainerKunstwerkTest?.(),
+    },
+    {
+      id: 'sonebite_choreo',
+      title: 'Choreografie üben',
+      category: 'Trips & Lifestyle',
+      desc: 'SoneBite Spiegel-Studio Tanz-Choreografie im Takt.',
+      apiName: 'launchChoreografieTest',
+      launch: (api) => api.launchChoreografieTest?.(),
+    },
+    {
       id: 'club_lehmann',
       title: 'Club Lehmann',
       category: 'Trips & Lifestyle',
-      desc: 'Rhythmus & Club-Action (nutzt 1P / 2P Toggle).',
+      desc: 'Rhythmus & Club-Action für 1P oder 2P.',
       apiName: 'launchClubLehmannTest',
       usesTwoPlayer: true,
       launch: (api) => api.launchClubLehmannTest?.(Boolean(sessionState.twoPlayer)),
     },
     {
       id: 'neon_trip',
-      title: 'Neon-Rave-Trip V2',
+      title: 'Neon-Rave-Trip',
       category: 'Trips & Lifestyle',
       desc: 'Psychedelischer Tunnel-Run im Takt.',
       apiName: 'launchNeonTripTest',
@@ -1337,7 +1618,7 @@ function buildMinigameDefinitions() {
     },
     {
       id: 'pfandbon',
-      title: 'Pfandbon-Sprint',
+      title: 'Pfandbons & Flaschen sammeln',
       category: 'Trips & Lifestyle',
       desc: 'Leergut-Chaos vor Ladenschluss sortieren.',
       apiName: 'launchPfandbonTest',
@@ -1352,49 +1633,44 @@ function buildMinigameDefinitions() {
       launch: (api) => api.launchHandstandTest?.(),
     },
     {
-      id: 'brau_balance',
-      title: 'Brauküche Druckregler',
-      category: 'TUM & Rätsel',
-      desc: 'Halte die Synthese im grünen Druckfenster.',
-      apiName: 'launchBraukuecheBalanceTest',
-      launch: (api) => api.launchBraukuecheBalanceTest?.(),
-    },
-    {
-      id: 'brau_tetris',
-      title: 'Brauküche Synthese-Tetris',
-      category: 'TUM & Rätsel',
-      desc: 'Labor-Bausteine präzise stapeln.',
-      apiName: 'launchBraukuecheTetrisTest',
-      launch: (api) => api.launchBraukuecheTetrisTest?.(),
-    },
-    {
       id: 'couples',
-      title: 'Paar-Quiz (Couples)',
+      title: '200 Fragen',
       category: 'Trips & Lifestyle',
-      desc: 'Gemeinsame Fragen für extra Herzen.',
+      desc: 'Gemeinsame Paar-Fragen für extra Herzen.',
       apiName: 'launchCouplesTest',
       launch: (api) => api.launchCouplesTest?.(),
     },
     {
-      id: 'helmut_boss',
-      title: 'Endboss Helmut',
+      id: 'helmut_boss_tobi',
+      title: 'IKEA-Abenteuer · Tobi-Edition',
       category: 'Endbosse',
-      desc: 'Finale in Helmuts Polarlicht-Hütte.',
-      apiName: 'launchHelmutTest',
-      launch: (api) => api.launchHelmutTest?.(),
+      desc: '120s Hochregal-Lager & SB-Halle mit KALLAX-Schieberätseln, Köttbullar & Geheimnische ✨ Shiny Relaxo.',
+      apiName: "launchHelmutTest('tobi')",
+      launch: (api) => api.launchHelmutTest?.('tobi'),
     },
     {
-      id: 'werner_boss',
-      title: 'Endboss Werner',
+      id: 'helmut_boss_anni',
+      title: 'IKEA-Abenteuer · Anni-Edition',
       category: 'Endbosse',
-      desc: 'Satelliten-Hof Finale — wähle Phase 1, 2 oder 3.',
-      apiName: 'launchWernerTest',
-      extraHtml: () => `
-        <select data-ctrl="selectedWernerStage" aria-label="Phase">
-          ${[1, 2, 3].map((s) => `<option value="${s}"${sessionState.selectedWernerStage === s ? ' selected' : ''}>Phase ${s}</option>`).join('')}
-        </select>
-      `,
-      launch: (api) => api.launchWernerTest?.(Number(sessionState.selectedWernerStage) || 1),
+      desc: '120s Showroom & Lichter-Abteilung mit MALM-Schieberätseln, Plantbullar & Geheimnische ✨ Shiny Mew.',
+      apiName: "launchHelmutTest('anni')",
+      launch: (api) => api.launchHelmutTest?.('anni'),
+    },
+    {
+      id: 'werner_boss_tobi',
+      title: 'Böse Nachbarn · Tobi-Edition',
+      category: 'Endbosse',
+      desc: 'Werners 6-Zimmer-Aluhut-Bunker mit Schwingtüren, Wut-Thermometer & 7 Technik-Kombo-Streichen.',
+      apiName: "launchWernerTest('tobi')",
+      launch: (api) => api.launchWernerTest?.('tobi'),
+    },
+    {
+      id: 'werner_boss_anni',
+      title: 'Böse Nachbarn · Anni-Edition',
+      category: 'Endbosse',
+      desc: 'Werners 6-Zimmer-Esoterik-Villa mit Schwingtüren, Wut-Thermometer & 7 Esoterik-Kombo-Streichen.',
+      apiName: "launchWernerTest('anni')",
+      launch: (api) => api.launchWernerTest?.('anni'),
     },
   ];
 }
@@ -1428,14 +1704,14 @@ export function openDeveloperModeModal(deps = {}) {
   const backdrop = document.createElement('div');
   backdrop.id = BACKDROP_ID;
   backdrop.innerHTML = `
-    <div id="${MODAL_ID}" role="dialog" aria-modal="true" aria-label="Entwickler-Modus Test Center">
+    <div id="${MODAL_ID}" role="dialog" aria-modal="true" aria-labelledby="plf-dev-heading">
       <div class="plf-dev-header">
         <div>
-          <div class="plf-dev-title">
-            🛠️ ENTWICKLER-MODUS <span class="plf-dev-ver-badge">V3.3.0 PALWORLD TEST CENTER</span>
-          </div>
+          <h1 id="plf-dev-heading" class="plf-dev-title" style="margin:0;">
+            🛠️ ENTWICKLER-MODUS <span class="plf-dev-ver-badge">V4.0.0 HONEY EDITION</span>
+          </h1>
           <div class="plf-dev-subtitle">
-            Alle Minispiele, 3D-Inspektor, Teleporter, Fenster &amp; Cheats · Tasten: [1–4 / Tab] Reiter · [↑↓←→ / WASD] Navigieren · [Enter] Start · [ESC / F9] Schließen
+            Alle 46+ Minispiele &amp; Endboss-Editionen, Honey-Grafikregler, 22 Fahrzeuge, Fenster &amp; Cheats · Tasten: [1–4 / Tab] Reiter · [↑↓←→ / WASD] Navigieren · [Enter] Start · [ESC / F9] Schließen
           </div>
         </div>
         <button type="button" id="plf-dev-close" class="plf-dev-btn" style="background:#090d16;color:#fde047;">✖ Schließen [ESC]</button>
@@ -1453,7 +1729,7 @@ export function openDeveloperModeModal(deps = {}) {
       <div class="plf-dev-body" id="plf-dev-body"></div>
       <div class="plf-dev-footer">
         <span id="plf-dev-toast" class="plf-dev-toast">Bereit — wähle einen Reiter oder ein Modul.</span>
-        <span id="plf-dev-footer-meta">PLF Dev Tools · 100% Tastatur &amp; Maus</span>
+        <span id="plf-dev-footer-meta">PLF Dev Tools v4.0.0 · 100% Tastatur &amp; Maus</span>
       </div>
     </div>
   `;
@@ -1501,11 +1777,17 @@ export function openDeveloperModeModal(deps = {}) {
       sessionState.activeTab === 'minigames'
         ? '.plf-dev-card[data-mg-id], .plf-dev-pill'
         : 'button.plf-dev-btn, button.plf-dev-pill';
-    return Array.from(bodyEl.querySelectorAll(selector)).filter((el) => el.offsetParent !== null && !el.disabled);
+    return Array.from(bodyEl.querySelectorAll(selector)).filter((el) => {
+      if (el.disabled) return false;
+      return typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.offsetParent !== null;
+    });
   }
 
   function clearKbdFocus() {
-    bodyEl?.querySelectorAll('.is-kbd-focus').forEach((el) => el.classList.remove('is-kbd-focus'));
+    bodyEl?.querySelectorAll('.is-kbd-focus').forEach((el) => {
+      el.classList.remove('is-kbd-focus');
+      if (el.matches('.plf-dev-card[data-mg-id]')) el.setAttribute('tabindex', '-1');
+    });
   }
 
   function setKbdFocus(idx) {
@@ -1521,47 +1803,51 @@ export function openDeveloperModeModal(deps = {}) {
       document.activeElement.blur?.();
     }
     target.classList.add('is-kbd-focus');
+    if (target.matches('.plf-dev-card[data-mg-id]')) target.setAttribute('tabindex', '0');
     target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
   function moveKbdFocus(dir) {
     const items = getFocusableItems();
-    if (items.length === 0) return;
+    if (items.length === 0) return false;
     if (kbdFocusIndex < 0 || kbdFocusIndex >= items.length) {
       setKbdFocus(0);
-      return;
+      return true;
     }
     if (dir === 'left') {
+      if (kbdFocusIndex <= 0) return false;
       setKbdFocus(kbdFocusIndex - 1);
-      return;
+      return true;
     }
     if (dir === 'right') {
+      if (kbdFocusIndex >= items.length - 1) return false;
       setKbdFocus(kbdFocusIndex + 1);
-      return;
+      return true;
     }
     const curRect = items[kbdFocusIndex].getBoundingClientRect();
     const curCx = curRect.left + curRect.width / 2;
-    const curCy = curRect.top + curRect.height / 2;
     let bestIdx = -1;
     let bestScore = Infinity;
 
     for (let i = 0; i < items.length; i += 1) {
       if (i === kbdFocusIndex) continue;
       const r = items[i].getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const dy = cy - curCy;
-      if (dir === 'down' && dy <= 10) continue;
-      if (dir === 'up' && dy >= -10) continue;
-      const dx = Math.abs(cx - curCx);
-      const score = Math.abs(dy) * 1.4 + dx * 0.9;
+      if (dir === 'down' && r.top < curRect.bottom - 6) continue;
+      if (dir === 'up' && r.bottom > curRect.top + 6) continue;
+      const overlapsX = r.right >= curRect.left + 4 && r.left <= curRect.right - 4;
+      const gapY = dir === 'down' ? Math.max(0, r.top - curRect.bottom) : Math.max(0, curRect.top - r.bottom);
+      const dx = Math.abs(r.left + r.width / 2 - curCx);
+      const score = overlapsX ? gapY + dx * 0.35 : 4000 + gapY + dx * 2.2;
       if (score < bestScore) {
         bestScore = score;
         bestIdx = i;
       }
     }
-    if (bestIdx >= 0) setKbdFocus(bestIdx);
-    else setKbdFocus(dir === 'down' ? kbdFocusIndex + 1 : kbdFocusIndex - 1);
+    if (bestIdx >= 0) {
+      setKbdFocus(bestIdx);
+      return true;
+    }
+    return false;
   }
 
   function activateFocusedItem() {
@@ -1615,7 +1901,7 @@ export function openDeveloperModeModal(deps = {}) {
         `
         ).join('')}
       </div>
-      <div class="plf-dev-grid" id="plf-dev-mg-grid"></div>
+      <div class="plf-dev-grid" id="plf-dev-mg-grid" role="grid" aria-label="Minispiele Katalog"></div>
     `;
 
     const searchInput = bodyEl.querySelector('#plf-dev-search');
@@ -1644,7 +1930,7 @@ export function openDeveloperModeModal(deps = {}) {
       gridEl.innerHTML = filtered
         .map(
           (mg) => `
-        <div class="plf-dev-card" data-mg-id="${mg.id}">
+        <div class="plf-dev-card" data-mg-id="${mg.id}" role="gridcell" tabindex="-1">
           <div class="plf-dev-card-top">
             <div class="plf-dev-card-title">${escapeHtml(mg.title)}${mg.usesTwoPlayer ? ` <span style="font-size:10px;color:#4ade80;">[${sessionState.twoPlayer ? '2P' : '1P'}]</span>` : ''}</div>
             <span class="plf-dev-cat-badge">${escapeHtml(mg.category)}</span>
@@ -1670,7 +1956,8 @@ export function openDeveloperModeModal(deps = {}) {
             key === 'selectedPoliceSev' ||
             key === 'selectedBurglaryTier' ||
             key === 'selectedTumVariant' ||
-            key === 'selectedWernerStage'
+            key === 'selectedPatrickCourse' ||
+            key === 'selectedFotoalbumIdx'
           ) {
             sessionState[key] = Number(val);
           } else {
@@ -2262,6 +2549,56 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div class="plf-dev-panel">
+            <h4 class="plf-dev-section-title">🍯 Honey-After-Rain Grafik &amp; Post-FX [H]</h4>
+            ${(() => {
+              const hs = (typeof window !== 'undefined' && window._plf3D?.getHoneyState?.()) || {
+                preset: 'honey_after_rain',
+                wetness: 0.90,
+                reflections: 0.85,
+                honeyFilter: 0.86,
+                ao: 0.76,
+                bloom: 0.78,
+              };
+              const presets = [
+                ['honey_after_rain', '🌧️🍯 Honey After-Rain'],
+                ['honey_dusk', '🌇 Honey Dusk (Trocken)'],
+                ['classic_day', '☀️ Klassik Tag'],
+              ];
+              const sliders = [
+                ['wetness', 'Wetness / Pfützen-Stärke', 0, 1.35, 0.01, hs.wetness ?? 0.90],
+                ['reflections', 'Reflexions-Intensität', 0, 1.5, 0.01, hs.reflections ?? 0.85],
+                ['honeyFilter', 'Honey-Filter', 0, 1.35, 0.01, hs.honeyFilter ?? 0.86],
+                ['ao', 'Ambient Occlusion (AO)', 0, 1.5, 0.01, hs.ao ?? 0.76],
+                ['bloom', 'Selektiver Bloom', 0, 1.5, 0.01, hs.bloom ?? 0.78],
+              ];
+              return `
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+                  ${presets
+                    .map(
+                      ([pid, lbl]) =>
+                        `<button type="button" class="plf-dev-btn${hs.preset === pid ? ' plf-dev-btn-amber is-active' : ''}" data-honey-preset="${pid}" style="padding:5px 9px;font-size:11.5px;">${lbl}</button>`
+                    )
+                    .join('')}
+                </div>
+                <div style="display:grid;gap:7px;">
+                  ${sliders
+                    .map(
+                      ([key, lbl, min, max, step, val]) => `
+                      <label style="display:grid;gap:2px;font-size:11.5px;color:#cbd5e1;font-weight:700;">
+                        <div style="display:flex;justify-content:space-between;">
+                          <span>${lbl}</span>
+                          <strong data-honey-val="${key}" style="color:#fde047;">${Number(val).toFixed(2)}</strong>
+                        </div>
+                        <input type="range" data-honey-slider="${key}" min="${min}" max="${max}" step="${step}" value="${Number(val)}" style="width:100%;accent-color:#f59e0b;cursor:pointer;" />
+                      </label>
+                    `
+                    )
+                    .join('')}
+                </div>
+              `;
+            })()}
+          </div>
+          <div class="plf-dev-panel">
             <h4 class="plf-dev-section-title">📊 Live-Mesh-Telemetrie</h4>
             <div class="plf-dev-telemetry">
               <span>Dreiecke:</span><span id="plf-dev-tel-tris">–</span>
@@ -2282,12 +2619,10 @@ export function openDeveloperModeModal(deps = {}) {
               </select>
               <select id="plf-dev-tp-veh" class="plf-dev-select" style="flex:1;" aria-label="Fahrzeug">
                 <option value="foot"${sessionState.teleportVehicle === 'foot' ? ' selected' : ''}>👟 Zu Fuß</option>
-                ${Object.entries(CAR_MODEL_CONFIGS)
-                  .map(
-                    ([vId, cfg]) =>
-                      `<option value="${vId}"${sessionState.teleportVehicle === vId ? ' selected' : ''}>🚘 ${escapeHtml(cfg.label || vId)}</option>`
-                  )
-                  .join('')}
+                ${VEHICLE_ORDER.map(
+                  (vId) =>
+                    `<option value="${vId}"${sessionState.teleportVehicle === vId ? ' selected' : ''}>${escapeHtml(VEHICLE_REGISTRY[vId]?.emoji || '🚘')} ${escapeHtml(VEHICLE_REGISTRY[vId]?.name || vId)}</option>`
+                ).join('')}
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -2299,6 +2634,39 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
       </div>
     `;
+
+    bodyEl.querySelectorAll('[data-honey-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-honey-preset');
+        const next = window._plf3D?.setHoneyPreset?.(pid);
+        bodyEl.querySelectorAll('[data-honey-preset]').forEach((b) => {
+          const active = b.getAttribute('data-honey-preset') === pid;
+          b.classList.toggle('is-active', active);
+          b.classList.toggle('plf-dev-btn-amber', active);
+        });
+        if (next) {
+          for (const k of ['wetness', 'reflections', 'honeyFilter', 'ao', 'bloom']) {
+            if (typeof next[k] === 'number') {
+              const sl = bodyEl.querySelector(`[data-honey-slider="${k}"]`);
+              const rd = bodyEl.querySelector(`[data-honey-val="${k}"]`);
+              if (sl) sl.value = String(next[k]);
+              if (rd) rd.textContent = Number(next[k]).toFixed(2);
+            }
+          }
+        }
+        setToast(`Grafik-Preset aktiviert: ${pid}`);
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-honey-slider]').forEach((sl) => {
+      sl.addEventListener('input', () => {
+        const key = sl.getAttribute('data-honey-slider');
+        const val = Number(sl.value);
+        const rd = bodyEl.querySelector(`[data-honey-val="${key}"]`);
+        if (rd) rd.textContent = val.toFixed(2);
+        window._plf3D?.setHoneyParams?.({ [key]: val });
+      });
+    });
 
     bodyEl.querySelector('#plf-dev-tp-cam')?.addEventListener('change', (e) => {
       sessionState.teleportCamera = e.target.value;
@@ -2314,7 +2682,7 @@ export function openDeveloperModeModal(deps = {}) {
     });
 
     initInspector3D();
-    setToast('3D-Inspektor & Teleporter geladen.');
+    setToast('3D-Inspektor, Honey-Grafikregler & Teleporter geladen.');
   }
 
   // ---- TAB 3: WINDOWS & MENUS ----
@@ -2337,15 +2705,15 @@ export function openDeveloperModeModal(deps = {}) {
         <div class="plf-dev-grid">
           <div class="plf-dev-card">
             <div class="plf-dev-card-title">👗 Kleiderschrank</div>
-            <div class="plf-dev-card-desc">Outfits für Tobi &amp; Anni wechseln.</div>
+            <div class="plf-dev-card-desc">4 Outfits für Tobi &amp; 3 Outfits für Anni live in 3D &amp; 2D wechseln.</div>
             <div class="plf-dev-card-foot">
               <span class="plf-dev-api-tag">openWardrobeTest</span>
               <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-win-action="wardrobe">Öffnen</button>
             </div>
           </div>
           <div class="plf-dev-card">
-            <div class="plf-dev-card-title">📦 Pokébox &amp; 21er-Pokédex</div>
-            <div class="plf-dev-card-desc">Alle Pokémon, Spitznamen &amp; Team-Status.</div>
+            <div class="plf-dev-card-title">📦 Pokébox &amp; 23er-Pokédex</div>
+            <div class="plf-dev-card-desc">Alle 23 Pokémon inkl. Brian Griffin, SpongeBob &amp; Shiny-Status.</div>
             <div class="plf-dev-card-foot">
               <span class="plf-dev-api-tag">openPokemonBoxTest</span>
               <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-win-action="pokebox">Öffnen</button>
@@ -2539,12 +2907,12 @@ export function openDeveloperModeModal(deps = {}) {
 
     const pName = pl ? pl.name || (activeIdx === 0 ? 'Tobi' : 'Anni') : 'Kein aktiver Spielstand';
     const pokeCount = pl ? new Set([...(pl.activePokemon || []), ...(pl.pokemonBox || [])]).size : 0;
+    const shinyCount = pl ? POKEMON_ORDER.filter((k) => isPokemonShiny(pl, k)).length : 0;
     const crewCount = pl ? (pl.gangMembers || []).length : 0;
     const cleanStr = pl ? `${Math.round(pl.cleanMoney || 0).toLocaleString('de-DE')} €` : '–';
     const hotStr = pl ? `${Math.round(pl.hotMoney || 0).toLocaleString('de-DE')} €` : '–';
     const loveStr = pl ? `${Math.round(pl.lovePoints || 0).toLocaleString('de-DE')}` : '–';
     const hpStr = pl ? `${Math.round(pl.hp ?? 100)} / ${Math.round(pl.maxHp ?? 100)}` : '–';
-    const enStr = pl ? `${Math.round(pl.energy ?? 100)} / ${Math.round(pl.maxEnergy ?? 100)}` : '–';
     const statsStr = pl?.stats ? `${pl.stats.hirn ?? 0} / ${pl.stats.kraft ?? 0} / ${pl.stats.charme ?? 0}` : '–';
     const starsStr = pl ? `${pl.wantedLevel ?? 0} ★` : '–';
     const wepStr = pl?.equippedWeapon || '–';
@@ -2555,8 +2923,8 @@ export function openDeveloperModeModal(deps = {}) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
           <h4 class="plf-dev-section-title" style="margin:0;border:none;padding:0;">👤 Aktiver Held: ${escapeHtml(pName)}</h4>
           <div style="display:flex;gap:6px;">
-            <button type="button" class="plf-dev-btn${activeIdx === 0 ? ' is-active' : ''}" data-switch-hero="0">🧢 Tobi (P1)</button>
-            <button type="button" class="plf-dev-btn${activeIdx === 1 ? ' is-active' : ''}" data-switch-hero="1">💖 Anni (P2)</button>
+            <button type="button" class="plf-dev-btn${activeIdx === 0 ? ' is-active' : ''}" data-switch-hero="0">🧢 Tobi · P1</button>
+            <button type="button" class="plf-dev-btn${activeIdx === 1 ? ' is-active' : ''}" data-switch-hero="1">💖 Anni · P2</button>
           </div>
         </div>
         <div class="plf-dev-stats-grid">
@@ -2564,13 +2932,12 @@ export function openDeveloperModeModal(deps = {}) {
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Schwarzgeld 🔥</div><div class="plf-dev-stat-v" style="color:#fb923c;">${escapeHtml(hotStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Herzen ❤️</div><div class="plf-dev-stat-v" style="color:#f472b6;">${escapeHtml(loveStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">HP</div><div class="plf-dev-stat-v" style="color:#38bdf8;">${escapeHtml(hpStr)}</div></div>
-          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Energie</div><div class="plf-dev-stat-v">${escapeHtml(enStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Hirn / Kraft / Charme</div><div class="plf-dev-stat-v" style="font-size:13.5px;">${escapeHtml(statsStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Fahndung</div><div class="plf-dev-stat-v" style="color:#facc15;">${escapeHtml(starsStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Waffe</div><div class="plf-dev-stat-v" style="font-size:12.5px;">${escapeHtml(wepStr)}</div></div>
           <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Fahrzeug</div><div class="plf-dev-stat-v" style="font-size:12.5px;">${escapeHtml(vehStr)}</div></div>
-          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Pokémon</div><div class="plf-dev-stat-v" style="color:#c084fc;">${pokeCount} / 21</div></div>
-          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Crew</div><div class="plf-dev-stat-v" style="color:#fbbf24;">${crewCount}</div></div>
+          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Pokémon</div><div class="plf-dev-stat-v" style="color:#c084fc;">${pokeCount} / 23${shinyCount ? ` · ✨${shinyCount}` : ''}</div></div>
+          <div class="plf-dev-stat-tile"><div class="plf-dev-stat-k">Crew</div><div class="plf-dev-stat-v" style="color:#fbbf24;">${crewCount} / 24</div></div>
         </div>
       </div>
 
@@ -2592,9 +2959,9 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
 
         <div class="plf-dev-panel">
-          <h4 class="plf-dev-section-title">💪 Stats, HP &amp; Energie</h4>
+          <h4 class="plf-dev-section-title">💪 Stats &amp; HP</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-cheat="stats_85">Alle Stats → 85 (Endboss-Ready)</button>
+            <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-cheat="stats_85">Alle Stats → 85 · Endboss-Ready</button>
             <button type="button" class="plf-dev-btn plf-dev-btn-sky" data-cheat="heal_full">HP 100% heilen</button>
             <button type="button" class="plf-dev-btn plf-dev-btn-rose" data-cheat="dmg_25">−25 HP testen</button>
           </div>
@@ -2613,7 +2980,7 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
 
         <div class="plf-dev-panel">
-          <h4 class="plf-dev-section-title">🔫 Waffen-Arsenal (24)</h4>
+          <h4 class="plf-dev-section-title">🔫 Waffen-Arsenal · 24 Modelle</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-cheat="unlock_weapons">Alle 24 Waffen freischalten</button>
             <div style="display:flex;gap:6px;width:100%;">
@@ -2631,23 +2998,33 @@ export function openDeveloperModeModal(deps = {}) {
         </div>
 
         <div class="plf-dev-panel">
-          <h4 class="plf-dev-section-title">🚗 Fahrzeug setzen</h4>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <h4 class="plf-dev-section-title">🚗 Fahrzeug setzen · alle 22 Modelle</h4>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
             <button type="button" class="plf-dev-btn" data-cheat-veh="foot">👟 Zu Fuß</button>
             <button type="button" class="plf-dev-btn" data-cheat-veh="hoonicorn_v2">🦄 Hoonicorn V2</button>
             <button type="button" class="plf-dev-btn" data-cheat-veh="porsche_gt3_rs">🏆 Porsche GT3 RS</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="mustang_fastback">🐎 Mustang Fastback</button>
-            <button type="button" class="plf-dev-btn" data-cheat-veh="suzuki_carry">🚐 Suzuki Carry</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="vw_beetle">🪲 VW Käfer</button>
+            <button type="button" class="plf-dev-btn" data-cheat-veh="mercedes_lp608">🚛 Mercedes LP 608</button>
+          </div>
+          <div style="display:flex;gap:6px;width:100%;">
+            <select id="plf-dev-allveh-sel" class="plf-dev-select" style="flex:1;" aria-label="Alle 22 Fahrzeuge">
+              ${VEHICLE_ORDER.map(
+                (vId) =>
+                  `<option value="${vId}"${sessionState.selectedCheatVehicle === vId ? ' selected' : ''}>${escapeHtml(VEHICLE_REGISTRY[vId]?.emoji || '🚗')} ${escapeHtml(VEHICLE_REGISTRY[vId]?.name || vId)}</option>`
+              ).join('')}
+            </select>
+            <button type="button" class="plf-dev-btn plf-dev-btn-sky" data-cheat="equip_selected_vehicle">Setzen</button>
           </div>
         </div>
 
         <div class="plf-dev-panel">
-          <h4 class="plf-dev-section-title">✨ Pokémon &amp; Top-Crew</h4>
+          <h4 class="plf-dev-section-title">✨ Pokémon · 23er-Dex &amp; Top-Crew</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="plf-dev-btn plf-dev-btn-purple" data-cheat="all_pokemon">Alle 21 Pokémon fangen + 10 Bälle</button>
+            <button type="button" class="plf-dev-btn plf-dev-btn-purple" data-cheat="all_pokemon">Alle 23 Pokémon fangen + 10 Bälle</button>
+            <button type="button" class="plf-dev-btn plf-dev-btn-sky" data-cheat="award_shinies">✨ Shiny Relaxo &amp; Mew +25 %</button>
             <button type="button" class="plf-dev-btn plf-dev-btn-amber" data-cheat="top_crew">Top-Crew anheuern</button>
           </div>
-          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px;">
             Crew: ${TOP_CREW_IDS.map((id) => escapeHtml(GANG_CATALOG[id]?.name || id)).join(' · ')}
           </div>
         </div>
@@ -2690,6 +3067,10 @@ export function openDeveloperModeModal(deps = {}) {
       sessionState.selectedWeaponId = e.target.value;
     });
 
+    bodyEl.querySelector('#plf-dev-allveh-sel')?.addEventListener('change', (e) => {
+      sessionState.selectedCheatVehicle = e.target.value;
+    });
+
     bodyEl.querySelectorAll('[data-cheat-stars]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const stars = Number(btn.getAttribute('data-cheat-stars'));
@@ -2718,13 +3099,12 @@ export function openDeveloperModeModal(deps = {}) {
         else if (id === 'hot_5k') mutatePlayer('+5.000 € schwarz 🔥', (p) => { p.hotMoney = (p.hotMoney || 0) + 5000; });
         else if (id === 'love_2500') mutatePlayer('+2.500 Herzen ❤️', (p) => { p.lovePoints = (p.lovePoints || 0) + 2500; });
         else if (id === 'stats_85') {
-          mutatePlayer('Alle Stats → 85 (Endboss-Ready)', (p) => {
+          mutatePlayer('Alle Stats → 85 · Endboss-Ready', (p) => {
             p.stats = { ...(p.stats || {}), hirn: 85, kraft: 85, charme: 85 };
           });
         } else if (id === 'heal_full') {
-          mutatePlayer('HP & Energie auf 100%', (p) => {
+          mutatePlayer('HP auf 100%', (p) => {
             p.hp = p.maxHp ?? 100;
-            p.energy = p.maxEnergy ?? 100;
           });
         } else if (id === 'dmg_25') {
           if (typeof api.applyDamageTest === 'function') {
@@ -2749,8 +3129,14 @@ export function openDeveloperModeModal(deps = {}) {
             if (!p.weapons.includes(wid)) p.weapons.push(wid);
             p.equippedWeapon = wid;
           });
+        } else if (id === 'equip_selected_vehicle') {
+          const vid = resolveValidVehicleId(sessionState.selectedCheatVehicle, 'porsche_gt3_rs');
+          mutatePlayer(`Fahrzeug gesetzt: ${VEHICLE_REGISTRY[vid]?.name || vid}`, (p) => {
+            p.vehicleId = vid;
+            p.hijackedVehicleId = null;
+          });
         } else if (id === 'all_pokemon') {
-          mutatePlayer('Alle 21 Pokémon gefangen + 10 Bälle!', (p) => {
+          mutatePlayer(`Alle ${POKEMON_ORDER.length} Pokémon gefangen + 10 Bälle!`, (p) => {
             ensurePokemonState(p);
             for (const pokeId of POKEMON_ORDER) {
               try {
@@ -2762,6 +3148,11 @@ export function openDeveloperModeModal(deps = {}) {
             p.pokeballs = p.pokeballs || {};
             p.pokeballs.pokeball = (p.pokeballs.pokeball || 0) + 10;
             p.pokeballs.superball = (p.pokeballs.superball || 0) + 10;
+          });
+        } else if (id === 'award_shinies') {
+          mutatePlayer('✨ Shiny Relaxo & Shiny Mew (+25 % Werte) freigeschaltet!', (p) => {
+            awardShinyPokemon(p, 'relaxo', 'Entwickler-Modus');
+            awardShinyPokemon(p, 'mew', 'Entwickler-Modus');
           });
         } else if (id === 'top_crew') {
           mutatePlayer('Top-Crew angeheuert!', (p) => {
@@ -2790,10 +3181,16 @@ export function openDeveloperModeModal(deps = {}) {
 
   // ---- KEYBOARD NAVIGATION ----
   function onKeyDown(e) {
-    if (closed) return;
-    const tag = (e.target?.tagName || '').toLowerCase();
-    const isTyping = tag === 'input' || tag === 'textarea';
+    if (closed || e.defaultPrevented) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const rawTarget = e.composedPath?.()?.[0] || e.target;
+    const tag = (rawTarget?.tagName || '').toLowerCase();
     const isSelect = tag === 'select';
+    const isNativeControl =
+      isSelect ||
+      tag === 'input' ||
+      tag === 'textarea' ||
+      Boolean(rawTarget?.matches?.(':read-write, select, input[type="range"], [role="slider"]'));
 
     if (e.key === 'F9') {
       e.preventDefault();
@@ -2819,9 +3216,9 @@ export function openDeveloperModeModal(deps = {}) {
       return;
     }
 
-    if (isTyping || isSelect) {
+    if (isNativeControl) {
       // Allow Enter in search input to launch first visible minigame card
-      if (isTyping && e.key === 'Enter' && sessionState.activeTab === 'minigames') {
+      if ((tag === 'input' || tag === 'textarea') && e.key === 'Enter' && sessionState.activeTab === 'minigames') {
         const firstBtn = bodyEl.querySelector('#plf-dev-mg-grid [data-launch-mg]');
         if (firstBtn) {
           e.preventDefault();
@@ -2841,21 +3238,25 @@ export function openDeveloperModeModal(deps = {}) {
 
     const k = e.key.toLowerCase();
     if (e.key === 'ArrowDown' || k === 's') {
-      e.preventDefault();
-      e.stopPropagation();
-      moveKbdFocus('down');
+      if (moveKbdFocus('down')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (e.key === 'ArrowUp' || k === 'w') {
-      e.preventDefault();
-      e.stopPropagation();
-      moveKbdFocus('up');
+      if (moveKbdFocus('up')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (e.key === 'ArrowLeft' || k === 'a') {
-      e.preventDefault();
-      e.stopPropagation();
-      moveKbdFocus('left');
+      if (moveKbdFocus('left')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (e.key === 'ArrowRight' || k === 'd') {
-      e.preventDefault();
-      e.stopPropagation();
-      moveKbdFocus('right');
+      if (moveKbdFocus('right')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (e.key === 'Enter') {
       if (document.activeElement && document.activeElement.closest(`#${MODAL_ID}`) && document.activeElement !== document.body && document.activeElement.matches('button')) {
         return;

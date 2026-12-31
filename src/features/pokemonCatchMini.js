@@ -1,6 +1,7 @@
 // Project Love Fighter V2 – Gen-1 Pokémon Catch Minigame (ComicStageShell, Biome Scenery & Arc/Wobble Physics)
 
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { runMinigameCountdown } from '../ui/countdownOverlay.js';
 import {
   POKEMON_CATALOG,
   POKEMON_ORDER,
@@ -356,6 +357,7 @@ export function launchPokemonCatchMini(container, player, options = {}, deps = {
     onAbort: () => completeOnce({ caught: false, aborted: true, pokeId, spawnId: options?.spawnId || null }),
     hasHostAbort,
   });
+  runMinigameCountdown(shell.stageEl, null, { title: `Wildes ${def.name}!`, accentColor: def.typeColor || '#ef4444' });
 
   const body = shell.stageEl || shell.bodyEl;
   body.style.cssText = 'display:flex; flex-direction:column; gap:10px; padding:10px 12px; background:#fffbeb; color:#090d16;';

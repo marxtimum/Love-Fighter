@@ -1,4 +1,4 @@
-// Externalized Retro Pop-Art Gang Member Portraits (V2-M1)
+// Externalized Retro Pop-Art Gang Member Portraits (V4.0 Wave 3 — 21 External JPEGs + 3 Legacy Portrait Keys = 24 Crew Members)
 export const GANG_PORTRAITS = {
   kneipenschlaeger: './assets/portraits/gang_kneipenschlaeger.jpg',
   tuersteher: './assets/portraits/gang_tuersteher.jpg',
@@ -17,4 +17,8 @@ export const GANG_PORTRAITS = {
   heisenberg_jr: './assets/portraits/gang_heisenberg_jr.jpg',
   wade: './assets/portraits/gang_wade.jpg',
   furiosa: './assets/portraits/gang_furiosa.jpg',
+  dark_magician_girl: './assets/portraits/gang_dark_magician_girl.jpg',
+  yugi_muto: './assets/portraits/gang_yugi_muto.jpg',
+  stewie_griffin: './assets/portraits/gang_stewie_griffin.jpg',
+  peter_griffin: './assets/portraits/gang_peter_griffin.jpg',
 };

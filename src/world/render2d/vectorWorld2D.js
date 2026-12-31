@@ -6498,15 +6498,147 @@ function paintSpecialBuildings(ctx, bp, tilePx) {
         ctx.stroke();
       }
     } else if (id.includes('helmut_huette')) {
-      // Bavarian alpine cabin w/ timber deck & golden star emblem
+      // IKEA-Filiale blue & yellow Pop-Art warehouse + Helmut outside when active player has 2x 80!
       ctx.fillStyle = 'rgba(15, 23, 35, 0.35)';
-      roundRectPath(ctx, -w * 0.52 + 10, -d * 0.52 + 12, w * 1.04, d * 1.04, 8);
+      roundRectPath(ctx, -w * 0.5 + 10, -d * 0.5 + 12, w, d, 8);
       ctx.fill();
-      drawPitchedRoof(ctx, w, d, '#1e3a8a', 'x', '#0f172a');
+
+      roundRectPath(ctx, -w * 0.5, -d * 0.5, w, d, 7);
+      ctx.fillStyle = '#0058a3';
+      ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3.6;
+      ctx.stroke();
+
+      // Yellow IKEA fascia band & oval badge
+      ctx.fillStyle = '#ffda1a';
+      roundRectPath(ctx, -w * 0.44, d * 0.18, w * 0.88, d * 0.24, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(0, -d * 0.08, w * 0.28, d * 0.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffda1a';
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#0058a3';
+      ctx.font = `900 ${Math.max(11, Math.round(tilePx * 0.15))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('IKEA', 0, -d * 0.075);
+
+      // Show Helmut standing & waving in front of IKEA entrance when active player has 2x >= 80 stats
+      const gs = typeof window !== 'undefined' ? window.__PLF_API__?.getState?.() : null;
+      const ap = gs?.players?.[gs?.activePlayerIndex ?? 0];
+      const st = ap?.stats;
+      const readyCount = st ? [st.kraft >= 80, st.hirn >= 80, st.charme >= 80].filter(Boolean).length : 0;
+      if (readyCount >= 2) {
+        const hx = w * 0.22;
+        const hy = d * 0.62;
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+        ctx.beginPath();
+        ctx.arc(hx, hy, tilePx * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffda1a';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(hx, hy, tilePx * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (id.includes('cafe_schwabing')) {
+      // Ganswoanders crooked timber Hexenhaus with shingled roof, turret & wood-oven chimney!
+      ctx.fillStyle = 'rgba(15, 23, 35, 0.34)';
+      roundRectPath(ctx, -w * 0.5 + 9, -d * 0.5 + 11, w, d, 10);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(-0.045);
+      roundRectPath(ctx, -w * 0.48, -d * 0.46, w * 0.96, d * 0.92, 10);
+      ctx.fillStyle = '#6b3a19';
+      ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      drawPitchedRoof(ctx, w * 0.92, d * 0.86, '#92400e', 'x', '#1c1008');
+
+      // Crooked witch-hat turret & glowing amber dormer
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath();
+      ctx.arc(-w * 0.26, -d * 0.2, tilePx * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#fbbf24';
       ctx.beginPath();
-      ctx.arc(0, 0, tilePx * 0.13, 0, Math.PI * 2);
+      ctx.arc(-w * 0.26, -d * 0.2, tilePx * 0.07, 0, Math.PI * 2);
       ctx.fill();
+
+      // Brick pizza oven chimney
+      ctx.fillStyle = '#b91c1c';
+      roundRectPath(ctx, w * 0.18, -d * 0.3, tilePx * 0.16, tilePx * 0.16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (id.includes('pokecenter')) {
+      // Pokécenter / Krankenhaus crimson dome roof with white equator & glowing cross!
+      ctx.fillStyle = 'rgba(15, 23, 35, 0.32)';
+      roundRectPath(ctx, -w * 0.5 + 9, -d * 0.5 + 11, w, d, 14);
+      ctx.fill();
+
+      roundRectPath(ctx, -w * 0.5, -d * 0.5, w, d, 14);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Crimson Poké-dome
+      roundRectPath(ctx, -w * 0.44, -d * 0.44, w * 0.88, d * 0.78, 16);
+      ctx.fillStyle = '#e11d48';
+      ctx.fill();
+      ctx.stroke();
+
+      // White Pokéball equator stripe & center cross disc
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(-w * 0.43, -d * 0.08, w * 0.86, d * 0.08);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -d * 0.04, tilePx * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Red clinic cross
+      ctx.fillStyle = '#e11d48';
+      const cw = tilePx * 0.07;
+      const cl = tilePx * 0.21;
+      ctx.fillRect(-cw * 0.5, -d * 0.04 - cl * 0.5, cw, cl);
+      ctx.fillRect(-cl * 0.5, -d * 0.04 - cw * 0.5, cl, cw);
+    } else if (id.includes('kredithai')) {
+      // Kreditstube emerald-brass roof with golden € crest
+      ctx.fillStyle = 'rgba(15, 23, 35, 0.34)';
+      roundRectPath(ctx, -w * 0.5 + 9, -d * 0.5 + 11, w, d, 8);
+      ctx.fill();
+
+      roundRectPath(ctx, -w * 0.5, -d * 0.5, w, d, 8);
+      ctx.fillStyle = id === 'kredithai_2' ? '#14532d' : '#365314';
+      ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(0, -d * 0.04, tilePx * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#090d16';
+      ctx.font = `900 ${Math.max(11, Math.round(tilePx * 0.16))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('€', 0, -d * 0.035);
     } else if (id.includes('werner_hof')) {
       // Grand Bavarian farmstead L-wing w/ solar accent
       ctx.fillStyle = 'rgba(15, 23, 35, 0.35)';

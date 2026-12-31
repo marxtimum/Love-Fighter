@@ -20,7 +20,7 @@ export const EXPANSION_GIFTS = [
 export const EXPANSION_BUILDINGS = [
   {
     id: 'bahnwaerter_thiel',
-    name: 'Bahnwärter Thiel (Containerdorf)',
+    name: 'Bahnwärter Thiel',
     shortLabel: 'Bahnwärter Thiel',
     emoji: '🚂',
     district: 'Schlachthofviertel',
@@ -42,8 +42,8 @@ export const EXPANSION_BUILDINGS = [
   },
   {
     id: 'sonebite',
-    name: 'SoneBite (Tanzstudio)',
-    shortLabel: 'SoneBite Studio',
+    name: 'SoneBite',
+    shortLabel: 'SoneBite',
     emoji: '🤸',
     district: 'Schwabing',
     archRegion: 'munich',
@@ -57,7 +57,7 @@ export const EXPANSION_BUILDINGS = [
     bribeCost: 0,
     bribable: false,
     introProllo:
-      '„Schluss mit krummem Rücken – im Spiegel-Studio lernst du endlich saubere Handstände und lockere Moves!“',
+      '„Schluss mit krummem Rücken – bei SoneBite lernst du endlich saubere Handstände und lockere Moves!“',
     introMausi:
       '„Warmer Eichenparkett-Flow, klare Beats und jede Menge Körperspannung – bereit für die Session?“',
     isExpansionLocation: true,
@@ -870,7 +870,12 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
     const graffitiPrice = Math.round(60 * scale);
     const waggonPrice = Math.round(120 * scale);
 
-    // Clean kiosk inventory: balls, mate, and vinyl only.
+    const handpanPrice = Math.round(1480 * scale);
+    const useHotHandpan = hotMoney >= handpanPrice;
+    const harmonicaPrice = Math.round(280 * scale);
+    const useHotHarmonica = hotMoney >= harmonicaPrice;
+
+    // Clean kiosk inventory: balls, mate, vinyl, Mundharmonika & Handpan.
     const kioskChoices = [
       {
         id: 'pokeshop_pokeball',
@@ -900,10 +905,28 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
         disabled: totalMoney < matePrice,
       },
       {
+        id: 'buy_mundharmonika',
+        title: '🎶 Mundharmonika',
+        desc: useHotHarmonica
+          ? `Bezahlt mit Heißem Geld zündet der ${hotMultiplier}×-Turbo in der Almbachstraße 14!`
+          : 'Blues-Harp im Messinggehäuse für spontane Ständchen!',
+        tag: `${harmonicaPrice} €`,
+        badges: useHotHarmonica
+          ? [
+              { text: `🔥 -${harmonicaPrice} €`, tone: 'amber' },
+              { text: `❤️ ~${Math.round(245 * hotMultiplier)}`, tone: 'emerald' },
+            ]
+          : [
+              { text: `-${harmonicaPrice} €`, tone: 'amber' },
+              { text: '❤️ +245', tone: 'emerald' },
+            ],
+        disabled: totalMoney < harmonicaPrice,
+      },
+      {
         id: 'buy_indie_vinyl',
         title: `${vinylGift.emoji} ${vinylGift.name}`,
         desc: useHotVinyl
-          ? `Bezahlt mit Heißem Geld zündet der ${hotMultiplier}×-Turbo in Sendling!`
+          ? `Bezahlt mit Heißem Geld zündet der ${hotMultiplier}×-Turbo in der Almbachstraße 14!`
           : vinylGift.storyNoteProllo,
         tag: `${vinylPrice} €`,
         badges: useHotVinyl
@@ -917,11 +940,30 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
             ],
         disabled: totalMoney < vinylPrice,
       },
+      {
+        id: 'buy_handpan',
+        title: '🛸 Handpan',
+        desc: useHotHandpan
+          ? `Bezahlt mit Heißem Geld zündet der ${hotMultiplier}×-Turbo in der Almbachstraße 14!`
+          : 'Handgehämmerte Stahlklang-Schale mit schwebenden Obertönen!',
+        tag: `${handpanPrice} €`,
+        badges: useHotHandpan
+          ? [
+              { text: `🔥 -${handpanPrice} €`, tone: 'amber' },
+              { text: `❤️ ~${Math.round(1320 * hotMultiplier)}`, tone: 'emerald' },
+            ]
+          : [
+              { text: `-${handpanPrice} €`, tone: 'amber' },
+              { text: '❤️ +1320', tone: 'emerald' },
+            ],
+        disabled: totalMoney < handpanPrice,
+      },
     ];
 
     return [
       {
         id: 'thiel_pfandbons',
+        activityId: 'thiel_pfandbons',
         title: '♻️ Pfandbons & Flaschen sammeln',
         desc: 'Streife übers Festival-Gelände, schnapp Flaschen, Dosen & goldene Pfandbons!',
         tag: '🎮 MINI-SPIEL',
@@ -934,10 +976,10 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
       {
         id: 'submenu_thiel_shop',
         title: '🛍️ Container-Kiosk & Vintage-Shop',
-        desc: 'Pokébälle, eiskalte Mate & limitierte Bahnwärter-Vinyl ohne Risiko!',
+        desc: 'Pokébälle, eiskalte Mate, Mundharmonika, Handpan & Bahnwärter-Vinyl ohne Risiko!',
         tag: 'KIOSK ▸',
         badges: [
-          { text: '💿 Vinyl & Bälle', tone: 'ocean' },
+          { text: '🛸 Handpan & Vinyl', tone: 'ocean' },
           { text: '🧉 Mate-Boost', tone: 'emerald' },
         ],
         submenuTitle: '🛍️ Bahnwärter Thiel – Container-Kiosk',
@@ -945,17 +987,21 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
       },
       {
         id: 'thiel_graffiti',
-        title: '🎨 Container-Kunstwerk sprühen',
-        desc: 'Verewige ein knalliges Pop-Art-Herz auf dem alten Frachtcontainer!',
-        tag: `-${graffitiPrice} €`,
+        activityId: 'thiel_graffiti',
+        title: '🎨 Container-Kunstwerk',
+        desc: 'Sprühe in 3 Schablonen-Schichten ein knalliges Pop-Art-Mural auf den Frachtcontainer!',
+        tag: `-${graffitiPrice} € · 🎮 SPRAY`,
         badges: [
           { text: `-${graffitiPrice} €`, tone: 'amber' },
-          { text: '+9 ✨ Charme & +110 ❤️', tone: 'emerald' },
+          { text: '+6 ✨ Charme & +110 ❤️', tone: 'emerald' },
         ],
+        cutsceneOneLiner: '„Dose kräftig schütteln – heute bekommt der Stahlcontainer ein echtes Pop-Art-Meisterwerk!“',
+        customChallenge: { type: 'container_kunstwerk' },
         disabled: totalMoney < graffitiPrice,
       },
       {
         id: 'thiel_waggon_date',
+        activityId: 'thiel_waggon_date',
         title: '🚇 U-Bahn-Waggon-Nachtdate',
         desc: 'Unter Lichterketten im schwebenden Waggon anstoßen — mit Chance auf Schepperlinge!',
         tag: `-${waggonPrice} € 💚`,
@@ -971,46 +1017,70 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
   if (id === 'sonebite') {
     const hsPrice = Math.round(110 * scale);
     const choreoPrice = Math.round(120 * scale);
+    const tantraPrice = Math.round(890 * scale);
+    const useHotTantra = hotMoney >= tantraPrice;
 
     return [
       {
         id: 'sonebite_handstand',
-        title: '🤸 Handstand-Kurs im SoneBite',
-        desc: 'Halte im Spiegel-Studio das Gleichgewicht gegen die Lüftungsböen!',
-        tag: `-${hsPrice} € 💚`,
+        activityId: 'sonebite_handstand',
+        title: '🤸 Handstand-Kurs',
+        desc: 'Halte das Gleichgewicht gegen die Lüftungsböen!',
+        tag: `-${hsPrice} € 💚 · 🎮 BALANCE`,
         badges: [
           { text: `-${hsPrice} € 💚`, tone: 'amber' },
-          { text: '+12 💪 Kraft & +8 ✨ Charme', tone: 'emerald' },
+          { text: '+4 💪 Kraft & +6 ✨ Charme', tone: 'emerald' },
         ],
         customChallenge: { type: 'handstand_class' },
         disabled: totalMoney < hsPrice,
       },
       {
         id: 'sonebite_choreo',
-        title: '💃 Paartanz- & Flow-Session',
-        desc: 'Gemeinsame Drehungen auf dem Eichenparkett mit Coach Alina!',
-        tag: `-${choreoPrice} € 💚`,
+        activityId: 'sonebite_choreo',
+        title: '💃 Choreografie üben',
+        desc: 'Synchroner Partner-Flow im Takt vor der großen Spiegelwand mit Coach Alina!',
+        tag: `-${choreoPrice} € 💚 · 🎮 RHYTHMUS`,
         badges: [
           { text: `-${choreoPrice} € 💚`, tone: 'amber' },
-          { text: '+10 ✨ Charme & +195 ❤️', tone: 'emerald' },
+          { text: '+6 ✨ Charme · +6 💪 Kraft · +195 ❤️', tone: 'emerald' },
         ],
+        cutsceneOneLiner: '„Musik ab aufs Eichenparkett – jede Drehung vor dem Studio-Spiegel im perfekten Beat!“',
+        customChallenge: { type: 'sonebite_choreo' },
         disabled: totalMoney < choreoPrice,
+      },
+      {
+        id: 'buy_tantra_gutschein',
+        title: '🧘 Tantra-Kurs Gutschein',
+        desc: useHotTantra
+          ? `Bezahlt mit Heißem Geld zündet der ${hotMultiplier}×-Turbo in der Almbachstraße 14!`
+          : 'Exklusiver Abend-Workshop zu zweit für tiefe Nähe & Gänsehaut!',
+        tag: `${tantraPrice} €`,
+        badges: useHotTantra
+          ? [
+              { text: `🔥 -${tantraPrice} €`, tone: 'amber' },
+              { text: `❤️ ~${Math.round(790 * hotMultiplier)}`, tone: 'emerald' },
+            ]
+          : [
+              { text: `-${tantraPrice} €`, tone: 'amber' },
+              { text: '❤️ +790', tone: 'emerald' },
+            ],
+        disabled: totalMoney < tantraPrice,
       },
     ];
   }
 
   if (id === 'therme_erding') {
     const oasisPrice = Math.round(140 * scale);
-    const poolbarPrice = Math.round(160 * scale);
 
     return [
       {
         id: 'therme_spanner_defense',
-        title: '👀 Spanner in der Palmenlagune abwehren!',
+        activityId: 'therme_spanner_defense',
+        title: '👀 Spanner in der Palmenlagune abwehren',
         desc: 'Vertreibe neugierige Spanner per Wasserstrahl – schone die entspannten Gäste!',
         tag: '🎮 MINI-SPIEL',
         badges: [
-          { text: '+180 € 💚 · +10 ✨ Charme · +210 ❤️', tone: 'emerald' },
+          { text: '+180 € 💚 · +6 ✨ Charme · +4 💪 Kraft · +210 ❤️', tone: 'emerald' },
         ],
         customChallenge: { type: 'therme_spanner' },
       },
@@ -1024,17 +1094,6 @@ export function buildExpansionBuildingChoices(building, player, priceScale = 1) 
           { text: '100 % 🩺 HP + komplettes Gang- & Pokémon-Team geheilt!', tone: 'emerald' },
         ],
         disabled: totalMoney < oasisPrice,
-      },
-      {
-        id: 'therme_poolbar_date',
-        title: '🍹 Tropisches Poolbar-Date',
-        desc: 'Cocktails im warmen Wasser unter Palmen genießen!',
-        tag: `-${poolbarPrice} € 💚`,
-        badges: [
-          { text: `-${poolbarPrice} € 💚`, tone: 'amber' },
-          { text: '+285 ❤️ & +20 🩺 HP', tone: 'emerald' },
-        ],
-        disabled: totalMoney < poolbarPrice,
       },
     ];
   }

@@ -20,6 +20,12 @@ import {
   getPalworldSurfaceMaps,
 } from './palworldMaterials.js';
 import { createCompactBadgeSprite } from '../cityArchitecture3D.js';
+import {
+  WAVE2_CUSTOM_BUILDING_IDS,
+  buildWave2CustomSpecialBuilding3D,
+  setWave2BuildingsCityLightIntensity,
+} from './wave2Buildings3D.js';
+import { getHoneyGraphicsState, onHoneyGraphicsChange } from '../honeyPostProcessing3D.js';
 
 const TILE = 10;
 
@@ -646,6 +652,27 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
   const buildingEntries = [];
   const spinWheels = [];
   const spinDishes = [];
+  const customUpdaters = [];
+  const burglaryBeacons = [];
+  const unsubHoneyLights = onHoneyGraphicsChange((st) => {
+    setWave2BuildingsCityLightIntensity(st.cityLights);
+  });
+  setWave2BuildingsCityLightIntensity(getHoneyGraphicsState().cityLights);
+  const burglaryGemGeo = new THREE.OctahedronGeometry(0.28, 0);
+  const burglaryGemReadyMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: new THREE.Color(0xf59e0b),
+    emissiveIntensity: 2.35,
+    roughness: 0.2,
+    metalness: 0.35,
+  });
+  const burglaryGemLockMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    emissive: new THREE.Color(0x334155),
+    emissiveIntensity: 0.45,
+    roughness: 0.6,
+    metalness: 0.2,
+  });
   const specialLoaded = new Set();
   const landmarkLoaded = new Set();
   const houseProtoCache = new Map();
@@ -724,6 +751,22 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
       ready: false,
     };
     buildingEntries.push(entry);
+
+    if (WAVE2_CUSTOM_BUILDING_IDS.has(b.id)) {
+      const built = buildWave2CustomSpecialBuilding3D(b);
+      if (built?.group) {
+        built.group.rotation.y = yaw;
+        built.group.userData.buildingId = b.id;
+        slot.add(built.group);
+        badge.position.set(0, Math.max(8.5, (built.topY || 8.5) + 2.1), 0);
+        if (typeof built.update === 'function') {
+          customUpdaters.push(built.update);
+        }
+        entry.ready = true;
+        specialLoaded.add(b.id);
+      }
+      continue;
+    }
 
     gltfLoader.load(
       `./assets/models/special_buildings/${b.id}.glb`,
@@ -894,20 +937,45 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
 
           if (h.isRes) {
             houseInstanceCount++;
-            // Entrance marker at the foot of the modelled GLB stoop (apron door point), else the legacy approach point
+            // Entrance marker + visual burglary highlight beacon & proximity badge so break-in houses stand out clearly!
             const hid = h.houseId || h.id;
             const ap = apronByBuildingId.get(hid);
             const markX = ap && ap.glbDoorStoop && Number.isFinite(ap.doorX) ? ap.doorX : h.doorX;
             const markY = ap && ap.glbDoorStoop && Number.isFinite(ap.doorY) ? ap.doorY : h.doorY;
             const conformDoor = { doorX: markX, doorY: markY, seatY, yaw, blueprint };
-            const mat = createEntranceThresholdMat('#fb923c', 1.15, 0.58, conformDoor);
-            mat.position.set(
-              (markX - h.wx) * TILE,
-              0,
-              (markY - h.wy) * TILE
-            );
+            const mat = createEntranceThresholdMat('#fbbf24', 1.32, 0.68, conformDoor);
+            const localMarkX = (markX - h.wx) * TILE;
+            const localMarkZ = (markY - h.wy) * TILE;
+            mat.position.set(localMarkX, 0, localMarkZ);
             mat.rotation.y = yaw;
             houseSlot.add(mat);
+
+            const gem = new THREE.Mesh(burglaryGemGeo, burglaryGemReadyMat);
+            gem.position.set(localMarkX, 1.55, localMarkZ);
+            houseSlot.add(gem);
+
+            const hBadge = createCompactBadgeSprite(
+              `🔓 ${h.shortLabel || 'Haus-Coup'}`,
+              '#fbbf24',
+              'rgba(30, 27, 75, 0.92)',
+              '#fef08a'
+            );
+            hBadge.scale.multiplyScalar(0.54);
+            const hbW = hBadge.scale.x;
+            const hbH = hBadge.scale.y;
+            hBadge.position.set(0, Math.max(5.8, fitted.topY + 1.25), 0);
+            houseSlot.add(hBadge);
+
+            burglaryBeacons.push({
+              houseId: hid,
+              slot: houseSlot,
+              gem,
+              mat,
+              badge: hBadge,
+              baseW: hbW,
+              baseH: hbH,
+              phase: houseInstanceCount * 0.85,
+            });
           } else {
             rowHouseInstanceCount++;
           }
@@ -1221,13 +1289,41 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
     }
   }
 
-  function update(dt, tSec, cd, activeFlight) {
+  function update(dt, tSec, cd, activeFlight, gameState = null, camera = null) {
     for (let i = 0; i < spinWheels.length; i++) {
       const sw = spinWheels[i];
       sw.rotation[sw.userData.spinAxis || 'z'] += dt * (sw.userData.spinSpeed || 0.55);
     }
     for (let i = 0; i < spinDishes.length; i++) {
       spinDishes[i].rotation.y += dt * (spinDishes[i].userData.spinSpeed || 0.95);
+    }
+    const activePlayer = gameState?.players?.[gameState.activePlayerIndex ?? 0] || null;
+    for (let i = 0; i < customUpdaters.length; i++) {
+      customUpdaters[i](tSec, activePlayer, dt);
+    }
+    if (burglaryBeacons.length > 0) {
+      const month = Number(gameState?.roundMonth ?? gameState?.month ?? 1);
+      const lastGlobalBurg = Number(activePlayer?.lastBurglaryMonth ?? -99);
+      const globalCd = Math.max(0, 3 - (month - lastGlobalBurg));
+      for (let i = 0; i < burglaryBeacons.length; i++) {
+        const bb = burglaryBeacons[i];
+        const houseLast = Number(activePlayer?.burgledHouses?.[bb.houseId] ?? -99);
+        const onCooldown = globalCd > 0 || month - houseLast < 3;
+        bb.gem.material = onCooldown ? burglaryGemLockMat : burglaryGemReadyMat;
+        bb.gem.rotation.y = tSec * 1.9 + bb.phase;
+        bb.gem.position.y = 1.48 + Math.sin(tSec * 2.8 + bb.phase) * 0.14;
+        if (camera) {
+          const dist = camera.position.distanceTo(bb.slot.position);
+          const vis = dist < 56;
+          bb.badge.visible = vis;
+          if (vis) {
+            const fade = Math.max(0.18, Math.min(0.95, (56 - dist) / 20));
+            bb.badge.material.opacity = onCooldown ? fade * 0.48 : fade;
+            const sc = dist < 24 ? 0.85 : 1.0;
+            bb.badge.scale.set(bb.baseW * sc, bb.baseH * sc, 1);
+          }
+        }
+      }
     }
     syncDynamicProps(cd, activeFlight, tSec);
   }
@@ -1250,6 +1346,10 @@ export function buildLandmarksAndEstates3D(scene, blueprint, gltfLoader, spatial
   }
 
   function dispose() {
+    unsubHoneyLights();
+    burglaryGemGeo.dispose();
+    burglaryGemReadyMat.dispose();
+    burglaryGemLockMat.dispose();
     livePropMeshes.clear();
   }
 

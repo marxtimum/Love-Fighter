@@ -24,6 +24,8 @@ export const POKEMON_ORDER = [
   'mew',
   'die_maus',
   'saskia',
+  'brian_griffin',
+  'spongebob',
 ];
 
 export const POKEMON_CATALOG = {
@@ -503,6 +505,62 @@ export const POKEMON_CATALOG = {
     rarity: 'Selten',
     lore: 'Das flauschigste dunkelbraune Plüsch-Äffchen in hellblauer Rippenkord-Latzhose mit zwei weißen Knöpfen und Holzperlen-Kordelkette. Süß, kuschelig und liebenswert chaotisch.',
   },
+  brian_griffin: {
+    id: 'brian_griffin',
+    dexNo: '#901',
+    name: 'Brian Griffin',
+    emoji: '🍸',
+    type: 'Normal/Charme',
+    typeColor: '#e2e8f0',
+    accentColor: '#dc2626',
+    color: '#f8fafc',
+    accent: '#dc2626',
+    hp: 110,
+    baseHp: 110,
+    atk: 27,
+    def: 19,
+    spd: 23,
+    range: 3.3,
+    moveName: 'Trockener Martini-Konter',
+    moveDesc: 'Wirft ein eiskalt geschütteltes Martini-Glas samt bissigem Roman-Monolog – verwirrt Gegner & trifft kritisch.',
+    moveEffect: 'pierce_confuse',
+    cooldown: 3,
+    buddyPerkDesc: '+18 % Charme- & Wortwitz-Bonus bei Verhandlungen & Dates',
+    biomes: ['street', 'park', 'night'],
+    biome: 'street',
+    catchDifficulty: 0.58,
+    xpReward: 76,
+    rarity: 'Selten',
+    lore: 'Aufrecht gehender weißer Beagle-Intellektueller mit rotem Halsband, Goldmarke und perfekt gerührtem Dry Martini. Schreibt seit Jahren an seinem großen Münchner Gesellschaftsroman.',
+  },
+  spongebob: {
+    id: 'spongebob',
+    dexNo: '#902',
+    name: 'SpongeBob Schwammkopf',
+    emoji: '🧽',
+    type: 'Wasser/Spaß',
+    typeColor: '#fde047',
+    accentColor: '#38bdf8',
+    color: '#facc15',
+    accent: '#dc2626',
+    hp: 116,
+    baseHp: 116,
+    atk: 28,
+    def: 21,
+    spd: 24,
+    range: 3.4,
+    moveName: 'Krabbenburger-Seifenblase',
+    moveDesc: 'Feuert schillernde Seifenblasen-Salven & heißen Pfannenwender-Wirbel – betäubt Gegner in Schaum!',
+    moveEffect: 'stun',
+    cooldown: 2,
+    buddyPerkDesc: '+20 % Gute-Laune-Schutzschild & Wasser-Resistenz im Gefecht',
+    biomes: ['beach', 'water', 'park'],
+    biome: 'beach',
+    catchDifficulty: 0.56,
+    xpReward: 78,
+    rarity: 'Selten',
+    lore: 'Immer bereit! Quadratisch, knallgelb, mit roter Krawatte und blitzblankem Grill-Pfannenwender verbreitet er von der Isar bis zur Algarve unzerstörbare Euphorie.',
+  },
 };
 
 export const POKE_ITEMS = {
@@ -586,6 +644,10 @@ export const POKEDEX_SPECIES_LORE = {
     'Mit leuchtend orange-braunem Fell, riesigen runden Ohren und ihrem legendären Augen-Klimpern löst sie jedes Rätsel zwischen Sendling und der ganzen Welt. Auf jede noch so absurde Frage folgt garantiert eine kluge Lach- & Sachgeschichte.',
   saskia:
     'Das liebenswerteste dunkelbraune Plüsch-Äffchen in hellblauer Rippenkord-Latzhose, komplett mit zwei weißen Knöpfen und Kordelkette mit zwei Holzperlen. Verteilt erst riesige Kuschel-Attacken und stiftet dann mit breitem Grinsen herrlich süßes Chaos.',
+  brian_griffin:
+    'Schlendert mit rotem Halsband, goldener Hundemarke und messerscharfem trockenem Humor durch Schwabinger Bars. Bestellt erst einen eiskalten Martini, zerlegt dann jeden Gegner verbal und steht im Feuergefecht loyal an vorderster Front.',
+  spongebob:
+    'Strahlend gelber Meeres-Schwamm im knusprigen Hemd-und-Krawatten-Look, der selbst am Isar-Kiesstrand sofort Südsee-Gute-Laune verbreitet. Feuert beim Straßenkampf gigantische Seifenblasen-Salven ab und kennt das geheime Krabbenburger-Rezept auswendig.',
 };
 
 const POKEMON_TRAITS = [
@@ -745,6 +807,8 @@ const POKEMON_RANDOM_NICKNAMES = {
   mew: ['Wunder', 'Mewchen', 'Rosa', 'Sternchen', 'Mythos', 'Fünkchen'],
   die_maus: ['Klimper', 'Sachmaus', 'Tüftel', 'Ohrli', 'Elefant', 'Klappe'],
   saskia: ['Kordi', 'Knöpfi', 'Äffchen', 'Perli', 'Knuddli', 'Plüschi'],
+  brian_griffin: ['Martini', 'Autor', 'Quahog', 'Barkeeper', 'Schnauze', 'Roman'],
+  spongebob: ['Schwammkopf', 'Krabbi', 'Bikini', 'Seifenblase', 'Pfannenwender', 'Garyfreund'],
 };
 
 function pickUniqueFromPool(pool, usedSet, fallbackIndex = 0) {
@@ -842,15 +906,20 @@ export function getPokemonProfile(player, pokeId) {
   return player.pokemonProfiles[pokeId] || null;
 }
 
+export function isPokemonShiny(player, pokeId) {
+  return Boolean(player?.pokemonProfiles?.[pokeId]?.isShiny);
+}
+
 export function getPokemonDisplayName(player, pokeId, opts = { includeSpecies: false }) {
   const speciesName = POKEMON_CATALOG[pokeId]?.name || pokeId || 'Pokémon';
+  const shinyPrefix = isPokemonShiny(player, pokeId) ? '✨ Shiny ' : '';
   const rawNick = player?.pokemonProfiles?.[pokeId]?.nickname;
   const nick = sanitizeNickname(rawNick);
-  if (!nick) return speciesName;
+  if (!nick) return `${shinyPrefix}${speciesName}`;
   if (opts && opts.includeSpecies) {
-    return `${nick} (${speciesName})`;
+    return `${shinyPrefix}${nick} (${speciesName})`;
   }
-  return nick;
+  return `${shinyPrefix}${nick}`;
 }
 
 export function setPokemonNickname(player, pokeId, rawName) {
@@ -885,6 +954,7 @@ export function rerollPokemonPersonality(player, pokeId) {
     nickname: prev.nickname || '',
     caughtLocation: prev.caughtLocation || '',
   });
+  if (prev.isShiny) next.isShiny = true;
   player.pokemonProfiles[pokeId] = next;
   return next;
 }
@@ -964,10 +1034,12 @@ export function ensurePokemonState(player) {
   for (const pid of player.pokemonBox) {
     const existing = player.pokemonProfiles[pid];
     if (!existing || typeof existing !== 'object' || !existing.trait || !existing.personalQuirk) {
-      player.pokemonProfiles[pid] = createUniquePokemonProfile(pid, player.pokemonProfiles, {
+      const rebuilt = createUniquePokemonProfile(pid, player.pokemonProfiles, {
         nickname: existing?.nickname || '',
         caughtLocation: existing?.caughtLocation || '',
       });
+      if (existing?.isShiny) rebuilt.isShiny = true;
+      player.pokemonProfiles[pid] = rebuilt;
     } else {
       existing.nickname = sanitizeNickname(existing.nickname);
       if (!existing.pokedexBio) {
@@ -982,7 +1054,7 @@ export function ensurePokemonState(player) {
 export function getEffectivePokemonStats(player, pokeId) {
   const base = POKEMON_CATALOG[pokeId];
   if (!base) {
-    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, spd: 18, range: 2.8 };
+    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, spd: 18, range: 2.8, isShiny: false };
   }
   const raw = (player && typeof player === 'object' && player.pokemonStats && typeof player.pokemonStats === 'object')
     ? player.pokemonStats[pokeId]
@@ -990,14 +1062,16 @@ export function getEffectivePokemonStats(player, pokeId) {
   const traitBonus = (player && typeof player === 'object' && player.pokemonProfiles && typeof player.pokemonProfiles === 'object')
     ? (player.pokemonProfiles[pokeId]?.trait?.bonus || {})
     : {};
+  const isShiny = isPokemonShiny(player, pokeId);
+  const shinyMult = isShiny ? 1.25 : 1.0;
   const level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(raw?.level) || 1)));
   const xp = level >= MAX_POKEMON_LEVEL ? 0 : Math.max(0, Math.floor(Number(raw?.xp) || 0));
   const nextXp = calcNextPokemonXp(level);
-  const hp = base.hp + (level - 1) * 5 + (Number(traitBonus.hp) || 0);
-  const atk = base.atk + (level - 1) * 2 + (Number(traitBonus.atk) || 0);
-  const spd = 18 + (level - 1) + (Number(traitBonus.spd) || 0);
+  const hp = Math.round((base.hp + (level - 1) * 5 + (Number(traitBonus.hp) || 0)) * shinyMult);
+  const atk = Math.round((base.atk + (level - 1) * 2 + (Number(traitBonus.atk) || 0)) * shinyMult);
+  const spd = Math.round((18 + (level - 1) + (Number(traitBonus.spd) || 0)) * shinyMult);
   const range = base.range;
-  return { level, xp, nextXp, hp, atk, spd, range };
+  return { level, xp, nextXp, hp, atk, spd, range, isShiny };
 }
 
 export function awardPokemonBattleXp(player, participantPokeIds = [], xpGain = 35) {
@@ -1065,6 +1139,37 @@ export function addCaughtPokemon(player, pokeId, catchLocation = '') {
     autoEquipped = true;
   }
   return { alreadyOwned: false, bonusCash: 0, autoEquipped, profile };
+}
+
+export function awardShinyPokemon(player, pokeId, catchLocation = 'IKEA-Filiale Geheimnische') {
+  ensurePokemonState(player);
+  if (!POKEMON_CATALOG[pokeId]) {
+    return { ok: false, upgradedExisting: false, autoEquipped: false, displayName: '', stats: null };
+  }
+  const alreadyInBox = player.pokemonBox.includes(pokeId);
+  if (!alreadyInBox) {
+    player.pokemonBox.push(pokeId);
+  }
+  if (!player.pokemonProfiles[pokeId] || typeof player.pokemonProfiles[pokeId] !== 'object') {
+    player.pokemonProfiles[pokeId] = createUniquePokemonProfile(pokeId, player.pokemonProfiles, {
+      caughtLocation: catchLocation,
+    });
+  }
+  player.pokemonProfiles[pokeId].isShiny = true;
+  player.pokemonProfiles[pokeId].caughtLocation = catchLocation;
+  let autoEquipped = false;
+  if (player.activePokemon.length < 2 && !player.activePokemon.includes(pokeId)) {
+    player.activePokemon.push(pokeId);
+    autoEquipped = true;
+  }
+  return {
+    ok: true,
+    pokeId,
+    upgradedExisting: alreadyInBox,
+    autoEquipped,
+    displayName: getPokemonDisplayName(player, pokeId),
+    stats: getEffectivePokemonStats(player, pokeId),
+  };
 }
 
 export function toggleActivePokemon(player, pokeId) {
@@ -1166,6 +1271,7 @@ const POKEMON_SPRITE_IDS = [
   'pikachu', 'schiggy', 'gengar', 'glumanda', 'bisasam', 'evoli', 'pummeluff',
   'mauzi', 'enton', 'fukano', 'machollo', 'abra', 'relaxo', 'dratini',
   'vulpix', 'flegmon', 'tragosso', 'lapras', 'mew', 'die_maus', 'saskia',
+  'brian_griffin', 'spongebob',
 ];
 
 export function getGbaPokemonSpriteUrl(id) {
@@ -2169,6 +2275,53 @@ export function drawPokemonSprite(ctx, pokeId, x, y, size = 34, timeSec = 0) {
       break;
     }
 
+    case 'brian_griffin': {
+      // Wagging white tail
+      ctx.beginPath(); ctx.moveTo(6.5, 6.2); ctx.quadraticCurveTo(13.5, 3.2, 12.2, -1.8); ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.stroke();
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.4; ctx.stroke();
+      // White paws & upright torso
+      ctx.beginPath(); ctx.ellipse(-3.8, 11.4, 3.4, 2.1, 0, 0, Math.PI * 2); fillStroke(ctx, '#f8fafc', lw);
+      ctx.beginPath(); ctx.ellipse(3.8, 11.4, 3.4, 2.1, 0, 0, Math.PI * 2); fillStroke(ctx, '#f8fafc', lw);
+      ctx.beginPath(); ctx.ellipse(0, 4.8, 6.8, 7.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#f8fafc', lw);
+      // Red collar & gold tag
+      drawRoundRect(ctx, -5.6, -1.6, 11.2, 2.8, 1.2); fillStroke(ctx, '#dc2626', lw * 0.85);
+      ctx.beginPath(); ctx.arc(0, 2.2, 1.9, 0, Math.PI * 2); fillStroke(ctx, '#facc15', lw * 0.75);
+      // Floppy white ears, big snout & large black nose
+      ctx.beginPath(); ctx.ellipse(-7.2, -5.4, 2.6, 5.2, 0.18, 0, Math.PI * 2); fillStroke(ctx, '#f1f5f9', lw);
+      ctx.beginPath(); ctx.ellipse(6.8, -5.4, 2.6, 5.2, -0.18, 0, Math.PI * 2); fillStroke(ctx, '#f1f5f9', lw);
+      ctx.beginPath(); ctx.ellipse(-0.4, -6.4, 6.4, 5.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw);
+      ctx.beginPath(); ctx.ellipse(2.8, -4.6, 5.2, 3.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw);
+      ctx.beginPath(); ctx.ellipse(6.8, -5.2, 2.1, 1.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', 1.1);
+      drawEye(ctx, -1.8, -8.2, 1.9, 2.1, '#0f172a');
+      drawEye(ctx, 2.0, -8.2, 1.9, 2.1, '#0f172a');
+      break;
+    }
+
+    case 'spongebob': {
+      // Black shoes & striped socks
+      ctx.beginPath(); ctx.ellipse(-4.2, 11.8, 3.2, 2.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', lw * 0.85);
+      ctx.beginPath(); ctx.ellipse(4.2, 11.8, 3.2, 2.0, 0, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', lw * 0.85);
+      // Brown square pants + white shirt band + red tie
+      drawRoundRect(ctx, -8.2, 4.4, 16.4, 5.8, 1.4); fillStroke(ctx, '#92400e', lw);
+      drawRoundRect(ctx, -8.2, 1.8, 16.4, 3.0, 1.0); fillStroke(ctx, '#ffffff', lw * 0.9);
+      ctx.beginPath(); ctx.moveTo(0, 2.0); ctx.lineTo(-1.8, 6.8); ctx.lineTo(0, 8.4); ctx.lineTo(1.8, 6.8); ctx.closePath(); fillStroke(ctx, '#dc2626', 1.2);
+      // Bright yellow porous rectangular sponge body
+      drawRoundRect(ctx, -8.8, -11.4, 17.6, 13.8, 2.6); fillStroke(ctx, '#fde047', lw);
+      ctx.fillStyle = '#a3e635';
+      for (const [px, py, pr] of [[-5.6, -8.8, 1.4], [5.8, -8.2, 1.6], [-6.0, -1.2, 1.2], [5.6, -0.8, 1.3]]) {
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      // Big expressive blue eyes & buck teeth grin
+      ctx.beginPath(); ctx.arc(-3.0, -5.8, 3.2, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.3);
+      ctx.beginPath(); ctx.arc(3.0, -5.8, 3.2, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.3);
+      drawEye(ctx, -2.8, -5.8, 1.6, 1.7, '#0284c7');
+      drawEye(ctx, 2.8, -5.8, 1.6, 1.7, '#0284c7');
+      ctx.beginPath(); ctx.arc(0, -2.0, 4.4, 0.15, Math.PI - 0.15); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+      drawRoundRect(ctx, -2.1, -1.2, 1.9, 2.2, 0.4); fillStroke(ctx, '#ffffff', 1.0);
+      drawRoundRect(ctx, 0.2, -1.2, 1.9, 2.2, 0.4); fillStroke(ctx, '#ffffff', 1.0);
+      break;
+    }
+
     default: {
       ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); fillStroke(ctx, '#facc15', lw);
       drawEye(ctx, -4, -2, 2, 2);
@@ -3028,6 +3181,62 @@ export function drawTopDownPokemonBody(ctx, pokeId, x, y, heading = 0, walkPhase
       break;
     }
 
+    case 'brian_griffin': {
+      const fl = stride * 2.8;
+      // Stepping white paws
+      ctx.beginPath(); ctx.ellipse(3.6 + fl, -6.8, 3.0, 1.9, 0.18, 0, Math.PI * 2); fillStroke(ctx, '#f8fafc', 1.5);
+      ctx.beginPath(); ctx.ellipse(3.6 - fl, 6.8, 3.0, 1.9, -0.18, 0, Math.PI * 2); fillStroke(ctx, '#f8fafc', 1.5);
+      // Wagging white labrador tail
+      ctx.save();
+      ctx.translate(-8.6, 0);
+      ctx.rotate(wag * 0.34);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-5.8, 2.4, -9.8, -0.6);
+      ctx.strokeStyle = INK; ctx.lineWidth = 4.6; ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.restore();
+      // Sleek white torso + bright red collar & gold tag
+      ctx.beginPath(); ctx.ellipse(-1.4, 0, 8.2, 6.6, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw);
+      drawRoundRect(ctx, 2.2, -5.8, 2.8, 11.6, 1.2); fillStroke(ctx, '#dc2626', 1.5);
+      ctx.beginPath(); ctx.arc(5.4, 0, 1.5, 0, Math.PI * 2); fillStroke(ctx, '#facc15', 1.0);
+      // Floppy white ears, rounded head & prominent forward snout with black nose
+      ctx.beginPath(); ctx.ellipse(4.8, -6.8, 3.4, 2.0, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#e2e8f0', 1.5);
+      ctx.beginPath(); ctx.ellipse(4.8, 6.8, 3.4, 2.0, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#e2e8f0', 1.5);
+      ctx.beginPath(); ctx.ellipse(5.8, 0, 5.4, 5.4, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', lw);
+      ctx.beginPath(); ctx.ellipse(10.6, 0, 3.8, 2.9, 0, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.7);
+      ctx.beginPath(); ctx.ellipse(13.8, 0, 1.6, 1.8, 0, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', 1.1);
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(8.4, -2.2, 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(8.4, 2.2, 0.9, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    case 'spongebob': {
+      const fl = stride * 2.6;
+      // Stepping glossy black shoes
+      ctx.beginPath(); ctx.ellipse(2.4 + fl, -6.4, 2.8, 1.8, 0.12, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', 1.4);
+      ctx.beginPath(); ctx.ellipse(2.4 - fl, 6.4, 2.8, 1.8, -0.12, 0, Math.PI * 2); fillStroke(ctx, '#0f172a', 1.4);
+      // Yellow swinging sponge arms
+      ctx.beginPath(); ctx.ellipse(3.4 - fl * 0.8, -8.8, 3.6, 1.7, 0.35, 0, Math.PI * 2); fillStroke(ctx, '#fde047', 1.5);
+      ctx.beginPath(); ctx.ellipse(3.4 + fl * 0.8, 8.8, 3.6, 1.7, -0.35, 0, Math.PI * 2); fillStroke(ctx, '#fde047', 1.5);
+      // Brown square pants rim behind/under sponge + white collar + red tie tip forward
+      drawRoundRect(ctx, -7.8, -7.6, 6.4, 15.2, 1.8); fillStroke(ctx, '#92400e', 1.7);
+      // Top-down rectangular bright yellow sponge block with lime pores
+      drawRoundRect(ctx, -5.6, -8.2, 13.8, 16.4, 2.6); fillStroke(ctx, '#fde047', lw);
+      ctx.fillStyle = '#a3e635';
+      for (const [px, py, pr] of [[-2.6, -4.8, 1.4], [-1.8, 4.4, 1.5], [2.4, -5.2, 1.2], [3.2, 4.8, 1.3], [0.4, 0.2, 1.1]]) {
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      // Forward white shirt collar, red tie & big forward-peeking blue eyes + sponge nose
+      ctx.beginPath(); ctx.moveTo(7.4, -3.2); ctx.lineTo(10.8, 0); ctx.lineTo(7.4, 3.2); ctx.closePath(); fillStroke(ctx, '#dc2626', 1.2);
+      ctx.beginPath(); ctx.ellipse(10.2, 0, 2.4, 1.2, 0, 0, Math.PI * 2); fillStroke(ctx, '#fde047', 1.3);
+      ctx.beginPath(); ctx.arc(7.8, -3.4, 2.3, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.2);
+      ctx.beginPath(); ctx.arc(7.8, 3.4, 2.3, 0, Math.PI * 2); fillStroke(ctx, '#ffffff', 1.2);
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath(); ctx.arc(8.5, -3.4, 1.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(8.5, 3.4, 1.1, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
     default: {
       ctx.beginPath();
       ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
@@ -3611,7 +3820,7 @@ export function openPokemonBoxModal(container, player, { onUpdate, onClose } = {
 
   const shell = mountComicStageShell(container, {
     title: 'Pokébox & Pokédex',
-    subtitle: 'Gen-1 & Kult-Roster (7×3) · Maximal 2 aktive Begleiter',
+    subtitle: 'Gen-1 & Kult-Roster · Maximal 2 aktive Begleiter',
     badges: getBadges(),
     controlsHint: '⌨️ Pfeiltasten / WASD: Wählen · [ENTER / SPACE]: Ins Team / Aus Team · [Bild↑/↓]: Scrollen · [ESC]: Schließen',
     accent: '#ef4444',
@@ -4227,8 +4436,12 @@ export function stepAndDrawRealtimePokemon(ctx, companions, enemies, dt, timeSec
     const c = companions[i];
     if (!c || !c.def) continue;
 
+    const prevX = Number.isFinite(c.x) ? c.x : anchorX;
+    const prevY = Number.isFinite(c.y) ? c.y : anchorY;
     c.x = Math.max(minX, Math.min(maxX, anchorX + (Number(c.offsetX) || 0)));
     c.y = anchorY;
+    const movedDist = Math.hypot(c.x - prevX, c.y - prevY);
+    c.walkPhase = (Number(c.walkPhase) || 0) + (movedDist > 0.15 ? movedDist * 0.24 : stepDt * 3.4);
     c.cd = (Number(c.cd) || 0) - stepDt;
     c.muzzle = Math.max(0, (Number(c.muzzle) || 0) - stepDt);
 
@@ -4238,25 +4451,35 @@ export function stepAndDrawRealtimePokemon(ctx, companions, enemies, dt, timeSec
       if (c.bolts[j].life <= 0) c.bolts.splice(j, 1);
     }
 
-    if (c.cd <= 0 && aliveEnemies.length > 0) {
-      let tgt = aliveEnemies[0];
-      let bestDist = Infinity;
-      for (let k = 0; k < aliveEnemies.length; k++) {
-        const e = aliveEnemies[k];
-        if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
-        const d = Math.hypot(e.x - c.x, e.y - c.y);
-        if (d < bestDist) {
-          bestDist = d;
-          tgt = e;
-        }
+    let nearestEnemy = null;
+    let bestDist = Infinity;
+    for (let k = 0; k < aliveEnemies.length; k++) {
+      const e = aliveEnemies[k];
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+      const d = Math.hypot(e.x - c.x, e.y - c.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearestEnemy = e;
       }
+    }
+
+    const desiredAim = nearestEnemy
+      ? Math.atan2(nearestEnemy.y - c.y, nearestEnemy.x - c.x)
+      : -Math.PI * 0.5;
+    c.aimAngle = Number.isFinite(c.aimAngle)
+      ? lerpAngle(c.aimAngle, desiredAim, Math.min(1, stepDt * 12 || 0.25))
+      : desiredAim;
+
+    if (c.cd <= 0 && nearestEnemy) {
+      const tgt = nearestEnemy;
       const color = c.def.color || c.def.typeColor || '#facc15';
       const dmg = Math.max(10, Math.round((c.def.atk || 20) * 0.65));
       const tx = Number.isFinite(tgt.x) ? tgt.x : c.x;
       const ty = Number.isFinite(tgt.y) ? tgt.y : c.y - 120;
+      c.aimAngle = Math.atan2(ty - c.y, tx - c.x);
       c.bolts.push({
-        sx: c.x,
-        sy: c.y - 8,
+        sx: c.x + Math.cos(c.aimAngle) * 10,
+        sy: c.y + Math.sin(c.aimAngle) * 10,
         tx,
         ty,
         color,
@@ -4346,25 +4569,49 @@ export function stepAndDrawRealtimePokemon(ctx, companions, enemies, dt, timeSec
     }
   }
 
-  // Pass 2: companion sprites + muzzle glow + crisp dark name pill badge
+  // Pass 2: true top-down companion bodies aimed at target + elemental ring + muzzle flash + crisp dark name pill
   for (let i = 0; i < companions.length; i++) {
     const c = companions[i];
     if (!c || !c.def) continue;
+
+    const aim = Number.isFinite(c.aimAngle) ? c.aimAngle : -Math.PI * 0.5;
+    const lunge = c.muzzle > 0 ? Math.sin((c.muzzle / 0.22) * Math.PI) * 5.5 : 0;
+    const drawX = c.x + Math.cos(aim) * lunge;
+    const drawY = c.y + Math.sin(aim) * lunge;
+    const auraColor = c.def.color || c.def.typeColor || '#facc15';
+
+    // Top-down tactical team ring under Pokemon
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, spriteSize * 0.44, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = auraColor;
+    ctx.stroke();
+    ctx.restore();
 
     if (c.muzzle > 0) {
       const mAlpha = Math.max(0, Math.min(1, c.muzzle / 0.22));
       ctx.save();
       ctx.globalAlpha = mAlpha * 0.72;
       ctx.beginPath();
-      ctx.arc(c.x, c.y - 6, spriteSize * 0.56 + (1 - mAlpha) * 8, 0, Math.PI * 2);
-      ctx.fillStyle = c.def.color || c.def.typeColor || '#facc15';
+      ctx.arc(
+        drawX + Math.cos(aim) * 8,
+        drawY + Math.sin(aim) * 8,
+        spriteSize * 0.46 + (1 - mAlpha) * 8,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = auraColor;
       ctx.fill();
       ctx.restore();
     }
 
-    drawPokemonSprite(ctx, c.pokeId, c.x, c.y, spriteSize, tSec);
+    const tdScale = Math.max(0.85, (spriteSize / 36) * 1.18);
+    drawTopDownPokemonBody(ctx, c.pokeId, drawX, drawY, aim, c.walkPhase || 0, tSec, tdScale);
 
-    const badgeY = c.y + Math.round(spriteSize * 0.54);
+    const badgeY = c.y + Math.round(spriteSize * 0.52);
     const label = c.displayName || c.def.name || c.pokeId;
     ctx.font = '800 10px "Inter", system-ui, sans-serif';
     const tw = Math.ceil(ctx.measureText(label).width) + 12;

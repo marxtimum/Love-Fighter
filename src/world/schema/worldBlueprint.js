@@ -900,8 +900,8 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_MARIEN_NW,
     ],
   },
-  // Bleriot- & Olympia-Allee Boulevard starting at N_BLERIOT_W [6.00, 4.55] -> N_SCHWAB_N
-  // (NW chord N_WEST_N -> N_BLERIOT_W dissolved so ladenburger_str is the single continuous NW street!)
+  // Bleriot- & Olympia-Allee Boulevard continuous from N_WEST_N [4.25, 4.65] -> N_BLERIOT_W [6.00, 4.55] -> N_SCHWAB_N
+  // Gives both legs of ladenburger_str clean 90° perpendicular junctions with zero curb offset!
   {
     id: 'olympia_ave',
     name: 'Bleriot- & Olympia-Allee',
@@ -909,8 +909,10 @@ const RAW_ROAD_SPECS = [
     halfWidth: 0.42,
     sidewalkWidth: 0.2,
     speedLimit: 50,
-    nodes: ['N_BLERIOT_W', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
+    nodes: ['N_WEST_N', 'N_BLERIOT_W', 'N_OLYMPIA_S', 'N_TUM', 'N_SCHWAB_N'],
     controlPoints: [
+      ROAD_NODES.N_WEST_N,
+      [5.12, 4.60],
       ROAD_NODES.N_BLERIOT_W,
       [7.72, 4.45],
       ROAD_NODES.N_OLYMPIA_S,
@@ -920,24 +922,25 @@ const RAW_ROAD_SPECS = [
       ROAD_NODES.N_SCHWAB_N,
     ],
   },
-  // Single continuous Northwest Street: Ladenburger Straße from N_WEST_N [4.25, 4.65] north through Heidelberg,
-  // curving smoothly east past Dr. Buch & Ladenburger Str. 80 (Christiane) and south past Bleriotstr. 45 into N_BLERIOT_W!
+  // Northwest Street: Ladenburger Straße matching west_spine 1:1 (halfWidth 0.36, sidewalkWidth 0.19)
+  // with vertical tangents into N_WEST_N [4.25, 4.65] and N_BLERIOT_W [6.00, 4.55] for crisp 90° T-junctions!
   {
     id: 'ladenburger_str',
     name: 'Ladenburger Straße',
     style: 'street',
-    halfWidth: 0.34,
-    sidewalkWidth: 0.17,
+    halfWidth: 0.36,
+    sidewalkWidth: 0.19,
     speedLimit: 35,
     samplesPerSeg: 18,
     nodes: ['N_WEST_N', 'N_HD_SCHLOSS_JCT', 'N_HD_N', 'N_BLERIOT_W'],
     controlPoints: [
       ROAD_NODES.N_WEST_N,
+      [4.25, 4.02],
       ROAD_NODES.N_HD_SCHLOSS_JCT,
       ROAD_NODES.N_HD_N,
       [5.18, 2.22],
-      [5.68, 2.40],
-      [5.86, 3.18],
+      [5.78, 2.46],
+      [5.98, 3.55],
       ROAD_NODES.N_BLERIOT_W,
     ],
   },
@@ -1487,23 +1490,47 @@ const MARIENPLATZ_PLAZA_POLY = buildMarienplatzOvalPlaza();
 // 2) Siegestor West Forecourt (strictly outside ludwig_blvd asphalt carriageway x = 15.03..15.87!)
 const SIEGESTOR_WEST_PLAZA_POLY = makeDenseRectPolygon(14.52, 14.85, 5.12, 6.02, 5);
 
-// 3) Café Schwabing & Siegestor East Terrace flush with ludwig_blvd east outer sidewalk (16.07)
-const CAFE_SCHWABING_TERRACE_POLY = makeDenseRectPolygon(16.05, 17.75, 5.28, 6.48, 5);
+// 3) Ganswoanders (cafe_schwabing) & Siegestor East Terrace:
+//    - West edge sits cleanly outside ludwig_blvd east curb (16.10) and notches at 16.23 around Siegestor's east pillar (y = 5.20..5.90)
+//    - North edge follows curved tivoli_west_ave south outer sidewalk flush (zero green grass triangle!)
+function buildGanswoandersTerracePoly() {
+  const tiv = roadById('tivoli_west_ave');
+  const northPts = [];
+  const xStart = 16.10;
+  const xEnd = 17.78;
+  for (let i = 0; i <= 10; i++) {
+    const x = xStart + ((xEnd - xStart) * i) / 10;
+    const [px, py] = projectExactOuterRoadEdge(x, 5.15, tiv, -0.012);
+    northPts.push([Number(Math.max(xStart, px).toFixed(4)), Number(py.toFixed(4))]);
+  }
+  return createPolygon([
+    ...northPts,
+    [17.78, 5.65],
+    [17.78, 6.48],
+    [16.95, 6.48],
+    [16.10, 6.48],
+    [16.10, 5.92],
+    [16.23, 5.88],
+    [16.23, 5.22],
+    [16.10, 5.18],
+  ]);
+}
+const CAFE_SCHWABING_TERRACE_POLY = buildGanswoandersTerracePoly();
 CAFE_SCHWABING_TERRACE_POLY.surface = 'cafe_terrace';
 
 export const CAFE_SCHWABING_TERRACE = {
   id: 'cafe_schwabing_terrace',
-  name: 'Café Schwabing Terrasse',
+  name: 'Ganswoanders Hexenhaus-Terrasse',
   surface: 'cafe_terrace',
-  minX: 16.05,
-  maxX: 17.75,
-  minY: 5.28,
+  minX: 16.10,
+  maxX: 17.78,
+  minY: 4.62,
   maxY: 6.48,
-  cx: 16.90,
-  cy: 5.88,
-  width: 1.70,
-  depth: 1.20,
-  curbX: 16.07,
+  cx: 17.02,
+  cy: 5.72,
+  width: 1.68,
+  depth: 1.86,
+  curbX: 16.23,
   polygon: CAFE_SCHWABING_TERRACE_POLY,
   points: CAFE_SCHWABING_TERRACE_POLY.points,
 };
@@ -1529,7 +1556,7 @@ export const OKTOBERFEST_PLAZA = {
   points: OKTOBERFEST_PLAZA_POLY.points,
 };
 
-// 5) Heidelberg Schlosshof-Vorplatz (+3.15 m summit) + Helmut Polarlicht Terrace (+1.85 m) + Altstadt Cobble Forecourt (0.00 m)
+// 5) Heidelberg Schlosshof-Vorplatz (+3.15 m summit) + Enlarged IKEA-Filiale Forecourt (+1.85 m) + Altstadt Cobble Forecourt (0.00 m)
 const SCHLOSS_PLAZA_POLY = makeDenseRectPolygon(2.32, 3.24, 2.68, 4.02, 5);
 SCHLOSS_PLAZA_POLY.surface = 'heidelberg_cobble';
 
@@ -1550,28 +1577,28 @@ export const SCHLOSS_PLAZA = {
 };
 
 const HELMUT_PLAZA_POLY = createPolygon([
-  [2.05, 1.08],
-  [2.78, 1.08],
-  [3.12, 1.34],
-  [3.18, 1.66],
-  [3.04, 1.94],
-  [2.05, 1.92],
-  [1.92, 1.50],
+  [1.22, 0.58],
+  [2.86, 0.58],
+  [3.20, 1.28],
+  [3.22, 1.70],
+  [3.04, 1.98],
+  [1.32, 1.96],
+  [1.18, 1.28],
 ]);
 HELMUT_PLAZA_POLY.surface = 'heidelberg_cobble';
 
 export const HELMUT_PLAZA = {
   id: 'helmut_plaza',
-  name: 'Polarlicht-Terrasse Helmut',
+  name: 'IKEA-Filiale Vorplatz',
   surface: 'heidelberg_cobble',
-  minX: 1.92,
-  maxX: 3.18,
-  minY: 1.08,
-  maxY: 1.94,
-  cx: 2.55,
-  cy: 1.50,
-  width: 1.26,
-  depth: 0.86,
+  minX: 1.18,
+  maxX: 3.22,
+  minY: 0.58,
+  maxY: 1.98,
+  cx: 2.22,
+  cy: 1.32,
+  width: 2.04,
+  depth: 1.40,
   polygon: HELMUT_PLAZA_POLY,
   points: HELMUT_PLAZA_POLY.points,
 };
@@ -2714,12 +2741,12 @@ function buildPlacedBuilding(raw) {
 // ALL 41 Special Buildings (Preserving real metadata from legacyGame.js)
 // ---------------------------------------------------------------------------
 const SPECIAL_BUILDING_SPECS = [
-  // 1. sendling
+  // 1. sendling -> Almbachstraße 14
   {
     id: 'sendling',
-    name: 'Dachgeschoss-Paradies Sendling',
-    shortName: 'Dachgeschoss Sendling',
-    shortLabel: 'Dachgeschoss Sendling',
+    name: 'Almbachstraße 14',
+    shortName: 'Almbachstraße 14',
+    shortLabel: 'Almbachstraße 14',
     emoji: '🏠',
     category: 'home',
     district: 'München-Sendling',
@@ -2735,8 +2762,8 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'mausi',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Schatz, ich bin daheim – und die Rollküche steht sogar noch aufrecht!“',
-    introMausi: '„Schuhe aus, Beute auf den Tisch – Zeit für Romantik unterm Sendlinger Dach!“',
+    introProllo: '„Schatz, ich bin daheim in der Almbachstraße 14!“',
+    introMausi: '„Schuhe aus, Beute auf den Tisch – Zeit für Romantik in der Almbachstraße 14!“',
   },
   // 2. autohaus
   {
@@ -2759,15 +2786,15 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'siggi',
     bribeCost: 890,
     bribable: true,
-    introProllo: '„Servus Meister! Heute ’nen ehrlichen Gebrauchten, Schweißbrenner oder klackt der Dietrich?“',
-    introMausi: '„Tachchen! Siggis Tachos sind alle garantiert nur rückwärts geputzt!“',
+    introProllo: '„Servus Meister! Vier frisch polierte Monats-Angebote, Schweißbrenner oder klackt der Dietrich?“',
+    introMausi: '„Tachchen! Siggis Monats-Auswahl steht frisch poliert auf dem Hof!“',
   },
   // 3. tum
   {
     id: 'tum',
     name: 'TUM – Technische Universität München',
-    shortName: 'TUM (Uni)',
-    shortLabel: 'TUM (Uni)',
+    shortName: 'TUM',
+    shortLabel: 'TUM',
     emoji: '🎓',
     category: 'training',
     district: 'Maxvorstadt / Garching',
@@ -2808,12 +2835,12 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Pssst! Zimmer ohne Ausweis, dicke Knarren für den Ernstfall – aber zahl pünktlich!“',
     introMausi: '„Diskretion ist Ehrensache – solange das Trinkgeld stimmt, Madame!“',
   },
-  // 5. bleriot — CRITICAL RENAME
+  // 5. bleriot
   {
     id: 'bleriot',
-    name: 'Bleriotstr. 45 (Kuschelheim)',
-    shortName: 'Bleriotstr. 45 (Kuschelheim)',
-    shortLabel: 'Bleriotstr. 45 (Kuschelheim)',
+    name: 'Bleriotstr. 45',
+    shortName: 'Bleriotstr. 45',
+    shortLabel: 'Bleriotstr. 45',
     emoji: '🏡',
     category: 'home',
     district: 'München-Nord',
@@ -2957,7 +2984,7 @@ const SPECIAL_BUILDING_SPECS = [
   // 11. mcfit
   {
     id: 'mcfit',
-    name: 'McFit (23:30 Uhr), Ring & Love-Worms-Park',
+    name: 'McFit, Ring & Love-Worms-Park',
     shortName: 'McFit / Park',
     shortLabel: 'McFit / Park',
     emoji: '💪',
@@ -2975,7 +3002,7 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'gamerChris',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„23:28 Uhr auf der Uhr – Eisen stemmen, Showdown im Ring oder Love-Worms im Park!“',
+    introProllo: '„Eisen stemmen, Showdown im Ring oder Love-Worms im Park!“',
     introMausi: '„Spätschicht am Eisen, Bomber-Arena mit Danny oder direkt ins Ring-Duell?“',
   },
   // 12. hafenpub
@@ -2999,7 +3026,7 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'hafenUschi',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Setz dich an den Tresen, Jungchen – Crew anheuern, Postzug-Tipp oder Richtmikrofon!“',
+    introProllo: '„Setz dich an den Tresen, Jungchen – Crewmitglied anheuern, Postzug-Tipp oder Bandenkampf!“',
     introMausi: '„Willkommen im Rostigen Anker! Bei Hafen-Uschi zählt Handschlag statt Schmiergeld!“',
   },
   // 13. polizei
@@ -3047,13 +3074,13 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'donLuigi',
     bribeCost: 1450,
     bribable: true,
-    introProllo: '„Tausend Mäuse sofort auf die Kralle – und kein Wort über meinen Chihuahua!“',
-    introMausi: '„Ciao Cara! Frisches Kapital für große Träume – zu familienfreundlichen 5 %!“',
+    introProllo: '„Kredit bis 10.000 € sofort auf die Kralle – und kein Wort über meinen Chihuahua!“',
+    introMausi: '„Ciao Cara! Frisches Kapital für große Träume – wähl deine Kreditsumme flexibel!“',
   },
-  // 15. braukueche
+  // 15. braukueche (removed Heisen-Beppi from building title)
   {
     id: 'braukueche',
-    name: 'Untergrund-Brauküche „Heisen-Beppi“',
+    name: 'Untergrund-Brauküche',
     shortName: 'Brauküche',
     shortLabel: 'Brauküche',
     emoji: '🧪',
@@ -3067,7 +3094,7 @@ const SPECIAL_BUILDING_SPECS = [
     explicitYaw: 0,
     roofColor: '#059669',
     accentColor: '#6ee7b7',
-    npcName: 'Dr. Heisen-Beppi',
+    npcName: 'Labor-Meister',
     npcPortrait: 'heisenBeppi',
     bribeCost: 0,
     bribable: false,
@@ -3093,7 +3120,7 @@ const SPECIAL_BUILDING_SPECS = [
     explicitYaw: Math.PI,
     roofColor: '#0891b2',
     accentColor: '#a5f3fc',
-    npcName: 'Soso, Jakl & Chris (Techno)',
+    npcName: 'Soso, Jakl & Chris',
     npcPortrait: 'soso',
     bribeCost: 0,
     bribable: false,
@@ -3103,7 +3130,7 @@ const SPECIAL_BUILDING_SPECS = [
   // 17. christiane — CRITICAL USER RULE: House/map label is 'Ladenburger Str. 80', person Christiane stays 'Christiane'!
   {
     id: 'christiane',
-    name: 'Bei Christiane · Ladenburger Str. 80 (Heidelberg)',
+    name: 'Bei Christiane · Ladenburger Str. 80',
     shortName: 'Ladenburger Str. 80',
     shortLabel: 'Ladenburger Str. 80',
     addressLabel: 'Ladenburger Str. 80',
@@ -3125,18 +3152,18 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'christiane',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Hallo Tobi! Kaffee läuft schon – packst du kurz beim Klavier im Musikzimmer mit an?“',
+    introProllo: '„Hallo Tobi! Kaffee läuft schon – packst du kurz beim Klavier und der Wasserleitung mit an?“',
     introMausi: '„Schön, dass du in Heidelberg bist, mein Schatz! Kaffee steht schon am Flügel!“',
   },
-  // 18. hunding
+  // 18. hunding -> Am Brunnenweg 2 (town road signs retain Deggendorf/Hunding/Allhartsmais)
   {
     id: 'hunding',
-    name: 'Deggendorf, Hunding & Allhartsmais (Bayerischer Wald)',
-    shortName: 'Hunding / Wald',
-    shortLabel: 'Hunding / Wald',
+    name: 'Am Brunnenweg 2',
+    shortName: 'Am Brunnenweg 2',
+    shortLabel: 'Am Brunnenweg 2',
     emoji: '🌲',
     category: 'family',
-    district: 'Deggendorf & Hunding (Wald)',
+    district: 'Bayerischer Wald',
     archRegion: 'deggendorf_wald',
     cx: 35.65,
     cy: 7.45,
@@ -3148,8 +3175,8 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'monika',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Servus im Bayerischen Wald! Tupper bei Monika, Oma Thea besuchen oder Patrick einspannen!“',
-    introMausi: '„Daheim zwischen Wald und Hof – bereit für Oma Thea oder das große Aluhut-Finale bei Werner?!“',
+    introProllo: '„Servus Am Brunnenweg 2! Kühlschrank bei Monika, Oma Theas Fotoalbum oder Patrick am Eicher-Traktor!“',
+    introMausi: '„Daheim Am Brunnenweg 2 – bereit für Oma Theas Fotoalbum, Monikas Kühlschrank oder Patricks Parcours?!“',
   },
   // 19. ayahuasca
   {
@@ -3159,7 +3186,7 @@ const SPECIAL_BUILDING_SPECS = [
     shortLabel: 'Ayahuasca-Coaching',
     emoji: '🌿',
     category: 'training',
-    district: 'Barranco-Tal (Algarve / Portugal)',
+    district: 'Barranco-Tal · Algarve',
     archRegion: 'tropics',
     cx: 34.48,
     cy: 18.95,
@@ -3172,18 +3199,18 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'donMateo',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Atme tief durch den Eukalyptus-Wind am Barranco, Amigo – hier wachsen Charme und Urkraft!“',
+    introProllo: '„Atme tief durch den Eukalyptus-Wind am Barranco, Amigo – hier wachsen Fokus, Charme und Kraft!“',
     introMausi: '„Willkommen über den Klippen von Barranco – dein Geist ist bereit für Höheres!“',
   },
-  // 20. schmuggel_bucht
+  // 20. schmuggel_bucht -> Barranco Wohnwagen
   {
     id: 'schmuggel_bucht',
-    name: 'Schmuggel-Bucht & Klippen-Casino Barranco',
-    shortName: 'Schmuggel-Bucht',
-    shortLabel: 'Schmuggel-Bucht',
+    name: 'Barranco Wohnwagen',
+    shortName: 'Barranco Wohnwagen',
+    shortLabel: 'Barranco Wohnwagen',
     emoji: '🏝️',
     category: 'underworld',
-    district: 'Praia do Barranco (Portugal)',
+    district: 'Praia do Barranco',
     archRegion: 'tropics',
     cx: 12.15,
     cy: 20.12,
@@ -3192,17 +3219,17 @@ const SPECIAL_BUILDING_SPECS = [
     explicitYaw: Math.PI,
     roofColor: '#0ea5e9',
     accentColor: '#fef08a',
-    npcName: 'Hafen-Uschi (Süd-Filiale)',
+    npcName: 'Hafen-Uschi',
     npcPortrait: 'hafenUschi',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Sonnenbrille auf! Die Schnellboote schaukeln voll heißer Fracht vor den Algarve-Klippen!“',
-    introMausi: '„Atlantik-Brandung am Steg, Küstenwache am Horizont – willkommen in Praia do Barranco!“',
+    introProllo: '„Sonnenbrille auf am Barranco Wohnwagen! Schmuggelfahrt durch die Karibik-Lagune oder Bandenkampf!“',
+    introMausi: '„Atlantik-Brandung am Wohnwagen, Küstenwache am Horizont – willkommen in Praia do Barranco!“',
   },
   // 21. airport_muc
   {
     id: 'airport_muc',
-    name: 'Flughafen München (Terminal)',
+    name: 'Flughafen München',
     shortName: 'Flughafen MUC',
     shortLabel: 'Flughafen MUC',
     emoji: '✈️',
@@ -3254,7 +3281,7 @@ const SPECIAL_BUILDING_SPECS = [
     shortLabel: 'Flugplatz Süd',
     emoji: '🛫',
     category: 'airport',
-    district: 'Praia do Barranco (Portugal)',
+    district: 'Praia do Barranco',
     archRegion: 'tropics',
     cx: 22.9,
     cy: 20.12,
@@ -3294,12 +3321,12 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„45 Mäuse bar, kein Meldezettel – nur leise sein wegen der dünnen Wand!“',
     introMausi: '„Knarrende Dielen, aber kein SEK-Beamter findet hier deine Schätze!“',
   },
-  // 25. airbnb_glockenbach
+  // 25. airbnb_glockenbach -> Airbnb & Therapie Glockenbach
   {
     id: 'airbnb_glockenbach',
-    name: 'Design-Airbnb Glockenbach (Code-Lock)',
-    shortName: 'Airbnb Glockenbach',
-    shortLabel: 'Airbnb Glockenbach',
+    name: 'Airbnb & Therapie Glockenbach',
+    shortName: 'Airbnb & Therapie Glockenbach',
+    shortLabel: 'Airbnb & Therapie Glockenbach',
     emoji: '🏡',
     category: 'safehouse',
     district: 'Glockenbachviertel',
@@ -3311,12 +3338,12 @@ const SPECIAL_BUILDING_SPECS = [
     explicitYaw: Math.PI / 2,
     roofColor: '#7c3aed',
     accentColor: '#ddd6fe',
-    npcName: 'Smart-Lock Terminal',
+    npcName: 'Praxis & Smart-Home Glockenbach',
     npcPortrait: 'alex',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Piep-piep, Tür ist offen – feinstes Altbau-Versteck mitten im Szeneviertel!“',
-    introMausi: '„Frische Bohnen in der Siebträger-Küche und null neugierige Nachbarn!“',
+    introProllo: '„Altbau-Versteck mitten im Glockenbach – Beute bunkern oder Gefühlsknoten am Eisberg entwirren!“',
+    introMausi: '„Ruhige Praxis-Atmosphäre im Szeneviertel – bereit fürs Eisberg-Knoten-Rätsel?“',
   },
   // 26. airbnb_sued
   {
@@ -3326,7 +3353,7 @@ const SPECIAL_BUILDING_SPECS = [
     shortLabel: 'Strand-Villa',
     emoji: '🏖️',
     category: 'safehouse',
-    district: 'Praia do Barranco (Portugal)',
+    district: 'Praia do Barranco',
     archRegion: 'tropics',
     cx: 7.8,
     cy: 17.96,
@@ -3359,7 +3386,7 @@ const SPECIAL_BUILDING_SPECS = [
     footprintD: 0.92,
     explicitYaw: Math.PI / 2,
     roofColor: '#16a34a',
-    accentColor: '#fde047',
+    accentColor: '#fde08a',
     npcName: 'Wachsame Park-Seniorin',
     npcPortrait: 'omaThea',
     bribeCost: 0,
@@ -3399,7 +3426,7 @@ const SPECIAL_BUILDING_SPECS = [
     shortLabel: 'Strand-Spielplatz',
     emoji: '🏖️',
     category: 'playground',
-    district: 'Praia do Barranco (Portugal)',
+    district: 'Praia do Barranco',
     archRegion: 'tropics',
     cx: 18.2,
     cy: 20.12,
@@ -3437,15 +3464,15 @@ const SPECIAL_BUILDING_SPECS = [
     bribeCost: 790,
     bribable: true,
     introProllo: '„Schieb die heißen Scheine rüber – an der UV-Druckpresse wird alles blütenweiß!“',
-    introMausi: '„Diskrete Quittung, frische Druckplatten – bei Hehler-Harry fragt keiner nach!“',
+    introMausi: '„Diskrete Quittung, frische Stempel-Presse – bei Hehler-Harry fragt keiner nach!“',
   },
   // 31. flohmarkt
   {
     id: 'flohmarkt',
-    name: 'Isar-Flohmarkt & Radlbörse',
-    shortName: 'Flohmarkt & Radl',
-    shortLabel: 'Flohmarkt & Radl',
-    emoji: '🚲',
+    name: 'Isar-Flohmarkt & Autobörse',
+    shortName: 'Flohmarkt',
+    shortLabel: 'Flohmarkt',
+    emoji: '🚐',
     category: 'market',
     district: 'Isarauen',
     archRegion: 'munich',
@@ -3460,32 +3487,32 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'albert',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Klingeling an der Isar! Flinkes Radl unterm Hintern oder echte Schätze zwischen den Ständen?“',
-    introMausi: '„Zwischen Vinylkisten, Maßkrügen und Stadträdern wartet heute das große Schnäppchen!“',
+    introProllo: '„Servus an der Isar! Wendiger Suzuki Carry oder echte Vintage-Schätze zwischen den Ständen?“',
+    introMausi: '„Zwischen Vinylkisten und Trödelständen wartet heute das große Schnäppchen!“',
   },
-  // 32. cafe_schwabing
+  // 32. cafe_schwabing -> Ganswoanders
   {
     id: 'cafe_schwabing',
-    name: 'Schickeria-Bistro „Café Luitpold“',
-    shortName: 'Café Schwabing',
-    shortLabel: 'Café Schwabing',
-    emoji: '🥂',
+    name: 'Ganswoanders',
+    shortName: 'Ganswoanders',
+    shortLabel: 'Ganswoanders',
+    emoji: '🍕',
     category: 'social',
-    district: 'Schwabing',
+    district: 'München / Hexenhaus-Café',
     archRegion: 'munich',
     cx: 17.12,
     cy: 5.88,
     footprintW: 1.12,
     footprintD: 0.68,
     explicitYaw: -Math.PI * 0.5,
-    roofColor: '#be185d',
+    roofColor: '#b45309',
     accentColor: '#fde68a',
-    npcName: 'Soso & Carina',
+    npcName: 'Ganswoanders-Crew',
     npcPortrait: 'carina',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Bussi links, Bussi rechts – Richtmikrofon auf die VIP-Loge oder Carinas Crazy-Frog-Rettung!“',
-    introMausi: '„Setz dich an den Marmortisch, Liebling – halb Schwabing plaudert heute Geheimnisse aus!“',
+    introProllo: '„Willkommen im verwunschenen Ganswoanders-Hexenhaus! Frische Holzofen-Pizza, Schach oder Erotik-Kreuzworträtsel?“',
+    introMausi: '„Lichterketten zwischen Baumterrasse und Hexenhäusl – erst Pizza für 100 % HP oder ein freches Rätsel?“',
   },
   // 33. strand_waffen
   {
@@ -3495,7 +3522,7 @@ const SPECIAL_BUILDING_SPECS = [
     shortLabel: 'Strand-Waffen',
     emoji: '🏝️🔫',
     category: 'underworld',
-    district: 'Praia do Barranco (Portugal)',
+    district: 'Praia do Barranco',
     archRegion: 'tropics',
     cx: 28.4,
     cy: 20.1,
@@ -3504,55 +3531,55 @@ const SPECIAL_BUILDING_SPECS = [
     explicitYaw: Math.PI,
     roofColor: '#b91c1c',
     accentColor: '#fde047',
-    npcName: 'Waffen-Viktor (Strand-Filiale)',
+    npcName: 'Waffen-Viktor',
     npcPortrait: 'viktor',
     bribeCost: 0,
     bribable: false,
     introProllo: '„Sonnenmilch drauf, Minigun raus – hier am Strand gibt’s die ganz schweren Kaliber!“',
     introMausi: '„Willkommen im Strand-Arsenal von Praia do Barranco! Katana, Railgun oder RPG – was darf’s sein?“',
   },
-  // 34. helmut_huette (Endboss)
+  // 34. helmut_huette -> IKEA-Filiale (Enlarged 3D blue-and-yellow box store on Northwest Plateau)
   {
     id: 'helmut_huette',
-    name: 'Helmuts Polarlicht-Hütte (Endboss)',
-    shortName: 'Helmut (Endboss)',
-    shortLabel: 'Helmut (Endboss)',
-    emoji: '🏔️',
+    name: 'IKEA-Filiale',
+    shortName: 'IKEA-Filiale',
+    shortLabel: 'IKEA-Filiale',
+    emoji: '🛋️',
     category: 'endboss',
     isEndboss: true,
-    district: 'Nordwest-Gipfel (Polarlicht)',
-    archRegion: 'alps',
-    cx: 2.15,
-    cy: 1.25,
-    footprintW: 1.38,
-    footprintD: 1.0,
+    district: 'Nordwest-Plateau',
+    archRegion: 'munich',
+    cx: 2.08,
+    cy: 1.22,
+    footprintW: 1.96,
+    footprintD: 1.36,
     explicitYaw: 1.15,
-    doorOffset: 0.62,
-    roofColor: '#1e3a8a',
-    wallColor: '#92400e',
-    accentColor: '#fbbf24',
+    doorOffset: 0.84,
+    roofColor: '#0058a3',
+    wallColor: '#0058a3',
+    accentColor: '#ffdb00',
     npcName: 'Helmut',
     npcPortrait: 'helmut',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Das Polarlicht wartet! Zeig, dass du bereit für das große Finale bist!“',
-    introMausi: '„Komm rein ans Kaminfeuer – das goldene Kapitel für Helmut wartet!“',
+    introProllo: '„Ab zwei Fähigkeiten auf 80 wartet Helmut draußen vor dem Eingang: Zeit für nen IKEA Einkauf!“',
+    introMausi: '„Helmut winkt schon vor dem gelb-blauen Eingang – bereit für das große IKEA-Abenteuer?“',
   },
-  // 35. werner_hof (Endboss)
+  // 35. werner_hof -> Werners Hof in Allhartsmais
   {
     id: 'werner_hof',
-    name: 'Werners Satelliten-Hof (Endboss)',
-    shortName: 'Werner (Endboss)',
-    shortLabel: 'Werner (Endboss)',
+    name: 'Werners Hof',
+    shortName: 'Werners Hof',
+    shortLabel: 'Werners Hof',
     emoji: '📡',
     category: 'endboss',
     isEndboss: true,
-    district: 'Bayerischer Wald (Ostkamm)',
+    district: 'Allhartsmais',
     archRegion: 'forest',
     cx: 35.85,
     cy: 3.25,
-    footprintW: 1.42,
-    footprintD: 1.04,
+    footprintW: 1.48,
+    footprintD: 1.08,
     roofColor: '#78350f',
     wallColor: '#fef3c7',
     accentColor: '#38bdf8',
@@ -3560,10 +3587,10 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'werner',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Aluhut sitzt, Schüssel glüht – bist du bereit für das große Finale?“',
-    introMausi: '„Die Sendung mit der Maus läuft gleich an – zeig, was in dir steckt!“',
+    introProllo: '„Aluhut sitzt, Werner schlurft durchs Haus – Zeit für einen Streich in Allhartsmais!“',
+    introMausi: '„Beobachten, schleichen, Streiche kombinieren – bring Werner in seinem Haus zur Weißglut!“',
   },
-  // 36. lotus_bistro (Themed Shop)
+  // 36. lotus_bistro
   {
     id: 'lotus_bistro',
     name: 'Asia-Bistro „Lotus-Glück“',
@@ -3589,7 +3616,7 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Dampfende Woks, eiskalter Matcha und 100 % vegane Glückskekse – garantierte Fischsaucen-Freiheit!“',
     introMausi: '„Frisch gerollt, knusprig serviert und mit echter Sendlinger Herzenswärme – was darf’s für euer Picknick sein?“',
   },
-  // 37. atelier_rahmen (Themed Shop)
+  // 37. atelier_rahmen
   {
     id: 'atelier_rahmen',
     name: 'Kunst-Atelier & Papeterie „Feder & Rahmen“',
@@ -3613,9 +3640,9 @@ const SPECIAL_BUILDING_SPECS = [
     bribeCost: 0,
     bribable: false,
     introProllo: '„Vom handgeschriebenen Liebesbrief bis zur geschweißten Einheitskugel – hier hat jede Romantik einen goldenen Rahmen!“',
-    introMausi: '„Feinstes Büttenpapier, Gala-Urkunden und echte Galerie-Unikate – Kunst mit Herz und Logik!“',
+    introMausi: '„Feinstes Büttenpapier und echte Galerie-Unikate – Kunst mit Herz und Logik!“',
   },
-  // 38. casa_nata (Themed Shop)
+  // 38. casa_nata
   {
     id: 'casa_nata',
     name: 'Patisserie & Feinkost „Casa Nata“',
@@ -3641,10 +3668,10 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Noch ofenwarm! Pastéis de Nata wie in Lagos, dunkle Pralinen und knusprige Pistazien-Törtchen!“',
     introMausi: '„Duftet nach Zimt, Vanille und Urlaub – die süßeste Abkürzung zu einem breiten Grinsen!“',
   },
-  // 39. bahnwaerter_thiel (Expansion)
+  // 39. bahnwaerter_thiel
   {
     id: 'bahnwaerter_thiel',
-    name: 'Bahnwärter Thiel (Containerdorf)',
+    name: 'Bahnwärter Thiel',
     shortName: 'Bahnwärter Thiel',
     shortLabel: 'Bahnwärter Thiel',
     emoji: '🚂',
@@ -3667,10 +3694,10 @@ const SPECIAL_BUILDING_SPECS = [
     introProllo: '„Zwischen U-Bahn-Waggon, Flohmarkt und bunten Containern – schnapp dir Pfandbons, Vinyl oder mal eine Wand neu an!“',
     introMausi: '„Kreativer Kultur-Spot im Schlachthofviertel: Lichterketten, Indie-Platten und beste Stimmung unter dem Waggon!“',
   },
-  // 40. sonebite (Expansion)
+  // 40. sonebite
   {
     id: 'sonebite',
-    name: 'SoneBite (Tanzstudio)',
+    name: 'SoneBite',
     shortName: 'SoneBite Studio',
     shortLabel: 'SoneBite Studio',
     emoji: '🤸',
@@ -3689,7 +3716,7 @@ const SPECIAL_BUILDING_SPECS = [
     npcPortrait: 'carina',
     bribeCost: 0,
     bribable: false,
-    introProllo: '„Schluss mit krummem Rücken – im Spiegel-Studio lernst du endlich saubere Handstände und lockere Moves!“',
+    introProllo: '„Schluss mit krummem Rücken – hier lernst du endlich saubere Handstände und lockere Moves!“',
     introMausi: '„Warmer Eichenparkett-Flow, klare Beats und jede Menge Körperspannung – bereit für die Session?“',
   },
   // 41. therme_erding (Expansion)
@@ -3716,6 +3743,60 @@ const SPECIAL_BUILDING_SPECS = [
     bribable: false,
     introProllo: '„Palmen, Glaskuppel, Rutschen und leider ein paar neugierige Spanner – hilf mir kurz, dann entspannst du wie im Urlaub!“',
     introMausi: '„Türkise Lagune, warmer Aufguss und Poolbar unter Palmen – hier lädt euer komplettes Team wieder auf 100 %!“',
+  },
+  // 42. pokecenter -> Pokécenter / Krankenhaus (Wave 2)
+  {
+    id: 'pokecenter',
+    name: 'Pokécenter / Krankenhaus',
+    shortName: 'Pokécenter',
+    shortLabel: 'Pokécenter',
+    emoji: '🏥',
+    category: 'wellness',
+    isExpansionLocation: true,
+    district: 'München-Zentrum',
+    archRegion: 'munich',
+    cx: 12.15,
+    cy: 5.06,
+    footprintW: 1.30,
+    footprintD: 0.88,
+    explicitYaw: 0,
+    color: '#ef4444',
+    roofColor: '#dc2626',
+    wallColor: '#f8fafc',
+    accentColor: '#fca5a5',
+    npcName: 'Schwester Joy & Notaufnahme',
+    npcPortrait: 'carina',
+    bribeCost: 0,
+    bribable: false,
+    introProllo: '„Willkommen im Pokécenter & Klinikum! Gratis Vollheilung auf 100 HP, frisches Nasenspray oder steht auf dem Flur ein Rollstuhl unbeaufsichtigt?!“',
+    introMausi: '„Einmal aufs Heilpult: Euer komplettes Team samt Crew und Pokémon strahlt sofort wieder mit 100 HP!“',
+  },
+  // 43. kredithai_2 -> Zweite Kreditstube (Wave 2 — allows Tobi & Anni to each own one simultaneously!)
+  {
+    id: 'kredithai_2',
+    name: 'Kreditstube West „Don Matteo“',
+    shortName: 'Kreditstube West',
+    shortLabel: 'Kreditstube West',
+    emoji: '💸',
+    category: 'underworld',
+    isExpansionLocation: true,
+    district: 'Südhafen / Westend',
+    archRegion: 'munich',
+    cx: 6.45,
+    cy: 14.08,
+    footprintW: 1.28,
+    footprintD: 0.90,
+    explicitYaw: Math.PI,
+    color: '#15803d',
+    roofColor: '#166534',
+    wallColor: '#1e293b',
+    accentColor: '#4ade80',
+    npcName: 'Don Matteo Inkasso',
+    npcPortrait: 'donLuigi',
+    bribeCost: 1450,
+    bribable: true,
+    introProllo: '„Willkommen in der Kreditstube West! Bis zu 10.000 € sofort bar auf die Hand – oder übernimmst du den Laden schuldenfrei?!“',
+    introMausi: '„Buonasera im Südhafen! Flexibler Kredit bis 10.000 € oder eigene monatliche Unterwelt-Rendite!“',
   },
 ];
 
@@ -4055,14 +4136,14 @@ const RESIDENTIAL_PROFILES = [
 
 const RESIDENTIAL_CANDIDATES = [
   // Munich Central / Schwabing / Sendling / Ost (stray isolated TUM meadow house removed; Autohaus-north explicitly faces sendling_north!)
-  { cx: 10.85, cy: 5.2, region: 'munich', w: 0.88, d: 0.62, explicitYaw: Math.PI },
-  { cx: 12.15, cy: 5.18, region: 'munich', w: 0.88, d: 0.66, explicitYaw: Math.PI },
+  { cx: 10.85, cy: 5.2, region: 'munich', w: 0.88, d: 0.62, explicitYaw: 0 },
+  { cx: 8.35, cy: 5.18, region: 'munich', w: 0.88, d: 0.64, explicitYaw: 0 },
   { cx: 7.45, cy: 9.5, region: 'munich', w: 0.86, d: 0.6 },
   { cx: 7.35, cy: 7.55, region: 'munich', w: 0.86, d: 0.6 },
   { cx: 5.45, cy: 7.55, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 5.55, cy: 9.65, region: 'munich', w: 0.88, d: 0.64 },
   { cx: 5.55, cy: 10.9, region: 'munich', w: 0.88, d: 0.64 },
-  { cx: 6.85, cy: 14.08, region: 'munich', w: 0.9, d: 0.66 },
+  { cx: 12.25, cy: 14.05, region: 'munich', w: 0.9, d: 0.66, explicitYaw: Math.PI },
   { cx: 29.02, cy: 5.92, region: 'munich', w: 0.86, d: 0.62 },
   { cx: 26.45, cy: 8.45, region: 'munich', w: 0.86, d: 0.6 },
   // Giesinger Wohnring (SE)

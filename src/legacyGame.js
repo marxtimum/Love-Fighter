@@ -4,9 +4,25 @@ import {
   VEHICLE_ORDER,
   VEHICLE_REGISTRY,
   VEHICLE_PREVIEW_URLS,
+  TOPDOWN_SPRITE_PAD_M,
+  TOPDOWN_WORLD_PX_PER_M,
   resolveValidVehicleId,
   pickWeightedTrafficSpec,
+  pickMonthlyVehicleRotation,
+  getTopdownVehicleImage,
+  preloadAllTopdownVehicleSprites,
 } from './core/vehicleRegistry.js';
+import { runMinigameCountdown, wasCountdownRecentlyCompleted } from './ui/countdownOverlay.js';
+import {
+  rollCappedInitialStats,
+  calcInitialCleanMoney,
+  stripTitleParentheses,
+  stripEnergyText,
+  applyLocationRulesToChoices,
+  recordCompletedLocationAction,
+  resetPlayerTurnActionLimits,
+  rollUnifiedGangFightLoot,
+} from './core/actionCooldownSystem.js';
 import { preloadCoreAssets, resolveModelPath } from './core/assetLoader.js';
 import { createInputManager } from './core/inputManager.js';
 import { mountComicStageShell } from './ui/comicStageShell.js';
@@ -85,7 +101,50 @@ import {
   stepAndDrawRealtimePokemon,
   openPokemonBoxModal,
   healAllPokemonAndCrewBattleHp,
+  awardPokemonBattleXp,
+  getEffectivePokemonStats,
+  awardShinyPokemon,
+  isPokemonShiny,
 } from './core/pokemonSystem.js';
+import { useNasenspray } from './core/healthSystem.js';
+import {
+  WAVE2_NEW_BUILDINGS,
+  EROTIC_CROSSWORD_THEME,
+  EROTIC_CROSSWORD_PUZZLES,
+  LOAN_TAKEOVER_COST,
+  LOAN_MONTHLY_HOT_INCOME,
+  ensureLoanSharkState,
+  routePlayerToPokecenter,
+  buildGanswoandersChoices,
+  buildPokecenterChoices,
+  buildLoanSharkChoices,
+  settleWave2LoansAndIncome,
+  openLoanSliderModal,
+  launchWheelchairClinicHeist,
+} from './features/wave2LocationsAndLoans.js';
+import {
+  awardRarePokeballToPlayer,
+  getRarePokeballLabel,
+} from './features/rarePokeballHelper.js';
+import {
+  launchBluetenDruckerei,
+  launchMonikasFridgePacMan,
+  launchOmaTheaFotoalbum,
+} from './features/wave4MinigamesA.js';
+import {
+  launchPatrickMarioParcours,
+  launchGefuehlsknotenMini,
+  launchContainerKunstwerkMini,
+  launchChoreografieMini,
+} from './features/wave4MinigamesB.js';
+import {
+  WAVE4_WIMMEL_VARIATIONS,
+  resolveWave4WimmelConfig,
+  getWave4WimmelCanvas,
+  drawCaribbeanSmugglerBlock,
+  computeCollisionDamageAmount,
+  drawVehicleDamageOverlayBar,
+} from './features/wave4GiftsAndWimmel.js';
 import { launchPickpocketV2 } from './features/pickpocketV2.js';
 import { launchRazziaV2 } from './features/razziaV2.js';
 import {
@@ -131,14 +190,15 @@ function _plfSyncLegacyBuildingsWithBlueprint() {
       b.footprintW = bp.footprintW;
       b.footprintD = bp.footprintD;
       b.entranceRadius = bp.entranceRadius || 1.65;
-      if (b.id === 'bleriot') {
-        b.name = BLERIOT_NEW_NAME;
-        b.shortName = BLERIOT_NEW_NAME;
-        b.shortLabel = BLERIOT_NEW_NAME;
-      } else if (b.id === 'christiane') {
-        b.name = bp.name || 'Bei Christiane · Ladenburger Str. 80 (Heidelberg)';
-        b.shortName = bp.shortName || 'Ladenburger Str. 80';
-        b.shortLabel = bp.shortLabel || 'Ladenburger Str. 80';
+      if (bp.name) b.name = stripTitleParentheses(bp.name);
+      if (bp.shortName) b.shortName = stripTitleParentheses(bp.shortName);
+      if (bp.shortLabel) b.shortLabel = stripTitleParentheses(bp.shortLabel);
+      if (bp.emoji) b.emoji = bp.emoji;
+      if (bp.district) b.district = stripTitleParentheses(bp.district);
+      if (bp.npcName) b.npcName = stripTitleParentheses(bp.npcName);
+      if (bp.introProllo) b.introProllo = bp.introProllo;
+      if (bp.introMausi) b.introMausi = bp.introMausi;
+      if (b.id === 'christiane') {
         b.addressLabel = bp.addressLabel || 'Ladenburger Str. 80';
       }
     }
@@ -1040,7 +1100,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
   I = [
     {
       id: `glueckskeks`,
-      name: `Prophetische Glückskekse & Vegane Sommerrolle`,
+      name: `Glückskekse`,
       emoji: `🥠`,
       price: 220,
       baseLovePoints: 180,
@@ -1049,7 +1109,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
     },
     {
       id: `liebesbrief`,
-      name: `Zweisprachiger Liebesbrief („Algen & Eisen“)`,
+      name: `Zweisprachiger Liebesbrief`,
       emoji: `💌`,
       price: 480,
       baseLovePoints: 410,
@@ -1058,7 +1118,7 @@ var e = { ...VEHICLE_PREVIEW_URLS },
     },
     {
       id: `pasteis`,
-      name: `Sonnenwarme Vegane Pastéis de Nata (Lagos)`,
+      name: `Sonnenwarme Vegane Pastéis de Nata`,
       emoji: `🥧`,
       price: 750,
       baseLovePoints: 650,
@@ -1082,15 +1142,6 @@ var e = { ...VEHICLE_PREVIEW_URLS },
       baseLovePoints: 1850,
       storyNoteProllo: `Inklusive Verfahren auf dem Heimweg vom MediaMarkt und kippsicherer Wandhalterung!`,
       storyNoteMausi: `Perfekt verkabelt für Mathe, Strategie-Klassiker und gemeinsame Zeichenroutinen!`,
-    },
-    {
-      id: `anni_foundation`,
-      name: `Gala-Urkunde „The Anni Foundation“`,
-      emoji: `🏆`,
-      price: 3200,
-      baseLovePoints: 2850,
-      storyNoteProllo: `Mit 20 Freunden, umgehängten Schildern und Wurfzelt am mystischen Baum!`,
-      storyNoteMausi: `Ein Denkmal für Zusammenhalt, große Herzen und unser trockenes Code-Wort: „OK.“`,
     },
     {
       id: `verlobungsring`,
@@ -1136,21 +1187,12 @@ function R(e) {
 }
 var z = [
     {
-      id: `mm_scanner`,
-      name: `Digitaler Polizeifunk-Scanner „BOS-Pro“`,
-      emoji: `📡`,
-      price: 490,
-      lovePoints: 0,
-      desc: `Warnt frühzeitig vor Streifenkontrollen auf der Straße und gibt dir mehr Zeit bei Alarmanlagen!`,
-      grantsPoliceScanner: !0,
-    },
-    {
       id: `mm_headphones`,
       name: `Noise-Cancelling-Kopfhörer „Silence Deluxe“`,
       emoji: `🎧`,
       price: 340,
       lovePoints: 290,
-      desc: `Perfekt zum konzentrierten Lernen, Zeichnen oder Ausblenden von Baustellenlärm (+290 ❤️ daheim)!`,
+      desc: `Perfekt zum konzentrierten Lernen, Zeichnen oder Ausblenden von Baustellenlärm!`,
     },
     {
       id: `mm_espresso`,
@@ -1158,7 +1200,7 @@ var z = [
       emoji: `☕`,
       price: 690,
       lovePoints: 610,
-      desc: `Chromblitzender Wachmacher für jeden Morgen in Sendling (+610 ❤️ bei Übergabe daheim)!`,
+      desc: `Chromblitzender Wachmacher für jeden Morgen in der Almbachstraße 14!`,
     },
     {
       id: `mm_console`,
@@ -1166,15 +1208,15 @@ var z = [
       emoji: `🎮`,
       price: 560,
       lovePoints: 490,
-      desc: `Für lange Couch-Duelle zu zweit bis tief in die Nacht (+490 ❤️ daheim)!`,
+      desc: `Für lange Couch-Duelle zu zweit bis tief in die Nacht!`,
     },
     {
       id: `mm_oled`,
-      name: `65"-OLED-Heimkino & Soundbar-Paket`,
+      name: `75 Zoll TV`,
       emoji: `📺`,
       price: 1650,
       lovePoints: 1520,
-      desc: `Legal an der Kasse bezahlt statt geschleppt – gigantischer Liebesbeweis (+1.520 ❤️ daheim)!`,
+      desc: `Gigantisches 75-Zoll-Heimkino legal an der Kasse bezahlt statt geschleppt!`,
     },
   ],
   B = [
@@ -1674,7 +1716,7 @@ var z = [
       ticketPrice: 150,
     },
   ],
-  K = new Set([`polizei`, `autohaus`, `hotel`, `bank`, `mediamarkt`, `tum`, `kredithai`, `pfandhaus`]),
+  K = new Set([`polizei`, `autohaus`, `hotel`, `bank`, `mediamarkt`, `tum`, `kredithai`, `kredithai_2`, `pfandhaus`]),
   ee = [
     {
       id: `sendling`,
@@ -2275,6 +2317,7 @@ var z = [
     ...ENDBOSS_BUILDINGS,
     ...NEW_THEMED_SHOP_BUILDINGS,
     ...EXPANSION_BUILDINGS,
+    ...WAVE2_NEW_BUILDINGS,
   ],
   q = [
     { name: `U-Bahn Westpark`, x: 8, y: 5 },
@@ -2341,8 +2384,8 @@ function J(e, t, n, r) {
 }
 var oe = { ...VEHICLE_CATALOG },
   se = [...VEHICLE_ORDER];
-function ce(e = se.length, t) {
-  return [...se];
+function ce(e = 4, t) {
+  return pickMonthlyVehicleRotation(Math.min(4, Math.max(1, Number(e) || 4)), t);
 }
 function le(e) {
   return resolveValidVehicleId(e?.hijackedVehicleId ?? e?.vehicleId, `foot`);
@@ -2644,20 +2687,20 @@ var he = {
     airbnb_glockenbach: {
       id: `airbnb_glockenbach`,
       buildingId: `airbnb_glockenbach`,
-      name: `Design-Airbnb Glockenbach (Code-Lock)`,
-      shortName: `Airbnb Glockenbach`,
+      name: `Airbnb & Therapie Glockenbach`,
+      shortName: `Airbnb & Therapie Glockenbach`,
       emoji: `🏡`,
       costPerRound: 95,
       maxKids: 1,
       maxLoot: 4,
       raidSafe: !0,
       neighborSnitchRisk: 0,
-      desc: `Anonymes Szene-Loft per Tür-PIN (95 €/Runde): Razziasicher für bis zu 4 Beutestücke & 1 Balg ohne Petzrisiko!`,
+      desc: `Anonymes Szene-Loft per Tür-PIN: Razziasicher für bis zu 4 Beutestücke & 1 Balg ohne Petzrisiko!`,
     },
     hotel: {
       id: `hotel`,
       buildingId: `hotel`,
-      name: `Hotel „Goldener Schlüssel“ (Diskret-Suite)`,
+      name: `Hotel „Goldener Schlüssel“`,
       shortName: `Hotel-Suite`,
       emoji: `🏨`,
       costPerRound: 140,
@@ -2665,7 +2708,7 @@ var he = {
       maxLoot: 6,
       raidSafe: !0,
       neighborSnitchRisk: 0,
-      desc: `Schallgedämmte VIP-Suite unter Viktors Obhut (140 €/Runde): Razziasicher für 6 Beutestücke & 2 Bälger, 0 % Petzrisiko!`,
+      desc: `Schallgedämmte VIP-Suite unter Viktors Obhut: Razziasicher für 6 Beutestücke & 2 Bälger, 0 % Petzrisiko!`,
     },
     airbnb_sued: {
       id: `airbnb_sued`,
@@ -2678,8 +2721,8 @@ var he = {
       maxLoot: 10,
       raidSafe: !0,
       neighborSnitchRisk: 0,
-      healsEnergy: !0,
-      desc: `Luxus-Strandvilla mit Infinity-Pool (210 €/Runde): Bis zu 10 Beutestücke & 2 Bälger, 0 % Petzrisiko und erfrischende Energie-Heilung!`,
+      healsEnergy: !1,
+      desc: `Luxus-Strandvilla mit Infinity-Pool: Bis zu 10 Beutestücke & 2 Bälger bei 0 % Petzrisiko!`,
     },
   },
   ge = {
@@ -4974,9 +5017,19 @@ function We(e, t, n) {
   T?.addEventListener(`click`, (e) => {
     (e.preventDefault(), e.stopPropagation(), E());
   });
+  let _cdStop = null;
+  if (t && typeof t.title === 'string') t.title = stripTitleParentheses(t.title);
   let D = () => {
-      i ||
-        ((i = !0), h(), m(), window.removeEventListener(`keydown`, O), F.tone(520, 0.08, `triangle`, 0.12, 780), n());
+      if (i) return;
+      i = !0;
+      h();
+      m();
+      window.removeEventListener(`keydown`, O);
+      F.tone(520, 0.08, `triangle`, 0.12, 780);
+      _cdStop = runMinigameCountdown(e, () => {
+        _cdStop = null;
+        n();
+      }, { title: stripTitleParentheses(t?.title || ''), accentColor: r || '#f59e0b' });
     },
     O = (e) => {
       let t = document.activeElement?.tagName;
@@ -4997,7 +5050,7 @@ function We(e, t, n) {
       i || window.addEventListener(`keydown`, O);
     }, 60),
     () => {
-      ((i = !0), h(), m(), window.removeEventListener(`keydown`, O));
+      ((i = !0), _cdStop && (_cdStop.cancel?.(), (_cdStop = null)), h(), m(), window.removeEventListener(`keydown`, O));
     }
   );
 }
@@ -5390,7 +5443,7 @@ var ut = [
       extraTip: `Soziales Fingerspitzengefühl (ü=UE)!`,
     },
   ],
-  dt = new Set([`hotel`, `kredithai`, `hafenpub`, `festival`, `schmuggel_bucht`, `braukueche`]);
+  dt = new Set([`hotel`, `kredithai`, `kredithai_2`, `hafenpub`, `festival`, `schmuggel_bucht`, `braukueche`]);
 function ft(e) {
   return dt.has(e.id)
     ? {
@@ -10042,6 +10095,43 @@ function Ot(e, t, n, r, i, a, o = {}) {
   }
   let _resId = resolveValidVehicleId(i, `renault_logan`),
     f = oe[_resId] ?? oe.renault_logan,
+    _tdImg = getTopdownVehicleImage(_resId, { variantIndex: o.variantIndex, bodyColor: o.bodyColor });
+  if (_tdImg && _tdImg.complete && _tdImg.naturalWidth > 0) {
+    let _dw = ((f.targetLength || 4.4) + TOPDOWN_SPRITE_PAD_M * 2) * TOPDOWN_WORLD_PX_PER_M,
+      _dh = ((f.targetWidth || 1.9) + TOPDOWN_SPRITE_PAD_M * 2) * TOPDOWN_WORLD_PX_PER_M,
+      _hx = (f.targetLength || 4.4) * TOPDOWN_WORLD_PX_PER_M * 0.5,
+      _hy = (f.targetWidth || 1.9) * TOPDOWN_WORLD_PX_PER_M * 0.32;
+    e.save();
+    e.translate(t, n);
+    e.rotate(r);
+    e.scale(u, u);
+    for (let _side of [-1, 1]) {
+      let _ly = _side * _hy,
+        _grad = e.createLinearGradient(_hx - 2, _ly, _hx + 34, _ly + _side * 7);
+      _grad.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
+      _grad.addColorStop(0.6, 'rgba(253, 224, 71, 0.12)');
+      _grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      e.fillStyle = _grad;
+      e.beginPath();
+      e.moveTo(_hx - 1, _ly - 2.2);
+      e.lineTo(_hx + 34, _ly - 7 + _side * 3.5);
+      e.lineTo(_hx + 34, _ly + 7 + _side * 3.5);
+      e.lineTo(_hx - 1, _ly + 2.2);
+      e.closePath();
+      e.fill();
+    }
+    let _tail = e.createRadialGradient(-_hx - 1, 0, 2, -_hx - 3, 0, 14);
+    _tail.addColorStop(0, l ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255, 42, 42, 0.45)');
+    _tail.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    e.fillStyle = _tail;
+    e.beginPath();
+    e.arc(-_hx - 2, 0, 14, 0, Math.PI * 2);
+    e.fill();
+    e.drawImage(_tdImg, -_dw * 0.5, -_dh * 0.5, _dw, _dh);
+    e.restore();
+    return;
+  }
+  let _unusedLegacyAnchor = f,
     p = f.id,
     _cls = f.trafficClass || `sedan`,
     m = _cls === `compact` || _cls === `van`,
@@ -12943,8 +13033,6 @@ function dn(e, t, n, r = 0, i = 0, a = `mustang_fastback`, o = `mazda_rx7_fd`) {
                       E.fillRect(-10, -8, 14, 16))
                     : n === `jaguar_project_xe` || n === `jaguar_xe_sv_p8`
                       ? ((E.fillStyle = `#fde047`), E.fillRect(-20, -1.8, 40, 3.6))
-                      : n === `jaguar_xe_2020`
-                        ? ((E.fillStyle = `#0f172a`), E.fillRect(13, -7, 6, 14))
                         : n === `suzuki_carry`
                           ? ((E.fillStyle = `#0f172a`), E.fillRect(-18, -12, 36, 4), E.fillRect(-18, 8, 36, 4))
                           : ((E.fillStyle = e.accentColor), E.fillRect(4, -4, 17, 8)),
@@ -16729,7 +16817,7 @@ function Wn(e, t, n) {
             Zwischen Verfolgungsjagden und großen Plänen wartet eine Karte aus eurer echten Sammlung <strong>„200 Fragen für Paare“</strong> (oder eine frisch für euch abgeleitete KI-Frage)!
           </div>
           <div style="font-size:13px; color:var(--text-secondary); line-height:1.48;">
-            Spielt entweder <strong>🪞 „Kennst du deinen Schatz?“</strong> (Geheim-Antwort + Partner-Tipp + KI-Beziehungs-Check) oder zieht euch eine ruhige <strong>🕯️ Zweisam-Gesprächskarte</strong> ohne Zeitdruck. Belohnung: <strong>+240 bis +520 ❤️ für beide</strong> &amp; <strong>⚡ volle Energie</strong>!
+            Spielt entweder <strong>🪞 „Kennst du deinen Schatz?“</strong> oder zieht euch eine ruhige <strong>🕯️ Zweisam-Gesprächskarte</strong> ohne Zeitdruck. Belohnung: <strong>+140 bis +420 ❤️ für beide</strong>!
           </div>
           <div style="background:rgba(15,23,42,0.72); border-left:3px solid #f9a8d4; padding:7px 11px; border-radius:6px; font-size:12.5px; color:#fbcfe8; font-style:italic;">
             ✨ Freiwillig &amp; ganz ohne Abzug beim Überspringen: „Ein Nein zu einer Frage ist niemals ein Nein zu dir.“
@@ -17040,7 +17128,7 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:25px;">💘</span>
           <div>
-            <h2>FRAGEN FÜR PAARE &amp; KI-BEZIEHUNGS-CHECK</h2>
+            <h2>200 FRAGEN</h2>
             <span style="font-size:12px; color:var(--text-secondary);">
               Echte Nähe, Humor &amp; „Eine kleine Würze, der Spiegel“ für Anni &amp; Tobi
             </span>
@@ -17079,7 +17167,7 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
 
           <div style="display:flex; justify-content:flex-end;">
             <button id="cc-card-finish" type="button" class="btn btn-emerald kb-focus" style="padding:12px 20px; font-size:14px;">
-              💝 Wir haben uns ausgetauscht (+260 ❤️ für beide!)
+              💝 Wir haben uns ausgetauscht (+160 ❤️ für beide!)
             </button>
           </div>
         </div>
@@ -17095,14 +17183,14 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
             F.loveFanfare(),
             n({
               accepted: !0,
-              prolloLoveBonus: 260,
-              mausiLoveBonus: 260,
-              restoreEnergy: !0,
+              prolloLoveBonus: 160,
+              mausiLoveBonus: 160,
+              restoreEnergy: !1,
               questionIdUsed: h.id,
               summaryHeadline: `🕯️ Inniger Zweisam-Austausch auf der Couch!`,
               summaryText: e
-                ? `Zu „${h.question}“ habt ihr euch ohne Zeitdruck ausgetauscht.\n📝 Euer Gedanke: „${e}“\n💖 +260 ❤️ & volle Energie für Anni und Tobi!`
-                : `Zu „${h.question}“ habt ihr euch Zeit füreinander genommen – echte Gespräche schlagen jeden Alltagsstress!\n💖 +260 ❤️ & volle Energie für Anni und Tobi!`,
+                ? `Zu „${h.question}“ habt ihr euch ohne Zeitdruck ausgetauscht.\n📝 Euer Gedanke: „${e}“\n💖 +160 ❤️ für Anni und Tobi!`
+                : `Zu „${h.question}“ habt ihr euch Zeit füreinander genommen – echte Gespräche schlagen jeden Alltagsstress!\n💖 +160 ❤️ für Anni und Tobi!`,
               usedCloudAi: h.isAiDerived && !!Ae().trim(),
             }));
         };
@@ -17295,10 +17383,10 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
       return;
     }
     let j = v ?? Hn(h.question, y(d), y(a), g, _),
-      M = j.baseLoveEach + (a === `prollo` ? j.guesserSharpBonus : 0),
-      N = j.baseLoveEach + (a === `mausi` ? j.guesserSharpBonus : 0),
-      P = Math.max(240, Math.min(520, M)),
-      I = Math.max(240, Math.min(520, N));
+      M = j.baseLoveEach - 100 + (a === `prollo` ? j.guesserSharpBonus : 0),
+      N = j.baseLoveEach - 100 + (a === `mausi` ? j.guesserSharpBonus : 0),
+      P = Math.max(140, Math.min(420, M)),
+      I = Math.max(140, Math.min(420, N));
     e.innerHTML = `
       <div class="modal-header" style="border-bottom:1px solid rgba(16, 185, 129, 0.35);">
         <div style="display:flex; align-items:center; gap:10px;">
@@ -17359,13 +17447,12 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
           <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px; padding-top:8px; border-top:1px solid rgba(16, 185, 129, 0.25); font-size:13px; font-weight:700;">
             <span style="color:#fda4af;">💖 Tobi (${Nn(c.nickname)}): +${P} ❤️</span>
             <span style="color:#f9a8d4;">💖 Anni (${Nn(l.nickname)}): +${I} ❤️</span>
-            <span style="color:var(--accent-amber);">⚡ Volle Energie für beide!</span>
           </div>
         </div>
 
         <div style="display:flex; justify-content:flex-end;">
           <button id="cc-finish-mirror" type="button" class="btn btn-emerald kb-focus" style="padding:12px 22px; font-size:14px;">
-            💖 Liebe &amp; volle Energie mitnehmen! [Enter]
+            💖 Liebhaberpunkte mitnehmen! [Enter]
           </button>
         </div>
       </div>
@@ -17408,14 +17495,17 @@ Antworte NUR als JSON: {"guess":"Mein Tipp über Tobi..."}`,
       (ev.preventDefault(), (p = `mirror`), (m = `secret`), (g = ``), (_ = ``), (v = null), S(), F.tone(560, 0.05, `sine`, 0.08), A(), e.querySelector(`#cc-mode-mirror`)?.focus());
     }
   };
-  return (
-    window.addEventListener(`keydown`, _ccModeKey),
-    S(),
-    A(),
-    () => {
-      ((r = !0), window.removeEventListener(`keydown`, _ccModeKey), s());
-    }
-  );
+  let _gnCd = null;
+  window.addEventListener(`keydown`, _ccModeKey);
+  S();
+  A();
+  if (!wasCountdownRecentlyCompleted()) {
+    e.style.position = e.style.position || 'relative';
+    _gnCd = runMinigameCountdown(e, () => { _gnCd = null; }, { title: '200 Fragen', accentColor: '#f472b6' });
+  }
+  return () => {
+    ((r = !0), _gnCd && (_gnCd.cancel?.(), (_gnCd = null)), window.removeEventListener(`keydown`, _ccModeKey), s());
+  };
 }
 var Kn = [
     {
@@ -18736,12 +18826,15 @@ function or(e, t, n, r, i, a = `prollo`) {
         }));
     }
   }
-  return (
-    j(),
-    () => {
-      ((g = !0), b());
-    }
-  );
+  let _orCd = null;
+  j();
+  if (!wasCountdownRecentlyCompleted()) {
+    e.style.position = e.style.position || 'relative';
+    _orCd = runMinigameCountdown(e, () => { _orCd = null; }, { title: 'Streit-Arena', accentColor: '#f59e0b' });
+  }
+  return () => {
+    ((g = !0), _orCd && (_orCd.cancel?.(), (_orCd = null)), b());
+  };
 }
 var sr = 760,
   cr = 430;
@@ -22684,7 +22777,7 @@ var zr = 760,
     `renault_logan`,
     `vw_golf_gti`,
     `bmw_e36_m3`,
-    `jaguar_xe_2020`,
+    `jaguar_project_xe`,
     `mustang_fastback`,
     `mazda_rx7_fd`,
     `porsche_gt3_rs`,
@@ -24445,7 +24538,7 @@ var bi = [
   `renault_logan`,
   `vw_golf_gti`,
   `bmw_e36_m3`,
-  `jaguar_xe_2020`,
+  `jaguar_project_xe`,
   `mustang_fastback`,
   `mazda_rx7_fd`,
   `porsche_gt3_rs`,
@@ -25042,7 +25135,7 @@ function Di(e, t, n, r, i, a) {
           `Die gestrichelte Ziellinie über deinem Kopf zeigt deine exakte Schussbahn!`,
         ],
         risk: s
-          ? `Gehst du K.O., verlierst du Bargeld, Energie und Respekt im Viertel!`
+          ? `Gehst du K.O., verlierst du Bargeld und landest zur Erholung im Pokécenter / Krankenhaus!`
           : `Verlierst du das Gefecht, wanderst du direkt ins Gefängnis!`,
         accentColor: `#ef4444`,
       },
@@ -26060,27 +26153,27 @@ var Ii = {
       riskDesc: `Weiche Landverkehr, Streifenwagen, Wanderern und tiefen Schlammlöchern aus!`,
     },
     smuggler_run: {
-      title: `⚓ GTA-HAFEN-RUN: Heiße Kai-Lieferung!`,
-      subtitle: `Zollstreifen, Container-Gassen, Hafenbecken & Turbo-Rampen am Kai!`,
-      icon: `🚤`,
-      accent: `#38bdf8`,
-      worldBg: `#0369a1`,
-      sidewalkFill: `#c4cdd6`,
-      roadFill: `#465160`,
-      laneColor: `rgba(248, 250, 252, 0.78)`,
+      title: `🏝️ Schmuggelfahrt`,
+      subtitle: `Türkise Karibik-Lagune, Palmeninseln, Küstenwache & Fahrzeugschaden!`,
+      icon: `🏝️`,
+      accent: `#06b6d4`,
+      worldBg: `#0891b2`,
+      sidewalkFill: `#fde047`,
+      roadFill: `#d97706`,
+      laneColor: `rgba(254, 249, 195, 0.85)`,
       slickColor: `rgba(14, 116, 144, 0.72)`,
-      slickLabel: `Algen-Nässe`,
-      checkpointNames: [`Container-Depot`, `Schmuggel-Kiste`, `Übergabe-Pier`],
-      checkpointIcons: [`📦`, `💎`, `⚓`],
-      goalDesc: `Steuere dein Gefährt mit Vollgas durch das Hafenviertel: Sammle die Ladung an <strong>Punkt 1 & 2</strong> ein und erreiche rechtzeitig den <strong>Übergabe-Pier (Ziel)</strong>!`,
-      riskDesc: `Zollstreifen und Hafenfahrzeuge rammen deinen Rumpf – nutze die blauen ⚡ TURBO-Felder auf den Geraden!`,
+      slickLabel: `Seegras-Pfütze`,
+      checkpointNames: [`Korallen-Bucht`, `Rum-Pier`, `Tiki-Lagune`],
+      checkpointIcons: [`🏝️`, `🍹`, `⚓`],
+      goalDesc: `Steuere dein Fahrzeug über die sonnigen <strong>Karibik-Inselbrücken</strong> von der <strong>Korallen-Bucht ➔ Rum-Pier ➔ Tiki-Lagune</strong>! Jeder Crash senkt deinen Fahrzeugzustand und deinen Schmuggelgewinn (max. 500 € + Faktor)!`,
+      riskDesc: `Kollisionen verursachen echten Fahrzeugschaden — bessere Autos stecken mehr Treffer weg!`,
     },
   },
   Li = [
     `renault_logan`,
     `vw_golf_gti`,
     `bmw_e36_m3`,
-    `jaguar_xe_2020`,
+    `jaguar_project_xe`,
     `mustang_fastback`,
     `mazda_rx7_fd`,
     `porsche_gt3_rs`,
@@ -26129,7 +26222,7 @@ function zi(e, t, n, r) {
     b = [`#b94e34`, `#9f3a28`, `#3b5978`, `#8c583a`, `#1e5b4f`, `#7c3f58`],
     x = [`#1d4ed8`, `#b91c1c`, `#d97706`, `#0f766e`, `#334155`, `#4338ca`],
     S = [`MCFIT 24H`, `SPÄTI`, `KINO`, `BÄCKEREI`, `BRÄUHAUS`, ` KIOSK`],
-    C = [`PIER 4`, `ZOLL-AMT`, `CONTAINER`, `KAI-LAGER`],
+    C = [`TIKI-BAR`, `RUM-DOCK`, `PALM-KAI`, `LAGUNE`],
     w = [`SÄGEWERK`, `FORSTHOF`, `HOLZLAGER`],
     T = [],
     E = [0, ...l.flatMap((e) => [e - 56, e + 56]), s],
@@ -26393,12 +26486,13 @@ function zi(e, t, n, r) {
       ((I = !0), (L = wonFlag), (R = reason), wonFlag ? F.loveFanfare() : F.stealthAlert());
       let n = w / y.length,
         ratio = wonFlag ? Math.min(1, 0.75 + (E / 38) * 0.25) : Math.min(0.6, n * 0.55);
+      let _dmgPct = Number(((100 - Math.max(0, C)) / 100).toFixed(2));
       showCenteredResultOverlay(_gtaStage, {
         won: !!wonFlag,
-        stampText: wonFlag ? `ZIEL ERREICHT!` : `ABBRUCH`,
-        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Alle 3 Etappen sauber gemeistert!` : reason}</div>`,
+        stampText: wonFlag ? `ZIEL ERREICHT!` : `TOTALSCHADEN`,
+        summaryHtml: `<div style="font-size:14px;color:#e2e8f0;">${wonFlag ? `Alle 3 Etappen gemeistert · Fahrzeugzustand: ${Math.max(0, Math.round(C))} %!` : reason}</div>`,
         exitBtnId: `gta-exit-btn`,
-        onExit: () => { if (!j) r({ won: wonFlag, performanceRatio: Number(ratio.toFixed(2)), reasonIfFailed: wonFlag ? void 0 : reason }); },
+        onExit: () => { if (!j) r({ won: wonFlag, damagePct: _dmgPct, hullLeft: Math.max(0, Math.round(C)), performanceRatio: Number(ratio.toFixed(2)), reasonIfFailed: wonFlag ? void 0 : reason }); },
       });
     }
     let le = performance.now();
@@ -26497,16 +26591,19 @@ function zi(e, t, n, r) {
             e.y > 1160 && (e.y = 40),
             Math.hypot(e.x - p, e.y - h) < 30 &&
               M <= 0 &&
-              ((M = 0.75),
-              (C = Math.max(0, C - 24)),
-              (g = (p - e.x) * 5),
-              (_ = (h - e.y) * 5),
-              F.bump(),
-              (P = e.isPolice
-                ? `🚔 Streifenwagen touchiert! (-24 % Zustand)`
-                : `💥 Blechschaden im Querverkehr! (-24 % Zustand)`),
-              (re.textContent = P),
-              C <= 0 && ce(!1, `Totalschaden im Straßenverkehr!`)));
+              (() => {
+                let _hit = computeCollisionDamageAmount(26, o);
+                M = 0.75;
+                C = Math.max(0, C - _hit);
+                g = (p - e.x) * 5;
+                _ = (h - e.y) * 5;
+                F.bump();
+                P = e.isPolice
+                  ? `🚔 Küstenwache/Streife gerammt! (-${_hit} % Fahrzeugzustand)`
+                  : `💥 Crash! (-${_hit} % Fahrzeugzustand)`;
+                re.textContent = P;
+                C <= 0 && ce(!1, `Totalschaden nach Crash (0 % Fahrzeugzustand)!`);
+              })());
         for (let t of W) {
           if (((t.prevX = t.x), (t.prevY = t.y), t.scaredTimer > 0)) {
             t.scaredTimer -= r;
@@ -26557,6 +26654,10 @@ function zi(e, t, n, r) {
       for (let e of l) K.fillRect(e - 56, 0, 112, c);
       for (let t of T) {
         if (t.x + t.w < m - 60 || t.x > m + 760 + 60 || t.y + t.h < v - 60 || t.y > v + 430 + 60) continue;
+        if (n === `smuggler_run`) {
+          drawCaribbeanSmugglerBlock(K, t, e);
+          continue;
+        }
         let r = t.x - 14,
           a = t.y - 14,
           o = t.w + 28,
@@ -26710,6 +26811,20 @@ function zi(e, t, n, r) {
         leakyRoofFixed: t.leakyRoofFixed,
       }),
         K.restore());
+      drawVehicleDamageOverlayBar(K, C);
+      window.__PLF_GTA_STATE__ = () => ({
+        scenario: n,
+        title: i.title,
+        hull: C,
+        damagePct: Number(((100 - Math.max(0, C)) / 100).toFixed(2)),
+        checkpoint: w,
+        timeLeft: E,
+        finished: I,
+        readyWaiting: Boolean(_gtaReady?.isWaiting?.()),
+        hasExitBtn: Boolean(document.querySelector('#gta-exit-btn')),
+        simulateCrash: (amt = 25) => { C = Math.max(10, C - amt); te.textContent = `🛡️ Zustand: ${Math.max(0, C)} %`; },
+        forceWin: () => { w = y.length; ce(!0); },
+      });
       let b = y[Math.min(w, y.length - 1)];
       if (b && !I) {
         let e = Math.atan2(b.y - h, b.x - p),
@@ -26889,6 +27004,9 @@ var Bi = [
     { name: `Rotes Akkordeon`, emoji: `🪗`, nx: 0.785, ny: 0.76, r: 0.088 },
   ];
 function Wi(e) {
+  return resolveWave4WimmelConfig(e, Ni, _legacyWi);
+}
+function _legacyWi(e) {
   switch (e) {
     case `heidelberg_piano`:
     case `christiane_piano`:
@@ -27092,14 +27210,29 @@ function qi(e, t, n, r) {
       C = S.getContext(`2d`),
       w = Math.min(window.devicePixelRatio || 1, 2.5);
     ((S.width = Math.round(768 * w)), (S.height = Math.round(432 * w)), C.setTransform(w, 0, 0, w, 0, 0));
+    const _w4DirectCv = getWave4WimmelCanvas(i.imageKey);
+    window.__PLF_WIMMEL_STATE__ = () => ({
+      imageKey: i.imageKey,
+      title: i.title,
+      imageLoaded: Boolean(_w4DirectCv || (o.complete && o.naturalWidth > 0)),
+      targets: n.map((t) => ({ name: t.name, found: t.found, x: t.foundX, y: t.foundY })),
+      foundCount: n.filter((t) => t.found).length,
+      findNextTarget: () => {
+        const nxt = n.find((t) => !t.found);
+        if (nxt) L(nxt.foundX, nxt.foundY);
+        return n.filter((t) => t.found).length;
+      },
+    });
     let T = e.querySelector(`#ho-timer`),
       E = e.querySelector(`#ho-progress`),
       D = e.querySelector(`#ho-checklist`),
       O = e.querySelector(`#ho-hint-btn`);
     function k() {
-      for (let e of n) e.thumbUrl ||= Gi(o, e.nx, e.ny, e.r);
+      const _src = _w4DirectCv || o;
+      for (let e of n) e.thumbUrl ||= Gi(_src, e.nx, e.ny, e.r);
       A();
     }
+    if (_w4DirectCv) { for (let e of n) e.thumbUrl ||= Gi(_w4DirectCv, e.nx, e.ny, e.r); }
     function A() {
       D.innerHTML = n
         .map((e) => {
@@ -27291,8 +27424,8 @@ function qi(e, t, n, r) {
       window.addEventListener(`keydown`, B),
       window.addEventListener(`keyup`, V));
     function H(e, t) {
-      o.complete && o.naturalWidth > 0
-        ? C.drawImage(o, 0, 0, 768, 432)
+      (_w4DirectCv || (o.complete && o.naturalWidth > 0))
+        ? C.drawImage(_w4DirectCv || o, 0, 0, 768, 432)
         : ((C.fillStyle = `#1e293b`),
           C.fillRect(0, 0, 768, 432),
           (C.fillStyle = `#f8fafc`),
@@ -27553,6 +27686,7 @@ function qi(e, t, n, r) {
       }
       _ = requestAnimationFrame(G);
     }
+    G(performance.now());
     return (
       (_ = requestAnimationFrame(G)),
       () => {
@@ -32484,8 +32618,10 @@ var Io = `plf_seen_crosswords_v1`,
         `Kein einziges Kästchen offen — so lob ich mir den Sonntagnachmittag!`,
       ],
     },
+    erotik_hexenhaus: EROTIC_CROSSWORD_THEME,
   },
   zo = [
+    ...EROTIC_CROSSWORD_PUZZLES,
     {
       id: `tum_1_halbleiter`,
       theme: `tum_science`,
@@ -33569,7 +33705,7 @@ function qo(e, t, n) {
       ">
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
           <span style="font-size: 11.5px; font-weight: 800; color: #94a3b8;">Rubrik:</span>
-          ${[`tum_science`, `munich_life`, `culture_travel`, `oma_sunday`]
+          ${[`tum_science`, `munich_life`, `culture_travel`, `oma_sunday`, `erotik_hexenhaus`]
             .map((e) => {
               let t = Ro[e],
                 n = i.spec.theme === e;
@@ -47544,14 +47680,14 @@ function Yl(e) {
   };
 }
 var Xl = {
-  tupperware: `+2 Tupperschüsseln (+9⛽ je), 100 % En. & +230 ❤️`,
+  tupperware: `+2 Tupperschüsseln (+9⛽ je) & +230 ❤️`,
   albert_tuning: `Dauerhaft +2⛽/Rd., +7 Kraft & +180 ❤️`,
-  christiane_love: `+310 ❤️, +8 Charme & 100 % En.`,
-  chris_joker: `🎮 Chris-Joker, +8 Hirn & +300 €`,
-  alex_joker: `🦸‍♂️ Alex-Joker, -2 ⭐, +285 € & +175 ❤️`,
+  christiane_love: `+310 ❤️ & +6 Charme`,
+  chris_joker: `+6 Hirn & +300 €`,
+  alex_joker: `-2 ⭐, +285 € & +175 ❤️`,
   soso_dirt: `+2 📂 Akten & Dokumente & +165 €`,
-  uschi_cash: `+520 € Heißes Geld (2,25×) & +36 En.`,
-  mateo_spirit: `+9 Charme, +9 Kraft, 100 % En. & +200 ❤️`,
+  uschi_cash: `+520 € Heißes Geld (2,25×)`,
+  mateo_spirit: `+6 Charme, +6 Kraft & +200 ❤️`,
 };
 function Zl(e, t) {
   return ((e.storedLoot ||= {}), e.storedLoot[t] || (e.storedLoot[t] = []), e.storedLoot[t]);
@@ -47602,7 +47738,7 @@ function ru(e, t) {
     (t.stepsLeft = Number((t.stepsLeft + 9).toFixed(1))),
     (t.energy = Math.min(t.maxEnergy, t.energy + 40)),
     F.loveFanfare());
-  let n = `🥡 Monikas Tupperschüssel verdrückt: +9 Schritte sofort & +40 Energie! (Noch ${t.tupperwareCount} übrig)`;
+  let n = `🥡 Monikas Tupperschüssel verdrückt: +9 Schritte sofort! (Noch ${t.tupperwareCount} übrig)`;
   return (du(e, `${t.name}: ${n}`), gu(e), { ok: !0, msg: n });
 }
 function iu(e, t) {
@@ -47614,7 +47750,7 @@ function iu(e, t) {
       id: `mail_${n.id}`,
       sender: n.sender,
       subject: `📬 ${n.subject}`,
-      body: `${n.body}\n\n👉 Zielort: ${ee.find((e) => e.id === n.targetBuildingId)?.name ?? n.targetBuildingId} · Bonus: ${Xl[n.rewardKind]} (kein Zeitlimit!)`,
+      body: `${n.body}\n\n👉 Zielort: ${ee.find((e) => e.id === n.targetBuildingId)?.name ?? n.targetBuildingId} · Bonus: ${Xl[n.rewardKind]}`,
       read: !1,
       errandId: n.id,
     }),
@@ -47629,31 +47765,27 @@ function au(e, t, n) {
   switch (i.rewardKind) {
     case `tupperware`:
       ((t.tupperwareCount = (t.tupperwareCount ?? 0) + 2),
-        (t.energy = t.maxEnergy),
-        (a = `🥡 +2 Tupperschüsseln von Monika (jederzeit im HUD für +9 Schritte essen!), 100 % Energie & +${hu(e, t, 230)} ❤️!`));
+        (a = `🥡 +2 Tupperschüsseln von Monika (jederzeit im HUD für +9 Schritte essen!) & +${hu(e, t, 230)} ❤️!`));
       break;
     case `albert_tuning`:
       ((t.albertTuningBonus = (t.albertTuningBonus ?? 0) + 2),
         (t.stepsLeft = Number((t.stepsLeft + 5).toFixed(1))),
-        (t.stats.kraft = Math.min(100, t.stats.kraft + 7)),
-        (a = `🔧 Alberts Spezial-Feintuning: Dauerhaft +2 Schritte pro Runde, sofort +5 Schritte, +7 Kraft & +${hu(e, t, 180)} ❤️!`));
+        (t.stats.kraft = Math.min(100, t.stats.kraft + 6)),
+        (a = `🔧 Alberts Spezial-Feintuning: Dauerhaft +2 Schritte pro Runde, sofort +5 Schritte, +6 Kraft & +${hu(e, t, 180)} ❤️!`));
       break;
     case `christiane_love`:
-      ((t.stats.charme = Math.min(100, t.stats.charme + 8)),
-        (t.energy = t.maxEnergy),
-        (a = `🎹 Herzens-Besuch bei Christiane: +${hu(e, t, 310)} ❤️ Liebhaberpunkte, +8 Charme & 100 % Energie!`));
+      ((t.stats.charme = Math.min(100, t.stats.charme + 6)),
+        (a = `🎹 Herzens-Besuch bei Christiane: +${hu(e, t, 310)} ❤️ Liebhaberpunkte & +6 Charme!`));
       break;
     case `chris_joker`:
-      ((t.jokers.gamerChris = !0),
-        (t.stats.hirn = Math.min(100, t.stats.hirn + 8)),
+      ((t.stats.hirn = Math.min(100, t.stats.hirn + 6)),
         (t.cleanMoney += 300),
-        (a = `🎮 Chris (Gaming)-Support: Dein Chris-Joker ist wieder voll aufgeladen, dazu +8 Hirn & +300 € Braves Geld!`));
+        (a = `🎮 Chris-Support: +6 Hirn & +300 € Braves Geld!`));
       break;
     case `alex_joker`:
-      ((t.jokers.alex = !0),
-        (t.wantedLevel = Math.max(0, t.wantedLevel - 2)),
+      ((t.wantedLevel = Math.max(0, t.wantedLevel - 2)),
         (t.cleanMoney += 285),
-        (a = `🦸‍♂️ Alex regelt alles: Alex-Joker aufgeladen, -2 ⭐ Fahndung, +285 € Braves Geld & +${hu(e, t, 175)} ❤️!`));
+        (a = `🦸‍♂️ Alex regelt alles: -2 ⭐ Fahndung, +285 € Braves Geld & +${hu(e, t, 175)} ❤️!`));
       break;
     case `soso_dirt`: {
       let e = Kl(t),
@@ -47664,14 +47796,12 @@ function au(e, t, n) {
     }
     case `uschi_cash`:
       (mu(t, 520, 2.25),
-        (t.energy = Math.min(ou(t), t.energy + 36)),
-        (a = `⚓ Hafen-Uschis Treueprämie: +520 € Heißes Geld (2,25×) & +36 Energie aufs Haus!`));
+        (a = `⚓ Hafen-Uschis Treueprämie: +520 € Heißes Geld (2,25×) aufs Haus!`));
       break;
     case `mateo_spirit`:
-      ((t.stats.charme = Math.min(100, t.stats.charme + 9)),
-        (t.stats.kraft = Math.min(100, t.stats.kraft + 9)),
-        (t.energy = t.maxEnergy),
-        (a = `🌿 Don Mateos Segen: +9 Charme, +9 Kraft, 100 % Energie & +${hu(e, t, 200)} ❤️!`));
+      ((t.stats.charme = Math.min(100, t.stats.charme + 6)),
+        (t.stats.kraft = Math.min(100, t.stats.kraft + 6)),
+        (a = `🌿 Don Mateos Segen: +6 Charme, +6 Kraft & +${hu(e, t, 200)} ❤️!`));
   }
   return (
     F.loveFanfare(),
@@ -47719,8 +47849,8 @@ function lu(e) {
 function uu(e, t, n = cu()) {
   lu(n);
   let r = su(),
-    i = { kraft: Hl(), hirn: Hl(), charme: Hl() },
-    a = { kraft: Hl(), hirn: Hl(), charme: Hl() },
+    i = rollCappedInitialStats(110),
+    a = rollCappedInitialStats(110),
     o = {
       id: `prollo`,
       name: `Prollo des Vertrauens`,
@@ -47740,7 +47870,7 @@ function uu(e, t, n = cu()) {
       leakyRoofFixed: !1,
       subwooferUpgraded: !1,
       hasPoliceScanner: !1,
-      cleanMoney: Ul(i),
+      cleanMoney: calcInitialCleanMoney(i),
       hotMoney: 0,
       hotMultiplier: 1.8,
       lovePoints: 0,
@@ -47786,7 +47916,7 @@ function uu(e, t, n = cu()) {
     s = {
       id: `mausi`,
       name: `Mausi`,
-      nickname: `Anni (Die-Maus-Cap)`,
+      nickname: `Anni`,
       portrait: `mausi`,
       isAI: e === `1p`,
       x: r.x,
@@ -47801,7 +47931,7 @@ function uu(e, t, n = cu()) {
       equippedWeapon: `faust`,
       leakyRoofFixed: !1,
       subwooferUpgraded: !1,
-      cleanMoney: Ul(a),
+      cleanMoney: calcInitialCleanMoney(a),
       hotMoney: 0,
       hotMultiplier: 1.8,
       lovePoints: 0,
@@ -47882,10 +48012,10 @@ function uu(e, t, n = cu()) {
         },
         ...Object.values(STREET_GANG_DEFS).map((d) => ({ id: d.id, isStreetGang: !0, faction: d.faction, name: d.name, emoji: d.emoji, color: d.color, x: d.x, y: d.y, taunt: d.taunt })),
       ],
-      dealershipBuyStock: ce(se.length),
-      dealershipStealStock: ce(se.length),
+      dealershipBuyStock: ce(4),
+      dealershipStealStock: ce(4),
       logs: [
-        `💘 PROJECT LOVE FIGHTER (v3.8): Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
+        `💘 PROJECT LOVE FIGHTER v4.0: Ziel sind ${t.toLocaleString(`de-DE`)} ❤️ Liebhaberpunkte!`,
         `✨ Neu in v1.0: 29 individuelle Schauplätze, Orts-Nahzoom, [ESC]-Spielabbruch, Grill- & Badeplätze, Schach, Pinball & Billard!`,
       ],
       soundEnabled: !0,
@@ -47912,6 +48042,8 @@ function _plfEnsureAllV2State(gs) {
     gs.priceScale = gs.targetScore <= 4000 ? 0.7 : 1.0;
   }
   ensureTurfs(gs);
+  ensureLoanSharkState(gs);
+  window.__PLF_ROUTE_PLAYER_TO_POKECENTER__ = (pl) => routePlayerToPokecenter(pl, ee);
   if (typeof gs.tumLogicIndex !== 'number' || !Number.isFinite(gs.tumLogicIndex)) {
     gs.tumLogicIndex = 0;
   }
@@ -47964,7 +48096,7 @@ function _plfGetResidentialHouses() {
 function _plfOpenResidentialHouse(house) {
   if (!$ || !house) return null;
   const pl = fu($);
-  const month = $.month || 1;
+  const month = $.roundMonth || $.month || 1;
   rf();
   return openResidentialHouseModal(house, pl, month, {
     onClose: () => uf(),
@@ -47976,7 +48108,7 @@ function _plfOpenResidentialHouse(house) {
 function _plfLaunchHouseBurglary(house, modeOverride = null) {
   if (!$ || !house) return null;
   const pl = fu($);
-  const month = $.month || 1;
+  const month = $.roundMonth || $.month || 1;
   const activeMode = modeOverride || getHouseActiveMode(house, month);
   rf();
   const backdrop = of();
@@ -47988,6 +48120,7 @@ function _plfLaunchHouseBurglary(house, modeOverride = null) {
     if (!$ || res?.cancelled) { uf(); return; }
     if (!pl.burgledHouses || typeof pl.burgledHouses !== 'object') pl.burgledHouses = {};
     pl.burgledHouses[house.houseId] = month;
+    pl.lastBurglaryMonth = month;
     if (res.won) {
       const cash = Math.max(house.lootMin || 130, Number(res.cashLoot) || house.lootMin || 130);
       mu(pl, cash, 1.35);
@@ -48324,8 +48457,10 @@ function vu(e) {
       typeof r.lastPhoneCallMonth != `number` && (r.lastPhoneCallMonth = -3),
       typeof r.lastErrandSpawnMonth != `number` && (r.lastErrandSpawnMonth = 0),
       (r.latestTabloid ||= Oe(r)),
-      (r.dealershipBuyStock = [...se]),
-      (r.dealershipStealStock = [...se]),
+      (r.dealershipBuyStock = Array.isArray(r.dealershipBuyStock) ? r.dealershipBuyStock.map((id) => resolveValidVehicleId(id, null)).filter((id) => id && se.includes(id)).slice(0, 4) : []),
+      r.dealershipBuyStock.length !== 4 && (r.dealershipBuyStock = ce(4)),
+      (r.dealershipStealStock = Array.isArray(r.dealershipStealStock) ? r.dealershipStealStock.map((id) => resolveValidVehicleId(id, null)).filter((id) => id && se.includes(id)).slice(0, 4) : []),
+      r.dealershipStealStock.length !== 4 && (r.dealershipStealStock = ce(4)),
       _plfEnsureAllV2State(r),
       r
     );
@@ -48655,20 +48790,17 @@ function Ou(e) {
   }
   let a = fu(e);
   _plfEnsureAllV2State(e);
+  resetPlayerTurnActionLimits(a, e);
   if (n) {
     collectMonthlyTurfIncome(e, a, (amt) => mu(a, amt, 1.35), (m) => du(e, m));
+    e.dealershipBuyStock = ce(4, a.vehicleId);
+    e.dealershipStealStock = ce(4, a.vehicleId);
+  } else {
+    if (!Array.isArray(e.dealershipBuyStock) || e.dealershipBuyStock.length !== 4) e.dealershipBuyStock = ce(4, a.vehicleId);
+    if (!Array.isArray(e.dealershipStealStock) || e.dealershipStealStock.length !== 4) e.dealershipStealStock = ce(4, a.vehicleId);
   }
   let o = (a.grapefruitBuffTurns ?? 0) > 0 ? 4 : 0;
-  ((a.stepsLeft = ue(a) + o),
-    (a.energy = Math.min(a.maxEnergy, a.energy + 24)),
-    a.carinaAlarmActive &&
-      a.energy < 45 &&
-      ((a.carinaAlarmActive = !1),
-      (a.energy = a.maxEnergy),
-      (a.stepsLeft += 4),
-      du(e, `⏰🐸 CARINAS CRAZY-FROG-WECKER RETTET ${a.name.toUpperCase()}: Sofort 100 % Energie & +4 Schritte!`)),
-    (e.dealershipBuyStock = ce(se.length, a.vehicleId)),
-    (e.dealershipStealStock = ce(se.length, a.vehicleId)));
+  a.stepsLeft = ue(a) + o;
   for (let t of a.rentedAccommodations) {
     let n = he[t];
     if (!n) continue;
@@ -48703,7 +48835,16 @@ function Ou(e) {
     (iu(e, a), a.activeErrands.length > t && (e.lastErrandSpawnMonth = e.roundMonth));
   }
   let s = n && e.roundMonth >= 8 && e.roundMonth % 8 == 0 && e.lastCouplesPromptMonth !== e.roundMonth;
-  if ((s && (e.lastCouplesPromptMonth = e.roundMonth), a.jailTurns > 0)) {
+  if ((s && (e.lastCouplesPromptMonth = e.roundMonth), (a.hospitalTurns || 0) > 0)) {
+    routePlayerToPokecenter(a, ee);
+    a.servingJailTurn = !0;
+    a.hospitalTurns = Math.max(0, (a.hospitalTurns || 0) - 1);
+    a.stepsLeft = 0;
+    du(e, `🏥 ${a.name} erholt sich diese Runde im Pokécenter / Krankenhaus — Team wieder auf 100 HP!`);
+    gu(e);
+    return { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s };
+  }
+  if (a.jailTurns > 0) {
     let t = ee.find((e) => e.id === `polizei`);
     return (
       t && ((a.x = t.tileX), (a.y = t.tileY)),
@@ -48717,14 +48858,17 @@ function Ou(e) {
       { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s }
     );
   }
-  return (
-    (a.servingJailTurn = !1),
-    !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -6) >= 6 && Math.random() < 0.16
-      ? ((a.lastPanicRaidMonth = e.roundMonth),
-        gu(e),
-        { triggeredRaidForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
-      : (gu(e), { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
-  );
+  a.servingJailTurn = !1;
+  if (!a.isAI && a.pendingInkassoAmbush && (a.loanDebt || 0) > 0) {
+    a.pendingInkassoAmbush = !1;
+    gu(e);
+    return { triggeredInkassoForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s };
+  }
+  return !a.isAI && a.wantedLevel >= 4 && e.roundMonth - (a.lastPanicRaidMonth ?? -6) >= 6 && Math.random() < 0.16
+    ? ((a.lastPanicRaidMonth = e.roundMonth),
+      gu(e),
+      { triggeredRaidForPlayer: a, showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s })
+    : (gu(e), { showTurnMenuForHuman: !a.isAI, shouldPromptCouplesCheck: s });
 }
 function ku(e, t) {
   let n = e.bills.findIndex((e) => e.id === t);
@@ -48763,38 +48907,56 @@ function _plfRecruitSubmenu(locId, r, tOrMonth, l) {
   });
   return {
     id: `submenu_crew_${locId}`,
-    title: `👥 Wechselnde Crew anheuern (Monat ${month})`,
-    desc: '20-köpfiger Gang-Pool – jeden Monat neue Action-Legenden vor Ort!',
+    title: '👥 Crewmitglied anheuern',
+    desc: 'Maximal 1 Crewmitglied pro Spielzug – jeden Monat neue Legenden vor Ort!',
     tag: 'CREW ▸',
     badges: [{ text: `${r.gangMembers.length} an Bord`, tone: 'emerald' }],
-    submenuTitle: `👥 Crew vor Ort (Monat ${month})`,
+    submenuTitle: '👥 Crewmitglied anheuern',
     submenuVisualGrid: !0,
     submenuChoices: recruits,
   };
 }
 function _plfTrainSubmenu(stat, r, l) {
   ensureGangRoster(r);
+  ensurePokemonState(r);
   let cost = Math.round(280 * l);
-  let items = r.gangMembers.map((mid) => {
+  let gangItems = r.gangMembers.map((mid) => {
     let gm = GANG_CATALOG[mid], ent = r.gangRoster[mid];
     if (!gm || !ent) return null;
     return {
       id: `train_gang_${stat}_${mid}`,
       title: `${gm.emoji} ${gm.name} trainieren`,
-      desc: stat === 'hirn' ? `+6 🧠 Hirn (aktuell: ${ent.hirn}) → bessere Waffen & Zielgenauigkeit!` : `+6 💪 Kraft (${ent.kraft}) & +18 ❤️ Max-HP (${ent.maxHp})`,
+      desc: stat === 'hirn' ? `+6 🧠 Hirn · aktuell ${ent.hirn} → bessere Waffen & Zielgenauigkeit!` : `+6 💪 Kraft · aktuell ${ent.kraft} & +18 ❤️ Max-HP`,
       tag: `${cost} €`,
       badges: [{ text: stat === 'hirn' ? '🧠 +6' : '💪 +6 / ❤️ +18', tone: stat === 'hirn' ? 'ocean' : 'coral' }],
       disabled: r.cleanMoney + r.hotMoney < cost,
     };
   }).filter(Boolean);
+  let pokeItems = (r.pokemonBox || []).map((pokeId) => {
+    let pk = POKEMON_CATALOG[pokeId];
+    if (!pk) return null;
+    let pStats = getEffectivePokemonStats(r, pokeId);
+    return {
+      id: `train_poke_${stat}_${pokeId}`,
+      title: `${pk.emoji || '🔴'} ${pk.name} trainieren`,
+      desc: `Lv. ${pStats.level} · +140 Training-XP für Level-Up, Attacken & Kampfwerte!`,
+      tag: `${cost} €`,
+      badges: [
+        { text: `Lv. ${pStats.level}`, tone: 'emerald' },
+        { text: '+140 XP', tone: stat === 'hirn' ? 'ocean' : 'coral' },
+      ],
+      disabled: r.cleanMoney + r.hotMoney < cost,
+    };
+  }).filter(Boolean);
+  let items = [...gangItems, ...pokeItems];
   return {
     id: `submenu_train_gang_${stat}`,
-    title: stat === 'hirn' ? '🧠 Gang-Mitglied an der TUM schulen' : '💪 Gang-Mitglied trainieren (+Kraft & HP)',
-    desc: items.length > 0 ? 'Wähle ein angeheuertes Gangmitglied für gezieltes Training!' : 'Heuere zuerst ein Gangmitglied an!',
-    tag: 'CREW-TRAIN ▸',
+    title: stat === 'hirn' ? '🧠 Gang-Mitglied oder Pokémon schulen' : '💪 Gang-Mitglied oder Pokémon trainieren',
+    desc: items.length > 0 ? 'Wähle ein Gangmitglied oder gefangenes Pokémon für gezieltes Training!' : 'Heuere zuerst ein Gangmitglied an oder fange ein Pokémon!',
+    tag: 'TEAM-TRAIN ▸',
     badges: [{ text: `-${cost} €`, tone: 'amber' }],
     disabled: items.length === 0,
-    submenuTitle: stat === 'hirn' ? '🎓 TUM Gang-Weiterbildung' : '💪 Crew Kraft- & HP-Training',
+    submenuTitle: stat === 'hirn' ? '🎓 Team-Schulung' : '💪 Team-Krafttraining',
     submenuChoices: items,
   };
 }
@@ -48822,24 +48984,7 @@ function Nu(e) {
       }
 }
 function Pu(e) {
-  for (let t of e.players)
-    if (
-      (t.ownsLoanShark &&
-        ((t.cleanMoney += 260), du(e, `💸 Kredithai-Rendite: ${t.name} kassiert +260 € Monatseinkommen!`)),
-      t.loanDebt > 0)
-    ) {
-      let e = Math.round(t.loanDebt * 0.05);
-      ((t.loanDebt += e),
-        (t.loanTurnsLeft = Math.max(0, t.loanTurnsLeft - 1)),
-        t.loanTurnsLeft === 0 &&
-          t.bills.push({
-            id: `loan_${Date.now()}`,
-            title: `💸 Kredithai-Überziehungsgebühr`,
-            amount: 140,
-            dueTurns: 1,
-            category: `loan`,
-          }));
-    }
+  settleWave2LoansAndIncome(e, du, mu);
 }
 function Fu(e, t) {
   let n = e.bribedBuildings.includes(t.id),
@@ -49096,8 +49241,8 @@ function Ru(t, n) {
         }));
       break;
     case `autohaus`: {
-      t.dealershipBuyStock = [...se];
-      t.dealershipStealStock = [...se];
+      if (!Array.isArray(t.dealershipBuyStock) || t.dealershipBuyStock.length !== 4) t.dealershipBuyStock = ce(4, r.vehicleId);
+      if (!Array.isArray(t.dealershipStealStock) || t.dealershipStealStock.length !== 4) t.dealershipStealStock = ce(4, r.vehicleId);
       let n = t.dealershipBuyStock.map((t) => {
           let n = oe[t],
             i = Math.round(n.price * l),
@@ -49140,7 +49285,7 @@ function Ru(t, n) {
             disabled: i || false && r.energy < sEn,
             visualCard: {
               imageUrl: e[t],
-              badges: [`⛽ ${n.steps} Schr.`, `🔐 Alarm ${n.stealDifficulty}`, `⚡ -${sEn} En.`],
+              badges: [`⛽ ${n.steps} Schr.`, `🔐 Alarm ${n.stealDifficulty}`, i ? `✅ Aktiv` : `🔑 ${sBd}`],
             },
             customChallenge: { type: `car_heist`, vehicleId: t },
           };
@@ -49149,23 +49294,23 @@ function Ru(t, n) {
         {
           id: `submenu_buy_cars`,
           title: `🛒 Auto ehrlich vom Hof kaufen`,
-          desc: `Alle 23 neuen 3D-Fahrzeuge – frisch poliert und sofort startklar!`,
+          desc: `Monats-Auswahl: 4 wechselnde Fahrzeuge – frisch poliert und sofort startklar!`,
           tag: `BILD-WAHL ▸`,
-          badges: [{ text: `🚗 ${t.dealershipBuyStock.length} Wagen`, tone: `emerald` }],
-          submenuTitle: `🛒 Autohaus – Fahrzeug kaufen (23 Modelle)`,
+          badges: [{ text: `🚗 ${t.dealershipBuyStock.length} Monats-Wagen`, tone: `emerald` }],
+          submenuTitle: `🛒 Autohaus – Monats-Auswahl kaufen`,
           submenuVisualGrid: !0,
           submenuChoices: n,
         },
         {
           id: `submenu_steal_cars`,
           title: `🔑 Auto vom Hof knacken & kurzschließen`,
-          desc: `Gratis Traumwagen – aber bei Fehlgriff heult Siggis Hof-Sirene!`,
+          desc: `Monats-Auswahl: 4 wechselnde Fahrzeuge – bei Fehlgriff heult Siggis Hof-Sirene!`,
           tag: `BILD-WAHL ▸`,
           badges: [
-            { text: `⚡ -12 bis -18 En.`, tone: `neutral` },
+            { text: `🚗 ${t.dealershipStealStock.length} Monats-Wagen`, tone: `ocean` },
             { text: `🚨 Alarm-Risiko`, tone: `coral` },
           ],
-          submenuTitle: `🔑 Autohaus – Fahrzeug knacken (23 Modelle)`,
+          submenuTitle: `🔑 Autohaus – Monats-Auswahl knacken`,
           submenuVisualGrid: !0,
           submenuChoices: i,
         },
@@ -49273,7 +49418,7 @@ function Ru(t, n) {
           _selfMenu,
           ..._gangShopMenus,
           _plfBuildPokeShopSubmenu(r, l, 'Strand-Arsenal'),
-          { id: 'submenu_crew_strand', title: `👥 Strand-Crew anheuern (Monat ${_plfMonth})`, desc: 'Wechselnde Action-Legenden am Praia do Barranco!', tag: 'CREW ▸', badges: [{ text: `${_recruits.filter((x) => !x.disabled).length} frei`, tone: 'emerald' }], submenuTitle: `🏝️ Crew-Rekrutierung (Monat ${_plfMonth})`, submenuVisualGrid: !0, submenuChoices: _recruits },
+          { id: 'submenu_crew_strand', title: '👥 Crewmitglied anheuern', desc: 'Maximal 1 Crewmitglied pro Spielzug – wechselnde Legenden am Praia do Barranco!', tag: 'CREW ▸', badges: [{ text: `${_recruits.filter((x) => !x.disabled).length} frei`, tone: 'emerald' }], submenuTitle: '👥 Crewmitglied anheuern', submenuVisualGrid: !0, submenuChoices: _recruits },
           { id: 'turf_fight_strand', title: '⚔️ Strand-Bandenkampf am Praia do Barranco!', desc: 'Rundenbasiertes Crime-Fighter-Rastergefecht mit deiner Crew gegen das Küsten-Kartell!', tag: '-18 En. · ⚔️ KAMPF', badges: [{ text: '🔥 +680 € Beute', tone: 'amber' }, { text: '🎁 Jackpot-Chance', tone: 'coral' }], disabled: false && r.energy < 18, customChallenge: { type: 'turf_gang_fight', arena: 'beach_barranco', title: '⚔️ STRAND-BANDENKAMPF AM PRAIA DO BARRANCO!', rewardCash: 680 } },
         ];
         break;
@@ -49784,14 +49929,6 @@ function Ru(t, n) {
     }
     case `sendling`:
       (ensurePlayerHealth(r), ensurePokemonState(r), ensureWardrobeState(r),
-      hasTrophy(r, 'police_handcuffs') &&
-        u.push({
-          id: 'redeem_handcuffs_night',
-          title: '🔒 Abgenommene Polizei-Handschellen einlösen (Freche Nacht!)',
-          desc: 'Besondere Nacht mit deinem Schatz in Sendling (+420 ❤️ & 2 Rd. Schepperlinge)!',
-          tag: '🔥 TROPHÄE',
-          badges: [{ text: '❤️ +420+', tone: 'emerald' }, { text: '🦋 2 Rd. Buff', tone: 'amber' }],
-        }),
       u.push(
         {
           id: 'open_wardrobe_modal',
@@ -49802,38 +49939,67 @@ function Ru(t, n) {
         },
         {
           id: 'open_pokemon_box',
-          title: `🔴 Pokémon-Box & Team (${(r.activePokemon || []).length}/2 aktiv · ${(r.pokemonBox || []).length}/14)`,
-          desc: 'Wähle bis zu 2 Gen-1-Begleiter für Bandenkampf, LF2 & Love Worms!',
+          title: '🔴 Pokémon-Box & Team',
+          desc: `Aktiv: ${(r.activePokemon || []).length}/2 · Gefangen: ${(r.pokemonBox || []).length}`,
           tag: 'POKÉMON',
-          badges: [{ text: `${(r.pokemonBox || []).length}/14 Dex`, tone: 'amber' }],
+          badges: [{ text: `${(r.pokemonBox || []).length} im Dex`, tone: 'amber' }],
         },
         {
           id: 'start_pokemon_duel',
-          title: '⚔️ 2v2 Pokémon-Duell im Sendlinger Wohnzimmer',
-          desc: 'Kämpfe mit deinem Team gegen 2 rivalisierende Gen-1-Pokémon!',
+          title: '⚔️ 2v2 Pokémon-Duell im Wohnzimmer',
+          desc: 'Kämpfe mit deinem Team gegen 2 rivalisierende Pokémon!',
           tag: '2v2 DUELL',
           badges: [{ text: '💚 +160 €', tone: 'emerald' }, { text: '❤️ +140', tone: 'ocean' }],
-        },
-        {
-          id: 'buy_medikit',
-          title: '🩹 Hausapotheke auffüllen (Medikit +45 HP)',
-          desc: `Heilt unterwegs sofort +45 Gesundheit (Besitz: ${r.medikits || 0}).`,
-          tag: `${Math.round(140 * l)} € 💚`,
-          badges: [{ text: '🩺 +45 HP', tone: 'emerald' }],
-          disabled: !canAffordClean(r, Math.round(140 * l)),
         }
       ),
-      r.inventory.length > 0 &&
-        u.push({
-          id: `deliver_gifts`,
-          title: `💝 Alle ${r.inventory.length} Geschenke feierlich überreichen!`,
-          desc: `Kofferraum auf, Schleife drum und dicke Liebhaberpunkte abräumen!`,
-          tag: `🔥 HAUPTZIEL`,
-          badges: [
-            { text: `🎁 ${r.inventory.length} Stück`, tone: `amber` },
-            { text: `❤️ Großer Zahltag`, tone: `emerald` },
-          ],
-        }),
+      (r.inventory.length > 0 || hasTrophy(r, 'police_handcuffs')) &&
+        u.push(
+          hasTrophy(r, 'police_handcuffs')
+            ? {
+                id: 'submenu_deliver_gifts',
+                title: '💝 Geschenke überreichen',
+                desc: 'Überreiche deine Geschenke aus dem Kofferraum oder löse die Polizei-Handschellen ein!',
+                tag: '🔥 HAUPTZIEL ▸',
+                badges: [
+                  ...(r.inventory.length > 0 ? [{ text: `🎁 ${r.inventory.length} Geschenke`, tone: 'amber' }] : []),
+                  { text: '🔒 Polizei-Handschellen', tone: 'emerald' },
+                ],
+                submenuTitle: '💝 Geschenke überreichen',
+                submenuChoices: [
+                  ...(r.inventory.length > 0
+                    ? [
+                        {
+                          id: 'deliver_gifts',
+                          title: `💝 Alle ${r.inventory.length} Geschenke feierlich überreichen!`,
+                          desc: 'Kofferraum auf, Schleife drum und dicke Liebhaberpunkte abräumen!',
+                          tag: '🔥 ÜBERGABE',
+                          badges: [
+                            { text: `🎁 ${r.inventory.length} Stück`, tone: 'amber' },
+                            { text: '❤️ Großer Zahltag', tone: 'emerald' },
+                          ],
+                        },
+                      ]
+                    : []),
+                  {
+                    id: 'redeem_handcuffs_night',
+                    title: '🔒 Abgenommene Polizei-Handschellen überreichen',
+                    desc: 'Besondere Nacht mit deinem Schatz in der Almbachstraße 14 (+420 ❤️ & 2 Rd. Schepperlinge)!',
+                    tag: '🔥 TROPHÄE',
+                    badges: [{ text: '❤️ +420+', tone: 'emerald' }, { text: '🦋 2 Rd. Buff', tone: 'amber' }],
+                  },
+                ],
+              }
+            : {
+                id: `deliver_gifts`,
+                title: `💝 Geschenke überreichen`,
+                desc: `Alle ${r.inventory.length} Geschenke aus dem Kofferraum feierlich überreichen!`,
+                tag: `🔥 HAUPTZIEL`,
+                badges: [
+                  { text: `🎁 ${r.inventory.length} Stück`, tone: `amber` },
+                  { text: `❤️ Großer Zahltag`, tone: `emerald` },
+                ],
+              }
+        ),
         u.push(
           {
             id: `play_couples_sendling`,
@@ -50221,8 +50387,8 @@ function Ru(t, n) {
             disabled: false && r.energy < 22,
             customChallenge: {
               type: `lockpick`,
-              difficulty: 4,
-              title: `🗝️ Juwelier-Tresorvitrine per Dietrich knacken`,
+              difficulty: 5,
+              title: `🗝️ Nacht-Vitrine per Dietrich knacken`,
             },
           }
         ));
@@ -50268,11 +50434,11 @@ function Ru(t, n) {
         },
         {
           id: `submenu_mm_shop`,
-          title: `🛍️ Ehrlich an der Kasse einkaufen (mit Bon!)`,
-          desc: `Polizeifunk-Scanner, Siebträger & Technik-Geschenke ganz ohne Sirenen!`,
+          title: `🛍️ Ehrlich an der Kasse einkaufen`,
+          desc: `75 Zoll TV, Siebträger & Technik-Geschenke ganz ohne Sirenen!`,
           tag: `KASSE ▸`,
           badges: [
-            { text: `📡 Scanner & Geschenke`, tone: `emerald` },
+            { text: `📺 Technik & Geschenke`, tone: `emerald` },
             { text: `0 ⭐ Risiko`, tone: `ocean` },
           ],
           submenuTitle: `🛍️ MediaMarkt – Regulärer Einkauf`,
@@ -50519,19 +50685,31 @@ function Ru(t, n) {
           customChallenge: { type: `gta_topdown`, scenario: `wald_escape` },
         },
         {
+          id: `monika_fridge_raid`,
+          activityId: `monika_fridge_raid`,
+          title: `🧀 Monikas Kühlschrank plündern`,
+          desc: `Klassische Pac-Man-Jagd durch Kühlschrankfächer & Flaschenhalter — der Pudding-Löffel verjagt Monikas Schutzgeister!`,
+          tag: `🎮 PAC-MAN`,
+          badges: [
+            { text: `🧠 +4 Hirn`, tone: `ocean` },
+            { text: `👟 +6 Schritte`, tone: `amber` },
+            { text: `❤️ +180`, tone: `emerald` },
+          ],
+          cutsceneOneLiner: `„Psst, Monika gießt gerade Blumen — ab an Käsewürfel, Trauben und Pudding!“`,
+          customChallenge: { type: `monikas_fridge_pacman` },
+        },
+        {
           id: `quest_oma_thea`,
           activityId: `quest_oma_thea`,
-          title: `🍊 FAMILIEN-MISSION: Oma Theas Fotoalbum & Grapefruit-Saft`,
-          desc: `Herzens-Erinnerungen sortieren – bringt 3 Runden lang +4 Extra-Schritte!`,
-          tag: `-12 En. · 🎮 OMA THEA`,
+          title: `🍊 Oma Theas Fotoalbum`,
+          desc: `Setze echte Pop-Art-Erinnerungsfotos im 4×3-Fotoalbum zusammen — alle 30 Bilder rotieren!`,
+          tag: `🎮 FOTOPUZZLE`,
           badges: [
-            { text: `⚡ -12 En.`, tone: `neutral` },
-            { text: `❤️ +260`, tone: `emerald` },
-            { text: `🍊 +4 Schritte (3 Rd.)`, tone: `amber` },
+            { text: `❤️ +220`, tone: `emerald` },
+            { text: `👟 +4 Schritte`, tone: `amber` },
           ],
-          cutsceneOneLiner: `„Trink erst ein Glas frischen Grapefruitsaft, Schatz – und schau mal, wer auf dem Foto lacht!“`,
-          disabled: false && r.energy < 12,
-          customChallenge: { type: `friend_quest`, questId: `oma_thea_memory` },
+          cutsceneOneLiner: `„Schau mal ins dicke Album, mein Schatz — hilfst du mir beim Zusammensetzen?“`,
+          customChallenge: { type: `oma_thea_fotoalbum` },
         },
         {
           id: `pipe_dream_monika`,
@@ -50581,7 +50759,7 @@ function Ru(t, n) {
           ],
           cutsceneOneLiner: `„Pack den Schraubenschlüssel, Bruderherz – zu zweit regeln wir das in Rekordzeit!“`,
           disabled: false && r.energy < 14,
-          customChallenge: { type: `friend_quest`, questId: `patrick_wingman` },
+          customChallenge: { type: `patrick_mario_parcours` },
         },
         {
           id: `werner_aluhut_boss`,
@@ -50867,7 +51045,16 @@ function Ru(t, n) {
           }));
       break;
     }
-    case `kredithai`: {
+    case `pokecenter`: {
+      u = buildPokecenterChoices(r, l);
+      break;
+    }
+    case `kredithai`:
+    case `kredithai_2`: {
+      u = buildLoanSharkChoices(t, n, r);
+      break;
+    }
+    case `_legacy_kredithai_unused`: {
       let e = Math.round(1800 * l);
       u = [
         {
@@ -50943,6 +51130,20 @@ function Ru(t, n) {
         });
       else if (n.id === `airbnb_glockenbach`) {
         let e = Math.round(95 * l);
+        u.push({
+          id: `glockenbach_gefuehlsknoten`,
+          activityId: `glockenbach_gefuehlsknoten`,
+          title: `🧊 Gefühlsknoten entwirren`,
+          desc: `Tausche die Gefühlsknoten auf dem 4×3-Raster rund um den Eisberg, bis keine Verbindung mehr überkreuzt!`,
+          tag: `🎮 EISBERG-PUZZLE`,
+          badges: [
+            { text: `✨ +4 Charme`, tone: `ocean` },
+            { text: `🧠 +4 Hirn`, tone: `amber` },
+            { text: `❤️ +200`, tone: `emerald` },
+          ],
+          cutsceneOneLiner: `„Atmet tief durch — wir sortieren Nähe, Freiheit und Vertrauen rund um den Eisberg!“`,
+          customChallenge: { type: `gefuehlsknoten_iceberg` },
+        });
         u.push({
           id: `glockenbach_rooftop_date`,
           activityId: `glockenbach_rooftop_date`,
@@ -51161,6 +51362,10 @@ function Ru(t, n) {
       break;
     }
     case `cafe_schwabing`: {
+      u = buildGanswoandersChoices(r);
+      break;
+    }
+    case `_legacy_cafe_schwabing_unused`: {
       let e = Math.round(85 * l);
       u = [
         {
@@ -51303,7 +51508,7 @@ function Ru(t, n) {
     let e = (r.dirtItems ?? []).find((e) => e.targetBuildingId === n.id);
     if (e) {
       let t = e.extortionCash ?? 950,
-        i = n.id === `polizei` ? ` + 0 ⭐` : n.id === `kredithai` && r.loanDebt > 0 ? ` + Schuldenerlass` : ``;
+        i = n.id === `polizei` ? ` + 0 ⭐` : (n.id === `kredithai` || n.id === `kredithai_2`) && r.loanDebt > 0 ? ` + Schuldenerlass` : ``;
       u = [
         {
           id: `use_target_document`,
@@ -51320,7 +51525,106 @@ function Ru(t, n) {
     }
     u.push(Fu(r, n));
   }
-  return Iu(u, r.lastPlayedActivityId);
+  const _deletedChoiceIds = new Set([
+    'aya_confession_dirt',
+    'yacht_paparazzi',
+    'pub_eavesdrop_dirt',
+    'cafe_soso_gossip',
+    'dinner_1930',
+    'spicy_sendling',
+    'rollkueche_diy',
+    'buy_medikit',
+    'quest_nessi_pasteis',
+    'play_debate_careteria',
+    'helmut_tribute',
+    'play_couples_cafe',
+    'quest_carina_alarm',
+    'calm_monika',
+    'werner_aluhut_boss',
+    'smuggle_tetris',
+    'glockenbach_rooftop_date',
+    'recharge_joker',
+    'therme_poolbar_date',
+  ]);
+  const _renameMap = {
+    play_couples_sendling: '💘 200 Fragen',
+    play_couples_bleriot: '💘 200 Fragen',
+    play_couples_careteria: '💘 200 Fragen',
+    play_moorhuhn: '🌹 Wiesn-Moorhuhn',
+    pool_luigi_backroom: '🎱 Ehren-Partie 8-Ball',
+    brew_special: '🧪 Spezial-Charge in der Brauküche kochen',
+    pipe_dream_christiane: '🔧 Wasserleitung',
+    pipe_dream_monika: '🔧 Wasserleitung',
+    quest_oma_thea: '🍊 Oma Theas Fotoalbum',
+    quest_patrick_wingman: r.gangMembers.includes('patrick') ? '🚜 Patricks Traktor-Parcours' : '🚜 Patrick ins Team holen',
+    quest_jakl_gleis44: '🎛️ Jakls Gleis-44-Turntable-Drop',
+    turf_fight_strand: '⚔️ Bandenkampf anzetteln',
+    turf_fight_bucht: '⚔️ Bandenkampf anzetteln',
+    turf_fight_hafen: '⚔️ Bandenkampf anzetteln',
+    smuggle_lagoon: '🏝️ Schmuggelfahrt',
+    airport_pickpocket: '👜 Taschendiebstahl',
+    bier_taschendieb: '👜 Taschendiebstahl',
+    cafe_pickpocket: '👜 Taschendiebstahl',
+    doodle_jump_rooftop: '🪜 Balkon-Kletter-Sprint',
+    pfand_counterfeit_press: '💵 Blüten-Druckerei',
+  };
+  const _badgeOverrideMap = {
+    tum_logic_rotation: [{ text: `-${Math.round(180 * l)} € 💚`, tone: 'amber' }, { text: '🧠 +8 Hirn', tone: 'ocean' }, { text: '❤️ +120', tone: 'emerald' }],
+    tum_hirn_basic: [{ text: `-${Math.round(150 * l)} €`, tone: 'amber' }, { text: '🧠 +6 Hirn', tone: 'ocean' }],
+    tum_hirn_master: [{ text: `-${Math.round(240 * l)} €`, tone: 'amber' }, { text: '🧠 +8 Hirn', tone: 'ocean' }],
+    crossword_tum: [{ text: '🧠 +8 Hirn', tone: 'ocean' }, { text: '❤️ +195', tone: 'emerald' }],
+    crossword_careteria: [{ text: '💚 +160 € & 🧠 +4', tone: 'ocean' }, { text: '❤️ +210', tone: 'emerald' }],
+    crossword_schwabing: [{ text: '✨ +4 Charme & 🧠 +4', tone: 'ocean' }, { text: '❤️ +215', tone: 'emerald' }],
+    crossword_oma_thea: [{ text: '❤️ +235', tone: 'emerald' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    impro_perfect_day: [{ text: `-${Math.round(180 * l)} €`, tone: 'amber' }, { text: '🧠 +4 Hirn', tone: 'ocean' }, { text: '❤️ +370', tone: 'emerald' }],
+    chess_sendling: [{ text: '❤️ +275', tone: 'emerald' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    chess_careteria: [{ text: '❤️ +275', tone: 'emerald' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    chess_christiane: [{ text: '❤️ +285', tone: 'emerald' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    chess_schwabing: [{ text: '❤️ +275', tone: 'emerald' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    bomber_sendling_op: [{ text: '💚 +360 €', tone: 'ocean' }, { text: '🧠 +4 & 💪 +4', tone: 'amber' }, { text: '❤️ +240', tone: 'emerald' }],
+    doodle_jump_rooftop: [{ text: `-${Math.round(80 * l)} €`, tone: 'amber' }, { text: '💪 +2 Kraft', tone: 'coral' }, { text: '❤️ +225', tone: 'emerald' }],
+    ring_showdown_duel: [{ text: '💪 +6 Kraft & +320 €', tone: 'coral' }, { text: '❤️ +210', tone: 'emerald' }],
+    dstroy_retro_arena: [{ text: '💚 +360 € & 💪 +6', tone: 'amber' }, { text: '❤️ +225', tone: 'emerald' }],
+    bomber_olympia_op: [{ text: '💚 +410 € & 💪 +6', tone: 'ocean' }, { text: '❤️ +230', tone: 'emerald' }],
+    pinball_gleis44: [{ text: '💚 +290 € & ✨ +6', tone: 'ocean' }, { text: '❤️ +235', tone: 'emerald' }],
+    festival_neon_trip: [{ text: '❤️ +235 & ✨ +6', tone: 'emerald' }, { text: '💚 +260 €', tone: 'ocean' }],
+    crack_vault: [{ text: `🔥 +${920 + r.stats.hirn * 4} €`, tone: 'amber' }, { text: '🧠 +4 Hirn', tone: 'ocean' }, { text: '🚨 SEK-Alarm', tone: 'coral' }],
+    brew_special: [{ text: `🔥 +${Math.min(400, 250 + Math.round(r.stats.hirn * 1.5))} € (2,25×)`, tone: 'amber' }, { text: '💥 Explosiv', tone: 'coral' }],
+    smuggle_lagoon: [{ text: '🔥 bis 500 € + Faktor', tone: 'amber' }, { text: '🚗 Schadens-Risiko', tone: 'coral' }],
+    pool_luigi_backroom: [{ text: r.loanDebt > 0 ? '💚 -380 € Schulden + 260 €' : '💚 +490 €', tone: 'emerald' }],
+    play_sokoban: [{ text: '🧠 +2 & 💪 +4', tone: 'ocean' }, { text: '❤️ + €', tone: 'emerald' }],
+    pipe_dream_christiane: [{ text: '❤️ +245 & 🧠 +4', tone: 'emerald' }, { text: '💚 +180 €', tone: 'ocean' }],
+    pipe_dream_monika: [{ text: '❤️ +245 & 🧠 +4', tone: 'emerald' }, { text: '💚 +180 €', tone: 'ocean' }],
+    quest_patrick_wingman: [{ text: '💪 +4 Kraft', tone: 'coral' }, { text: r.gangMembers.includes('patrick') ? '💚 +180 €' : '🛡️ Patrick ins Team', tone: 'ocean' }, { text: '❤️ +235', tone: 'emerald' }],
+    aya_charme: [{ text: `-${Math.round(150 * l)} €`, tone: 'amber' }, { text: '🧠 +4 Hirn', tone: 'ocean' }],
+    aya_kraft: [{ text: `-${Math.round(150 * l)} €`, tone: 'amber' }, { text: '✨ +2 & 💪 +2', tone: 'coral' }, { text: '🩺 +20 HP', tone: 'emerald' }],
+    turf_fight_strand: [{ text: '🎲 Zufallsbeute: €, Waffen, Akten', tone: 'amber' }, { text: '🏴‍☠️ Revier-Chance', tone: 'coral' }],
+    turf_fight_bucht: [{ text: '🎲 Zufallsbeute: €, Waffen, Akten', tone: 'amber' }, { text: '🏴‍☠️ Revier-Chance', tone: 'coral' }],
+    turf_fight_hafen: [{ text: '🎲 Zufallsbeute: €, Waffen, Akten', tone: 'amber' }, { text: '🏴‍☠️ Revier-Chance', tone: 'coral' }],
+    play_couples_sendling: [{ text: '❤️ +140–420', tone: 'emerald' }, { text: '💘 Paar-Quiz', tone: 'ocean' }],
+    play_couples_bleriot: [{ text: '❤️ +140–420', tone: 'emerald' }, { text: '💘 Paar-Quiz', tone: 'ocean' }],
+    play_couples_careteria: [{ text: '❤️ +140–420', tone: 'emerald' }, { text: '💘 Paar-Quiz', tone: 'ocean' }],
+  };
+  const _pruneAndUpdate = (arr) => {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (const item of arr) {
+      if (!item || _deletedChoiceIds.has(item.id)) continue;
+      if (Array.isArray(item.submenuChoices)) {
+        item.submenuChoices = _pruneAndUpdate(item.submenuChoices);
+        if (item.submenuChoices.length === 0) continue;
+      }
+      if (_renameMap[item.id]) item.title = _renameMap[item.id];
+      if (_badgeOverrideMap[item.id]) item.badges = _badgeOverrideMap[item.id];
+      if (item.id === 'festival_neon_trip') item.desc = '26 s · 9 Klarheits-Sterne · Sieg: +6 Charme, +260 € & +235 ❤️';
+      if (item.id === 'aya_charme') item.disabled = r.cleanMoney + r.hotMoney < Math.round(150 * l) || r.stats.hirn >= 100;
+      if (item.id === 'aya_kraft') item.disabled = r.cleanMoney + r.hotMoney < Math.round(150 * l);
+      out.push(item);
+    }
+    return out;
+  };
+  u = _pruneAndUpdate(u);
+  return applyLocationRulesToChoices(t, r, n, u);
 }
 function zu(e) {
   let t = e.targetBuildingId ? ee.find((t) => t.id === e.targetBuildingId) : void 0;
@@ -51352,7 +51656,7 @@ function Bu(e, t, n, r) {
   if (
     (n.id === `polizei` &&
       ((t.wantedLevel = 0), o.push(`🚨 Kommissar Obermeier löscht kreidebleich deine gesamte Fahndungsakte auf 0 ⭐!`)),
-    n.id === `kredithai` && t.loanDebt > 0)
+    (n.id === `kredithai` || n.id === `kredithai_2`) && t.loanDebt > 0)
   ) {
     let e = Math.min(1200, t.loanDebt);
     ((t.loanDebt = Math.max(0, t.loanDebt - e)),
@@ -51433,8 +51737,11 @@ function Vu(e, t, n, r, i, a, o) {
             }));
 }
 function Hu(e, t, n, r = !0) {
-  let i = fu(e),
-    a = Uu(e, t, n, r);
+  let i = fu(e);
+  if (t?.id && n && n !== 'helmut_tribute' && n !== 'werner_aluhut_boss') {
+    recordCompletedLocationAction(e, i, t.id, n, i.lastPlayedActivityId || n);
+  }
+  let a = Uu(e, t, n, r);
   return a.busted && i.carinaAlarmActive
     ? ((i.carinaAlarmActive = !1),
       F.loveFanfare(),
@@ -51463,14 +51770,14 @@ function Uu(e, t, n, r = !0) {
     healAllPokemonAndCrewBattleHp(i);
     i.gangMoraleBuffTurns = Math.max(i.gangMoraleBuffTurns || 0, 3);
     F.loveFanfare();
-    du(e, `🚑 ${i.name} gönnt der Crew das Gang-Lazarett (+30 En., +3 Rd. Moral-Buff)!`);
+    du(e, `🚑 ${i.name} gönnt der Crew das Gang-Lazarett (100 HP & +3 Rd. Moral-Buff)!`);
     return {
       speaker: t.npcName,
       portrait: t.npcPortrait,
       headline: `🚑 Gang-Lazarett & Moral-Buff aktiv!`,
-      text: `Deine Crew ist top erholt: +30 ⚡ Energie & 3 Runden lang +10 % Schaden, +8 % Treffer & +8 % HP im Bandenkampf!`,
+      text: `Du, deine Crew und alle Pokémon sind auf 100 HP geheilt (+3 Runden Moral-Buff im Bandenkampf)!`,
       instantToast: !0,
-      toastBadges: [`⚡ +30 En.`, `⚔️ Moral 3 Rd.`, `-${_cost} €`],
+      toastBadges: [`🩺 100 HP`, `⚔️ Moral 3 Rd.`, `-${_cost} €`],
     };
   }
   if (n === `hotel_disguise_off`) {
@@ -51588,15 +51895,15 @@ function Uu(e, t, n, r = !0) {
   }
   if (n.startsWith(`acc_pool_heal_`))
     return (
-      (i.energy = i.maxEnergy),
+      healPlayer(i, 30),
       F.loveFanfare(),
       {
         speaker: t.npcName,
         portrait: t.npcPortrait,
-        headline: `🏖️ Erfrischt im Infinity-Pool: 100 % Energie!`,
+        headline: `🏖️ Erfrischt im Infinity-Pool: +30 HP!`,
         text: `Kühles Wasser, Meeresbrise und doppelter Espresso – du bist wieder topfit!`,
         instantToast: !0,
-        toastBadges: [`🏖️ 100 % Energie!`],
+        toastBadges: [`🩺 +30 HP!`],
       }
     );
   if (n.startsWith(`sell_brat_pub_`)) {
@@ -51712,7 +52019,6 @@ function Uu(e, t, n, r = !0) {
     let l = ue(i);
     return (
       (i.stepsLeft += Math.max(0, l - c)),
-      (e.dealershipBuyStock = ce(se.length, r)),
       F.loveFanfare(),
       du(e, `🏎️ ${i.name} kauft den ${a.name} (${l} Schritte)!`),
       {
@@ -51729,7 +52035,7 @@ function Uu(e, t, n, r = !0) {
     let a = n.replace(`stealcar_`, ``),
       o = oe[a];
     let _sEn = o.stealEnergy ?? 15;
-    if (((i.energy = Math.max(0, i.energy - _sEn)), (e.dealershipStealStock = ce(se.length, a)), r)) {
+    if (r) {
       let t = ue(i);
       i.vehicleId = a;
       let n = ue(i);
@@ -51759,7 +52065,28 @@ function Uu(e, t, n, r = !0) {
       },
     };
   }
-  if (t.id === `hotel` || n.startsWith(`buywpn_`) || n.startsWith(`hire_crew_`) || n.startsWith(`train_gang_`)) {
+  if (t.id === `hotel` || n.startsWith(`buywpn_`) || n.startsWith(`hire_crew_`) || n.startsWith(`train_gang_`) || n.startsWith(`train_poke_`)) {
+    if (n.startsWith(`train_poke_`)) {
+      let m = n.match(/^train_poke_(hirn|kraft)_(.+)$/);
+      if (m) {
+        let stat = m[1], pokeId = m[2], cost = Math.round(280 * o), pk = POKEMON_CATALOG[pokeId];
+        if (!pk) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '⚠️ Pokémon nicht gefunden', text: '' };
+        bu(i, cost, !0);
+        let xpRes = awardPokemonBattleXp(i, [pokeId], 140);
+        let entry = xpRes[0] || { name: pk.name, oldLevel: 1, newLevel: 1, leveledUp: false };
+        let comp = getEffectivePokemonStats(i, pokeId);
+        F.loveFanfare();
+        du(e, `🔴 ${i.name} trainiert ${pk.emoji || '🔴'} ${pk.name} (Lv. ${comp.level})!`);
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: entry.leveledUp ? `🌟 LEVEL-UP! ${pk.name} erreicht Lv. ${entry.newLevel}!` : `🔴 ${pk.name} intensiv trainiert (+140 XP)!`,
+          text: `Aktuell Lv. ${comp.level} · HP ${comp.hp} · Angriff ${comp.atk} · Tempo ${comp.spd}!`,
+          instantToast: !0,
+          toastBadges: [entry.leveledUp ? `🌟 Lv. ${entry.newLevel}!` : '+140 XP', `-${cost} €`],
+        };
+      }
+    }
     if (n === `hotel_checkin`)
       return (
         bu(i, 100),
@@ -51936,7 +52263,7 @@ function Uu(e, t, n, r = !0) {
       if (!payCleanOnly(i, Math.round(180 * o))) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Sauberes Geld nötig!', text: 'Studiengebühren an der TUM nur in sauberem Geld!' };
       let _hintUsed = Boolean(i._plfTumLogicUsedHint);
       delete i._plfTumLogicUsedHint;
-      let _gain = r ? (_hintUsed ? 14 : 18) : 6;
+      let _gain = r ? (_hintUsed ? 6 : 8) : 3;
       i.stats.hirn = Math.min(100, i.stats.hirn + _gain);
       let _love = r ? hu(e, i, scaleActivityLove(120, 'minor')) : 0;
       e.tumLogicIndex = ((e.tumLogicIndex || 0) + 1) % TUM_LOGIC_VARIANTS.length;
@@ -51948,14 +52275,14 @@ function Uu(e, t, n, r = !0) {
           : `🧩 Gutes Logik-Training: +${_gain} Hirn (jetzt ${i.stats.hirn})!`,
         text: r
           ? (_hintUsed
-            ? `Prof. Streng nickt anerkennend (mit Tipp-Hilfe) — nächstes Mal wartet schon das nächste Logik-Modul!`
+            ? `Prof. Streng nickt anerkennend — nächstes Mal wartet schon das nächste Logik-Modul!`
             : `Prof. Streng verneigt sich — fehlerfreie Logik ohne einen einzigen Tipp!`)
           : `Wichtige Erkenntnisse für die nächste Wechsel-Runde an der TUM!`,
       };
     }
     if (n === `tum_math_blitz`) {
       if (!payCleanOnly(i, Math.round(180 * o))) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '💚 Sauberes Geld nötig!', text: 'Studiengebühren an der TUM nur in sauberem Geld!' };
-      let n = r ? 18 : 6;
+      let n = r ? 8 : 3;
       i.stats.hirn = Math.min(100, i.stats.hirn + n);
       let a = r ? hu(e, i, scaleActivityLove(190, 'minor')) : 0;
       return {
@@ -51972,7 +52299,7 @@ function Uu(e, t, n, r = !0) {
     let a = n === `tum_hirn_master`,
       s = Math.round((a ? 240 : 150) * o);
     bu(i, s);
-    let c = r ? (a ? 16 : 12) : 4;
+    let c = r ? (a ? 8 : 6) : 2;
     return (
       (i.stats.hirn = Math.min(100, i.stats.hirn + c)),
       {
@@ -51993,33 +52320,34 @@ function Uu(e, t, n, r = !0) {
     if (n === `aya_charme`) {
       let e = Math.round(150 * o);
       bu(i, e);
-      let n = r ? 14 : 5;
+      let n = r ? 4 : 2;
       return (
-        (i.stats.charme = Math.min(100, i.stats.charme + n)),
+        (i.stats.hirn = Math.min(100, i.stats.hirn + n)),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `✨ Aura leuchtet! +${n} Charme (jetzt ${i.stats.charme})!`,
-          text: `Bessere Chancen beim Schmieren und Flirten!`,
+          headline: `✨ Schamanen-Erkenntnis! +${n} Hirn (jetzt ${i.stats.hirn})!`,
+          text: `Klare Vision im Räuchersalbei!`,
           instantToast: !0,
-          toastBadges: [`✨ +${n} Charme`, `-${e} €`],
+          toastBadges: [`🧠 +${n} Hirn`, `-${e} €`],
         }
       );
     }
     if (n === `aya_kraft`) {
       let e = Math.round(150 * o);
       bu(i, e);
-      let n = r ? 14 : 5;
+      let _k = r ? 2 : 1, _ch = r ? 2 : 0;
       return (
-        (i.stats.kraft = Math.min(100, i.stats.kraft + n)),
+        (i.stats.kraft = Math.min(100, i.stats.kraft + _k)),
+        _ch > 0 && (i.stats.charme = Math.min(100, i.stats.charme + _ch)),
         r && (i.hp = Math.min(100, (i.hp ?? 100) + 20)),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🧊 Eisbad gemeistert! +${n} Kraft (jetzt ${i.stats.kraft})!`,
-          text: r ? `Ruhiger Atem in der Zedern-Tonne: außerdem +20 HP Gesundheit!` : `Tapfer durchgehalten im Eiswasser!`,
+          headline: r ? `🧊 Eisbad gemeistert! +2 Charme, +2 Kraft & +20 HP!` : `🧊 Tapfer im Eiswasser! (+1 Kraft)`,
+          text: r ? `Ruhiger Atem in der Zedern-Tonne stärkt Körper und Ausstrahlung!` : `Tapfer durchgehalten im Eiswasser!`,
           instantToast: !0,
-          toastBadges: [`💪 +${n} Kraft`, ...(r ? [`🩺 +20 HP`] : []), `-${e} €`],
+          toastBadges: r ? [`✨ +2 Charme`, `💪 +2 Kraft`, `🩺 +20 HP`, `-${e} €`] : [`💪 +1 Kraft`, `-${e} €`],
         }
       );
     }
@@ -52044,18 +52372,19 @@ function Uu(e, t, n, r = !0) {
     }
   }
   if (t.id === `schmuggel_bucht`) {
-    if (n === `smuggle_lagoon`)
-      return (
-        (i.energy = Math.max(0, i.energy - 22)),
-        r
-          ? (mu(i, 780, 2.45),
-            (i.wantedLevel = Math.min(5, i.wantedLevel + 1)),
-            {
-              speaker: t.npcName,
-              portrait: t.npcPortrait,
-              headline: `🏎️ SCHMUGGEL-JACKPOT: +780 € Heißes Geld (2,45×)!`,
-              text: `Alle Hafen-Checkpoints rasant gemeistert!`,
-            })
+    if (n === `smuggle_lagoon`) {
+      let _dmgPct = Math.max(0, Math.min(0.8, Number(i._plfLastSmuggleDamagePct) || 0));
+      delete i._plfLastSmuggleDamagePct;
+      let _basePay = Math.max(180, Math.min(500, Math.round(500 * (1 - _dmgPct * 0.55))));
+      return r
+        ? (mu(i, _basePay, 1.85),
+          (i.wantedLevel = Math.min(5, i.wantedLevel + 1)),
+          {
+            speaker: t.npcName,
+            portrait: t.npcPortrait,
+            headline: `🏎️ SCHMUGGELFAHRT GEGLÜCKT: +${_basePay} € Heißes Geld (1,85×)!`,
+            text: _dmgPct > 0 ? `Karibik-Route geschafft (Fahrzeugschaden -${Math.round(_dmgPct * 100)} % vom Maximalgewinn abgezogen)!` : `Kratzerfreie Fahrt entlang der Karibikküste – voller 500 € Grundgewinn!`,
+          })
           : {
               speaker: `Küstenwache Süd`,
               portrait: `obermeier`,
@@ -52068,8 +52397,8 @@ function Uu(e, t, n, r = !0) {
                 npcName: `Küstenwache`,
                 npcPortrait: `obermeier`,
               },
-            }
-      );
+            };
+    }
     if (n === `smuggle_tetris`)
       return (
         (i.energy = Math.max(0, i.energy - 18)),
@@ -52332,18 +52661,25 @@ function Uu(e, t, n, r = !0) {
     case `thiel_graffiti`: {
       let _cost = Math.round(60 * o);
       bu(i, _cost);
-      i.stats.charme = Math.min(100, i.stats.charme + 9);
+      if (!r) {
+        i.stats.charme = Math.min(100, i.stats.charme + 2);
+        return {
+          speaker: t.npcName,
+          portrait: t.npcPortrait,
+          headline: `🎨 Spraydose zu früh leer (+2 Charme)`,
+          text: `Schüttle zwischendurch mit [R] für vollen Sprühdruck auf allen 3 Schablonen!`,
+        };
+      }
+      i.stats.charme = Math.min(100, i.stats.charme + 6);
       let _lv = hu(e, i, 110);
       return (
         F.loveFanfare(),
-        du(e, `🎨 ${i.name} sprüht ein Pop-Art-Herz beim Bahnwärter Thiel (+9 Charme, +${_lv} ❤️)!`),
+        du(e, `🎨 ${i.name} sprüht ein Container-Kunstwerk beim Bahnwärter Thiel (+6 Charme, +${_lv} ❤️)!`),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🎨 Container-Wand verschönert! (+9 Charme & +${_lv} ❤️)`,
-          text: `Dein leuchtendes Neo-Retro-Graffiti ist jetzt der Blickfang am Viehhof!`,
-          instantToast: !0,
-          toastBadges: [`✨ +9 Charme`, `❤️ +${_lv}`, `-${_cost} €`],
+          headline: `🎨 CONTAINER-KUNSTWERK VOLLENDET! (+6 Charme & +${_lv} ❤️)`,
+          text: `Dein dreischichtiges Pop-Art-Mural ist jetzt der neue Blickfang am Bahnwärter Thiel!`,
         }
       );
     }
@@ -52373,23 +52709,23 @@ function Uu(e, t, n, r = !0) {
       bu(i, _cost);
       if (!r)
         return (
-          (i.stats.kraft = Math.min(100, i.stats.kraft + 3)),
+          (i.stats.kraft = Math.min(100, i.stats.kraft + 2)),
           {
             speaker: t.npcName,
             portrait: t.npcPortrait,
-            headline: `🤸 Knapp aus dem Handstand gekippt (+3 Kraft)`,
+            headline: `🤸 Knapp aus dem Handstand gekippt (+2 Kraft)`,
             text: `Gute Körperspannung geübt – beim nächsten Versuch steht er wie eine Eins!`,
           }
         );
       return (
-        (i.stats.kraft = Math.min(100, i.stats.kraft + 12)),
-        (i.stats.charme = Math.min(100, i.stats.charme + 8)),
-        du(e, `🤸 ${i.name} meistert die Handstand-Session bei Sonebite (+12 Kraft, +8 Charme)!`),
+        (i.stats.kraft = Math.min(100, i.stats.kraft + 4)),
+        (i.stats.charme = Math.min(100, i.stats.charme + 6)),
+        du(e, `🤸 ${i.name} meistert den Handstand-Kurs bei SoneBite (+4 Kraft, +6 Charme)!`),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🤸 Handstand wie aus dem Lehrbuch! (+12 Kraft & +8 Charme)`,
-          text: `Perfekte Balance im Studio – das ganze Team applaudiert!`,
+          headline: `🤸 Handstand wie aus dem Lehrbuch! (+4 Kraft & +6 Charme)`,
+          text: `Perfekte Balance – das ganze Team applaudiert!`,
         }
       );
     }
@@ -52398,23 +52734,24 @@ function Uu(e, t, n, r = !0) {
       bu(i, _cost);
       if (!r)
         return (
-          (i.stats.charme = Math.min(100, i.stats.charme + 3)),
+          (i.stats.charme = Math.min(100, i.stats.charme + 2)),
           {
             speaker: t.npcName,
             portrait: t.npcPortrait,
-            headline: `💃 Einmal kurz aus dem Takt geraten (+3 Charme)`,
+            headline: `💃 Einmal kurz aus dem Takt geraten (+2 Charme)`,
             text: `Kopf hoch – der Beat sitzt beim nächsten Durchlauf!`,
           }
         );
-      i.stats.charme = Math.min(100, i.stats.charme + 10);
+      i.stats.charme = Math.min(100, i.stats.charme + 6);
+      i.stats.kraft = Math.min(100, i.stats.kraft + 6);
       let _lv = hu(e, i, 195);
       return (
-        du(e, `💃 ${i.name} rockt die Choreo bei Sonebite (+10 Charme, +${_lv} ❤️)!`),
+        du(e, `💃 ${i.name} rockt Choreografie üben bei SoneBite (+6 Charme, +6 Kraft, +${_lv} ❤️)!`),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `💃 Studio-Choreo gerockt! (+10 Charme & +${_lv} ❤️)`,
-          text: `Synchron, geschmeidig und voller Energie durchs ganze Studio!`,
+          headline: `💃 Choreografie gerockt! (+6 Charme, +6 Kraft & +${_lv} ❤️)`,
+          text: `Synchron, geschmeidig und voller Körperspannung!`,
         }
       );
     }
@@ -52427,14 +52764,15 @@ function Uu(e, t, n, r = !0) {
           text: `Beim nächsten Mal zielsicherer mit dem Handtuch wedeln!`,
         };
       i.cleanMoney += 180;
-      i.stats.charme = Math.min(100, i.stats.charme + 10);
+      i.stats.charme = Math.min(100, i.stats.charme + 6);
+      i.stats.kraft = Math.min(100, i.stats.kraft + 4);
       let _lv = hu(e, i, 210);
       return (
-        du(e, `🚿 ${i.name} verscheucht den Therme-Spanner (+180 € 💚, +10 Charme, +${_lv} ❤️)!`),
+        du(e, `🚿 ${i.name} verscheucht den Therme-Spanner (+180 € 💚, +6 Charme, +4 Kraft, +${_lv} ❤️)!`),
         {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🚿 Saubere Abwehr in der Therme! (+180 € 💚, +10 Charme & +${_lv} ❤️)`,
+          headline: `🚿 Saubere Abwehr in der Therme! (+180 € 💚, +6 Charme, +4 Kraft & +${_lv} ❤️)`,
           text: `Applaus im Palmenparadies – der Bademeister spendiert eine Ehrenprämie!`,
         }
       );
@@ -52807,7 +53145,7 @@ function Uu(e, t, n, r = !0) {
           },
         };
       {
-        let e = 620 + i.stats.hirn * 3;
+        let e = Math.min(400, 250 + Math.round(i.stats.hirn * 1.5));
         return (
           mu(i, e, 2.25),
           (i.wantedLevel = Math.min(5, i.wantedLevel + 1)),
@@ -52815,12 +53153,12 @@ function Uu(e, t, n, r = !0) {
             speaker: t.npcName,
             portrait: t.npcPortrait,
             headline: `🧪 99,1 % Reinheit! +${e} € Heißes Geld (2,25×)!`,
-            text: `Meisterhaft synthetisiert!`,
+            text: `Meisterhaft in der Brauküche synthetisiert!`,
           }
         );
       }
     case `crack_vault`:
-      if (((i.energy = Math.max(0, i.energy - 30)), !r))
+      if (!r)
         return {
           speaker: `Kommissar Obermeier`,
           portrait: `obermeier`,
@@ -52836,13 +53174,14 @@ function Uu(e, t, n, r = !0) {
         };
       {
         let e = 920 + i.stats.hirn * 4;
+        i.stats.hirn = Math.min(100, i.stats.hirn + 4);
         return (
           mu(i, e, 2.45),
           (i.wantedLevel = Math.min(5, i.wantedLevel + 1)),
           {
             speaker: i.name,
             portrait: i.portrait,
-            headline: `🎧🔐 AKUSTIK-TRESOR GEKNACKT! +${e} € Heißes Geld (2,45×)!`,
+            headline: `🎧🔐 AKUSTIK-TRESOR GEKNACKT! +${e} € 🔥 & +4 Hirn!`,
             text: `Alle 3 Zuhaltungen allein übers Gehör eingerastet!`,
           }
         );
@@ -52970,12 +53309,13 @@ function Uu(e, t, n, r = !0) {
       return (
         bu(i, Math.round(180 * o)),
         r
-          ? {
+          ? ((i.stats.hirn = Math.min(100, i.stats.hirn + 4)),
+            {
               speaker: `Alex & 20 Freunde`,
               portrait: `alex`,
-              headline: `🎭 „OK!“ – Standing Ovations (+${hu(e, i, 370)} ❤️)!`,
+              headline: `🎭 „OK!“ – Standing Ovations (+4 Hirn & +${hu(e, i, 370)} ❤️)!`,
               text: `Jeder Einsatz saß perfekt!`,
-            }
+            })
           : {
               speaker: `Alex`,
               portrait: `alex`,
@@ -52985,37 +53325,63 @@ function Uu(e, t, n, r = !0) {
       );
     case `helmut_tribute`: {
       let t = Yl(i);
+      const _res = i._plfLastHelmutResult || {};
+      delete i._plfLastHelmutResult;
       if (!t.unlocked)
         return {
-          speaker: `Careteria-Team`,
+          speaker: `Helmut`,
           portrait: `helmut`,
-          headline: `🔒 ENDBOSS-SPERRE: Mind. 2 Fähigkeiten auf 80+ nötig!`,
-          text: `Aktueller Stand: ${t.statusText}\n\nTrainiere erst an der TUM oder beim Coaching im Ayahuasca-Retreat, bevor du die 3-Akt-Sternennacht-Schlittenfahrt startest!`,
+          headline: `🔒 IKEA-ENDBOSS: Mindestens 2 Fähigkeiten auf 80+ nötig!`,
+          text: `Aktueller Stand: ${t.statusText}\n\nTrainiere erst auf 2× 80+, bevor du mit Helmut das große 120-Sekunden-IKEA-Abenteuer startest!`,
         };
-      if ((bu(i, 420, !1), (i.energy = Math.max(0, i.energy - 30)), !r))
+      if (!r)
         return (
           (i.lastPlayedActivityId = null),
           {
-            speaker: `Mausi`,
-            portrait: `mausi`,
-            headline: `🌟 Tiefschnee-Dreher im Winterwald (+${hu(e, i, 240)} ❤️ Trostbonus)`,
-            text: `Der Schlitten hing kurz in der Schneewehe – du kannst die Sternennacht-Fahrt für Helmut jederzeit nochmal starten!`,
+            speaker: `Helmut`,
+            portrait: `helmut`,
+            headline: `🛒 Ladenschluss bei IKEA — unbegrenzte Neuversuche!`,
+            text: `Keine Sperre und kein Abzug: Du kannst den 120-Sekunden-IKEA-Einkauf jederzeit sofort erneut starten!`,
           }
         );
+      let _shinyNote = '';
+      if (_res.shinyCollected && _res.shinyPokemonId) {
+        const _sh = awardShinyPokemon(i, _res.shinyPokemonId, 'IKEA-Filiale Geheimnische');
+        if (_sh?.ok) {
+          window.__PLF_ACTIVE_POKEMON__ = i.activePokemon || [];
+          _shinyNote = `\n✨ SHINY-FUND: ${_sh.displayName} (+25 % auf HP, Angriff & Tempo) wurde deiner Pokébox hinzugefügt!`;
+        }
+      }
       let n = (i.completedSpecialQuests ??= []);
-      n.includes(`papa_helmut_endboss`) || n.push(`papa_helmut_endboss`);
-      let a = hu(e, i, 2500);
+      const _alreadyClaimed = n.includes(`papa_helmut_endboss`);
+      if (_alreadyClaimed) {
+        const _funLove = hu(e, i, 250);
+        F.loveFanfare();
+        gu(e);
+        return {
+          speaker: `Helmut`,
+          portrait: `helmut`,
+          headline: `🛒✨ IKEA-EHRENRUNDE GEGLÜCKT! (+${_funLove} ❤️)`,
+          text: `Den einmaligen Endboss-Jackpot (+3.000 ❤️ & +7 Werte) hat ${i.name} bereits eingesackt — starke Ehrenrunde durch die Filiale!${_shinyNote}`,
+        };
+      }
+      n.push(`papa_helmut_endboss`);
+      i.stats.kraft = Math.min(100, (i.stats.kraft || 0) + 7);
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 7);
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 7);
+      let a = hu(e, i, 3000);
       return (
         F.loveFanfare(),
         du(
           e,
-          `🌟📖 ENDBOSS-TRIUMPH! ${i.name} überreicht „Geschichten von Helmut“ nach der Sternennacht-Schlittenfahrt (+${a} ❤️)!`
+          `🛒🏆 IKEA-ENDBOSS-TRIUMPH! ${i.name} meistert das 120s-IKEA-Abenteuer (+${a} ❤️ & +7 auf alle Werte)!`
         ),
+        gu(e),
         {
-          speaker: `Mausi & Helmut (Erinnerungsbuch)`,
+          speaker: `Helmut`,
           portrait: `helmut`,
-          headline: `🌟📖 „GESCHICHTEN VON PAPA HELMUT“ VOLLENDET! +${a.toLocaleString(`de-DE`)} ❤️ JACKPOT!`,
-          text: `Am knisternden Kaminfeuer der Berghütte hält Anni das goldene Erinnerungsbuch mit allen Kapiteln in den Händen – ein unvergesslicher Moment für die Ewigkeit!`,
+          headline: `🛒🏆 IKEA-ABENTEUER VOLLENDET! +${a.toLocaleString(`de-DE`)} ❤️ & +7 AUF ALLE WERTE!`,
+          text: `Alle Einkaufs-Ziele gescannt, Schalter geknackt und pünktlich mit Helmut durch die Kasse spaziert (+7 Kraft, +7 Hirn, +7 Charme)!${_shinyNote}`,
         }
       );
     }
@@ -53058,13 +53424,20 @@ function Uu(e, t, n, r = !0) {
       );
     case `werner_aluhut_boss`: {
       let t = Yl(i);
+      const _wRes = i._plfLastWernerResult || {};
+      delete i._plfLastWernerResult;
       return t.unlocked
-        ? Wu(e, { won: r, rageReached: r ? 100 : 58, combosTriggered: r ? 4 : 1, timeRemaining: r ? 24 : 0 })
+        ? Wu(e, {
+            won: r,
+            rageReached: _wRes.rageReached ?? (r ? 100 : 58),
+            combosTriggered: _wRes.combosTriggered ?? (r ? 3 : 0),
+            edition: _wRes.edition || (i.id === 'mausi' ? 'anni' : 'tobi'),
+          })
         : {
             speaker: `Nachbar Werner`,
             portrait: `werner`,
-            headline: `🔒 ENDBOSS-SPERRE: Mindestens 2 Fähigkeiten auf 80+ nötig!`,
-            text: `${t.statusText}\n\nTrainiere erst an der TUM oder beim Coaching auf 2× 80+, bevor du dich an Operation Aluhut-Schmelze & Zeitreise wagst!`,
+            headline: `🔒 WERNERS HOF: Mindestens 2 Fähigkeiten auf 80+ nötig!`,
+            text: `${t.statusText}\n\nTrainiere erst auf 2× 80+, bevor du Werner in seinem 6-Zimmer-Haus zur Weißglut treibst!`,
           };
     }
     case `rescue_forgotten_gear`:
@@ -53237,21 +53610,127 @@ function Uu(e, t, n, r = !0) {
         }
       );
     case `repay_loan`: {
-      let e = i.loanDebt;
-      return (
-        bu(i, e, !0),
-        (i.loanDebt = 0),
-        (i.loanTurnsLeft = 0),
-        F.cashRegister(),
-        {
+      let totalCash = Math.max(0, Math.round((i.cleanMoney || 0) + (i.hotMoney || 0)));
+      let payAmt = Math.min(i.loanDebt || 0, totalCash);
+      bu(i, payAmt, !0);
+      i.loanDebt = Math.max(0, Math.round((i.loanDebt || 0) - payAmt));
+      if (i.loanDebt <= 0) {
+        i.loanDebt = 0;
+        i.loanTurnsLeft = 0;
+        i.loanRoundsOverdue = 0;
+        i.pendingInkassoAmbush = !1;
+      }
+      F.cashRegister();
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: i.loanDebt === 0 ? `🧾 Komplett schuldenfrei bei ${t.npcName}!` : `🧾 ${payAmt.toLocaleString('de-DE')} € abbezahlt!`,
+        text: i.loanDebt === 0 ? `Dein Name ist aus dem schwarzen Buch gestrichen — Inkasso gestoppt!` : `Restschuld: ${i.loanDebt.toLocaleString('de-DE')} €.`,
+        instantToast: !0,
+        toastBadges: [i.loanDebt === 0 ? `✅ Schuldenfrei!` : `Rest: ${i.loanDebt} €`, `-${payAmt} €`],
+      };
+    }
+    case `gans_pizza_heal`: {
+      bu(i, 100, !0);
+      i.hp = i.maxHp || 100;
+      healAllPokemonAndCrewBattleHp(i);
+      F.loveFanfare();
+      du(e, `🍕 ${i.name} bestellt Holzofen-Pizza im Ganswoanders: Komplettes Team auf 100 HP!`);
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: `🍕 Steinofen-Pizza heiß serviert — 100 HP!`,
+        text: `Du, deine Gang-Crew und alle Pokémon sind wieder komplett bei Kräften!`,
+        instantToast: !0,
+        toastBadges: [`❤️‍🩹 100 HP Komplett-Team`, `-100 €`],
+      };
+    }
+    case `crossword_erotik`: {
+      if (!r) {
+        i.stats.charme = Math.min(100, (i.stats.charme || 0) + 1);
+        return {
           speaker: t.npcName,
           portrait: t.npcPortrait,
-          headline: `🧾 Schuldenfrei bei Don Luigi!`,
-          text: `Alles abbezahlt!`,
-          instantToast: !0,
-          toastBadges: [`🧾 Schuldenfrei!`, `-${e} €`],
-        }
-      );
+          headline: `💋 Fast geknackt im Kerzenschein (+1 Charme)!`,
+          text: `Mit [Leertaste] wechselst du blitzschnell zwischen Waagerecht und Senkrecht!`,
+        };
+      }
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 4);
+      let lv = hu(e, i, 200);
+      return {
+        speaker: t.npcName,
+        portrait: t.npcPortrait,
+        headline: `💋🔥 EROTIK-KREUZWORTRÄTSEL GELÖST! (+4 Charme & +${lv} ❤️)`,
+        text: `Im ganzen Ganswoanders-Hexenhaus knistert die Luft!`,
+      };
+    }
+    case `pokecenter_heal_all`: {
+      i.hp = i.maxHp || 100;
+      healAllPokemonAndCrewBattleHp(i);
+      F.shinySparkle();
+      du(e, `🏥 Schwester Joy heilt ${i.name}, Crew & alle Pokémon gratis auf 100 HP!`);
+      return {
+        speaker: `Schwester Joy`,
+        portrait: t.npcPortrait,
+        headline: `💖 Ding-aling-ding! Komplettes Team auf 100 HP!`,
+        text: `Du, deine Crew und alle Pokémon sind gratis auf 100 % geheilt!`,
+        instantToast: !0,
+        toastBadges: [`❤️‍🩹 100 HP Gratis`, `✅ Team fit`],
+      };
+    }
+    case `buy_nasenspray`: {
+      let cost = Math.max(45, Math.round(85 * o));
+      bu(i, cost, !0);
+      i.nasensprayCount = (i.nasensprayCount || 0) + 1;
+      F.cashRegister();
+      return {
+        speaker: `Schwester Joy`,
+        portrait: t.npcPortrait,
+        headline: `👃 Nasenspray eingepackt (Vorrat: ${i.nasensprayCount}×)!`,
+        text: `Gibt bei Bedarf sofort +40 HP!`,
+        instantToast: !0,
+        toastBadges: [`👃 Vorrat: ${i.nasensprayCount}×`, `-${cost} €`],
+      };
+    }
+    case `use_nasenspray`: {
+      let res = useNasenspray(i);
+      F.shinySparkle();
+      return {
+        speaker: i.name,
+        portrait: i.portrait,
+        headline: res.ok ? `💨 Freie Nase! (+${res.healed} HP → ${res.hp} HP)` : `💨 Bereits bei vollen HP!`,
+        text: `Verbleibende Nasensprays: ${res.left}×`,
+        instantToast: !0,
+        toastBadges: [`❤️‍🩹 ${res.hp} HP`, `👃 ${res.left}× übrig`],
+      };
+    }
+    case `steal_wheelchair_pokecenter`: {
+      if (!r) {
+        i.wantedLevel = Math.min(5, (i.wantedLevel || 0) + 1);
+        return {
+          speaker: `Schwester Joy`,
+          portrait: t.npcPortrait,
+          headline: `🚨 Auf dem Stationsflur erwischt! (+1 ⭐ Fahndung)`,
+          text: `Die Gummiräder haben auf dem Linoleum gequietscht — beim nächsten Anlauf schaffst du es zum Ausgang!`,
+        };
+      }
+      i.inventory.push({
+        id: `geklauter_rollstuhl`,
+        name: `Geklauter Rollstuhl`,
+        emoji: `🦽`,
+        baseLovePoints: 880,
+        multiplier: 1,
+        isHot: !0,
+        storyNote: `Aus dem Pokécenter geschmuggelt — für wilde Wettrennen durch die Almbachstraße!`,
+      });
+      i.wantedLevel = Math.min(5, (i.wantedLevel || 0) + 1);
+      du(e, `🦽 ${i.name} lässt im Pokécenter einen blitzenden Chrom-Rollstuhl mitgehen!`);
+      return {
+        speaker: i.name,
+        portrait: i.portrait,
+        headline: `🦽 GEKLAUTER ROLLSTUHL ERBEUTET! (+880 ❤️ Geschenk)`,
+        text: `Liegt ab sofort im Kofferraum — überreiche ihn deinem Schatz in der Almbachstraße 14!`,
+      };
     }
     case `buy_loanshark`: {
       let t = Math.round(1800 * o);
@@ -53505,28 +53984,28 @@ function Uu(e, t, n, r = !0) {
           text: `Beim nächsten Sundowner an der Praia do Barranco sitzt die Rezeptur perfekt!`,
         };
       }
-      ((i.schepperlingeTurns = 3), (i.energy = i.maxEnergy));
+      i.schepperlingeTurns = 3;
       {
         let t = hu(e, i, 285);
         return {
           speaker: a.name,
           portrait: a.portrait,
-          headline: `🌅🍹 PRAIA-DO-BARRANCO KLIPPEN-MIXOLOGY (+${t} ❤️, 100 % En. & +25 % Buff)!`,
+          headline: `🌅🍹 PRAIA-DO-BARRANCO KLIPPEN-MIXOLOGY (+${t} ❤️ & +25 % Buff)!`,
           text: `Atlantikwellen, goldene Klippen und euer selbstgemixter Tropen-Sundowner!`,
         };
       }
     case `playground_icecream_break`: {
-      (bu(i, 25), (i.energy = Math.min(i.maxEnergy, i.energy + 35)));
+      bu(i, 25);
       let t = hu(e, i, 85);
       return (
         F.loveFanfare(),
         {
           speaker: a.name,
           portrait: a.portrait,
-          headline: `🍦 Pistazieneis in der Parksonne (+${t} ❤️ & +35 Energie)!`,
+          headline: `🍦 Pistazieneis in der Parksonne (+${t} ❤️)!`,
           text: `Manchmal sind die kleinen Pausen die schönsten!`,
           instantToast: !0,
-          toastBadges: [`🍦 +${t} ❤️`, `⚡ +35 En.`, `-25 €`],
+          toastBadges: [`🍦 +${t} ❤️`, `-25 €`],
         }
       );
     }
@@ -53595,45 +54074,40 @@ function Uu(e, t, n, r = !0) {
             }
       );
     case `bomber_sendling_op`:
-      return (
-        (i.energy = Math.max(0, i.energy - 16)),
-        r
-          ? ((i.cleanMoney += 360),
-            (i.stats.hirn = Math.min(100, i.stats.hirn + 8)),
-            {
-              speaker: `Danny & Chris (Techno)`,
-              portrait: `technoChris`,
-              headline: `💣🎹 KELLER-SPERRMÜLL WEGGESPRENGT! (+360 € 💚, +8 Hirn & +${hu(e, i, 240)} ❤️)`,
-              text: `Chris (Techno) küsst seinen geretteten Modular-Synth: „Keller frei, Bass läuft wieder!“`,
-            })
-          : ((i.cleanMoney += 90),
-            {
-              speaker: `Danny & Chris (Techno)`,
-              portrait: `danny`,
-              headline: `💣 Ruß im Gesicht im Sendlinger Keller (+90 € Trostprämie)`,
-              text: `Nutze nächstes Mal die Betonpfeiler als Deckung für Ketten-Explosionen!`,
-            })
-      );
+      return r
+        ? ((i.cleanMoney += 360),
+          (i.stats.hirn = Math.min(100, i.stats.hirn + 4)),
+          (i.stats.kraft = Math.min(100, i.stats.kraft + 4)),
+          {
+            speaker: `Danny & Chris`,
+            portrait: `technoChris`,
+            headline: `💣🎹 SPERRMÜLL-SPRENGUNG GEGLÜCKT! (+360 € 💚, +4 Hirn, +4 Kraft & +${hu(e, i, 240)} ❤️)`,
+            text: `Chris küsst seinen geretteten Modular-Synth: „Keller frei, Bass läuft wieder!“`,
+          })
+        : ((i.cleanMoney += 90),
+          {
+            speaker: `Danny & Chris`,
+            portrait: `danny`,
+            headline: `💣 Ruß im Gesicht im Keller (+90 € Trostprämie)`,
+            text: `Nutze nächstes Mal die Betonpfeiler als Deckung für Ketten-Explosionen!`,
+          });
     case `bomber_olympia_op`:
-      return (
-        (i.energy = Math.max(0, i.energy - 16)),
-        r
-          ? ((i.cleanMoney += 410),
-            (i.stats.kraft = Math.min(100, i.stats.kraft + 8)),
-            {
-              speaker: `Chris (Gaming)`,
-              portrait: `gamerChris`,
-              headline: `💣🛡️ OLYMPIA-BUNKER GEKNACKT! (+410 € 💚, +8 Kraft & +${hu(e, i, 230)} ❤️)`,
-              text: `Alle Laser-Drohnen ausgeschaltet und der Tresor-Korridor steht sperrangelweit offen!`,
-            })
-          : ((i.stats.kraft = Math.min(100, i.stats.kraft + 3)),
-            {
-              speaker: `Hacker-Alex`,
-              portrait: `alex`,
-              headline: `💣 Wachdrohne hat die Lunte erwischt (+3 Kraft fürs Sprinten)!`,
-              text: `Mit Turbo-Sneakern und Fernzünder räumst du den Olympia-Bunker sauber frei!`,
-            })
-      );
+      return r
+        ? ((i.cleanMoney += 410),
+          (i.stats.kraft = Math.min(100, i.stats.kraft + 6)),
+          {
+            speaker: `Chris`,
+            portrait: `gamerChris`,
+            headline: `💣🛡️ OLYMPIA-BUNKER GEKNACKT! (+410 € 💚, +6 Kraft & +${hu(e, i, 230)} ❤️)`,
+            text: `Alle Laser-Drohnen ausgeschaltet und der Tresor-Korridor steht sperrangelweit offen!`,
+          })
+        : ((i.stats.kraft = Math.min(100, i.stats.kraft + 2)),
+          {
+            speaker: `Alex`,
+            portrait: `alex`,
+            headline: `💣 Wachdrohne hat die Lunte erwischt (+2 Kraft fürs Sprinten)!`,
+            text: `Mit Turbo-Sneakern und Fernzünder räumst du den Olympia-Bunker sauber frei!`,
+          });
     case `bomber_zoll_op`:
       return (
         (i.energy = Math.max(0, i.energy - 20)),
@@ -53682,17 +54156,16 @@ function Uu(e, t, n, r = !0) {
       );
     case `pinball_gleis44`:
       return (
-        (i.energy = Math.max(0, i.energy - 14)),
         r
           ? ((i.cleanMoney += 290),
-            (i.stats.charme = Math.min(100, i.stats.charme + 8)),
+            (i.stats.charme = Math.min(100, i.stats.charme + 6)),
             {
               speaker: `Jakl`,
               portrait: `jakl`,
-              headline: `🕹️🔊 MULTIBALL BASS-DROP IM GLEIS 44! (+290 € 💚, +8 Charme & +${hu(e, i, 235)} ❤️)`,
+              headline: `🕹️🔊 MULTIBALL BASS-DROP IM GLEIS 44! (+290 € 💚, +6 Charme & +${hu(e, i, 235)} ❤️)`,
               text: `Der komplette Club jubelt im Stroboskoplicht zu deinem Flipper-Rekord!`,
             })
-          : ((i.stats.charme = Math.min(100, i.stats.charme + 3)),
+          : ((i.stats.charme = Math.min(100, i.stats.charme + 2)),
             {
               speaker: `Jakl`,
               portrait: `jakl`,
@@ -53755,7 +54228,7 @@ function Uu(e, t, n, r = !0) {
           {
             speaker: `Don Luigi`,
             portrait: `donLuigi`,
-            headline: `🎱🎩 DON LUIGI VERNEIGT SICH! (-${t} € Schulden, +260 € 💚 & +${hu(e, i, 215)} ❤️)`,
+            headline: `🎱🎩 DON LUIGI VERNEIGT SICH! (-${t} € Schulden & +260 € 💚)`,
             text: `„Che colpo! Für diesen Kunststoß streiche ich persönlich Schulden aus meinem Buch!“`,
           }
         );
@@ -53765,7 +54238,7 @@ function Uu(e, t, n, r = !0) {
         {
           speaker: `Don Luigi`,
           portrait: `donLuigi`,
-          headline: `🎱🎩 HINTERZIMMER-CHAMPION BEI DON LUIGI! (+490 € 💚 & +${hu(e, i, 215)} ❤️)`,
+          headline: `🎱🎩 HINTERZIMMER-CHAMPION BEI DON LUIGI! (+490 € 💚)`,
           text: `Die Schwarze Acht fällt butterweich in die Ecktasche – Don Luigi applaudiert!`,
         }
       );
@@ -53794,21 +54267,21 @@ function Uu(e, t, n, r = !0) {
     case `chess_christiane`:
     case `chess_schwabing`: {
       if (!r) {
-        i.stats.hirn = Math.min(100, i.stats.hirn + 4);
+        i.stats.hirn = Math.min(100, i.stats.hirn + 2);
         let t = hu(e, i, 135);
         return {
           speaker: a.name,
           portrait: a.portrait,
-          headline: `♟️ Hochspannende Schach-Partie ohne Zeitdruck (+${t} ❤️ & +4 Hirn)!`,
+          headline: `♟️ Hochspannende Schach-Partie ohne Zeitdruck (+${t} ❤️ & +2 Hirn)!`,
           text: `Jeder Zug ein kleines Gedankenduell – die Revanche wartet schon!`,
         };
       }
-      i.stats.hirn = Math.min(100, i.stats.hirn + 8);
+      i.stats.hirn = Math.min(100, i.stats.hirn + 4);
       let t = hu(e, i, n === `chess_christiane` ? 285 : 275);
       return {
         speaker: n === `chess_christiane` ? `Christiane` : a.name,
         portrait: n === `chess_christiane` ? `christiane` : a.portrait,
-        headline: `♟️👑 SCHACHMATT MIT STIL! (+${t} ❤️ & +8 Hirn)`,
+        headline: `♟️👑 SCHACHMATT MIT STIL! (+${t} ❤️ & +4 Hirn)`,
         text: `Brillante Kombination am Schachbrett – ganz ohne Uhr-Hektik ausgespielt!`,
       };
     }
@@ -53816,51 +54289,50 @@ function Uu(e, t, n, r = !0) {
     case `crossword_careteria`:
     case `crossword_schwabing`:
     case `crossword_oma_thea`:
-      if (((i.energy = Math.max(0, i.energy - 10)), !r))
+      if (!r)
         return (
-          (i.stats.hirn = Math.min(100, i.stats.hirn + 4)),
+          (i.stats.hirn = Math.min(100, i.stats.hirn + 2)),
           {
             speaker: n === `crossword_oma_thea` ? `Oma Thea` : t.npcName,
             portrait: n === `crossword_oma_thea` ? `omaThea` : t.npcPortrait,
-            headline: `📰 Fast alle Kästchen geknackt (+4 Hirn fürs Knobeln)!`,
+            headline: `📰 Fast alle Kästchen geknackt (+2 Hirn fürs Knobeln)!`,
             text: `Mit [Leertaste] wechselst du blitzschnell zwischen Waagerecht und Senkrecht!`,
           }
         );
       if (n === `crossword_tum`)
         return (
-          (i.stats.hirn = Math.min(100, i.stats.hirn + 14)),
+          (i.stats.hirn = Math.min(100, i.stats.hirn + 8)),
           {
             speaker: `Prof. Dr. Streng`,
             portrait: `profStreng`,
-            headline: `📰🎓 CAMPUS-KREUZWORT FEHLERFREI! (+14 Hirn & +${hu(e, i, 195)} ❤️)`,
+            headline: `📰🎓 CAMPUS-KREUZWORT FEHLERFREI! (+8 Hirn & +${hu(e, i, 195)} ❤️)`,
             text: `Prof. Dr. Streng rahmt das ausgefüllte Wissenschafts-Gitter im Hörsaal ein!`,
           }
         );
       if (n === `crossword_careteria`) {
-        ((i.cleanMoney += 160), (i.stats.hirn = Math.min(100, i.stats.hirn + 6)));
+        ((i.cleanMoney += 160), (i.stats.hirn = Math.min(100, i.stats.hirn + 4)));
         let n = hu(e, i, 210);
         return {
           speaker: t.npcName,
           portrait: `nessi`,
-          headline: `📰☕ KIEZ-KREUZWORT BEI ESPRESSO GELÖST! (+160 € 💚, +6 Hirn & +${n} ❤️)`,
+          headline: `📰☕ KIEZ-KREUZWORT BEI ESPRESSO GELÖST! (+160 € 💚, +4 Hirn & +${n} ❤️)`,
           text: `Alle Waagerechten und Senkrechten sitzen wie gegossen!`,
         };
       }
       return n === `crossword_schwabing`
-        ? ((i.stats.charme = Math.min(100, i.stats.charme + 8)),
-          (i.stats.hirn = Math.min(100, i.stats.hirn + 6)),
+        ? ((i.stats.charme = Math.min(100, i.stats.charme + 4)),
+          (i.stats.hirn = Math.min(100, i.stats.hirn + 4)),
           {
             speaker: `Carina`,
             portrait: `carina`,
-            headline: `📰✨ FEUILLETON-RÄTSEL MEISTERKLASSE! (+8 Charme, +6 Hirn & +${hu(e, i, 215)} ❤️)`,
-            text: `Im Café Schwabing staunt der ganze Nebentisch über deinen Wortschatz!`,
+            headline: `📰✨ FEUILLETON-RÄTSEL MEISTERKLASSE! (+4 Charme, +4 Hirn & +${hu(e, i, 215)} ❤️)`,
+            text: `Im Ganswoanders staunt der ganze Nebentisch über deinen Wortschatz!`,
           })
-        : ((i.energy = Math.min(i.maxEnergy, i.energy + 40)),
-          (i.stats.hirn = Math.min(100, i.stats.hirn + 6)),
+        : ((i.stats.hirn = Math.min(100, i.stats.hirn + 4)),
           {
             speaker: `Oma Thea`,
             portrait: `omaThea`,
-            headline: `📰🍊 SONNTAGS-KREUZWORT MIT OMA THEA GELÖST! (+${hu(e, i, 235)} ❤️, +40 En. & +6 Hirn)`,
+            headline: `📰🍊 SONNTAGS-KREUZWORT MIT OMA THEA GELÖST! (+${hu(e, i, 235)} ❤️ & +4 Hirn)`,
             text: `Oma Thea strahlt übers ganze Gesicht: „Zusammen knacken wir jedes Lösungswort!“`,
           });
     case `mixology_bleriot_master`:
@@ -53886,63 +54358,60 @@ function Uu(e, t, n, r = !0) {
       }
     case `pipe_dream_christiane`:
     case `pipe_dream_monika`:
-      i.energy = Math.max(0, i.energy - 12);
       if (!r) return (i.stats.hirn = Math.min(100, i.stats.hirn + 2), { speaker: t.npcName, portrait: t.npcPortrait, headline: '🔧 Rohrbruch knapp vor dem Ziel (+2 Hirn)', text: 'Mit [F] Turbo und Kreuzrohren klappt es beim nächsten Versuch!' });
-      i.stats.hirn = Math.min(100, i.stats.hirn + 5); i.cleanMoney += 180;
-      return { speaker: i.name, portrait: i.portrait, headline: `🔧☕ LOOPZ / PIPE DREAM GESCHAFFT! (+180 € 💚, +5 Hirn & +${hu(e, i, 245)} ❤️)`, text: 'Perfekte Kupfer-Rohrpost ohne einen einzigen Tropfen Verlust!' };
+      i.stats.hirn = Math.min(100, i.stats.hirn + 4); i.cleanMoney += 180;
+      return { speaker: i.name, portrait: i.portrait, headline: `🔧 WASSERLEITUNG GESCHAFFT! (+180 € 💚, +4 Hirn & +${hu(e, i, 245)} ❤️)`, text: 'Perfekte Leitung ohne einen einzigen Tropfen Verlust!' };
     case `dstroy_retro_arena`:
-      i.energy = Math.max(0, i.energy - 15);
-      if (!r) return (i.stats.kraft = Math.min(100, i.stats.kraft + 3), { speaker: t.npcName, portrait: t.npcPortrait, headline: '💣 Im Dstroy-Labyrinth erwischt (+3 Kraft)', text: 'Nächstes Mal erst die Hecken freisprengen!' });
-      i.stats.kraft = Math.min(100, i.stats.kraft + 8); i.cleanMoney += 360;
-      return { speaker: i.name, portrait: i.portrait, headline: `💣🏆 DSTROY GEWONNEN! (+360 € 💚, +8 Kraft & +${hu(e, i, 225)} ❤️)`, text: 'Alle MS-DOS-Monster sauber weggesprengt!' };
+      if (!r) return (i.stats.kraft = Math.min(100, i.stats.kraft + 2), { speaker: t.npcName, portrait: t.npcPortrait, headline: '💣 Im Dstroy-Labyrinth erwischt (+2 Kraft)', text: 'Nächstes Mal erst die Hecken freisprengen!' });
+      i.stats.kraft = Math.min(100, i.stats.kraft + 6); i.cleanMoney += 360;
+      return { speaker: i.name, portrait: i.portrait, headline: `💣🏆 DSTROY GEWONNEN! (+360 € 💚, +6 Kraft & +${hu(e, i, 225)} ❤️)`, text: 'Alle MS-DOS-Monster sauber weggesprengt!' };
     case `doodle_jump_rooftop`:
+      bu(i, Math.round(80 * o));
       if (!r) return { speaker: i.name, portrait: i.portrait, headline: '😅 Knapp an der Dachterrasse vorbeigesprungen', text: 'Nutze die roten Markisen als Sprungfeder!' };
-      i.energy = i.maxEnergy; i.schepperlingeTurns = Math.max(i.schepperlingeTurns || 0, 3);
-      return { speaker: i.name, portrait: i.portrait, headline: `🪜🥂 ROOFTOP ERREICHT! (100% En., +${hu(e, i, 225)} ❤️ & 🦋 Buff)`, text: 'Perfekter Balkon-Sprung-Sprint über der Bleriotstraße!' };
+      i.stats.kraft = Math.min(100, i.stats.kraft + 2);
+      i.schepperlingeTurns = Math.max(i.schepperlingeTurns || 0, 3);
+      return { speaker: i.name, portrait: i.portrait, headline: `🪜🥂 ROOFTOP ERREICHT! (+2 Kraft, +${hu(e, i, 225)} ❤️ & 🦋 Buff)`, text: 'Perfekter Balkon-Kletter-Sprint an der Bleriotstr. 45!' };
     case `airhockey_festival`:
-      i.energy = Math.max(0, i.energy - 12);
       if (!r) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '🏒 Knappes DOS-Pong Match (+40 € Trostpreis)', text: (i.cleanMoney += 40, 'Die Winkel machen den Unterschied!') };
       i.cleanMoney += 240; i.stats.charme = Math.min(100, i.stats.charme + 5);
       return { speaker: i.name, portrait: i.portrait, headline: `🏒🏆 AIRHOCKEY-SIEG! (+240 € 💚, +5 Charme & +${hu(e, i, 210)} ❤️)`, text: 'Echter DOS-Pong-Champion auf dem Isle of Summer!' };
     case `curve_fever_festival`:
-      i.energy = Math.max(0, i.energy - 14);
-      if (!r) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '🌈 Laser-Spur erwischt (+3 Hirn)', text: (i.stats.hirn = Math.min(100, i.stats.hirn + 3), 'Achte auf die Lücken in den Gegner-Spuren!') };
+      if (!r) return { speaker: t.npcName, portrait: t.npcPortrait, headline: '🌈 Laser-Spur erwischt (+2 Hirn)', text: (i.stats.hirn = Math.min(100, i.stats.hirn + 2), 'Achte auf die Lücken in den Gegner-Spuren!') };
       i.cleanMoney += 280; i.stats.hirn = Math.min(100, i.stats.hirn + 6);
       return { speaker: i.name, portrait: i.portrait, headline: `🌈🏆 CURVE-FEVER-CHAMPION! (+280 € 💚, +6 Hirn & +${hu(e, i, 230)} ❤️)`, text: 'Unfassbare Reflexe auf dem Neon-Laser-Floor!' };
     case `ring_showdown_duel`:
-      if (((i.energy = Math.max(0, i.energy - 16)), !r))
+      if (!r)
         return (
-          (i.stats.kraft = Math.min(100, i.stats.kraft + 4)),
+          (i.stats.kraft = Math.min(100, i.stats.kraft + 2)),
           {
             speaker: t.npcName,
             portrait: i.portrait,
-            headline: `🤼 Knapper Ring-Gong (+4 Macher-Kraft fürs Sparring)!`,
+            headline: `🤼 Knapper Ring-Gong (+2 Macher-Kraft fürs Sparring)!`,
             text: `Mit Flex-Konter im richtigen Moment schickst du jeden Champion auf die Matte!`,
           }
         );
-      ((i.stats.kraft = Math.min(100, i.stats.kraft + 10)), (i.cleanMoney += 320));
+      ((i.stats.kraft = Math.min(100, i.stats.kraft + 6)), (i.cleanMoney += 320));
       {
         let t = hu(e, i, 210);
         return {
           speaker: i.name,
           portrait: i.portrait,
-          headline: `🤼🏆 RING-CHAMPION! (+10 Kraft, +320 € 💚 & +${t} ❤️)`,
+          headline: `🤼🏆 RING-CHAMPION! (+6 Kraft, +320 € 💚 & +${t} ❤️)`,
           text: `Die Menge tobt – dein Super-Finisher hat den Ring erbeben lassen!`,
         };
       }
     case `festival_neon_trip`:
       return (
-        (i.energy = Math.max(0, i.energy - 15)),
         r
-          ? ((i.stats.charme = Math.min(100, i.stats.charme + 8)),
+          ? ((i.stats.charme = Math.min(100, i.stats.charme + 6)),
             (i.cleanMoney += 260),
             {
               speaker: `Don Mateo`,
               portrait: `donMateo`,
-              headline: `🌈✨ NEON-KLARHEIT ERREICHT! (+8 Charme, +260 € 💚 & +${hu(e, i, 235)} ❤️)`,
-              text: `Alle 12 Klarheits-Sterne mitten im Regenbogen-Wirbel eingesammelt!`,
+              headline: `🌈✨ NEON-KLARHEIT ERREICHT! (+6 Charme, +260 € 💚 & +${hu(e, i, 235)} ❤️)`,
+              text: `Alle Klarheits-Sterne mitten im Regenbogen-Wirbel eingesammelt!`,
             })
-          : ((i.stats.charme = Math.min(100, i.stats.charme + 3)),
+          : ((i.stats.charme = Math.min(100, i.stats.charme + 2)),
             {
               speaker: `Don Mateo`,
               portrait: `donMateo`,
@@ -54001,17 +54470,54 @@ function Uu(e, t, n, r = !0) {
           text: `Knuspriger Blätterteig, karamellisierter Pudding und Zimtduft wie in Lissabon!`,
         }
       );
+    case `monika_fridge_raid`: {
+      if (!r) {
+        i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 1);
+        return {
+          speaker: `Monika`,
+          portrait: `monika`,
+          headline: `🥗 Beim Naschen am Kühlschrank erwischt (+1 Hirn)!`,
+          text: `Monika drückt dir eine Schüssel Rohkost in die Hand — schnapp dir nächstes Mal zuerst den Pudding-Löffel!`,
+        };
+      }
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 4);
+      i.stepsLeft = Number(((i.stepsLeft || 0) + 6).toFixed(1));
+      let _lv = hu(e, i, 180);
+      return {
+        speaker: `Monika`,
+        portrait: `monika`,
+        headline: `🧀🍮 MONIKAS KÜHLSCHRANK GEPLÜNDERT! (+4 Hirn, +6 Schritte & +${_lv} ❤️)`,
+        text: `Käsewürfel, Weintrauben, Schokoriegel und Pudding restlos verputzt — voller Tatendrang für die Rückfahrt!`,
+      };
+    }
+    case `glockenbach_gefuehlsknoten`: {
+      if (!r) {
+        i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 2);
+        return {
+          speaker: a.name,
+          portrait: a.portrait,
+          headline: `🧊 Schon viel klarer am Eisberg (+2 Hirn)!`,
+          text: `Nutze die 3 freien Slots rund um den Eisberg, um überkreuzte Linien Schritt für Schritt aufzulösen!`,
+        };
+      }
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 4);
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 4);
+      let _lv = hu(e, i, 200);
+      return {
+        speaker: a.name,
+        portrait: a.portrait,
+        headline: `🧊✨ GEFÜHLSKNOTEN KOMPLETT ENTWIRRT! (+4 Charme, +4 Hirn & +${_lv} ❤️)`,
+        text: `Null Kreuzungen rund um den Eisberg — Nähe, Freiheit und Vertrauen schwingen im Einklang!`,
+      };
+    }
     case `quest_oma_thea`:
-      if (((i.energy = Math.max(0, i.energy - 12)), !r))
-        return (
-          (i.energy = Math.min(i.maxEnergy, i.energy + 30)),
-          {
-            speaker: `Oma Thea`,
-            portrait: `omaThea`,
-            headline: `🍊 Ein Löffel ging daneben (+30 Energie & liebe Umarmung)!`,
-            text: `Oma Thea zwinkert: „In Ruhe löffeln, mein Schatz – probier’s gern nochmal!“`,
-          }
-        );
+      if (!r)
+        return {
+          speaker: `Oma Thea`,
+          portrait: `omaThea`,
+          headline: `📸 Fast fertig gepuzzelt & liebe Umarmung!`,
+          text: `Oma Thea zwinkert: „Mit [V] kannst du jederzeit kurz aufs fertige Bild spicken, mein Schatz!“`,
+        };
       {
         let e = (i.completedSpecialQuests ??= []);
         e.includes(`oma_thea_memory`) || e.push(`oma_thea_memory`);
@@ -54019,23 +54525,23 @@ function Uu(e, t, n, r = !0) {
       return (
         healPlayer(i, 35),
         (i.grapefruitBuffTurns = 3),
-        (i.stepsLeft += 4),
+        (i.stepsLeft = Number(((i.stepsLeft || 0) + 4).toFixed(1))),
         {
           speaker: `Oma Thea`,
           portrait: `omaThea`,
-          headline: `🍊💛 OMA THEAS GEZUCKERTE GRAPEFRUIT! (+${hu(e, i, 260)} ❤️ & +4 Schritte für 3 Runden!)`,
-          text: `Mit dem gezackten Grapefruitlöffel sauber ausgelöffelt – pure Herzenswärme im Bayerischen Wald!`,
+          headline: `📸💛 OMA THEAS FOTOALBUM KOMPLETT! (+${hu(e, i, 220)} ❤️ & +4 Schritte!)`,
+          text: `Wunderschöne Pop-Art-Erinnerung zusammengesetzt — pure Herzenswärme Am Brunnenweg 2!`,
         }
       );
     case `quest_patrick_wingman`:
-      if (((i.energy = Math.max(0, i.energy - 14)), !r))
+      if (!r)
         return (
           (i.cleanMoney += 60),
           {
             speaker: `Patrick`,
             portrait: `patrick`,
-            headline: `🍻 Fast durch die VIP-Schlange (+60 € Trostbonus)!`,
-            text: `Patrick grinst: „Kurz durchatmen, beim nächsten Anlauf gehört der Laden uns!“`,
+            headline: `🚜 Kurz vor dem Eicher-Traktor hängen geblieben (+60 € Trostbonus)!`,
+            text: `Patrick grinst: „Kurz durchatmen, beim nächsten Anlauf packst du den Parcours!“`,
           }
         );
       {
@@ -54043,13 +54549,14 @@ function Uu(e, t, n, r = !0) {
         e.includes(`patrick_wingman`) || e.push(`patrick_wingman`);
       }
       return (
-        i.gangMembers.includes(`patrick`) || i.gangMembers.push(`patrick`),
+        hireGangMember(i, `patrick`),
+        (i.stats.kraft = Math.min(100, i.stats.kraft + 4)),
         (i.cleanMoney += 180),
         {
           speaker: `Patrick`,
           portrait: `patrick`,
-          headline: `🍻🔥 WINGMAN PATRICK IN DEINER CREW! (+180 € 💚 & +${hu(e, i, 235)} ❤️)`,
-          text: `Patrick hält dir ab sofort den Rücken frei (+22 Gang-Stärke dauerhaft)!`,
+          headline: `🚜🔥 PATRICK IST IM TEAM! (+4 Kraft, +180 € 💚 & +${hu(e, i, 235)} ❤️)`,
+          text: `Du hast den Parcours bis zum Eicher-Traktor gemeistert – Patrick verstärkt deine Crew!`,
         }
       );
     case `quest_jakl_gleis44`:
@@ -54108,42 +54615,49 @@ function Wu(e, t) {
     r = pu(e);
   if (!t.won)
     return (
-      (n.energy = Math.max(0, n.energy - 20)),
       (n.lastPlayedActivityId = null),
       du(
         e,
-        `🧹 Nachbar Werner scheucht ${n.name} schimpfend mit dem Reisigbesen vom Hof (${Math.round(t.rageReached)} % Wut erreicht)!`
+        `🧹 Nachbar Werner scheucht ${n.name} mit dem Reisigbesen vom Hof (${Math.round(t.rageReached || 0)} % Wut erreicht)!`
       ),
       gu(e),
       {
-        speaker: `Nachbar Werner (Allhartsmais)`,
+        speaker: `Nachbar Werner`,
         portrait: `werner`,
-        headline: `🧹 VOM HOF GEJAGT! Werner fuchtelt mit dem Reisigbesen (${Math.round(t.rageReached)} % Wut)!`,
-        text: `„RUNTER VON MEIM KIESWEG, DU SATELLITEN-SABOTEUR! MEIN ALUHUT SITZT NOCH BOMBENFEST!“
-
-Werner jagt dich keuchend bis zum Gartentor (-20 Energie, keine Sperre – du kannst direkt den nächsten Streich planen!).`,
+        headline: `🧹 VOM HOF GEJAGT! (${Math.round(t.rageReached || 0)} % Wut — unbegrenzte Neuversuche!)`,
+        text: `„RUNTER VON MEIM KIESWEG, DU STREICH-SABOTEUR!“\n\nKeine Sperre: Du kannst dich jederzeit sofort wieder in Werners 6-Zimmer-Haus schleichen!`,
       }
     );
-  n.energy = Math.max(0, n.energy - 40);
-  {
-    let e = (n.completedSpecialQuests ??= []);
-    e.includes(`werner_endboss_finale`) || e.push(`werner_endboss_finale`);
+  let _quests = (n.completedSpecialQuests ??= []);
+  const _alreadyClaimed = _quests.includes(`werner_endboss_finale`);
+  if (_alreadyClaimed) {
+    const _funLove = hu(e, n, 250);
+    F.loveFanfare();
+    gu(e);
+    return {
+      speaker: r.name,
+      portrait: `werner`,
+      headline: `😈🔥 BÖSE-NACHBARN-EHRENRUNDE! (+${_funLove} ❤️)`,
+      text: `Den einmaligen Endboss-Jackpot (+3.000 ❤️ & +7 Werte) hat ${n.name} bereits kassiert — herrliche Streich-Ehrenrunde mit ${t.combosTriggered || 0}× Kombos!`,
+    };
   }
-  let i = Math.min(180, Math.max(0, t.combosTriggered) * 20 + Math.round(Math.max(0, t.timeRemaining) * 2)),
-    a = hu(e, n, 2500 + i);
+  _quests.push(`werner_endboss_finale`);
+  n.stats.kraft = Math.min(100, (n.stats.kraft || 0) + 7);
+  n.stats.hirn = Math.min(100, (n.stats.hirn || 0) + 7);
+  n.stats.charme = Math.min(100, (n.stats.charme || 0) + 7);
+  let a = hu(e, n, 3000);
   return (
-    (n.cleanMoney += 950),
     F.loveFanfare(),
     du(
       e,
-      `😈⚡ OPERATION ALUHUT-SCHMELZE & ZEITREISE GEGLÜCKT! ${n.name} holt den Meisterpokal & bringt Werner auf 100 % Wut (+${a} ❤️ & +950 € 💚)!`
+      `😈🌡️ BÖSE-NACHBARN-TRIUMPH! ${n.name} treibt Werner auf 100 % Wut (+${a} ❤️ & +7 auf alle Werte)!`
     ),
     gu(e),
     {
       speaker: r.name,
       portrait: `werner`,
-      headline: `😈⚡ ALUHUT-SCHMELZE & ZEITREISE! +${a.toLocaleString(`de-DE`)} ❤️ JACKPOT & +950 € 💚!`,
-      text: `Nach ${t.combosTriggered} perfekten Streich-Ketten und umgeschweißter Satellitenschüssel öffnet sich der türkise Zeitstrudel – du überreichst den glänzenden Meisterpokal vom großen Triumph (${Math.round(t.rageReached)} % Wut) und kassierst +950 € Braves Geld 💚!`,
+      headline: `😈🌡️ 100 % WEISSGLUT BEI WERNER! +${a.toLocaleString(`de-DE`)} ❤️ & +7 AUF ALLE WERTE!`,
+      text: `Mit ${t.combosTriggered || 0} genialen Kombo-Streichen in 6 Zimmern hast du Werners Wut-Thermometer gesprengt (+7 Kraft, +7 Hirn, +7 Charme)!`,
     }
   );
 }
@@ -54978,19 +55492,19 @@ var cd = new (class {
         this.isDrifting = !1;
       } else {
         let r = oe[resolveValidVehicleId(s, `renault_logan`)] ?? oe.renault_logan,
-          i = Math.min(4.6, 3.4 + (r.chaseBonus ?? 10) * 0.013) * (f ? 1.2 : 1),
+          i = 1.52,
           a = p * i,
           o = m * i,
-          c = 1 - Math.exp(-(g ? (f ? 5.6 : 10.5) : 12.5) * e);
+          c = 1 - Math.exp(-(g ? 14 : 18) * e);
         ((this.velX += (a - this.velX) * c),
           (this.velY += (o - this.velY) * c),
-          !g && Math.hypot(this.velX, this.velY) < 0.05 && ((this.velX = 0), (this.velY = 0)));
+          !g && Math.hypot(this.velX, this.velY) < 0.04 && ((this.velX = 0), (this.velY = 0)));
         let l = Math.hypot(this.velX, this.velY);
         if (l > 0.06) {
-          let t = f && g ? this.velX * 0.65 + a * 0.35 : this.velX,
-            r = f && g ? this.velY * 0.65 + o * 0.35 : this.velY,
+          let t = this.velX,
+            r = this.velY,
             i = Math.atan2(r, t),
-            s = f ? 10.2 : 9.4;
+            s = 12.5;
           if (!(typeof window !== 'undefined' && window._plf3D?.isBackingUp?.())) {
             n.heading = $u(n.heading ?? 0, i, 1 - Math.exp(-s * e));
           }
@@ -55236,6 +55750,20 @@ var cd = new (class {
           if (_s && typeof _s.wx === 'number' && typeof _s.wy === 'number') {
             _s.x = Math.max(0, Math.min(W - 1, Math.floor(_s.wx)));
             _s.y = Math.max(0, Math.min(U - 1, Math.floor(_s.wy)));
+            if (_s.pendingGangTrigger) {
+              _s.pendingGangTrigger = !1;
+              if (
+                !n.isAI &&
+                n.jailTurns <= 0 &&
+                !(n.hospitalTurns > 0) &&
+                !n.servingJailTurn &&
+                !this.findNearbyBuilding(n, 0.55) &&
+                !(_s.safePassUntil && Date.now() < _s.safePassUntil) &&
+                !(_s.safePassMonth && _s.safePassMonth > (t.roundMonth || 1))
+              ) {
+                window.__PLF_TRIGGER_STREET_GANG__?.(_s);
+              }
+            }
           }
         }
         return;
@@ -60303,7 +60831,33 @@ var Ld = class {
               e.strokeRect(n + 99 + t * 5.5, r + 74, 5.5, 4));
           kt(e, n + 110, r + 102, -Math.PI * 0.5, 0.4, 0.72);
           break;
-        case `kredithai`: {
+        case `pokecenter`: {
+          e.strokeStyle = Z;
+          e.lineWidth = 2.5;
+          e.fillStyle = '#f8fafc';
+          Q(e, n + 18, r + 36, 104, 78, 12);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#e11d48';
+          Q(e, n + 16, r + 20, 108, 30, 14);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#ffffff';
+          e.beginPath();
+          e.arc(i, r + 35, 13, 0, Math.PI * 2);
+          e.fill();
+          e.stroke();
+          e.fillStyle = '#e11d48';
+          e.fillRect(i - 3, r + 27, 6, 16);
+          e.fillRect(i - 8, r + 32, 16, 6);
+          e.fillStyle = '#bae6fd';
+          Q(e, i - 18, r + 78, 36, 36, 4);
+          e.fill();
+          e.stroke();
+          break;
+        }
+        case `kredithai`:
+        case `kredithai_2`: {
           ((e.strokeStyle = Z),
             (e.lineWidth = 2.5),
             (e.fillStyle = `#848b66`),
@@ -60588,7 +61142,7 @@ var Ld = class {
             (e.font = `italic 800 10px Georgia, serif`),
             (e.textAlign = `center`),
             (e.textBaseline = `middle`),
-            e.fillText(`Café Schwabing`, i, r + 76));
+            e.fillText(`Ganswoanders`, i, r + 76));
           for (let t of [n + 22, n + 118])
             ((e.fillStyle = `#b45309`),
               Q(e, t - 4, r + 104, 8, 9, 2),
@@ -61042,7 +61596,7 @@ var Ld = class {
         this.drawRivalTokens(i, n, r),
         this.drawExhaustParticles(i),
         drawWildPokemonOnMap(i, n, r, this.camX, this.camY, this.camScale),
-        renderHouseEntryBadges(i, _plfGetResidentialHouses(), n.players[n.activePlayerIndex], n.month || 1, this.camScale),
+        renderHouseEntryBadges(i, _plfGetResidentialHouses(), n.players[n.activePlayerIndex], n.roundMonth || n.month || 1, this.camScale),
         this.drawPlayerTokens(i, n, r),
         this.drawActiveAirplaneFlight(i),
         this.drawFloatingPopups(i),
@@ -61540,6 +62094,36 @@ var Ld = class {
       if (t.kind === `police`)
         (kt(e, a, o, t.heading, i * 1e3, 1.14), t.bubbleText && this.drawMiniSpeechBubble(e, a, o - 28, t.bubbleText));
       else {
+        let _tVid = resolveValidVehicleId(t.vehicleId, 'vw_golf_gti'),
+          _tSpec = oe[_tVid] ?? oe.vw_golf_gti,
+          _tImg = getTopdownVehicleImage(_tVid, { variantIndex: t.variantIndex, bodyColor: t.bodyColor });
+        if (_tImg && _tImg.complete && _tImg.naturalWidth > 0) {
+          let _dw = ((_tSpec.targetLength || 4.4) + TOPDOWN_SPRITE_PAD_M * 2) * TOPDOWN_WORLD_PX_PER_M,
+            _dh = ((_tSpec.targetWidth || 1.9) + TOPDOWN_SPRITE_PAD_M * 2) * TOPDOWN_WORLD_PX_PER_M,
+            _hx = (_tSpec.targetLength || 4.4) * TOPDOWN_WORLD_PX_PER_M * 0.5;
+          e.save();
+          e.translate(a, o);
+          e.rotate(t.heading);
+          if (this.camScale >= 0.7) {
+            let _lg = e.createLinearGradient(_hx, 0, _hx + 34, 0);
+            _lg.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+            _lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            e.fillStyle = _lg;
+            for (let _sy of [-7, 7]) {
+              e.beginPath();
+              e.moveTo(_hx - 1, _sy - 2);
+              e.lineTo(_hx + 34, _sy - 8);
+              e.lineTo(_hx + 34, _sy + 8);
+              e.lineTo(_hx - 1, _sy + 2);
+              e.closePath();
+              e.fill();
+            }
+          }
+          e.drawImage(_tImg, -_dw * 0.5, -_dh * 0.5, _dw, _dh);
+          e.restore();
+          t.bubbleText && this.drawMiniSpeechBubble(e, a, o - 28, t.bubbleText);
+          return;
+        }
         if ((e.save(), e.translate(a, o), e.rotate(t.heading), e.scale(1.36, 1.36), this.camScale >= 0.7)) {
           let t = e.createLinearGradient(20, 0, 56, 0);
           (t.addColorStop(0, `rgba(254, 240, 138, 0.28)`),
@@ -61715,14 +62299,31 @@ var Ld = class {
                 ? (() => {
                     let _st = STREET_GANG_DEFS[o.id]?.spriteStyle || { shirt: p, pants: '#0f172a', skin: '#f1c27d', hair: '#334155' };
                     e.save(); e.translate(c, l); e.rotate(u);
-                    e.fillStyle = 'rgba(9,13,22,0.34)'; e.beginPath(); e.ellipse(-1, 3, 13, 11, 0, 0, Math.PI * 2); e.fill();
-                    e.fillStyle = _st.shirt; e.strokeStyle = '#090d16'; e.lineWidth = 2;
-                    e.beginPath(); e.ellipse(0, 0, 10.5, 13.5, 0, 0, Math.PI * 2); e.fill(); e.stroke();
-                    e.fillStyle = _st.skin; e.beginPath(); e.arc(2.5, 0, 7.5, 0, Math.PI * 2); e.fill(); e.stroke();
-                    o.id === 'street_trump' && ((e.fillStyle = '#fde047'), e.beginPath(), e.ellipse(1.5, 0, 8, 5, 0.1, Math.PI * 0.4, Math.PI * 1.6), e.fill(), e.stroke());
-                    o.id === 'street_bloods' && ((e.strokeStyle = '#dc2626'), e.lineWidth = 3, e.beginPath(), e.arc(2, 0, 7.5, 0, Math.PI * 2), e.stroke());
-                    o.id === 'street_afd' && ((e.fillStyle = '#f8fafc'), e.beginPath(), e.moveTo(8, 5), e.lineTo(16, 2), e.lineTo(16, 10), e.closePath(), e.fill(), e.stroke());
-                    o.id === 'street_nazi' && ((e.fillStyle = 'rgba(255,255,255,0.45)'), e.beginPath(), e.arc(0, -2, 2.8, 0, Math.PI * 2), e.fill());
+                    // Forward directional sight-cone wedge (players can pass safely behind their backs!)
+                    const _coneR = 88;
+                    e.fillStyle = o.isPursuing ? 'rgba(239, 68, 68, 0.24)' : 'rgba(250, 204, 21, 0.16)';
+                    e.strokeStyle = o.isPursuing ? 'rgba(239, 68, 68, 0.8)' : 'rgba(250, 204, 21, 0.52)';
+                    e.lineWidth = 1.8;
+                    e.beginPath();
+                    e.moveTo(0, 0);
+                    e.arc(0, 0, _coneR, -0.715, 0.715);
+                    e.closePath();
+                    e.fill();
+                    e.stroke();
+                    // 4-member street gang formation
+                    const _offsets = [[0, 0, 1.0], [-14, -12, 0.86], [-14, 12, 0.86], [-25, 0, 0.84]];
+                    for (const [_ox, _oy, _sc] of _offsets) {
+                      e.save();
+                      e.translate(_ox, _oy);
+                      e.scale(_sc, _sc);
+                      e.fillStyle = 'rgba(9,13,22,0.3)'; e.beginPath(); e.ellipse(-1, 2.5, 11, 9, 0, 0, Math.PI * 2); e.fill();
+                      e.fillStyle = _st.shirt; e.strokeStyle = '#090d16'; e.lineWidth = 2;
+                      e.beginPath(); e.ellipse(0, 0, 9.5, 12, 0, 0, Math.PI * 2); e.fill(); e.stroke();
+                      e.fillStyle = _st.skin; e.beginPath(); e.arc(2.2, 0, 6.8, 0, Math.PI * 2); e.fill(); e.stroke();
+                      o.id === 'street_trump' && ((e.fillStyle = '#fde047'), e.beginPath(), e.ellipse(1.5, 0, 7.2, 4.6, 0.1, Math.PI * 0.4, Math.PI * 1.6), e.fill(), e.stroke());
+                      o.id === 'street_bloods' && ((e.strokeStyle = '#dc2626'), e.lineWidth = 2.6, e.beginPath(), e.arc(2, 0, 6.8, 0, Math.PI * 2), e.stroke());
+                      e.restore();
+                    }
                     e.restore();
                   })()
                 : this.drawRivalNightUberCab(e, c, l, u, o.blinker ?? 0, n));
@@ -62022,7 +62623,7 @@ var Ld = class {
     }
     drawPlayerPopArtSprite(e, t, n, r, i, a, o) {
       let s = r.speed > 0.06,
-        c = i === `foot` ? 0.75 : 1.16;
+        c = i === `foot` ? 0.75 : 1.0;
       Ot(e, t, n, r.heading, i, a.id === `prollo`, {
         steer: r.steer,
         isMoving: s,
@@ -62097,7 +62698,7 @@ var Ld = class {
         let l = i?.id === t.id,
           u = this.hoveredTile?.x === t.tileX && this.hoveredTile?.y === t.tileY,
           d = this.gpsEnabled && this.gpsTargetId === t.id,
-          f = isEndbossBuilding(t.id) ? getEndbossPillLabel(t.id, r) : t.id === `bleriot` ? `Bleriotstr. 45 (Kuschelheim)` : t.id === `sendling` ? `Sendling` : t.shortLabel,
+          f = isEndbossBuilding(t.id) ? getEndbossPillLabel(t.id, r) : t.id === `bleriot` ? `Bleriotstr. 45` : t.id === `sendling` ? `Almbachstraße 14` : stripTitleParentheses(t.shortLabel || t.shortName || t.name),
           _wk = (o ? 'S:' : 'N:') + f,
           _cw = this._pillWidthCache?.get(_wk),
           p = (_cw !== void 0 ? _cw : ((_cw = Math.ceil(e.measureText(f).width)), this._pillWidthCache?.set(_wk, _cw), _cw)) + (o ? 14 : 20),
@@ -62970,7 +63571,7 @@ function ff() {
             ? `
         <div>
           <div style="display:inline-block; padding:5px 12px; background:var(--accent-amber); color:var(--ink-dark); font-weight:800; font-size:14px; border:2px solid var(--ink-dark); border-radius:999px; box-shadow:2px 2px 0 var(--ink-dark); margin-bottom:8px;">
-            ✨ NEO-RETRO POP-ART EDITION · VERSION 3.8.0 (HEIDELBERG ALTSTADT & STADTPARK 3D)
+            🍯 NEO-RETRO POP-ART · VERSION 4.0.0 · HONEY AFTER-RAIN EDITION
           </div>
           <h2 style="font-size:36px; color:var(--accent-amber); text-shadow:2px 2px 0 var(--ink-dark);">
             HAUPTMENÜ · DIREKT LOSLEGEN
@@ -63011,8 +63612,8 @@ function ff() {
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="pop-nav-card-icon">📖</div>
               <div>
-                <span class="pop-nav-card-title">[${t.exists || n ? `3` : `2`}] Kurz-Anleitung & Neuerungen (v3.2)</span>
-                <span class="pop-nav-card-sub">GTA-Pop-Art 3D-Welt, Option-D-Modelle, GBA-Pixel-Kampf, 21 Pokémon, Sendling-Einbrüche & Entwickler-Modus</span>
+                <span class="pop-nav-card-title">[${t.exists || n ? `3` : `2`}] Kurz-Anleitung & Neuerungen · v4.0</span>
+                <span class="pop-nav-card-sub">Honey-After-Rain 3D-Welt, 22 Pop-Art-Fahrzeuge, 23 Pokémon, 24 Crew-Legenden, Geschenke 2.0 & IKEA-/Böse-Nachbarn-Endbosse</span>
               </div>
             </div>
             <span class="pop-count-badge">INFO</span>
@@ -63023,7 +63624,7 @@ function ff() {
               <div class="pop-nav-card-icon" style="background:#38bdf8; color:var(--ink-dark);">🛠️</div>
               <div>
                 <span class="pop-nav-card-title">[D / F9] Entwickler-Modus &amp; Test-Labor</span>
-                <span class="pop-nav-card-sub">Alle 35+ Minispiele, 3D-Modelle (Tobi, Anni &amp; 23 3D-Fahrzeuge), Eingabefenster, Orte &amp; Cheats sofort testen</span>
+                <span class="pop-nav-card-sub">Alle 46+ Minispiele &amp; Endboss-Editionen, Honey-After-Rain-Grafikregler, 22 Fahrzeuge, Outfits, Fenster &amp; Cheats sofort testen</span>
               </div>
             </div>
             <span class="pop-count-badge" style="background:#38bdf8; color:var(--ink-dark);">DEV</span>
@@ -63727,12 +64328,12 @@ function mf(n, r = !1, i = `overview`, a = ``) {
           <div style="background:var(--bg-elevated); padding:18px; border-radius:var(--radius-md); border:3px solid var(--ink-dark); box-shadow:5px 5px 0 var(--ink-dark); display:flex; flex-direction:column; justify-content:center; gap:10px;">
             <div style="font-size:18px; font-weight:800; color:var(--accent-emerald);">🥡 Monikas Kraft-Proviant & Verpflegung</div>
             <div style="font-size:15.5px; color:var(--text-secondary);">
-              Tupperschüsseln im Rucksack: <strong>${o.tupperwareCount} Stück</strong> (bringt sofort +9 ⛽ Schritte & +35 ⚡ Energie!)
+              Tupperschüsseln im Rucksack: <strong>${o.tupperwareCount} Stück</strong> · bringt sofort +9 ⛽ Schritte!
             </div>
             ${
               o.tupperwareCount > 0
                 ? `<button id="ts-eat-tupper" class="btn btn-emerald" style="align-self:flex-start;">
-                    🥡 Jetzt eine Tupperschüssel essen (+9⛽ & +35⚡)
+                    🥡 Jetzt eine Tupperschüssel essen (+9⛽)
                   </button>`
                 : ``
             }
@@ -63936,7 +64537,7 @@ function mf(n, r = !1, i = `overview`, a = ``) {
 
         <div class="zentrale-footer-bar">
           <div style="font-size:16px; color:var(--text-secondary); font-weight:700;">
-            ⛽ ${Xd(o.stepsLeft)} Schritte · ⚡ ${o.energy}/${o.maxEnergy} Energie · 🔥 ${o.stats.kraft} · 🧠 ${o.stats.hirn} · 💗 ${o.stats.charme} · 🚔 ${o.wantedLevel} ⭐
+            ⛽ ${Xd(o.stepsLeft)} Schritte · 🩺 ${o.hp ?? 100} HP · 🔥 ${o.stats.kraft} · 🧠 ${o.stats.hirn} · 💗 ${o.stats.charme} · 🚔 ${o.wantedLevel} ⭐
           </div>
           <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <button id="ts-couples-btn" class="btn" style="padding:12px 18px; font-size:16px;">
@@ -64322,21 +64923,15 @@ function vf() {
   let C = [];
   (e.tupperwareCount > 0 &&
     C.push(
-      `<button id="hud-tupper-btn" class="cockpit-mini-pill" title="Monikas Tupperware essen (+9 Schritte & +35 Energie)">🥡 Tupper (${e.tupperwareCount}) [T]</button>`
+      `<button id="hud-tupper-btn" class="cockpit-mini-pill" title="Monikas Tupperware essen (+9 Schritte)">🥡 Tupper [${e.tupperwareCount}] [T]</button>`
     ),
     h &&
       (C.push(
         `<button id="hud-ubahn-btn" class="cockpit-mini-pill" title="U-Bahn Express [U]">🚇 Express [U]</button>`
       ),
       C.push(
-        `<button id="hud-ubahn-pickpocket" class="cockpit-mini-pill" ${e.energy < 15 ? `disabled` : ``} title="U-Bahn Taschendieb [P]">👜 Dieb [P]</button>`
+        `<button id="hud-ubahn-pickpocket" class="cockpit-mini-pill" title="Taschendiebstahl [P]">👜 Dieb [P]</button>`
       )),
-    e.jokers.alex &&
-      C.push(`<button id="joker-alex-btn" class="cockpit-mini-pill" title="Alex-Joker einsetzen">🦸‍♂️ Alex</button>`),
-    e.jokers.gamerChris &&
-      C.push(
-        `<button id="joker-chris-btn" class="cockpit-mini-pill" title="Chris-Joker einsetzen">🎮 Chris</button>`
-      ),
     (S.innerHTML = `
     <div class="cockpit-portrait-card">
       <div class="cockpit-portrait-stage">
@@ -64480,7 +65075,7 @@ function vf() {
           headline: `🥡 Monikas Tupperware verputzt!`,
           text: t.msg,
           instantToast: !0,
-          toastBadges: [`+9 ⛽ Schritte`, `+35 ⚡ Energie`],
+          toastBadges: [`+9 ⛽ Schritte`],
         }),
         vf());
     }),
@@ -64489,16 +65084,6 @@ function vf() {
     }),
     S.querySelector(`#hud-ubahn-pickpocket`)?.addEventListener(`click`, () => {
       h && Df(h.name);
-    }),
-    S.querySelector(`#joker-alex-btn`)?.addEventListener(`click`, () => {
-      if (!$) return;
-      let e = Du($, `alex`);
-      e && (gu($), vf(), Nf(e));
-    }),
-    S.querySelector(`#joker-chris-btn`)?.addEventListener(`click`, () => {
-      if (!$) return;
-      let e = Du($, `gamerChris`);
-      e && (gu($), vf(), Nf(e));
     }),
     S.querySelector(`#hud-end-turn`)?.addEventListener(`click`, () => Sf(!1)),
     $.winnerId && Rf());
@@ -64555,17 +65140,77 @@ async function bf(e, t) {
     ((Hd = !1), df());
   }
 }
+function _plfRunInkassoAmbush(pl, onDone) {
+  if (!$ || !pl || (pl.loanDebt || 0) <= 0) {
+    onDone?.();
+    return;
+  }
+  rf();
+  const el = of();
+  const card = document.createElement('div');
+  card.className = 'modal-card minigame-modal';
+  el.appendChild(card);
+  du($, `🥊 Inkasso-Schlägertrupp stellt ${pl.name} wegen ${pl.loanDebt.toLocaleString('de-DE')} € überfälliger Kreditschulden!`);
+  Bd = launchGangCombat(
+    card,
+    pl,
+    {
+      faction: 'rival_gang',
+      arena: resolveArenaForPosition(pl, null, 'rival_gang'),
+      severity: 3,
+      enemyCount: 4,
+      title: '🥊 INKASSO-SCHLÄGERTRUPP · SCHULDEN FÄLLIG!',
+    },
+    { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
+    (res) => {
+      af();
+      if (!$) return;
+      _plfApplyCombatOutcome(pl, res, 'rival_gang', {
+        onWin: () => {
+          pl.loanRoundsOverdue = 2;
+          pl.pendingInkassoAmbush = !1;
+          mu(pl, 320, 1.35);
+          du($, `🏆 ${pl.name} schlägt den Inkasso-Trupp in die Flucht (+2 Runden Aufschub & +320 € 🔥)!`);
+          gu($); vf();
+          onDone?.();
+        },
+        onLoss: () => {
+          const totalAvail = Math.max(0, (pl.cleanMoney || 0) + (pl.hotMoney || 0));
+          const seized = Math.min(pl.loanDebt || 0, Math.round(totalAvail * 0.35));
+          if (seized > 0) {
+            bu(pl, seized, !0);
+            pl.loanDebt = Math.max(0, (pl.loanDebt || 0) - seized);
+          }
+          pl.loanRoundsOverdue = pl.loanDebt > 0 ? 1 : 0;
+          pl.pendingInkassoAmbush = !1;
+          du($, `🤕 Inkasso-Trupp pfändet ${seized} € direkt aus deinen Taschen (Restschuld: ${pl.loanDebt} €)!`);
+          gu($); vf();
+          onDone?.();
+        },
+        onSurrender: () => {
+          pl.loanRoundsOverdue = pl.loanDebt > 0 ? 2 : 0;
+          pl.pendingInkassoAmbush = !1;
+          gu($); vf();
+          onDone?.();
+        },
+      });
+    }
+  );
+}
 function xf(e, t) {
   let n = () => {
     e.showTurnMenuForHuman && mf(!0, t);
   };
-  e.triggeredRaidForPlayer
-    ? Of(() => {
-        e.shouldPromptCouplesCheck ? Af(n) : n();
-      })
-    : e.shouldPromptCouplesCheck
-      ? Af(n)
-      : n();
+  let afterRaid = () => {
+    e.shouldPromptCouplesCheck ? Af(n) : n();
+  };
+  if (e.triggeredInkassoForPlayer) {
+    _plfRunInkassoAmbush(e.triggeredInkassoForPlayer, () => {
+      e.triggeredRaidForPlayer ? Of(afterRaid) : afterRaid();
+    });
+    return;
+  }
+  e.triggeredRaidForPlayer ? Of(afterRaid) : afterRaid();
 }
 function Sf(e = !1) {
   if (!$ || Hd) return;
@@ -64581,6 +65226,7 @@ function Sf(e = !1) {
     (vf(),
       xf(
         {
+          triggeredInkassoForPlayer: r.triggeredInkassoForPlayer,
           triggeredRaidForPlayer: r.triggeredRaidForPlayer,
           showTurnMenuForHuman: r.showTurnMenuForHuman,
           shouldPromptCouplesCheck: t.shouldPromptCouplesCheck || r.shouldPromptCouplesCheck,
@@ -64613,7 +65259,7 @@ window.addEventListener(`keydown`, (e) => {
             headline: `🥡 Monikas Tupperware verputzt!`,
             text: n.msg,
             instantToast: !0,
-            toastBadges: [`+9 ⛽ Schritte`, `+35 ⚡ Energie`],
+            toastBadges: [`+9 ⛽ Schritte`],
           }),
           vf());
       }
@@ -64622,7 +65268,7 @@ window.addEventListener(`keydown`, (e) => {
       let n = typeof t.wx == `number` ? t.wx : t.x + 0.5,
         r = typeof t.wy == `number` ? t.wy : t.y + 0.5,
         i = q.find((e) => Math.hypot(n - (e.x + 0.5), r - (e.y + 0.5)) <= 1.15);
-      i && t.energy >= 15 && t.jailTurns <= 0 && !t.servingJailTurn
+      i && t.jailTurns <= 0 && !t.servingJailTurn
         ? (e.preventDefault(), Df(i.name))
         : (e.preventDefault(), zd?.toggleGpsOverlay());
     } else
@@ -64783,6 +65429,33 @@ function Cf(e, t = [], _focusChoiceId = null) {
           (F.tone(420, 0.04, `triangle`, 0.05), Cf(e, [...o, a]));
           return;
         }
+        if (i === `take_loan_custom`) {
+          af();
+          openLoanSliderModal(
+            n,
+            e,
+            (amt) => {
+              if (!$) return;
+              n.cleanMoney = Math.round((n.cleanMoney || 0) + amt);
+              n.loanDebt = Math.round((n.loanDebt || 0) + amt);
+              F.cashRegister();
+              du($, `💵 ${n.name} nimmt +${amt.toLocaleString('de-DE')} € Kredit bei ${e.npcName} auf (Gesamtschuld: ${n.loanDebt.toLocaleString('de-DE')} €)!`);
+              gu($);
+              vf();
+              $d({
+                speaker: e.npcName,
+                portrait: e.npcPortrait,
+                headline: `💵 +${amt.toLocaleString('de-DE')} € ausgezahlt!`,
+                text: `15 % Zinsen pro Runde · Tilgung binnen 4 Runden!`,
+                instantToast: !0,
+                toastBadges: [`💚 +${amt.toLocaleString('de-DE')} €`, `15 % Zins/Rd.`],
+              });
+              Cf(e, o, `take_loan_custom`);
+            },
+            () => Cf(e, o, `take_loan_custom`)
+          );
+          return;
+        }
         if ((a.activityId && (n.lastPlayedActivityId = a.activityId), a.triggersBribeMinigame)) {
           (af(), await ef(e, n, a), Tf(e, a.triggersBribeMinigame.bribeCost, e));
           return;
@@ -64792,7 +65465,7 @@ function Cf(e, t = [], _focusChoiceId = null) {
           return;
         }
         if (a.triggersMinigame) {
-          (af(), await ef(e, n, a), If(a.triggersMinigame, !1, 0, void 0, e));
+          (af(), await ef(e, n, a), If(a.triggersMinigame, !1, 0, void 0, e, i));
           return;
         }
         if (a.microChallenge) {
@@ -64877,7 +65550,6 @@ function Ef() {
 function Df(e) {
   if (!$) return;
   let t = fu($);
-  if (t.energy < 15) return;
   let { backdrop: n, card: r, stage: i } = sf(),
     a = launchPickpocketV2(i, t, `U-Bahn ${e}`, { sound: F, portraits: k }, (n) => {
       if ((af(), !$ || n?.cancelled)) return;
@@ -64899,15 +65571,19 @@ function Df(e) {
       let i = ``;
       if (n.gotBonusDirt) {
         let e = Kl(t);
-        i = `\n📂 Bonus-Akte aus der Manteltasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+        i = `\n📂 Beweismaterial aus der Manteltasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
       }
-      (du($, `👜 ${t.name} erbeutet ${r} € 🔥 in der U-Bahn ${e}!`),
+      if (n.gotPokeball) {
+        let bRes = awardRarePokeballToPlayer(t, n.gotPokeball, F, (m) => du($, m));
+        if (bRes) i += `\n${bRes.label} in der Innentasche entdeckt (Bestand: ${bRes.totalNow}×)!`;
+      }
+      (du($, `👜 ${t.name} erbeutet ${r} € 🔥 beim Taschendiebstahl in der U-Bahn ${e}!`),
         gu($),
         vf(),
         Ff({
           speaker: t.name,
           portrait: t.portrait,
-          headline: `👜 U-Bahn-Taschendieb geglückt: +${r} € Heißes Geld (1,95×)!`,
+          headline: `👜 Taschendiebstahl geglückt: +${r} € Heißes Geld (1,95×)!`,
           text: `Flinke Finger im Bahnsteig-Gedränge an der Station ${e} (+1 ⭐)!${i}`,
         }));
     });
@@ -65019,7 +65695,7 @@ function Af(e) {
     });
   Bd = cf(t, n, () => i, void 0, `✕ [ESC] Überspringen`, e);
 }
-function jf(e, t) {
+function jf(e, t, _choiceId = 'couples_check') {
   if (!$) return;
   let [n, r] = $.players,
     { backdrop: i, card: a, stage: o } = sf(),
@@ -65029,13 +65705,13 @@ function jf(e, t) {
         e ? e() : t && fu($).stepsLeft >= 0.35 ? Cf(t) : uf();
         return;
       }
+      if (t?.id) recordCompletedLocationAction($, fu($), t.id, _choiceId, 'couples_check');
       let a = 0,
         o = 0;
       (i.prolloLoveBonus > 0 && (a = hu($, n, i.prolloLoveBonus)),
         i.mausiLoveBonus > 0 && !r.isAI
           ? (o = hu($, r, i.mausiLoveBonus))
           : i.mausiLoveBonus > 0 && r.isAI && (a += hu($, n, Math.round(i.mausiLoveBonus * 0.25))),
-        i.restoreEnergy && ((n.energy = n.maxEnergy), (r.energy = r.maxEnergy)),
         du($, `💘 Paar-Check: +${a} ❤️ für ${n.nickname}${r.isAI ? `` : ` & +${o} ❤️ für ${r.nickname}`}!`),
         gu($),
         vf(),
@@ -65047,7 +65723,7 @@ function Mf(e, t, n) {
   if (!$) return;
   let r = fu($);
   if (n.type === `couples_check`) {
-    jf(void 0, e);
+    jf(void 0, e, t);
     return;
   }
   let { backdrop: i, card: a, stage: o } = sf(),
@@ -65079,6 +65755,7 @@ function Mf(e, t, n) {
         },
         (a) => {
           if ((af(), $)) {
+            if (e?.id) recordCompletedLocationAction($, r, e.id, t, 'playground_kidnap');
             if (a.caughtChild) {
               let e = Gu($, r, n.playgroundId, i);
               (gu($), vf(), Nf(e));
@@ -65117,7 +65794,10 @@ function Mf(e, t, n) {
         (af(), vf());
         return;
       }
-      Bd = xt(o, r, i, (t) => {
+      Bd = xt(o, r, i, (_rcRes) => {
+        if (e?.id && $) recordCompletedLocationAction($, r, e.id, t, 'ransom_phone');
+        let _tOrig = _rcRes;
+        ((t) => {
         (af(),
           $ &&
             (t.tracedBySek
@@ -65158,6 +65838,7 @@ function Mf(e, t, n) {
                     },
                     e
                   ))));
+        })(_tOrig);
       });
       break;
     }
@@ -65197,7 +65878,11 @@ function Mf(e, t, n) {
           let e = Math.max(0, n.cashStolen - 400);
           if ((e > 0 && mu(r, e, 1.95), n.gotBonusDirt)) {
             let e = Kl(r);
-            i.text += `\n📂 Bonus-Akte aus der Seitentasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+            i.text += `\n📂 Beweismaterial aus der Seitentasche: „${e.title}“ (Zielperson: ${e.targetNpcName ?? `Geheim`})!`;
+          }
+          if (n.gotPokeball) {
+            let bRes = awardRarePokeballToPlayer(r, n.gotPokeball, F, (m) => du($, m));
+            if (bRes) i.text += `\n✨ Seltener Fund in der Tasche: +1 ${bRes.label}!`;
           }
         } else i.busted && n.reasonIfCaught && (i.busted.reason = n.reasonIfCaught);
         (gu($), vf(), $.winnerId || Nf(i, e));
@@ -65218,14 +65903,16 @@ function Mf(e, t, n) {
       break;
     }
     case `moving_mix`: {
-      let t = Ud;
-      if (((Ud = !Ud), t))
+      let _choiceId = t,
+        _useTetris = Ud;
+      if (((Ud = !Ud), _useTetris))
         Bd = Cl(o, r, `moving_truck`, (t) => {
           if (e.id === `sendling`)
             s(t.won, t.won ? `🧱 Möbel-Tetris: ${t.linesCleared} Reihen lückenlos gestapelt!` : void 0);
           else {
             if ((af(), !$)) return;
-            if (((r.energy = Math.max(0, r.energy - 16)), !t.won)) {
+            recordCompletedLocationAction($, r, e.id, _choiceId, 'moving_mix');
+            if (!t.won) {
               (gu($),
                 vf(),
                 Ff({
@@ -65236,23 +65923,25 @@ function Mf(e, t, n) {
                 }));
               return;
             }
-            let e = 210 + t.linesCleared * 25,
-              n = hu($, r, e),
+            let _lvRaw = 210 + t.linesCleared * 25,
+              n = hu($, r, _lvRaw),
               i = 130 + t.linesCleared * 15;
-            ((r.cleanMoney += i),
-              gu($),
+            r.cleanMoney += i;
+            r.stats.hirn = Math.min(100, r.stats.hirn + 2);
+            r.stats.kraft = Math.min(100, r.stats.kraft + 4);
+            (gu($),
               vf(),
               $.winnerId ||
                 Ff({
                   speaker: `Christiane`,
                   portrait: `christiane`,
-                  headline: `🧱 Möbel-Tetris gemeistert! (+${n} ❤️ & +${i} €)`,
+                  headline: `🧱 Christianes Umzug gemeistert! (+2 Hirn, +4 Kraft, +${n} ❤️ & +${i} €)`,
                   text: `Sauber gestapelt (${t.linesCleared} Reihen im Transporter)!`,
                 }));
           }
         });
       else {
-        let t = r.gangMembers.includes(`danny_chris`),
+        let _hasDc = r.gangMembers.includes(`danny_chris`),
           n =
             e.id === `sendling`
               ? `sendling_dachgeschoss`
@@ -65264,7 +65953,7 @@ function Mf(e, t, n) {
         Bd = Cc(
           o,
           r.id,
-          t,
+          _hasDc,
           (t) => {
             if (e.id !== `christiane`)
               s(
@@ -65273,22 +65962,27 @@ function Mf(e, t, n) {
               );
             else {
               if ((af(), !$)) return;
-              let e = hu($, r, t.loveBonus);
-              ((r.cleanMoney += t.cashReward),
-                gu($),
+              recordCompletedLocationAction($, r, e.id, _choiceId, 'moving_mix');
+              let _lv = hu($, r, t.loveBonus);
+              r.cleanMoney += t.cashReward;
+              if (_lv > 0) {
+                r.stats.hirn = Math.min(100, r.stats.hirn + 2);
+                r.stats.kraft = Math.min(100, r.stats.kraft + 4);
+              }
+              (gu($),
                 vf(),
                 $.winnerId ||
                   Ff({
                     speaker: `Christiane`,
                     portrait: `christiane`,
                     headline:
-                      e === 0
+                      _lv === 0
                         ? `❌ Umzugs-Chaos im Treppenhaus (0 ❤️)!`
-                        : `📦 Sokoban 2.0 geschafft (${t.levelsCleared}/2 Räume)!`,
+                        : `📦 Christianes Umzug geschafft! (+2 Hirn, +4 Kraft & +${_lv} ❤️)`,
                     text:
-                      e === 0
+                      _lv === 0
                         ? `Die Möbel verkeilten sich im Altbau-Flur!`
-                        : `• Verladene Etagen: ${t.levelsCleared}/2 (${t.moves} Züge)\n• Belohnung: +${e} ❤️ & +${t.cashReward} €!`,
+                        : `• Verladene Etagen: ${t.levelsCleared}/2 (${t.moves} Züge)\n• Belohnung: +2 Hirn, +4 Kraft, +${_lv} ❤️ & +${t.cashReward} €!`,
                   }));
             }
           },
@@ -65328,6 +66022,7 @@ function Mf(e, t, n) {
       break;
     case `gta_topdown`:
       Bd = zi(o, r, n.scenario, (e) => {
+        if (typeof e?.damagePct === 'number') r._plfLastSmuggleDamagePct = e.damagePct;
         s(e.won, e.won ? void 0 : e.reasonIfFailed);
       });
       break;
@@ -65362,26 +66057,28 @@ function Mf(e, t, n) {
       Bd = launchGangCombat(
         o,
         r,
-        { faction: 'rival_gang', severity: 3, arena: n.arena || 'harbor', title: n.title || '⚔️ REVIER-BANDENKAMPF!' },
+        { faction: 'rival_gang', severity: 3, arena: n.arena || 'harbor', title: '⚔️ BANDENKAMPF!' },
         { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
         (res) => {
           if ((af(), !$)) return;
+          if (e?.id) recordCompletedLocationAction($, r, e.id, t, 'turf_gang_fight');
           _plfApplyCombatOutcome(r, res, 'rival_gang', {
             onWin: (trophyRes) => {
-              let total = (n.rewardCash || 520) + (res.bonusCash || 0);
+              const uniLoot = rollUnifiedGangFightLoot($, r, { de, me });
+              let total = uniLoot.hotCash + (res.bonusCash || 0);
               mu(r, total, 1.45);
               let love = hu($, r, scaleActivityLove(120, 'minor'));
               const _turf = claimTurf($, e.id || (n.arena === 'beach_barranco' ? 'strand_waffen' : 'hafenpub'), r);
               r.wantedLevel = Math.min(5, r.wantedLevel + 1);
-              let lootNote = res.lootedWeapons?.length ? `\n🎁 Jackpot-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!` : '';
+              let lootNote = [...uniLoot.lootLines, ...(res.lootedWeapons?.length ? [`🎁 Kampf-Beutewaffe: ${res.lootedWeapons.map((id) => de[id]?.name || id).join(', ')}!`] : [])].join('\n');
               let turfNote = _turf ? `\n🏴‍☠️ Revier gesichert: ${_turf.name} (+${_turf.income} € 🔥/Monat)!` : '';
-              du($, `⚔️ ${r.name} gewinnt den Revierkampf (+${total} € 🔥)!`);
+              du($, `⚔️ ${r.name} gewinnt den Bandenkampf (+${total} € 🔥)!`);
               gu($); vf();
-              Ff({ speaker: r.name, portrait: r.portrait, headline: `🏆 REVIERKAMPF GEWONNEN! (+${total} € 🔥)`, text: `${res.summary}\n💘 +${love} ❤️${turfNote}${lootNote}${trophyRes?.summaryLine ? `\n${trophyRes.summaryLine}` : ''}` });
+              Ff({ speaker: r.name, portrait: r.portrait, headline: `🏆 BANDENKAMPF GEWONNEN! (+${total} € 🔥)`, text: `${res.summary}\n💘 +${love} ❤️${turfNote}${lootNote ? `\n${lootNote}` : ''}${trophyRes?.summaryLine ? `\n${trophyRes.summaryLine}` : ''}` });
             },
             onLoss: (dmgRes) => {
               gu($); vf();
-              Ff({ speaker: 'Rivalen-Boss', portrait: 'donLuigi', headline: dmgRes.knockedOut ? '🏥 K.O. – NOTAUFNAHME!' : '🤕 REVIERKAMPF VERLOREN', text: dmgRes.knockedOut ? dmgRes.koSummary : `Du hast −${dmgRes.damageTaken} HP erlitten (jetzt ${dmgRes.newHp} HP).` });
+              Ff({ speaker: 'Rivalen-Boss', portrait: 'donLuigi', headline: dmgRes.knockedOut ? '🏥 K.O. – NOTAUFNAHME!' : '🤕 BANDENKAMPF VERLOREN', text: dmgRes.knockedOut ? dmgRes.koSummary : `Du hast −${dmgRes.damageTaken} HP erlitten (jetzt ${dmgRes.newHp} HP).` });
             },
           });
         }
@@ -65399,7 +66096,7 @@ function Mf(e, t, n) {
       });
       break;
     case `laser_heist`:
-      Bd = Vc(o, { playerName: r.name, playerId: r.id, difficulty: r.bribedBuildings.includes(e.id) ? 1 : 2 }, (e) => {
+      Bd = Vc(o, { playerName: r.name, playerId: r.id, difficulty: r.bribedBuildings.includes(e.id) ? 2 : 3 }, (e) => {
         s(e.won, e.summary);
       });
       break;
@@ -65413,16 +66110,18 @@ function Mf(e, t, n) {
       );
       break;
     case `counterfeit_press`:
-      Bd = Wc(
+      Bd = launchBluetenDruckerei(
         o,
         {
+          player: r,
           playerName: r.name,
           playerId: r.id,
-          variant: n.mode ?? `launder`,
-          difficulty: r.bribedBuildings.includes(e.id) ? 1 : 2,
+          variant: n.mode ?? `print`,
+          difficulty: r.bribedBuildings.includes(e?.id) ? 1 : 2,
         },
-        (e) => {
-          s(e.won, e.summary);
+        { sound: F, portraits: k },
+        (res) => {
+          s(Boolean(res?.won), res?.summary);
         }
       );
       break;
@@ -65451,13 +66150,49 @@ function Mf(e, t, n) {
       break;
     }
     case `pipe_dream`:
-      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => { s(res.won, res.summary); });
+      Bd = launchPipeDream(o, { host: n.host || 'christiane', difficulty: r.stats.hirn >= 75 ? 1 : 2 }, { showBriefing: We, portraits: k, sound: F }, (res) => {
+        if (res?.won && res?.gotPokeball) awardRarePokeballToPlayer(r, res.gotPokeball, F, (m) => du($, m));
+        s(Boolean(res?.won), res?.summary);
+      });
       break;
     case `dstroy_arena`:
       Bd = launchDstroyArena(o, { twoPlayer: n.twoPlayer && $.mode === '2p' }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
       break;
     case `doodle_jump_rooftop`:
-      Bd = launchDoodleJumpRooftop(o, { playerId: r.id }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
+      Bd = launchDoodleJumpRooftop(o, { playerId: r.id }, { showBriefing: We, sound: F }, (res) => {
+        if (res?.won && res?.gotPokeball) awardRarePokeballToPlayer(r, res.gotPokeball, F, (m) => du($, m));
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `monikas_fridge_pacman`:
+      Bd = launchMonikasFridgePacMan(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `oma_thea_fotoalbum`:
+      Bd = launchOmaTheaFotoalbum(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `patrick_mario_parcours`:
+      Bd = launchPatrickMarioParcours(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `gefuehlsknoten_iceberg`:
+      Bd = launchGefuehlsknotenMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `container_kunstwerk`:
+      Bd = launchContainerKunstwerkMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
+      break;
+    case `sonebite_choreo`:
+      Bd = launchChoreografieMini(o, r, { sound: F, portraits: k }, (res) => {
+        s(Boolean(res?.won), res?.summary);
+      });
       break;
     case `airhockey_pong`:
       Bd = launchAirhockeyPong(o, { twoPlayer: n.twoPlayer && $.mode === '2p' }, { showBriefing: We, sound: F }, (res) => { s(res.won, res.summary); });
@@ -65564,6 +66299,56 @@ function Mf(e, t, n) {
       );
       break;
     }
+    case `pokecenter_wheelchair_heist`:
+      Bd = launchWheelchairClinicHeist(o, r, { sound: F, portraits: k }, (res) => {
+        s(!!res?.won, res?.reason);
+      });
+      break;
+    case `loanshark_takeover_fight`:
+      Bd = launchGangCombat(
+        o,
+        r,
+        {
+          faction: 'rival_gang',
+          severity: 3,
+          enemyCount: 4,
+          arena: resolveArenaForPosition(r, e, 'rival_gang'),
+          title: `🎩 ÜBERNAHME-SCHLACHT: ${(e?.shortLabel || 'KREDITSTUBE').toUpperCase()}!`,
+        },
+        { weaponsCatalog: de, weaponImages: j, drawCharacter: Tt, sound: F, portraits: k, onHudSync: () => { if ($) { gu($); vf(); } } },
+        (res) => {
+          if ((af(), !$)) return;
+          _plfApplyCombatOutcome(r, res, 'rival_gang', {
+            onWin: (trophyRes) => {
+              bu(r, LOAN_TAKEOVER_COST, !0);
+              const owners = ensureLoanSharkState($);
+              owners[e.id] = r.id;
+              r.ownsLoanShark = !0;
+              r.loanDebt = 0;
+              r.loanRoundsOverdue = 0;
+              let lv = hu($, r, 240);
+              du($, `🎩 ${r.name} übernimmt ${e.shortLabel}: Ab sofort +${LOAN_MONTHLY_HOT_INCOME} € 🔥 jeden Monat!`);
+              gu($); vf();
+              Ff({
+                speaker: r.name,
+                portrait: r.portrait,
+                headline: `🎩 ${(e.shortLabel || 'KREDITSTUBE').toUpperCase()} ÜBERNOMMEN! (+${LOAN_MONTHLY_HOT_INCOME} € 🔥/Monat)`,
+                text: `Die Inkasso-Garde salutiert jetzt vor dir!\n💸 Dauerhaft +${LOAN_MONTHLY_HOT_INCOME} € 🔥 Heißes Geld jeden Monat\n💘 +${lv} ❤️${trophyRes?.summaryLine ? `\n${trophyRes.summaryLine}` : ''}`,
+              });
+            },
+            onLoss: (dmgRes) => {
+              gu($); vf();
+              Ff({
+                speaker: e.npcName,
+                portrait: e.npcPortrait,
+                headline: dmgRes.knockedOut ? '🏥 K.O. – AB INS POKÉCENTER!' : '🤕 ÜBERNAHME ABGEWEHRT!',
+                text: dmgRes.knockedOut ? dmgRes.koSummary : `Die Inkasso-Leibwächter halten die Stellung (−${dmgRes.damageTaken} HP, jetzt ${dmgRes.newHp} HP).`,
+              });
+            },
+          });
+        }
+      );
+      break;
     case `crossword_arena`:
       Bd = qo(
         o,
@@ -65628,13 +66413,15 @@ function Mf(e, t, n) {
       });
       break;
     case `papa_helmut_endboss`:
-      Bd = launchHelmutFinale(o, r, { showBriefing: We, portraits: k, sound: F }, (e) => {
-        s(e.won, `${e.headline}\n${e.summary}`);
+      Bd = launchHelmutFinale(o, r, { showBriefing: We, portraits: k, sound: F, edition: n.edition }, (e) => {
+        r._plfLastHelmutResult = e;
+        s(Boolean(e?.won), `${e?.headline || ''}\n${e?.summary || ''}`);
       });
       break;
     case `werner_endboss_finale`:
-      Bd = launchWernerFinale(o, r, { runChaletStealth: An, showBriefing: We, portraits: k, sound: F }, (e) => {
-        (e.won && gu($), s(e.won, `${e.headline}\n${e.summary}`));
+      Bd = launchWernerFinale(o, r, { showBriefing: We, portraits: k, sound: F, edition: n.edition }, (e) => {
+        r._plfLastWernerResult = e;
+        (e?.won && gu($), s(Boolean(e?.won), `${e?.headline || ''}\n${e?.summary || ''}`));
       });
       break;
     case `friend_quest`:
@@ -65874,7 +66661,7 @@ function Ff(e, t, n) {
     onBack: r,
   });
 }
-function If(e, t, n = 0, r, i) {
+function If(e, t, n = 0, r, i, _choiceId = null) {
   if (!$) return;
   let a = fu($),
     o = pu($),
@@ -65892,12 +66679,17 @@ function If(e, t, n = 0, r, i) {
       (d.className = `modal-card minigame-modal`),
       u.appendChild(d),
       (f = d));
+  let _recIf = () => {
+    if (i?.id && $) recordCompletedLocationAction($, a, i.id, _choiceId || e, e);
+  };
   let p = null,
     m = () => (i && $ && fu($).stepsLeft >= 0.35 ? i : void 0);
   if (e === `moorhuhn`)
     p = Rr(f, a.id, (e) => {
       if ((af(), !$)) return;
-      let t = hu($, a, e.loveBonus);
+      _recIf();
+      let _adjMoorLove = e.loveBonus > 0 ? Math.max(45, e.loveBonus - 100) : 0;
+      let t = hu($, a, _adjMoorLove);
       e.wonRose &&
         a.inventory.push({
           id: `wiesn_rose`,
@@ -65945,6 +66737,7 @@ function If(e, t, n = 0, r, i) {
       a.id,
       (e) => {
         if ((af(), !$)) return;
+        _recIf();
         a.cleanMoney += e.cashPrize;
         let t = ``,
           n = `⚡ Autoscooter-Derby beendet!`;
@@ -65974,7 +66767,12 @@ function If(e, t, n = 0, r, i) {
       e,
       (e) => {
         if ((af(), !$)) return;
+        _recIf();
         let t = hu($, a, e.loveBonus);
+        if (t > 0) {
+          a.stats.hirn = Math.min(100, a.stats.hirn + 2);
+          a.stats.kraft = Math.min(100, a.stats.kraft + 4);
+        }
         ((a.cleanMoney += e.cashReward),
           gu($),
           vf(),
@@ -66050,6 +66848,7 @@ function If(e, t, n = 0, r, i) {
       : e === `worms`
         ? (p = Al(f, a.id, s, c, $.mode === `2p`, (e) => {
             if ((af(), $)) {
+              _recIf();
               if (((a.cleanMoney += e.cashPrize), e.twoPlayer && $.mode === `2p`)) {
                 let t = e.winner === `prollo` ? s : c,
                   n = hu($, t, 360);
@@ -66091,6 +66890,7 @@ function If(e, t, n = 0, r, i) {
             c.stats.hirn,
             (e) => {
               if ((af(), !$)) return;
+              _recIf();
               let t = e.winner === `prollo` ? s : c,
                 n = 0;
               (t.isAI || (n = hu($, t, 280)),
@@ -66227,15 +67027,16 @@ window.__PLF_TRIGGER_STREET_GANG__ = (rival) => {
     },
     onDodge: (def, toll) => {
       if (toll > 0) bu(_pl, toll);
-      else _pl.energy = Math.max(0, (_pl.energy || 10) - 10);
       _plfDismissStreetGang(rival, _pl, 0);
-      du($, `💨 ${_pl.name} weicht ${def.name} aus${toll > 0 ? ` (−${toll} € Wegzoll)` : ` (−10 ⚡ En.)`} – die Gang zieht ab & macht den Weg frei!`);
+      du($, `💨 ${_pl.name} weicht ${def.name} aus${toll > 0 ? ` (−${toll} € Wegzoll)` : ``} – die Gang zieht ab & macht den Weg frei!`);
       gu($); vf(); uf();
     },
   });
 };
+window.__PLF_SOUND__ = F;
 window.__PLF_PORTRAITS__ = k;
 window.__PLF_HUD_SYNC__ = () => { if ($) { gu($); vf(); } };
+preloadAllTopdownVehicleSprites();
 window.__PLF_API__ = {
   getState: () => $,
   getMapGrid: () => H,
@@ -66307,16 +67108,17 @@ window.__PLF_API__ = {
     Bd = launchCarHijackMini(card, fu($), _v, { sound: F, weaponsCatalog: de }, (res) => { window.__PLF_LAST_HIJACK__ = res; af(); });
     return true;
   },
-  launchHelmutTest: () => {
+  launchHelmutTest: (edition = null) => {
     if (!$) return null;
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
-    Bd = launchHelmutFinale(card, fu($), { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_HELMUT__ = res; af(); });
+    Bd = launchHelmutFinale(card, fu($), { showBriefing: We, portraits: k, sound: F, edition }, (res) => { window.__PLF_LAST_HELMUT__ = res; af(); });
     return true;
   },
-  launchWernerTest: (initialStage = 1) => {
+  launchWernerTest: (editionOrStage = null) => {
     if (!$) return null;
+    const edition = typeof editionOrStage === 'string' ? editionOrStage : null;
     rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
-    Bd = launchWernerFinale(card, fu($), { initialStage, runChaletStealth: An, showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_WERNER__ = res; gu($); af(); });
+    Bd = launchWernerFinale(card, fu($), { showBriefing: We, portraits: k, sound: F, edition }, (res) => { window.__PLF_LAST_WERNER__ = res; gu($); af(); });
     return true;
   },
   launchLittleFighterTest: (twoPlayer = true) => {
@@ -66580,6 +67382,141 @@ window.__PLF_API__ = {
   },
   getFrozenMapManifest: () => buildFrozenMapManifest(ee, _plfGetResidentialHouses()),
   getV3RosterSummary: () => getV3RosterSummary(),
+  getBuildingChoicesForTest: (buildingId) => {
+    if (!$) return [];
+    const b = ee.find((x) => x.id === buildingId);
+    return b ? Ru($, b) : [];
+  },
+  openBuildingForTest: (buildingId) => {
+    if (!$) return false;
+    const b = ee.find((x) => x.id === buildingId);
+    if (!b) return false;
+    Cf(b);
+    return true;
+  },
+  closeModalForTest: () => {
+    uf();
+    return true;
+  },
+  recordActionForTest: (buildingId, choiceId, activityId) => {
+    if (!$) return false;
+    recordCompletedLocationAction($, fu($), buildingId, choiceId, activityId);
+    return true;
+  },
+  resetTurnActionsForTest: () => {
+    if (!$) return false;
+    resetPlayerTurnActionLimits(fu($), $);
+    return true;
+  },
+  openLoanSliderForTest: (buildingId = 'kredithai') => {
+    if (!$) return null;
+    const b = ee.find((x) => x.id === buildingId) || ee.find((x) => x.id === 'kredithai');
+    return openLoanSliderModal(fu($), b, (amt) => {
+      const p = fu($);
+      p.cleanMoney += amt;
+      p.loanDebt = (p.loanDebt || 0) + amt;
+      gu($); vf();
+    });
+  },
+  applyDamageForTest: (amount, reason = 'Test-K.O.') => {
+    if (!$) return null;
+    const p = fu($);
+    const res = applyPlayerDamage($, p, amount, reason, (m) => du($, m), getPlayerBuddyPerks(p));
+    gu($); vf();
+    return res;
+  },
+  settleLoansForTest: () => {
+    if (!$) return false;
+    Pu($);
+    gu($); vf();
+    return true;
+  },
+  getHouseCooldownForTest: (houseId, monthOverride = null) => {
+    if (!$) return 0;
+    const p = fu($);
+    return getHouseCooldownLeft({ houseId }, p, monthOverride ?? ($.roundMonth || $.month || 1));
+  },
+  getGiftsCatalogForTest: () => ({
+    allGifts: I.map((g) => ({ id: g.id, name: g.name, price: g.price, baseLovePoints: g.baseLovePoints, hospitalHeistOnly: !!g.hospitalHeistOnly })),
+    mediaMarkt: z.map((g) => ({ id: g.id, name: g.name, price: g.price, lovePoints: g.lovePoints })),
+    wimmelVariations: WAVE4_WIMMEL_VARIATIONS.map((w) => ({ id: w.id, title: w.title })),
+  }),
+  launchBluetenDruckereiTest: (variant = 'print') => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchBluetenDruckerei(card, { player: $ ? fu($) : null, variant, difficulty: 1 }, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_BLUETEN__ = res; af(); });
+    return true;
+  },
+  launchMonikasFridgeTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchMonikasFridgePacMan(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_FRIDGE__ = res; af(); });
+    return true;
+  },
+  launchOmaTheaFotoalbumTest: (photoIndex = null) => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchOmaTheaFotoalbum(card, $ ? fu($) : null, { sound: F, portraits: k, photoIndex }, (res) => { window.__PLF_LAST_FOTOALBUM__ = res; af(); });
+    return true;
+  },
+  launchPatrickParcoursTest: (courseIndex = null) => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchPatrickMarioParcours(card, $ ? fu($) : null, { sound: F, portraits: k, courseIndex }, (res) => { window.__PLF_LAST_PATRICK__ = res; af(); });
+    return true;
+  },
+  launchGefuehlsknotenTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchGefuehlsknotenMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_GEFUEHLSKNOTEN__ = res; af(); });
+    return true;
+  },
+  launchContainerKunstwerkTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchContainerKunstwerkMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_GRAFFITI__ = res; af(); });
+    return true;
+  },
+  launchChoreografieTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchChoreografieMini(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_CHOREO__ = res; af(); });
+    return true;
+  },
+  launchErotikCrosswordTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = qo(card, { theme: 'erotik_hexenhaus', difficulty: 1, title: '💋 Erotik-Kreuzworträtsel' }, (res) => { window.__PLF_LAST_EROTIK_CW__ = res; af(); });
+    return true;
+  },
+  launchWheelchairHeistTest: () => {
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchWheelchairClinicHeist(card, $ ? fu($) : null, { sound: F, portraits: k }, (res) => { window.__PLF_LAST_WHEELCHAIR__ = res; af(); });
+    return true;
+  },
+  launchKaribikSchmuggelTest: () => {
+    if (!$) return false;
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = zi(card, fu($), 'smuggler_run', (res) => { window.__PLF_LAST_SMUGGLE__ = res; af(); });
+    return true;
+  },
+  launchWimmelbildTest: (scenario = 'wimmel_v4_festival_soso') => {
+    if (!$) return false;
+    rf(); const el = of(); const card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = qi(card, fu($), scenario, (res) => { window.__PLF_LAST_WIMMEL__ = res; af(); });
+    return true;
+  },
+  awardShinyPokemonForTest: (pokeId = 'relaxo') => {
+    if (!$) return null;
+    return awardShinyPokemon(fu($), pokeId, 'IKEA-Test');
+  },
+  getPokemonEffectiveStatsForTest: (pokeId = 'relaxo') => {
+    if (!$) return null;
+    return getEffectivePokemonStats(fu($), pokeId);
+  },
+  settleEndbossForTest: (buildingId = 'helmut_huette', won = true, extra = {}) => {
+    if (!$) return null;
+    const pl = fu($);
+    const b = ee.find((x) => x.id === buildingId) || { id: buildingId, npcName: 'Endboss', npcPortrait: 'helmut' };
+    if (buildingId === 'helmut_huette') {
+      pl._plfLastHelmutResult = { won, ...extra };
+      return Hu($, b, 'helmut_tribute', won);
+    }
+    pl._plfLastWernerResult = { won, rageReached: won ? 100 : 48, combosTriggered: won ? 3 : 0, ...extra };
+    return Hu($, b, 'werner_aluhut_boss', won);
+  },
 };
 initGamepadSupport();
 ff();

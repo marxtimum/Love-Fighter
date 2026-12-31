@@ -7,6 +7,7 @@ import { drawTopDownWeapon } from './weaponSpriteRenderer.js';
 import { POKEMON_CATALOG, drawPokemonSprite, ensurePokemonState, getPlayerBuddyPerks, getEffectivePokemonStats, getPokemonDisplayName } from '../core/pokemonSystem.js';
 import { launchPokemonGbaBattle } from './pokemonGbaBattle.js';
 import { mountComicStageShell } from '../ui/comicStageShell.js';
+import { runMinigameCountdown } from '../ui/countdownOverlay.js';
 import { showCenteredResultOverlay } from '../ui/centeredResultOverlay.js';
 
 let _lastStyles = [];
@@ -1100,6 +1101,7 @@ export function launchGangCombat(container, player, options, deps, onFinish) {
     hasHostAbort,
     onAbort: abortGridCombat,
   });
+  runMinigameCountdown(shell.stageEl, null, { title, accentColor: '#ef4444' });
 
   let elSurrenderBtn = null;
   const headerRight = shell.headerEl.querySelector('.comic-shell-header-right');

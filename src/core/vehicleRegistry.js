@@ -1,6 +1,6 @@
-// Project Love Fighter v3.11 — Central Vehicle Registry, Balancing, Paint Variants & Legacy Fallback
-// Single source of truth for all 23 optimized 3D GLB vehicles across Autohaus, Flohmarkt,
-// AI city traffic, 3D-Chase, Showroom, Developer Mode, Car Hijack & Savegame Migration.
+// Project Love Fighter v4.0 — Central Vehicle Registry (22 Active Vehicles, 47 Pop-Art Top-Down Variants)
+// Single source of truth for all 22 optimized 3D GLB vehicles & 47 2D Pop-Art top-down illustrations across
+// Autohaus (monthly 4-car rotation), Flohmarkt, AI city traffic, 3D-Chase, Showroom, Developer Mode & Save Migration.
 
 export const FOOT_SPEC = Object.freeze({
   id: 'foot',
@@ -11,9 +11,9 @@ export const FOOT_SPEC = Object.freeze({
   steps: 7,
   price: 0,
   stealDifficulty: 0,
-  stealEnergy: 0,
   stealBadge: 'AKTIV',
   chaseBonus: 0,
+  smuggleDurability: 60,
   citySpeed: 0,
   highwaySpeed: 0,
   handling: 1.0,
@@ -37,9 +37,9 @@ const RAW_VEHICLES = [
     price: 320,
     steps: 9,
     stealDifficulty: 12,
-    stealEnergy: 12,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 12,
+    smuggleDurability: 85,
     citySpeed: 0.96,
     highwaySpeed: 1.46,
     handling: 0.88,
@@ -52,7 +52,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'renault_logan',
-    name: 'Renault Logan (2004)',
+    name: 'Renault Logan',
     shortName: 'Renault Logan',
     emoji: '🚗',
     category: 'Alltag',
@@ -62,9 +62,9 @@ const RAW_VEHICLES = [
     price: 460,
     steps: 10,
     stealDifficulty: 18,
-    stealEnergy: 12,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 16,
+    smuggleDurability: 92,
     citySpeed: 1.02,
     highwaySpeed: 1.56,
     handling: 0.82,
@@ -87,9 +87,9 @@ const RAW_VEHICLES = [
     price: 590,
     steps: 11,
     stealDifficulty: 22,
-    stealEnergy: 12,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 19,
+    smuggleDurability: 96,
     citySpeed: 1.04,
     highwaySpeed: 1.58,
     handling: 0.84,
@@ -112,9 +112,9 @@ const RAW_VEHICLES = [
     price: 740,
     steps: 12,
     stealDifficulty: 26,
-    stealEnergy: 12,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 23,
+    smuggleDurability: 102,
     citySpeed: 1.05,
     highwaySpeed: 1.60,
     handling: 0.86,
@@ -127,7 +127,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'fiat_punto_gt',
-    name: 'Fiat Punto GT (1995)',
+    name: 'Fiat Punto GT',
     shortName: 'Fiat Punto GT',
     emoji: '🚗',
     category: 'Alltag',
@@ -137,9 +137,9 @@ const RAW_VEHICLES = [
     price: 920,
     steps: 13,
     stealDifficulty: 32,
-    stealEnergy: 15,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 28,
+    smuggleDurability: 104,
     citySpeed: 1.12,
     highwaySpeed: 1.70,
     handling: 0.90,
@@ -162,9 +162,9 @@ const RAW_VEHICLES = [
     price: 1180,
     steps: 14,
     stealDifficulty: 38,
-    stealEnergy: 15,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 34,
+    smuggleDurability: 108,
     citySpeed: 1.15,
     highwaySpeed: 1.74,
     handling: 0.92,
@@ -187,9 +187,9 @@ const RAW_VEHICLES = [
     price: 1420,
     steps: 15,
     stealDifficulty: 44,
-    stealEnergy: 15,
     stealBadge: 'MITTEL-KLAU',
     chaseBonus: 40,
+    smuggleDurability: 112,
     citySpeed: 1.18,
     highwaySpeed: 1.78,
     handling: 0.96,
@@ -202,7 +202,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'bmw_315_da2',
-    name: 'BMW 3/15 DA2 (1929)',
+    name: 'BMW 3/15 DA2',
     shortName: 'BMW 3/15 DA2',
     emoji: '🎩',
     category: 'Klassiker',
@@ -212,9 +212,9 @@ const RAW_VEHICLES = [
     price: 1580,
     steps: 13,
     stealDifficulty: 36,
-    stealEnergy: 15,
     stealBadge: 'LEICHTER KLAU',
     chaseBonus: 26,
+    smuggleDurability: 98,
     citySpeed: 0.95,
     highwaySpeed: 1.42,
     handling: 0.78,
@@ -226,7 +226,7 @@ const RAW_VEHICLES = [
     desc: 'Historischer Oldtimer aus Münchens Gründungszeit – ein echter Hingucker vor dem Schloss.',
   },
 
-  // --- 2. Klassiker, Nutzfahrzeug & Sportliche Mittelklasse (8 Fahrzeuge) ---
+  // --- 2. Klassiker, Nutzfahrzeug & Sportliche Mittelklasse (7 Fahrzeuge) ---
   {
     id: 'fairheaven_lt80',
     name: "Fairheaven LT '80",
@@ -239,9 +239,9 @@ const RAW_VEHICLES = [
     price: 1750,
     steps: 16,
     stealDifficulty: 46,
-    stealEnergy: 15,
     stealBadge: 'MITTEL-KLAU',
     chaseBonus: 42,
+    smuggleDurability: 125,
     citySpeed: 1.12,
     highwaySpeed: 1.72,
     handling: 0.78,
@@ -264,9 +264,9 @@ const RAW_VEHICLES = [
     price: 2050,
     steps: 16,
     stealDifficulty: 50,
-    stealEnergy: 15,
     stealBadge: 'MITTEL-KLAU',
     chaseBonus: 46,
+    smuggleDurability: 165,
     citySpeed: 0.94,
     highwaySpeed: 1.48,
     handling: 0.68,
@@ -275,7 +275,7 @@ const RAW_VEHICLES = [
     accentColor: '#334155',
     paintMaterialNames: ['Body', 'dumpster'],
     paintVariants: ['#ea580c', '#15803d', '#2563eb'],
-    desc: 'Massiver Rundhauber-Kipper – langsam in der Kurve, aber absolut unübersehbar im Stadtbild.',
+    desc: 'Massiver Rundhauber-Kipper – unverwüstlicher Stahlpanzer bei jeder Schmuggelfahrt.',
   },
   {
     id: 'toyota_land_cruiser',
@@ -289,9 +289,9 @@ const RAW_VEHICLES = [
     price: 2350,
     steps: 18,
     stealDifficulty: 54,
-    stealEnergy: 15,
     stealBadge: 'MITTEL-KLAU',
     chaseBonus: 50,
+    smuggleDurability: 150,
     citySpeed: 1.10,
     highwaySpeed: 1.70,
     handling: 0.78,
@@ -314,9 +314,9 @@ const RAW_VEHICLES = [
     price: 2680,
     steps: 19,
     stealDifficulty: 58,
-    stealEnergy: 15,
     stealBadge: 'MITTEL-KLAU',
     chaseBonus: 58,
+    smuggleDurability: 116,
     citySpeed: 1.22,
     highwaySpeed: 1.84,
     handling: 0.94,
@@ -339,9 +339,9 @@ const RAW_VEHICLES = [
     price: 3050,
     steps: 20,
     stealDifficulty: 62,
-    stealEnergy: 15,
     stealBadge: 'PROFI-KLAU',
     chaseBonus: 64,
+    smuggleDurability: 120,
     citySpeed: 1.24,
     highwaySpeed: 1.88,
     handling: 0.93,
@@ -353,33 +353,8 @@ const RAW_VEHICLES = [
     desc: 'Münchner Kult-Sportcoupé mit Reihensechszylinder – quer durch Schwabing wie zu Hause.',
   },
   {
-    id: 'jaguar_xe_2020',
-    name: 'Jaguar XE Sport (2020)',
-    shortName: 'Jaguar XE',
-    emoji: '🐈',
-    category: 'Sport',
-    trafficClass: 'sedan',
-    targetLength: 4.68,
-    targetWidth: 1.88,
-    price: 3400,
-    steps: 21,
-    stealDifficulty: 66,
-    stealEnergy: 15,
-    stealBadge: 'PROFI-KLAU',
-    chaseBonus: 68,
-    citySpeed: 1.25,
-    highwaySpeed: 1.90,
-    handling: 0.90,
-    trafficWeight: 5,
-    bodyColor: '#cbd5e1',
-    accentColor: '#0f172a',
-    paintMaterialNames: ['body'],
-    paintVariants: ['#cbd5e1', '#047857', '#1d4ed8'],
-    desc: 'Elegante britische Sport-Limousine – gediegen im Anzug, biestig auf der Flucht.',
-  },
-  {
     id: 'mustang_fastback',
-    name: 'Ford Mustang Fastback (1968)',
+    name: 'Ford Mustang Fastback',
     shortName: 'Mustang Fastback',
     emoji: '🐎',
     category: 'Klassiker',
@@ -389,9 +364,9 @@ const RAW_VEHICLES = [
     price: 3850,
     steps: 22,
     stealDifficulty: 70,
-    stealEnergy: 15,
     stealBadge: 'PROFI-KLAU',
     chaseBonus: 74,
+    smuggleDurability: 128,
     citySpeed: 1.28,
     highwaySpeed: 1.94,
     handling: 0.86,
@@ -414,9 +389,9 @@ const RAW_VEHICLES = [
     price: 4250,
     steps: 23,
     stealDifficulty: 74,
-    stealEnergy: 15,
     stealBadge: 'PROFI-KLAU',
     chaseBonus: 79,
+    smuggleDurability: 118,
     citySpeed: 1.30,
     highwaySpeed: 1.96,
     handling: 0.96,
@@ -441,9 +416,9 @@ const RAW_VEHICLES = [
     price: 4700,
     steps: 24,
     stealDifficulty: 78,
-    stealEnergy: 18,
     stealBadge: 'PROFI-KLAU',
     chaseBonus: 82,
+    smuggleDurability: 132,
     citySpeed: 1.31,
     highwaySpeed: 1.96,
     handling: 0.85,
@@ -466,9 +441,9 @@ const RAW_VEHICLES = [
     price: 5150,
     steps: 25,
     stealDifficulty: 82,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 86,
+    smuggleDurability: 140,
     citySpeed: 1.32,
     highwaySpeed: 2.00,
     handling: 0.88,
@@ -481,7 +456,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'jaguar_project_xe',
-    name: 'Jaguar Project XE SV8 (Black)',
+    name: 'Jaguar Project XE SV8',
     shortName: 'Jaguar Project XE',
     emoji: '🐆',
     category: 'Supersport & Exoten',
@@ -491,9 +466,9 @@ const RAW_VEHICLES = [
     price: 5550,
     steps: 26,
     stealDifficulty: 85,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 90,
+    smuggleDurability: 136,
     citySpeed: 1.34,
     highwaySpeed: 2.02,
     handling: 0.93,
@@ -506,7 +481,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'jaguar_xe_sv_p8',
-    name: 'Jaguar XE SV Project 8 (Orange)',
+    name: 'Jaguar XE SV Project 8',
     shortName: 'Jaguar XE SV P8',
     emoji: '🟠',
     category: 'Supersport & Exoten',
@@ -516,9 +491,9 @@ const RAW_VEHICLES = [
     price: 5900,
     steps: 27,
     stealDifficulty: 88,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 92,
+    smuggleDurability: 138,
     citySpeed: 1.35,
     highwaySpeed: 2.04,
     handling: 0.94,
@@ -531,7 +506,7 @@ const RAW_VEHICLES = [
   },
   {
     id: 'porsche_gt3_rs',
-    name: 'Porsche 911 GT3 RS (992)',
+    name: 'Porsche 911 GT3 RS',
     shortName: 'Porsche GT3 RS',
     emoji: '🏆',
     category: 'Supersport & Exoten',
@@ -541,9 +516,9 @@ const RAW_VEHICLES = [
     price: 6400,
     steps: 28,
     stealDifficulty: 91,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 95,
+    smuggleDurability: 134,
     citySpeed: 1.38,
     highwaySpeed: 2.08,
     handling: 0.98,
@@ -566,9 +541,9 @@ const RAW_VEHICLES = [
     price: 6950,
     steps: 29,
     stealDifficulty: 94,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 98,
+    smuggleDurability: 136,
     citySpeed: 1.40,
     highwaySpeed: 2.12,
     handling: 0.92,
@@ -591,9 +566,9 @@ const RAW_VEHICLES = [
     price: 7500,
     steps: 30,
     stealDifficulty: 96,
-    stealEnergy: 18,
     stealBadge: 'TRESOR-ALARM',
     chaseBonus: 100,
+    smuggleDurability: 148,
     citySpeed: 1.42,
     highwaySpeed: 2.16,
     handling: 0.97,
@@ -606,27 +581,54 @@ const RAW_VEHICLES = [
   },
 ];
 
+// Padding around exact vehicle length/width in meters used when baking 2D Pop-Art top-down sprites (1 m = 14 px)
+export const TOPDOWN_SPRITE_PAD_M = 0.24;
+export const TOPDOWN_WORLD_PX_PER_M = 14;
+
 export const VEHICLE_ORDER = Object.freeze(RAW_VEHICLES.map((v) => v.id));
 
 export const VEHICLE_REGISTRY = Object.freeze(
   Object.fromEntries(
-    RAW_VEHICLES.map((v) => [
-      v.id,
-      Object.freeze({
-        ...v,
-        glbFile: `${v.id}.glb`,
-        url: `./assets/models/vehicles/${v.id}.glb`,
-        previewUrl: `./assets/vehicles/${v.id}.webp`,
-        rotationYOffset: v.rotationYOffset ?? 0,
-        scaleMultiplier: v.scaleMultiplier ?? 1.0,
-        yOffset: v.yOffset ?? 0,
-        label: v.name,
-        subtitle: `${v.category} · ${v.steps} Schr. · Alarm ${v.stealDifficulty}`,
-        paintMaterialNames: Object.freeze([...(v.paintMaterialNames || [])]),
-        paintVariants: Object.freeze([...(v.paintVariants || [v.bodyColor])]),
-      }),
-    ])
+    RAW_VEHICLES.map((v) => {
+      const variants = [...(v.paintVariants || [v.bodyColor])];
+      const topdownUrls = variants.map((_, idx) => `./assets/vehicles/topdown/${v.id}_v${idx}.webp`);
+      return [
+        v.id,
+        Object.freeze({
+          ...v,
+          glbFile: `${v.id}.glb`,
+          url: `./assets/models/vehicles/${v.id}.glb`,
+          previewUrl: `./assets/vehicles/${v.id}.webp`,
+          topdownUrl: topdownUrls[0],
+          topdownUrls: Object.freeze(topdownUrls),
+          rotationYOffset: v.rotationYOffset ?? 0,
+          scaleMultiplier: v.scaleMultiplier ?? 1.0,
+          yOffset: v.yOffset ?? 0,
+          label: v.name,
+          subtitle: `${v.category} · ${v.steps} Schr. · Alarm ${v.stealDifficulty}`,
+          paintMaterialNames: Object.freeze([...(v.paintMaterialNames || [])]),
+          paintVariants: Object.freeze(variants),
+        }),
+      ];
+    })
   )
+);
+
+export const TOPDOWN_VEHICLE_MANIFEST = Object.freeze(
+  VEHICLE_ORDER.flatMap((id) => {
+    const v = VEHICLE_REGISTRY[id];
+    return v.paintVariants.map((color, variantIndex) =>
+      Object.freeze({
+        id,
+        variantIndex,
+        color,
+        accentColor: v.accentColor,
+        url: v.topdownUrls[variantIndex],
+        lengthM: v.targetLength,
+        widthM: v.targetWidth,
+      })
+    );
+  })
 );
 
 export const VEHICLE_CATALOG = Object.freeze({
@@ -644,6 +646,8 @@ export const CAR_MODEL_CONFIGS = Object.freeze(
           id: v.id,
           url: v.url,
           previewUrl: v.previewUrl,
+          topdownUrl: v.topdownUrl,
+          topdownUrls: v.topdownUrls,
           targetLength: v.targetLength,
           targetWidth: v.targetWidth,
           rotationYOffset: v.rotationYOffset,
@@ -677,7 +681,8 @@ export const LEGACY_VEHICLE_FALLBACK_MAP = Object.freeze({
   mazda_mx5: 'mazda_rx7_fd',
   vw_eos: 'hyundai_pony',
   bmw_e36: 'bmw_e36_m3',
-  jaguar_xe: 'jaguar_xe_2020',
+  jaguar_xe: 'jaguar_project_xe',
+  jaguar_xe_2020: 'jaguar_project_xe',
   ford_mustang: 'mustang_fastback',
   dodge_challenger: 'hotrod',
   porsche_911: 'porsche_gt3_rs',
@@ -697,6 +702,76 @@ export function resolveValidVehicleId(id, fallback = 'foot') {
   const mapped = LEGACY_VEHICLE_FALLBACK_MAP[id];
   if (mapped && (mapped === 'foot' || VEHICLE_REGISTRY[mapped])) return mapped;
   return fallback;
+}
+
+export function resolveVehicleVariantIndex(id, bodyColor = null, variantIndex = null) {
+  const validId = resolveValidVehicleId(id, 'renault_logan');
+  const spec = VEHICLE_REGISTRY[validId];
+  if (!spec) return 0;
+  const variants = spec.paintVariants || [spec.bodyColor];
+  if (Number.isInteger(variantIndex) && variantIndex >= 0 && variantIndex < variants.length) {
+    return variantIndex;
+  }
+  if (bodyColor) {
+    const norm = String(bodyColor).trim().toLowerCase();
+    const idx = variants.findIndex((c) => String(c).trim().toLowerCase() === norm);
+    if (idx >= 0) return idx;
+  }
+  return 0;
+}
+
+export function getVehicleTopdownSpriteUrl(id, variantIndex = 0, bodyColor = null) {
+  const validId = resolveValidVehicleId(id, 'renault_logan');
+  const spec = VEHICLE_REGISTRY[validId];
+  if (!spec) return './assets/vehicles/topdown/renault_logan_v0.webp';
+  const idx = resolveVehicleVariantIndex(validId, bodyColor, variantIndex);
+  return spec.topdownUrls[idx] || spec.topdownUrl;
+}
+
+const _topdownImgCache = new Map();
+
+export function getTopdownVehicleImage(id, { variantIndex = null, bodyColor = null } = {}) {
+  if (typeof Image === 'undefined') return null;
+  const url = getVehicleTopdownSpriteUrl(id, variantIndex, bodyColor);
+  let entry = _topdownImgCache.get(url);
+  if (!entry) {
+    const img = new Image();
+    entry = { img, loaded: false, errored: false };
+    img.onload = () => {
+      entry.loaded = true;
+    };
+    img.onerror = () => {
+      entry.errored = true;
+    };
+    img.src = url;
+    _topdownImgCache.set(url, entry);
+  }
+  return entry.loaded && !entry.errored ? entry.img : null;
+}
+
+export function preloadAllTopdownVehicleSprites() {
+  if (typeof Image === 'undefined') return;
+  for (const item of TOPDOWN_VEHICLE_MANIFEST) {
+    getTopdownVehicleImage(item.id, { variantIndex: item.variantIndex });
+  }
+}
+
+/**
+ * Picks `count` (default 4) randomly rotating distinct vehicles from the 22 active models
+ * for the monthly dealership Buy / Steal offer.
+ */
+export function pickMonthlyVehicleRotation(count = 4, excludeId = null, rng = Math.random) {
+  const cleanCount = Math.max(1, Math.min(VEHICLE_ORDER.length, Math.floor(Number(count) || 4)));
+  const resolvedExclude = excludeId && excludeId !== 'foot' ? resolveValidVehicleId(excludeId, null) : null;
+  const pool = VEHICLE_ORDER.filter((id) => id !== resolvedExclude);
+  const working = pool.length >= cleanCount ? [...pool] : [...VEHICLE_ORDER];
+  for (let i = working.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = working[i];
+    working[i] = working[j];
+    working[j] = tmp;
+  }
+  return working.slice(0, cleanCount).sort((a, b) => (VEHICLE_REGISTRY[a].price || 0) - (VEHICLE_REGISTRY[b].price || 0));
 }
 
 const TOTAL_TRAFFIC_WEIGHT = VEHICLE_ORDER.reduce(

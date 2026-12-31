@@ -1,0 +1,144 @@
+{
+  "passed": 22,
+  "total": 22,
+  "checks": {
+    "gifts_deleted_absent": true,
+    "gifts_renamed_and_new_present": true,
+    "sendling_handcuffs_in_gift_delivery": true,
+    "fotoalbum_30_popart_assets_served": true,
+    "balkon_kletter_2_0_hidpi_30s": true,
+    "blueten_druckerei_conveyor_press": true,
+    "erotik_kreuzwortraetsel_5x5": true,
+    "monikas_kuehlschrank_pacman": true,
+    "oma_thea_fotoalbum_popart_puzzle": true,
+    "patrick_mario_parcours_3_courses": true,
+    "gefuehlsknoten_iceberg_12_slots": true,
+    "wasserleitung_2_0_mouse_toothbrush": true,
+    "geklauter_rollstuhl_clinic_heist": true,
+    "container_kunstwerk_spray_mural": true,
+    "choreografie_sonebite_mirror_studio": true,
+    "karibik_schmuggelfahrt_damage_bar": true,
+    "wimmelbilder_8_variations_popart": true,
+    "taschendiebstahl_clean_dossier_pokeball": true,
+    "zero_console_errors": true,
+    "zero_page_errors": true,
+    "zero_webgl_warnings": true,
+    "zero_http_404s": true
+  },
+  "debug_substates": {
+    "pd_info": {
+      "st": {
+        "score": 20,
+        "segmentsPassed": 0,
+        "loopzCount": 0,
+        "uncloggedBrushes": 0,
+        "mouseCell": {
+          "c": 3,
+          "r": 5
+        },
+        "gotPokeball": null,
+        "flowing": false,
+        "activePipe": "straight_h",
+        "previewPipe": "straight_h",
+        "justPlacedUntil": 44762.699999999255,
+        "cursorC": 2,
+        "cursorR": 3,
+        "finished": false,
+        "readyWaiting": false,
+        "hasExitBtn": false,
+        "forceFinish": null
+      },
+      "cleanTitle": true
+    },
+    "gta_info": {
+      "scenario": "smuggler_run",
+      "title": "\ud83c\udfdd\ufe0f Schmuggelfahrt",
+      "hull": 80,
+      "damagePct": 0.2,
+      "checkpoint": 0,
+      "timeLeft": 37.550000000000026,
+      "finished": false,
+      "readyWaiting": false,
+      "hasExitBtn": false,
+      "simulateCrash": null,
+      "forceWin": null
+    },
+    "wm_info": {
+      "imageKey": "wimmel_v4_festival_soso",
+      "title": "\ud83c\udfaa WIMMELBILD: Wo ist Soso auf dem Isle-of-Summer-Festival?",
+      "imageLoaded": true,
+      "targets": [
+        {
+          "name": "Versteckter Pok\u00e9ball",
+          "found": false,
+          "x": 660.48,
+          "y": 159.84
+        },
+        {
+          "name": "Goldene Handpan",
+          "found": false,
+          "x": 276.48,
+          "y": 328.32
+        },
+        {
+          "name": "Anni beim Tanzen",
+          "found": false,
+          "x": 399.36,
+          "y": 168.48000000000002
+        },
+        {
+          "name": "Eiskalte Club-Mate",
+          "found": false,
+          "x": 107.52000000000001,
+          "y": 332.64
+        },
+        {
+          "name": "Soso mit Sonnenbrille",
+          "found": false,
+          "x": 161.28,
+          "y": 190.08
+        },
+        {
+          "name": "Tobi im Tanktop",
+          "found": false,
+          "x": 591.36,
+          "y": 272.16
+        }
+      ],
+      "foundCount": 0,
+      "findNextTarget": null
+    },
+    "pp_info": {
+      "st": {
+        "phase": "playing",
+        "victimState": "green",
+        "locationTheme": "oktoberfest",
+        "lootGrabbed": 0,
+        "cashStolen": 0,
+        "suspicion": 0,
+        "distractionCd": 6.85,
+        "trapsCount": 4,
+        "zippersOpen": 0,
+        "timeLeft": 37.8,
+        "finished": false,
+        "itemKinds": [
+          "coins",
+          "wallet",
+          "watch",
+          "dossier",
+          "pokeball"
+        ],
+        "hasDossier": true,
+        "hasPokeball": true,
+        "readyWaiting": false,
+        "hasExitBtn": false
+      },
+      "cleanTitle": true
+    }
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "webgl_warnings": [],
+  "http_404s": [],
+  "failed_reqs": []
+}

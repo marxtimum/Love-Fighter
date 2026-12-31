@@ -5,27 +5,27 @@ export const ENDBOSS_THRESHOLD = 80;
 export const ENDBOSS_BUILDINGS = [
   {
     id: 'helmut_huette',
-    name: 'Helmuts Polarlicht-Hütte (Endboss)',
-    shortLabel: 'Helmut (Endboss)',
-    emoji: '🏔️',
-    district: 'Nordwest-Gipfel (Polarlicht)',
-    archRegion: 'alps',
+    name: 'IKEA-Filiale',
+    shortLabel: 'IKEA-Filiale',
+    emoji: '🛋️',
+    district: 'Nordwest-Plateau',
+    archRegion: 'munich',
     tileX: 3,
     tileY: 2,
-    roofColor: '#1e3a8a',
-    wallColor: '#92400e',
-    accentColor: '#fbbf24',
+    roofColor: '#0058a3',
+    wallColor: '#0058a3',
+    accentColor: '#ffdb00',
     npcName: 'Helmut',
     npcPortrait: 'helmut',
-    introProllo: '„Das Polarlicht wartet! Zeig, dass du bereit für das große Finale bist!“',
-    introMausi: '„Komm rein ans Kaminfeuer – das goldene Kapitel für Helmut wartet!“',
+    introProllo: '„Ab zwei Fähigkeiten auf 80 wartet Helmut draußen vor dem Eingang: Zeit für nen IKEA Einkauf!“',
+    introMausi: '„Helmut winkt schon vor dem gelb-blauen Eingang – bereit für das große IKEA-Abenteuer?“',
   },
   {
     id: 'werner_hof',
-    name: 'Werners Satelliten-Hof (Endboss)',
-    shortLabel: 'Werner (Endboss)',
+    name: 'Werners Hof',
+    shortLabel: 'Werners Hof',
     emoji: '📡',
-    district: 'Bayerischer Wald (Ostkamm)',
+    district: 'Allhartsmais',
     archRegion: 'forest',
     tileX: 35,
     tileY: 3,
@@ -34,8 +34,8 @@ export const ENDBOSS_BUILDINGS = [
     accentColor: '#38bdf8',
     npcName: 'Werner',
     npcPortrait: 'werner',
-    introProllo: '„Aluhut sitzt, Schüssel glüht – bist du bereit für das große Finale?“',
-    introMausi: '„Die Sendung mit der Maus läuft gleich an – zeig, was in dir steckt!“',
+    introProllo: '„Aluhut sitzt, Werner schlurft durchs Haus – Zeit für einen Streich in Allhartsmais!“',
+    introMausi: '„Beobachten, schleichen, Streiche kombinieren – bring Werner in seinem Haus zur Weißglut!“',
   },
 ];
 
@@ -93,12 +93,12 @@ export function getEndbossUnlockStatus(player) {
 export function getEndbossPillLabel(buildingId, player) {
   const { unlocked } = getEndbossUnlockStatus(player);
   if (buildingId === 'helmut_huette') {
-    return unlocked ? '👑 Helmut FREI!' : '🔒 Helmut · 2×80';
+    return unlocked ? '🛋️ IKEA · Helmut!' : '🔒 IKEA · 2×80';
   }
   if (buildingId === 'werner_hof') {
-    return unlocked ? '👑 Werner FREI!' : '🔒 Werner · 2×80';
+    return unlocked ? '👑 Werners Hof!' : '🔒 Werners Hof · 2×80';
   }
-  return unlocked ? '👑 Endboss FREI!' : '🔒 Endboss · 2×80';
+  return unlocked ? '👑 Finale FREI!' : '🔒 Finale · 2×80';
 }
 
 function drawRoundedRect(ctx, roundRectFn, x, y, w, h, r) {
@@ -117,31 +117,20 @@ export function drawEndbossGround(ctx, x, y, buildingId, ink, roundRectFn) {
   ctx.save();
 
   if (buildingId === 'helmut_huette') {
-    // Crisp snowy summit clearing with subtle aurora tint
-    ctx.fillStyle = '#dbeafe';
+    // Crisp IKEA plaza pavement with yellow parking bays
+    ctx.fillStyle = '#cbd5e1';
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.6;
-    drawRoundedRect(ctx, roundRectFn, x + 6, y + 8, 128, 124, 24);
+    drawRoundedRect(ctx, roundRectFn, x + 6, y + 8, 128, 124, 18);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 4, 56, 48, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle snow-cleared stone path
-    ctx.fillStyle = '#cbd5e1';
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.6;
-    for (const [sx, sy, rx, ry] of [
-      [cx - 4, y + 108, 10, 5.5],
-      [cx + 6, y + 119, 9, 5],
-      [cx - 2, y + 128, 8, 4.5],
-    ]) {
+    ctx.strokeStyle = '#ffda1a';
+    ctx.lineWidth = 2;
+    for (let px = x + 22; px <= x + 106; px += 22) {
       ctx.beginPath();
-      ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(px, y + 108);
+      ctx.lineTo(px, y + 126);
       ctx.stroke();
     }
   } else {
@@ -179,75 +168,43 @@ export function drawEndbossBuilding(ctx, x, y, buildingId, ink, roundRectFn, t =
   ctx.save();
 
   if (buildingId === 'helmut_huette') {
-    // Aurora ribbon behind cabin roof
-    const wave = Math.sin(time * 0.0025 + time * 1.4) * 5;
-    ctx.save();
-    const aur = ctx.createLinearGradient(x + 12, y + 10, x + 128, y + 40);
-    aur.addColorStop(0, 'rgba(52, 211, 153, 0.55)');
-    aur.addColorStop(0.5, 'rgba(56, 189, 248, 0.5)');
-    aur.addColorStop(1, 'rgba(167, 139, 250, 0.45)');
-    ctx.fillStyle = aur;
-    ctx.beginPath();
-    ctx.moveTo(x + 14, y + 36);
-    ctx.quadraticCurveTo(x + 48, y + 6 + wave, x + 78, y + 24 - wave * 0.5);
-    ctx.quadraticCurveTo(x + 108, y + 38 + wave, x + 126, y + 16);
-    ctx.lineTo(x + 126, y + 44);
-    ctx.lineTo(x + 14, y + 44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Little snowy pines
-    for (const [px, py] of [
-      [x + 22, y + 92],
-      [x + 118, y + 90],
-    ]) {
-      ctx.fillStyle = '#065f46';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(px, py - 24);
-      ctx.lineTo(px + 12, py);
-      ctx.lineTo(px - 12, py);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(px, py - 24);
-      ctx.lineTo(px + 6, py - 12);
-      ctx.lineTo(px - 6, py - 12);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Drop shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    drawRoundedRect(ctx, roundRectFn, x + 32, y + 58, 82, 46, 8);
+    // Blue-and-yellow Pop-Art IKEA-Filiale warehouse
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    drawRoundedRect(ctx, roundRectFn, x + 18, y + 32, 108, 76, 7);
     ctx.fill();
 
-    // Timber log cabin base
-    ctx.fillStyle = '#92400e';
+    ctx.fillStyle = '#0058a3';
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.8;
-    drawRoundedRect(ctx, roundRectFn, x + 28, y + 56, 84, 46, 6);
+    drawRoundedRect(ctx, roundRectFn, x + 14, y + 28, 112, 76, 7);
     ctx.fill();
     ctx.stroke();
 
-    // Horizontal log lines
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 1.6;
-    for (let ly = 64; ly <= 96; ly += 8) {
-      ctx.beginPath();
-      ctx.moveTo(x + 29, y + ly);
-      ctx.lineTo(x + 111, y + ly);
-      ctx.stroke();
-    }
+    // Yellow fascia band & oval IKEA logo
+    ctx.fillStyle = '#ffda1a';
+    drawRoundedRect(ctx, roundRectFn, x + 18, y + 34, 104, 24, 5);
+    ctx.fill();
+    ctx.stroke();
 
-    // Heavy wooden door
-    ctx.fillStyle = '#78350f';
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2.2;
+    ctx.fillStyle = '#0058a3';
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 46, 36, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffda1a';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('IKEA', cx, y + 46.5);
+
+    // Glass sliding entrance
+    ctx.fillStyle = '#bae6fd';
+    drawRoundedRect(ctx, roundRectFn, cx - 22, y + 72, 44, 32, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (false) {
     drawRoundedRect(ctx, roundRectFn, cx - 10, y + 74, 20, 28, 4);
     ctx.fill();
     ctx.stroke();
@@ -417,8 +374,19 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
   const portraitSrc = portraits?.[bDef.npcPortrait] || '';
   const accent = bDef.accentColor || '#fbbf24';
   const isHelmut = bDef.id === 'helmut_huette';
+  const isAnni = player?.id === 'mausi';
+  const editionBadge = isAnni
+    ? isHelmut
+      ? '✨ ANNI-EDITION: SHOWROOM & LICHTER-ABTEILUNG'
+      : '✨ ANNI-EDITION: WERNERS ESOTERIK-VILLA'
+    : isHelmut
+      ? '🛠️ TOBI-EDITION: HOCHREGAL-LAGER & SB-HALLE'
+      : '🛠️ TOBI-EDITION: WERNERS ALUHUT-BUNKER';
+  const questFlag = isHelmut ? 'papa_helmut_endboss' : 'werner_endboss_finale';
+  const alreadyClaimed = Array.isArray(player?.completedSpecialQuests) && player.completedSpecialQuests.includes(questFlag);
+  const introLine = isAnni ? bDef.introMausi : bDef.introProllo;
   const headerBg = isHelmut
-    ? 'linear-gradient(90deg, #0c1445, #1e3a8a)'
+    ? 'linear-gradient(90deg, #0c1445, #0058a3)'
     : 'linear-gradient(90deg, #431407, #78350f)';
 
   const rowsHtml = status.details
@@ -448,12 +416,21 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
     })
     .join('');
 
+  const promptHeadline = isHelmut
+    ? '🛒 ZEIT FÜR NEN IKEA EINKAUF'
+    : '😈 ZEIT FÜR EINEN STREICH';
+  const rewardLine = alreadyClaimed
+    ? '🏆 Jackpot bereits geholt (+3.000 ❤️ & +7 Werte) · Ehrenrunde jederzeit spielbar!'
+    : isHelmut
+      ? '🏆 Sieg-Jackpot: +3.000 ❤️ · +7 Kraft / +7 Hirn / +7 Charme · ✨ Geheimes Shiny Pokémon (+25 % Werte)!'
+      : '🏆 Sieg-Jackpot: +3.000 ❤️ · +7 Kraft / +7 Hirn / +7 Charme · 6 Zimmer & Kombo-Streiche bis 100 % Wut!';
+
   return `
     <div class="modal-header" style="padding:12px 16px; background:${headerBg}; border-bottom:3px solid ${accent};">
       <div style="display:flex; align-items:center; gap:12px;">
         ${
           portraitSrc
-            ? `<img src="${portraitSrc}" alt="${bDef.npcName}" style="width:52px; height:52px; border-radius:50%; border:3px solid ${accent}; object-fit:cover;" />`
+            ? `<img src="${portraitSrc}" alt="${bDef.npcName}" style="width:54px; height:54px; border-radius:50%; border:3px solid ${accent}; object-fit:cover;" />`
             : `<div style="font-size:34px;">${bDef.emoji}</div>`
         }
         <div>
@@ -461,30 +438,35 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
           <div style="font-size:12.5px; color:#e2e8f0;">${bDef.district} · ${status.statusText}</div>
         </div>
       </div>
-      <span class="action-tag" style="background:${status.unlocked ? '#22c55e' : accent}; color:#0f172a;">
-        ${status.unlocked ? 'BEREIT' : 'GESPERRT'}
+      <span class="action-tag" style="background:${status.unlocked ? '#22c55e' : accent}; color:#0f172a; font-weight:900;">
+        ${status.unlocked ? '2× 80 BEREIT' : 'GESPERRT'}
       </span>
     </div>
     <div class="modal-body" style="padding:16px; gap:12px; background:#0f172a; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:rgba(30,41,59,0.92); border:2px solid ${accent}; padding:10px 14px; border-radius:10px;">
+        <span style="font-size:12.5px; font-weight:900; color:${accent}; letter-spacing:0.4px;">${editionBadge}</span>
+        <span style="font-size:12px; font-weight:800; color:#a7f3d0;">${alreadyClaimed ? '✅ Jackpot geholt' : '🎁 1× Hauptgewinn offen'}</span>
+      </div>
       <div style="background:rgba(30,41,59,0.85); border-left:4px solid ${accent}; padding:10px 14px; border-radius:8px; font-size:14px; line-height:1.45; color:#f1f5f9;">
-        ${bDef.introProllo}
+        ${introLine}
+        <div style="margin-top:6px; font-size:12.5px; font-weight:800; color:#fde68a;">${rewardLine}</div>
       </div>
       <div style="font-size:13px; color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">
-        Voraussetzung: Mindestens 2 von 3 Werten auf ${status.threshold}+
+        Voraussetzung für Tobi & Anni: Mindestens 2 von 3 Werten auf ${status.threshold}+
       </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${rowsHtml}
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:6px;">
+      <div style="display:flex; flex-direction:column; gap:8px; align-items:stretch; margin-top:6px;">
         ${
           status.unlocked
-            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:11px 20px; font-size:15px; font-weight:800;">🏆 Finale starten! (+2.500 ❤️)</button>`
-            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:11px 20px; font-size:14px; opacity:0.55; cursor:not-allowed;">🔒 Noch gesperrt (2× ${status.threshold} nötig)</button>`
+            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:14px 22px; font-size:17px; font-weight:900; text-align:center; letter-spacing:0.5px; border:3px solid #090d16; box-shadow:0 4px 0 #090d16;">${promptHeadline}</button>`
+            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:12px 20px; font-size:14.5px; opacity:0.55; cursor:not-allowed; text-align:center;">🔒 Noch gesperrt · Mindestens 2× ${status.threshold} nötig</button>`
         }
-        <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:10px 16px; font-size:14px;">🚪 EXIT / Zurück [ESC]</button>
+        <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:9px 16px; font-size:13.5px; align-self:flex-end;">🚪 Zurück zur Stadt [ESC]</button>
       </div>
       <div style="font-size:11.5px; color:#94a3b8; font-weight:700; text-align:center;">
-        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [1/2/3]: GPS direkt · [ENTER / SPACE]: Ausführen · [ESC]: Schließen
+        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [1/2/3]: Trainingsort ins GPS · [ENTER / SPACE]: Starten · [ESC]: Schließen
       </div>
     </div>
   `;

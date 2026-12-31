@@ -34,6 +34,16 @@ import { buildWayfindingSignage3D } from './render3d/wayfindingSignage3D.js';
 import { createPokemon3DSystem } from './render3d/pokemon3D.js';
 import { createRadarAndGpsMap3D } from './hud/radarAndGpsMap3D.js';
 import { applyPalworldStyle, getPalworldPbrStats } from './render3d/palworldMaterials.js';
+import {
+  HONEY_PRESETS,
+  createHoneyPostProcessor,
+  getHoneyGraphicsState,
+  setHoneyGraphicsPreset,
+  cycleHoneyGraphicsPreset,
+  setHoneyGraphicsParams,
+  onHoneyGraphicsChange,
+} from './honeyPostProcessing3D.js';
+import { resolveHero3DModelKey } from '../core/wardrobeSystem.js';
 
 const TILE_SIZE = 10;
 const WORLD_W = MAP_DIMENSIONS.width * TILE_SIZE;
@@ -76,9 +86,69 @@ export const HERO_MODEL_CONFIGS = {
       walk: './assets/models/anni_walk.glb',
       run: './assets/models/anni_run.glb',
     },
-    label: 'Anni (3D V3.3 Palworld)',
+    label: 'Anni · Streetwear',
     subtitle: 'Schulterlanger Bob · Pink-Cap · Schwarzer Sport-BH & Cargo-Jeansrock',
     accent: '#ec4899',
+    targetHeight: 1.76,
+    forwardOffsetY: 0,
+  },
+  tobi_casual_leather: {
+    baseUrl: './assets/models/tobi_casual_leather.glb',
+    staticFallback: './assets/models/tobi_casual_leather.glb',
+    clips: {
+      idle: './assets/models/tobi_casual_leather.glb',
+    },
+    label: 'Tobi · Lederjacke',
+    subtitle: 'Dunkelbraune Biker-Lederjacke · Weißes Shirt · Schwarze Jeans',
+    accent: '#d97706',
+    targetHeight: 1.84,
+    forwardOffsetY: 0,
+  },
+  tobi_sport_mcfit: {
+    baseUrl: './assets/models/tobi_sport_mcfit.glb',
+    staticFallback: './assets/models/tobi_sport_mcfit.glb',
+    clips: {
+      idle: './assets/models/tobi_sport_mcfit.glb',
+    },
+    label: 'Tobi · Sport',
+    subtitle: 'Schwarzes Stringer-Tanktop · Graue Gym-Shorts · Weiße Sneaker',
+    accent: '#22c55e',
+    targetHeight: 1.84,
+    forwardOffsetY: 0,
+  },
+  tobi_date_sexy: {
+    baseUrl: './assets/models/tobi_date_sexy.glb',
+    staticFallback: './assets/models/tobi_date_sexy.glb',
+    clips: {
+      idle: './assets/models/tobi_date_sexy.glb',
+    },
+    label: 'Tobi · Date',
+    subtitle: 'Schwarzes Seidenhemd · Silberkette · Anthrazit-Chino',
+    accent: '#a855f7',
+    targetHeight: 1.84,
+    forwardOffsetY: 0,
+  },
+  anni_sport_mcfit: {
+    baseUrl: './assets/models/anni_sport_mcfit.glb',
+    staticFallback: './assets/models/anni_sport_mcfit.glb',
+    clips: {
+      idle: './assets/models/anni_sport_mcfit.glb',
+    },
+    label: 'Anni · Sport',
+    subtitle: 'Schulterlanges Haar · Weißer Sport-BH · Graue Leggings',
+    accent: '#38bdf8',
+    targetHeight: 1.76,
+    forwardOffsetY: 0,
+  },
+  anni_date_sexy: {
+    baseUrl: './assets/models/anni_date_sexy.glb',
+    staticFallback: './assets/models/anni_date_sexy.glb',
+    clips: {
+      idle: './assets/models/anni_date_sexy.glb',
+    },
+    label: 'Anni · Sexy Abend',
+    subtitle: 'Schulterlanges Haar · Weinrote Spitzen-Corsage & Strapse',
+    accent: '#e11d48',
     targetHeight: 1.76,
     forwardOffsetY: 0,
   },
@@ -176,6 +246,54 @@ export const NPC_MODEL_CONFIGS = {
     targetHeight: 1.77,
     forwardOffsetY: 0,
   },
+  npc_dark_magician_girl: {
+    baseUrl: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    staticFallback: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_dark_magician_girl_idle.glb',
+    },
+    label: 'Dunkles Magier-Mädchen (3D V4.0)',
+    subtitle: 'Blau-pinke Zauberinnen-Rüstung · Spitzhut & Zauberstab',
+    accent: '#f472b6',
+    targetHeight: 1.74,
+    forwardOffsetY: 0,
+  },
+  npc_yugi_muto: {
+    baseUrl: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    staticFallback: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_yugi_muto_idle.glb',
+    },
+    label: 'Yugi Muto (3D V4.0)',
+    subtitle: 'Dreifarbiges Stachelhaar · Goldene Pyramiden-Kette & Duell-Scheibe',
+    accent: '#a855f7',
+    targetHeight: 1.72,
+    forwardOffsetY: 0,
+  },
+  npc_stewie_griffin: {
+    baseUrl: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    staticFallback: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_stewie_griffin_idle.glb',
+    },
+    label: 'Stewie Griffin (3D V4.0)',
+    subtitle: 'Rote Latzhose · Gelbes Shirt & Sci-Fi-Strahlenpistole',
+    accent: '#ef4444',
+    targetHeight: 1.18,
+    forwardOffsetY: 0,
+  },
+  npc_peter_griffin: {
+    baseUrl: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    staticFallback: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    clips: {
+      idle: './assets/models/npcs/npc_peter_griffin_idle.glb',
+    },
+    label: 'Peter Griffin (3D V4.0)',
+    subtitle: 'Weißes Hemd · Grüne Hose · Runde Brille',
+    accent: '#22c55e',
+    targetHeight: 1.85,
+    forwardOffsetY: 0,
+  },
 };
 
 const ALL_CHARACTER_CONFIGS = {
@@ -184,8 +302,17 @@ const ALL_CHARACTER_CONFIGS = {
 };
 
 const SHOWCASE_ITEMS = {
-  tobi: { kind: 'hero', key: 'tobi', label: 'Tobi (3D)', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
-  anni: { kind: 'hero', key: 'anni', label: 'Anni (3D)', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
+  tobi: { kind: 'hero', key: 'tobi', label: 'Tobi · Street', subtitle: HERO_MODEL_CONFIGS.tobi.subtitle, accent: '#f59e0b' },
+  tobi_casual_leather: { kind: 'hero', key: 'tobi_casual_leather', label: 'Tobi · Lederjacke', subtitle: HERO_MODEL_CONFIGS.tobi_casual_leather.subtitle, accent: '#d97706' },
+  tobi_sport_mcfit: { kind: 'hero', key: 'tobi_sport_mcfit', label: 'Tobi · Sport', subtitle: HERO_MODEL_CONFIGS.tobi_sport_mcfit.subtitle, accent: '#22c55e' },
+  tobi_date_sexy: { kind: 'hero', key: 'tobi_date_sexy', label: 'Tobi · Date', subtitle: HERO_MODEL_CONFIGS.tobi_date_sexy.subtitle, accent: '#a855f7' },
+  anni: { kind: 'hero', key: 'anni', label: 'Anni · Street', subtitle: HERO_MODEL_CONFIGS.anni.subtitle, accent: '#ec4899' },
+  anni_sport_mcfit: { kind: 'hero', key: 'anni_sport_mcfit', label: 'Anni · Sport', subtitle: HERO_MODEL_CONFIGS.anni_sport_mcfit.subtitle, accent: '#38bdf8' },
+  anni_date_sexy: { kind: 'hero', key: 'anni_date_sexy', label: 'Anni · Sexy Abend', subtitle: HERO_MODEL_CONFIGS.anni_date_sexy.subtitle, accent: '#e11d48' },
+  npc_dark_magician_girl: { kind: 'hero', key: 'npc_dark_magician_girl', label: 'Magier-Mädchen', subtitle: NPC_MODEL_CONFIGS.npc_dark_magician_girl.subtitle, accent: '#f472b6' },
+  npc_yugi_muto: { kind: 'hero', key: 'npc_yugi_muto', label: 'Yugi Muto', subtitle: NPC_MODEL_CONFIGS.npc_yugi_muto.subtitle, accent: '#a855f7' },
+  npc_stewie_griffin: { kind: 'hero', key: 'npc_stewie_griffin', label: 'Stewie Griffin', subtitle: NPC_MODEL_CONFIGS.npc_stewie_griffin.subtitle, accent: '#ef4444' },
+  npc_peter_griffin: { kind: 'hero', key: 'npc_peter_griffin', label: 'Peter Griffin', subtitle: NPC_MODEL_CONFIGS.npc_peter_griffin.subtitle, accent: '#22c55e' },
   mustang_fastback: {
     kind: 'car',
     key: 'mustang_fastback',
@@ -235,7 +362,7 @@ export function createToonGradientTexture() {
 const enhancedTexCache = new WeakMap();
 
 /**
- * Gentle Palworld vibrance & warm brightness polish (preserves crisp painted eyes, skin gradients & fabric details).
+ * Fast GPU-friendly Palworld vibrance & warm brightness polish via CSS canvas filter (zero JS per-pixel loop stalls!).
  */
 function enhanceTextureToPalworld(srcTex) {
   if (!srcTex) return srcTex;
@@ -243,35 +370,17 @@ function enhanceTextureToPalworld(srcTex) {
   try {
     const img = srcTex?.image;
     if (!img || typeof document === 'undefined') return srcTex;
-    const w = Math.min(1024, img.width || img.naturalWidth || 512);
-    const h = Math.min(1024, img.height || img.naturalHeight || 512);
+    if (enhancedTexCache.has(img)) return enhancedTexCache.get(img);
+    const w = Math.min(512, img.width || img.naturalWidth || 512);
+    const h = Math.min(512, img.height || img.naturalHeight || 512);
     if (w < 8 || h < 8) return srcTex;
 
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
+    ctx.filter = 'saturate(1.14) brightness(1.04)';
     ctx.drawImage(img, 0, 0, w, h);
-    const id = ctx.getImageData(0, 0, w, h);
-    const d = id.data;
-
-    for (let i = 0; i < d.length; i += 4) {
-      let r = d[i] / 255;
-      let g = d[i + 1] / 255;
-      let b = d[i + 2] / 255;
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const sat = 1.14;
-      r = Math.max(0, Math.min(1, lum + (r - lum) * sat));
-      g = Math.max(0, Math.min(1, lum + (g - lum) * sat));
-      b = Math.max(0, Math.min(1, lum + (b - lum) * sat));
-      r = Math.pow(r, 0.94);
-      g = Math.pow(g, 0.95);
-      b = Math.pow(b, 0.96);
-      d[i] = Math.round(r * 255);
-      d[i + 1] = Math.round(g * 255);
-      d[i + 2] = Math.round(b * 255);
-    }
-    ctx.putImageData(id, 0, 0);
 
     const out = new THREE.CanvasTexture(c);
     out.colorSpace = THREE.SRGBColorSpace;
@@ -281,6 +390,7 @@ function enhanceTextureToPalworld(srcTex) {
     out.anisotropy = 4;
     out.needsUpdate = true;
     enhancedTexCache.set(srcTex, out);
+    enhancedTexCache.set(img, out);
     return out;
   } catch {
     return srcTex;
@@ -504,7 +614,8 @@ export function loadHeroRigBundle(loader, charKey) {
       } else if (clips.walk) {
         clips.run = clips.walk;
       }
-      return { baseScene: idleGltf.scene, clips, cfg, rigged: true };
+      const hasClips = Object.keys(clips).length > 0;
+      return { baseScene: idleGltf.scene, clips, cfg, rigged: hasClips };
     })
     .catch(() =>
       loadOne(cfg.staticFallback).then((g) => ({
@@ -568,8 +679,12 @@ export function instantiateHeroInstance(bundle, _gradientMap, heightOverride = n
 
   let activeAnim = 'idle';
   const setAnimState = (nextName, speedScale = 1) => {
+    if (!mixer) {
+      activeAnim = nextName === 'run' ? 'walk' : nextName || 'idle';
+      return;
+    }
     const resolved = actions[nextName] ? nextName : (actions.walk && nextName === 'run' ? 'walk' : 'idle');
-    if (!mixer || !actions[resolved]) return;
+    if (!actions[resolved]) return;
     if (resolved === activeAnim) {
       actions[resolved].timeScale = speedScale;
       return;
@@ -584,7 +699,35 @@ export function instantiateHeroInstance(bundle, _gradientMap, heightOverride = n
     activeAnim = resolved;
   };
 
-  return { wrapper, root, mixer, actions, setAnimState, getAnimState: () => activeAnim, rigged };
+  const updateProceduralMotion = (tSec, speed = 0, phaseSeed = 0) => {
+    if (mixer) return;
+    const moving = speed > 0.08 || activeAnim === 'walk' || activeAnim === 'run';
+    if (moving) {
+      const rate = Math.max(6.2, Math.min(9.5, 6.4 + speed * 1.4));
+      const cyc = tSec * rate + phaseSeed;
+      wrapper.position.y = Math.abs(Math.sin(cyc)) * 0.075;
+      wrapper.rotation.x = Math.sin(cyc) * 0.052;
+      wrapper.rotation.z = -0.055 - Math.abs(Math.cos(cyc)) * 0.025;
+      wrapper.scale.set(1, 1, 1);
+    } else {
+      const breath = 1 + Math.sin(tSec * 2.4 + phaseSeed) * 0.015;
+      wrapper.position.y = 0;
+      wrapper.rotation.x = Math.sin(tSec * 1.3 + phaseSeed) * 0.014;
+      wrapper.rotation.z = 0;
+      wrapper.scale.set(1, breath, 1);
+    }
+  };
+
+  return {
+    wrapper,
+    root,
+    mixer,
+    actions,
+    setAnimState,
+    updateProceduralMotion,
+    getAnimState: () => activeAnim,
+    rigged,
+  };
 }
 
 function createRoundedContactShadow(radius = 0.65, opacity = 0.28) {
@@ -635,9 +778,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   let orbitYaw = 0;
   let orbitPitch = 0;
   const orbitHeld = { left: false, right: false };
-  const chaseSteerHeld = { left: false, right: false };
-  const CHASE_STEP_RAD = Math.PI / 18; // Exact 10° per key tap!
-  const CHASE_HOLD_RATE = Math.PI * 0.5; // Smooth 90°/s while held
+  const chaseSteerHeld = { left: false, right: false, down: false };
+  const CHASE_STEP_RAD = Math.PI / 18;
+  const CHASE_MAX_STEER_RATE = 1.85; // Smooth responsive ~106°/s continuous turn rate
+  let chaseSteerVelSmooth = 0;
   let isPointerOrbiting = false;
   let pointerDownX = 0;
   let pointerDownY = 0;
@@ -657,6 +801,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const pokemonTexCache = new Map();
 
   let atmosphereCtrl = null;
+  let honeyPostCtrl = null;
+  let unsubHoneyHud = null;
   let roadsCtrl = null;
   let parksCtrl = null;
   let estatesCtrl = null;
@@ -684,11 +830,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const trafficGroup = new THREE.Group();
   const pedGroup = new THREE.Group();
   const rivalGroup = new THREE.Group();
+  const playgroundKidsGroup = new THREE.Group();
   const pokeGroup = new THREE.Group();
   const driftGroup = new THREE.Group();
   const trafficPool = [];
   const pedPool = [];
   const rivalPool = [];
+  const playgroundKidsPool = [];
   const pokePool = [];
   const driftPuffs = [];
   const skidMarks = [];
@@ -712,6 +860,14 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;border-radius:inherit;cursor:grab;touch-action:none;';
   wrap.appendChild(canvas3D);
 
+  function updateHoneyHudBtn() {
+    const btn = orbitHudEl?.querySelector('[data-orbit="honey"]');
+    if (!btn) return;
+    const gs = getHoneyGraphicsState();
+    const meta = HONEY_PRESETS[gs.preset] || HONEY_PRESETS.honey_after_rain;
+    btn.textContent = `${meta.label} [H]`;
+  }
+
   function mountOrbitHud() {
     if (orbitHudEl) return;
     orbitHudEl = document.createElement('div');
@@ -721,14 +877,27 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       'background:rgba(15,23,42,0.82);backdrop-filter:blur(6px);border:1.5px solid rgba(148,163,184,0.45);' +
       'border-radius:999px;color:#f8fafc;font-family:"Space Grotesk",sans-serif;font-size:11.5px;font-weight:800;' +
       'box-shadow:0 4px 12px rgba(9,13,22,0.42);user-select:none;';
+    const curMeta = HONEY_PRESETS[getHoneyGraphicsState().preset] || HONEY_PRESETS.honey_after_rain;
     orbitHudEl.innerHTML = `
+      <button type="button" data-orbit="honey" title="Grafik-Preset wechseln (Honey After-Rain / Honey Dusk / Klassik Tag) [H]" style="background:#3b2314;color:#ffd485;border:1px solid rgba(255,184,77,0.65);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:900;cursor:pointer;">${curMeta.label} [H]</button>
       <button type="button" data-orbit="left" title="Kamera links drehen [Q / Bild↑]" style="background:#1e293b;color:#fde047;border:1px solid rgba(253,224,71,0.45);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:900;cursor:pointer;">⟲ Q</button>
       <button type="button" data-orbit="reset" title="360° Kamera per Maus ziehen · Blickwinkel zurücksetzen [C]" style="background:transparent;color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;cursor:pointer;">🎥 360° · Reset [C]</button>
       <button type="button" data-orbit="right" title="Kamera rechts drehen [R / Bild↓]" style="background:#1e293b;color:#fde047;border:1px solid rgba(253,224,71,0.45);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:900;cursor:pointer;">R ⟳</button>
     `;
+    const honeyBtn = orbitHudEl.querySelector('[data-orbit="honey"]');
     const leftBtn = orbitHudEl.querySelector('[data-orbit="left"]');
     const rightBtn = orbitHudEl.querySelector('[data-orbit="right"]');
     const resetBtn = orbitHudEl.querySelector('[data-orbit="reset"]');
+    honeyBtn?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    honeyBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cycleHoneyGraphicsPreset();
+      updateHoneyHudBtn();
+      syncStateSnapshot();
+    });
+    unsubHoneyHud = onHoneyGraphicsChange(() => {
+      updateHoneyHudBtn();
+    });
 
     const bindHold = (btn, dirKey, stepSign) => {
       if (!btn) return;
@@ -969,14 +1138,13 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer.toneMappingExposure = 1.05;
 
     scene = new THREE.Scene();
-    envRT = createProceduralDaylightEnv(renderer);
-    if (envRT?.texture) scene.environment = envRT.texture;
     camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 880);
     gradientMap = createToonGradientTexture();
     facadeTextures = null;
 
-    // Palworld golden sun (2048px PCFSoftShadowMap), lavender/meadow hemisphere fill & Alpine horizon hills
+    // Honey After-Rain evening sky, PMREMGenerator HDRI env map, soft sunset shadows & Dynamic 8-PointLight Pool
     atmosphereCtrl = buildAtmosphere3D(scene, renderer);
+    honeyPostCtrl = createHoneyPostProcessor(renderer, scene, camera);
 
     mountOrbitHud();
     mountMapHud();
@@ -988,7 +1156,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       buildTimerId = null;
       if (destroyed) return;
       buildWorldGeometry();
-      scene.add(trafficGroup, pedGroup, rivalGroup, pokeGroup, driftGroup);
+      scene.add(trafficGroup, pedGroup, rivalGroup, playgroundKidsGroup, pokeGroup, driftGroup);
       worldReady = true;
       syncStateSnapshot();
       loadHeroRigs();
@@ -1003,7 +1171,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     const slot = new THREE.Group();
     const paintColor = spec?.bodyColor || null;
     if (carBundles[validId]) {
-      const realCar = instantiateVehicle3D(carBundles[validId], { paintColor, withHeadlights: false });
+      const realCar = instantiateVehicle3D(carBundles[validId], { paintColor, withHeadlights: false, withRoadLights: false });
       slot.add(realCar.group);
       parkedCarSlots.push({ slot, vId: validId, paintColor, upgraded: true });
     } else {
@@ -1028,7 +1196,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     ttSlot.scale.setScalar(0.84);
     showroomTurntable.add(ttSlot);
     if (carBundles.porsche_gt3_rs) {
-      const inst = instantiateVehicle3D(carBundles.porsche_gt3_rs, { withHeadlights: false, showShadow: false });
+      const inst = instantiateVehicle3D(carBundles.porsche_gt3_rs, { withHeadlights: false, withRoadLights: false, showShadow: false });
       ttSlot.add(inst.group);
       parkedCarSlots.push({ slot: ttSlot, vId: 'porsche_gt3_rs', paintColor: null, showShadow: false, upgraded: true });
     } else {
@@ -1047,7 +1215,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       slot.rotation.y = d.rotY;
       scene.add(slot);
       if (carBundles[d.id]) {
-        const inst = instantiateVehicle3D(carBundles[d.id], { paintColor: d.paintColor, withHeadlights: false, showShadow: true });
+        const inst = instantiateVehicle3D(carBundles[d.id], { paintColor: d.paintColor, withHeadlights: false, withRoadLights: true, showShadow: true });
         slot.add(inst.group);
         parkedCarSlots.push({ slot, vId: d.id, paintColor: d.paintColor, showShadow: true, upgraded: true });
       } else {
@@ -1065,6 +1233,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         const realCar = instantiateVehicle3D(bundle, {
           paintColor: ps.paintColor || null,
           withHeadlights: false,
+          withRoadLights: ps.showShadow !== false,
           showShadow: ps.showShadow !== false,
         });
         ps.slot.add(realCar.group);
@@ -1151,21 +1320,37 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       const r = rivalPool.pop();
       rivalGroup.remove(r.group);
     }
+    while (playgroundKidsPool.length > 0) {
+      const k = playgroundKidsPool.pop();
+      playgroundKidsGroup.remove(k.group);
+    }
+  }
+
+  const pendingHeroLoads = new Set();
+
+  function ensureHeroBundleLoaded(heroKey) {
+    if (!heroKey || !HERO_MODEL_CONFIGS[heroKey]) return;
+    if (heroBundles[heroKey] || pendingHeroLoads.has(heroKey)) return;
+    pendingHeroLoads.add(heroKey);
+    loadHeroRigBundle(gltfLoader, heroKey)
+      .then((bundle) => {
+        if (destroyed) return;
+        heroBundles[heroKey] = bundle;
+        glbLoaded[heroKey] = true;
+        rebuildPlayerActors();
+        syncStateSnapshot();
+      })
+      .catch(() => {
+        glbLoaded[heroKey] = false;
+      })
+      .finally(() => {
+        pendingHeroLoads.delete(heroKey);
+      });
   }
 
   function loadHeroRigs() {
-    for (const heroKey of ['tobi', 'anni']) {
-      loadHeroRigBundle(gltfLoader, heroKey)
-        .then((bundle) => {
-          if (destroyed) return;
-          heroBundles[heroKey] = bundle;
-          glbLoaded[heroKey] = true;
-          rebuildPlayerActors();
-          syncStateSnapshot();
-        })
-        .catch(() => {
-          glbLoaded[heroKey] = false;
-        });
+    for (const heroKey of Object.keys(HERO_MODEL_CONFIGS)) {
+      ensureHeroBundleLoaded(heroKey);
     }
   }
 
@@ -1247,11 +1432,22 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     pump();
   }
 
-  function createPlayerActor(playerIdx, playerObj) {
+  function resolveDesiredHeroBundleKey(playerIdx, playerObj, activeBuildingId = null) {
+    const isTobi = playerObj?.id === 'prollo' || (playerObj?.id !== 'mausi' && playerIdx === 0);
+    const defaultKey = isTobi ? 'tobi' : 'anni';
+    const rawKey = resolveHero3DModelKey(playerObj || { id: isTobi ? 'prollo' : 'mausi' }, activeBuildingId);
+    const desiredKey = HERO_MODEL_CONFIGS[rawKey] ? rawKey : defaultKey;
+    if (!heroBundles[desiredKey]) {
+      ensureHeroBundleLoaded(desiredKey);
+    }
+    const activeKey = heroBundles[desiredKey] ? desiredKey : (heroBundles[defaultKey] ? defaultKey : null);
+    return { isTobi, desiredKey, activeKey };
+  }
+
+  function createPlayerActor(playerIdx, playerObj, activeBuildingId = null) {
     const rawVid = playerObj?.hijackedVehicleId || playerObj?.vehicleId || 'foot';
     const vId = resolveValidVehicleId(rawVid, 'foot');
-    const isTobi = playerObj?.id === 'prollo' || (playerObj?.id !== 'mausi' && playerIdx === 0);
-    const charKey = isTobi ? 'tobi' : 'anni';
+    const { isTobi, desiredKey, activeKey } = resolveDesiredHeroBundleKey(playerIdx, playerObj, activeBuildingId);
 
     const root = new THREE.Group();
     let wheels = [];
@@ -1260,8 +1456,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     let loadedVeh = false;
 
     if (vId === 'foot') {
-      if (heroBundles[charKey]) {
-        heroInst = instantiateHeroInstance(heroBundles[charKey], gradientMap);
+      if (activeKey && heroBundles[activeKey]) {
+        heroInst = instantiateHeroInstance(heroBundles[activeKey], gradientMap);
         root.add(heroInst.wrapper);
       } else {
         root.add(
@@ -1296,7 +1492,12 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     scene.add(root);
     return {
       group: root,
-      currentKind: `${vId}_${vId === 'foot' ? (heroInst ? 'rig' : 'proc') : (loadedVeh ? 'blenderglb' : 'loading')}`,
+      currentKind:
+        vId === 'foot'
+          ? `foot_${activeKey || 'proc'}_want_${desiredKey}`
+          : `${vId}_${loadedVeh ? 'blenderglb' : 'loading'}`,
+      heroModelKey: vId === 'foot' ? (activeKey || desiredKey) : null,
+      desiredHeroModelKey: desiredKey,
       vehicleId: vId,
       wheels,
       headlights,
@@ -1365,13 +1566,17 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
           badge.scale.set(badgeBaseW * nearScale, badgeBaseH * nearScale, 1);
           badge.visible = dist < 95;
         }
-        if (rigInst?.mixer) {
+        if (rigInst) {
           if (speed > 0.08) {
             rigInst.setAnimState('walk', Math.max(0.75, Math.min(1.25, speed / 1.45)));
           } else {
             rigInst.setAnimState('idle', 1.0);
           }
-          rigInst.mixer.update(dt);
+          if (rigInst.mixer) {
+            rigInst.mixer.update(dt);
+          } else {
+            rigInst.updateProceduralMotion?.(tSec, speed, phase);
+          }
         } else if (fallbackNpc) {
           fallbackNpc.animate(tSec, phase, speed);
         }
@@ -1493,14 +1698,34 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (orbitHeld.left) yawVel -= 2.15;
     if (orbitHeld.right) yawVel += 2.15;
 
-    // Smooth controlled heading turning while holding Left/Right in chase3d (90°/s -> 10° per 111ms)
-    if (mode === 'chase3d' && !document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop')) {
-      let steerVel = 0;
-      if (chaseSteerHeld.left) steerVel -= CHASE_HOLD_RATE;
-      if (chaseSteerHeld.right) steerVel += CHASE_HOLD_RATE;
-      if (steerVel !== 0) {
-        stepChaseHeading(steerVel * dt);
+    // Smooth continuous heading steering while holding Left/Right in chase3d (no discrete 10° snaps; natural reverse steering!)
+    if (mode === 'chase3d' && !mapViewActive && !document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop, #plf-3d-showcase-backdrop')) {
+      const zd = zdGetter();
+      const pk = zd?.pressedKeys;
+      const heldLeft = chaseSteerHeld.left || !!(pk?.has('ArrowLeft') || pk?.has('KeyA'));
+      const heldRight = chaseSteerHeld.right || !!(pk?.has('ArrowRight') || pk?.has('KeyD'));
+      const heldForward = !!(pk?.has('ArrowUp') || pk?.has('KeyW'));
+      const heldBackward = chaseSteerHeld.down || !!(pk?.has('ArrowDown') || pk?.has('KeyS'));
+      const isReversing = lastRawBackward || (heldBackward && !heldForward);
+      const rawSteer = (heldRight ? 1 : 0) - (heldLeft ? 1 : 0);
+      const reverseSign = isReversing ? -1 : 1;
+      const targetSteerVel = rawSteer * CHASE_MAX_STEER_RATE * reverseSign;
+      const ramp = 1 - Math.exp(-(rawSteer !== 0 ? 15 : 22) * dt);
+      chaseSteerVelSmooth += (targetSteerVel - chaseSteerVelSmooth) * ramp;
+      if (Math.abs(chaseSteerVelSmooth) > 0.004) {
+        stepChaseHeading(chaseSteerVelSmooth * dt);
+      } else {
+        chaseSteerVelSmooth = 0;
       }
+      const state = deps.getState?.();
+      const activeIdx = state?.activePlayerIndex ?? 0;
+      const activeVis = zd?.tokenVisuals?.[activeIdx];
+      if (activeVis && rawSteer !== 0) {
+        const targetWheelSteer = rawSteer * 0.34;
+        activeVis.steer = (activeVis.steer ?? 0) + (targetWheelSteer - (activeVis.steer ?? 0)) * (1 - Math.exp(-14 * dt));
+      }
+    } else {
+      chaseSteerVelSmooth = 0;
     }
 
     // Gamepad Right-Stick 360° camera rotation
@@ -1532,7 +1757,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     if (destroyed) return;
     rafId = requestAnimationFrame(stepAndRender);
     if (!worldReady) return;
-    if (document.querySelector('#plf-dev-backdrop, #plf-3d-showcase-backdrop')) return;
+    if (document.querySelector('#plf-modal-backdrop, #plf-dev-backdrop, #plf-3d-showcase-backdrop')) {
+      lastTime = nowMs;
+      return;
+    }
 
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
     lastTime = nowMs;
@@ -1570,7 +1798,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     // 1. Animate Palworld water shader, wind grass, spline S-Bahn train, GPS arrows, Ferris wheel/radar dishes & interactive props
     parksCtrl?.update?.(tSec);
     roadsCtrl?.update?.(tSec);
-    estatesCtrl?.update?.(dt, tSec, cd, zd?.activeFlight || null);
+    estatesCtrl?.update?.(dt, tSec, cd, zd?.activeFlight || null, state, camera);
     if (showroomTurntable) {
       showroomTurntable.rotation.y += dt * 0.45;
     }
@@ -1594,21 +1822,23 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       }
     }
 
-    // 2. Sync Players (Tobi & Anni) — walk-only smooth on-foot animation & all 23 real 3D GLB vehicles
+    // 2. Sync Players (Tobi & Anni) — live 3D outfit switching, smooth walk locomotion & all 22 real 3D GLB vehicles
+    const activeBuildingId = state.activeBuildingId || null;
     for (let i = 0; i < 2; i++) {
       const pl = state.players?.[i];
       const vis = zd.tokenVisuals?.[i];
       if (!pl || !vis) continue;
       const desiredKind = resolveValidVehicleId(pl.hijackedVehicleId || pl.vehicleId || 'foot', 'foot');
-      const charKey = pl.id === 'prollo' || (pl.id !== 'mausi' && i === 0) ? 'tobi' : 'anni';
+      const { desiredKey, activeKey } = resolveDesiredHeroBundleKey(i, pl, activeBuildingId);
       const expectedKey =
         desiredKind === 'foot'
-          ? `foot_${heroBundles[charKey] ? 'rig' : 'proc'}`
+          ? `foot_${activeKey || 'proc'}_want_${desiredKey}`
           : `${desiredKind}_${carBundles[desiredKind] ? 'blenderglb' : 'loading'}`;
 
       if (!playerActors[i] || playerActors[i].currentKind !== expectedKey) {
         if (playerActors[i]) scene.remove(playerActors[i].group);
-        playerActors[i] = createPlayerActor(i, pl);
+        playerActors[i] = createPlayerActor(i, pl, activeBuildingId);
+        syncStateSnapshot();
       }
 
       const actor = playerActors[i];
@@ -1638,14 +1868,18 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
         actor.slopePitch = 0;
         actor.group.rotation.x = 0;
         actor.group.rotation.z = 0;
-        // Walk-only smooth locomotion (no abrupt running cycle on foot!)
-        if (actor.heroInst?.mixer) {
+        // Walk-only smooth locomotion (supports both rigged bone clips and procedural motion on Tripo3D outfit meshes!)
+        if (actor.heroInst) {
           if (speed > 0.08) {
             actor.heroInst.setAnimState('walk', Math.max(0.84, Math.min(1.24, speed / 1.52)));
           } else {
             actor.heroInst.setAnimState('idle', 1.0);
           }
-          actor.heroInst.mixer.update(dt);
+          if (actor.heroInst.mixer) {
+            actor.heroInst.mixer.update(dt);
+          } else {
+            actor.heroInst.updateProceduralMotion?.(tSec, speed, i * 1.37);
+          }
         } else {
           actor.group.position.y = pElev + (speed > 0.08 ? Math.abs(Math.sin(tSec * 7.5 + i)) * 0.1 : 0);
         }
@@ -1707,6 +1941,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
           const carObj = instantiateVehicle3D(carBundles[desiredId], {
             paintColor: desiredPaint,
             withHeadlights: false,
+            withRoadLights: true,
             showShadow: true,
             castShadow: false,
           });
@@ -1760,17 +1995,21 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       for (const w of tc.wheels) w.spin.rotation.z -= dt * wheelSpin;
     }
 
-    // 5. Sync Roaming Pedestrians — rigged & bone-animated Palworld 3D humans (up to 36 incl. Oktoberfest visitors!)
+    // 5. Sync Roaming Pedestrians — Palworld 3D humans + 4 crossover gang icons strolling Munich!
     const peds = cd?.pedestrians || [];
     const maxPeds = Math.min(peds.length, 36);
     const pedArchetypes = [
       { key: 'npc_citizen', role: 'pedestrian' },
       { key: 'npc_oma', role: 'oma' },
       { key: 'npc_citizen_f', role: 'pedestrian' },
+      { key: 'npc_dark_magician_girl', role: 'pedestrian' },
       { key: 'npc_polizei', role: 'polizei' },
       { key: 'npc_citizen', role: 'pedestrian' },
+      { key: 'npc_yugi_muto', role: 'pedestrian' },
       { key: 'npc_oma', role: 'oma' },
+      { key: 'npc_stewie_griffin', role: 'pedestrian' },
       { key: 'npc_bloods', role: 'bloods' },
+      { key: 'npc_peter_griffin', role: 'pedestrian' },
       { key: 'npc_citizen_f', role: 'pedestrian' },
     ];
     const roleForArchetypeKey = (key, fallbackRole) => {
@@ -1830,48 +2069,235 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       npc.update(dt, tSec, animSpeed, i * 1.13);
     }
 
-    // 5b. Sync Map Rivals & Roaming Street Gangs (`state.rivals` — Trump, AfD, Bloods, Skinheads, Polizei)
+    // 5b. Sync Map Rivals & Roaming Street Gangs (`state.rivals` — 3–4 person Street Gang squads + forward sight cone!)
     const rivals = Array.isArray(state.rivals) ? state.rivals : [];
     const maxRivals = Math.min(rivals.length, 10);
     const resolveRivalSpec = (rv) => {
       const id = String(rv?.id || '');
       const fac = String(rv?.faction || '');
       if (id.includes('trump') || fac.includes('trump')) {
-        return { key: 'npc_trump', role: 'trump', colorHex: 0xf97316, accentCss: '#f97316', label: '🟧 Trump-Crew' };
+        return {
+          key: 'npc_trump',
+          henchKeys: ['npc_afd', 'npc_citizen', 'npc_bloods'],
+          role: 'trump',
+          colorHex: 0xf97316,
+          accentCss: '#f97316',
+          label: '🟧 Trump-Gang · 4er',
+          isSquad: true,
+        };
       }
       if (id.includes('afd') || fac.includes('afd')) {
-        return { key: 'npc_afd', role: 'afd', colorHex: 0x0284c7, accentCss: '#38bdf8', label: '🔵 Wutbürger' };
+        return {
+          key: 'npc_afd',
+          henchKeys: ['npc_afd', 'npc_skinhead', 'npc_afd'],
+          role: 'afd',
+          colorHex: 0x0284c7,
+          accentCss: '#38bdf8',
+          label: '🔵 Wutbürger · 4er',
+          isSquad: true,
+        };
       }
       if (id.includes('nazi') || fac.includes('nazi')) {
-        return { key: 'npc_skinhead', role: 'skinhead', colorHex: 0xb45309, accentCss: '#f59e0b', label: '🥾 Rowdys' };
+        return {
+          key: 'npc_skinhead',
+          henchKeys: ['npc_skinhead', 'npc_skinhead', 'npc_afd'],
+          role: 'skinhead',
+          colorHex: 0xb45309,
+          accentCss: '#f59e0b',
+          label: '🥾 Rowdy-Trupp · 4er',
+          isSquad: true,
+        };
       }
       if (id.includes('blood') || fac.includes('blood')) {
-        return { key: 'npc_bloods', role: 'bloods', colorHex: 0xef4444, accentCss: '#ef4444', label: '🟥 Bloods' };
+        return {
+          key: 'npc_bloods',
+          henchKeys: ['npc_bloods', 'npc_bloods', 'npc_skinhead'],
+          role: 'bloods',
+          colorHex: 0xef4444,
+          accentCss: '#ef4444',
+          label: '🟥 Bloods-Crew · 4er',
+          isSquad: true,
+        };
       }
-      return { key: 'npc_polizei', role: 'polizei', colorHex: 0x38bdf8, accentCss: '#38bdf8', label: rv?.name || '🚓 Streife' };
+      return {
+        key: 'npc_polizei',
+        henchKeys: [],
+        role: 'polizei',
+        colorHex: 0x38bdf8,
+        accentCss: '#38bdf8',
+        label: rv?.name || '🚓 Streife',
+        isSquad: Boolean(rv?.isStreetGang),
+      };
     };
+
+    const createSquadOrRivalActor = (rv, spec) => {
+      if (!spec.isSquad && !rv?.isStreetGang) {
+        return createNpcActor(spec.key, spec.role, spec);
+      }
+      const squadGroup = new THREE.Group();
+      const leader = createNpcActor(spec.key, spec.role, spec);
+      squadGroup.add(leader.group);
+
+      // 2–3 flanked gang members in tight street-brawler V-formation (-X behind leader in local space, +X forward!)
+      const flankOffsets = [
+        [-0.78, -0.62, 0.08],
+        [-0.82, 0.64, -0.08],
+        [-1.38, -0.06, 0.03],
+      ];
+      const henchKeys = spec.henchKeys?.length ? spec.henchKeys : [spec.key, spec.key];
+      const members = [leader];
+      const count = Math.min(3, henchKeys.length);
+      for (let m = 0; m < count; m++) {
+        const hk = henchKeys[m];
+        // Keep Donald Trump unique as squad leader!
+        const safeHk = hk === 'npc_trump' ? 'npc_afd' : hk;
+        const hench = createNpcActor(safeHk, spec.role, null);
+        const [ox, oz, yawJit] = flankOffsets[m];
+        hench.group.position.set(ox, 0, oz);
+        hench.group.rotation.y = yawJit;
+        squadGroup.add(hench.group);
+        members.push(hench);
+      }
+
+      // Visible forward line-of-sight aggro cone on the ground (+X forward, ±0.72 rad = ±41°, 23.5m range)
+      const coneRangeM = 23.5;
+      const coneHalfRad = 0.72;
+      const coneGeo = new THREE.CircleGeometry(coneRangeM, 20, -coneHalfRad, coneHalfRad * 2);
+      coneGeo.rotateX(-Math.PI / 2);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: spec.colorHex || 0xef4444,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const coneMesh = new THREE.Mesh(coneGeo, coneMat);
+      coneMesh.position.y = 0.09;
+      coneMesh.renderOrder = 2;
+      squadGroup.add(coneMesh);
+
+      return {
+        group: squadGroup,
+        coneMesh,
+        coneMat,
+        baseColorHex: spec.colorHex || 0xef4444,
+        update(dtInner, tSecInner, speedInner, phaseInner = 0, rvState = null) {
+          const onSafeCooldown =
+            Boolean(rvState?.safePassUntil && Date.now() < rvState.safePassUntil) ||
+            Boolean(rvState?.safePassMonth && rvState.safePassMonth > (state?.roundMonth || 1));
+          coneMesh.visible = !onSafeCooldown;
+          if (coneMesh.visible) {
+            if (rvState?.isAlerted) {
+              coneMat.color.setHex(0xff1e1e);
+              coneMat.opacity = 0.28 + Math.sin(tSecInner * 12) * 0.08;
+            } else {
+              coneMat.color.setHex(spec.colorHex || 0xef4444);
+              coneMat.opacity = 0.13 + Math.sin(tSecInner * 2.8 + phaseInner) * 0.03;
+            }
+          }
+          for (let k = 0; k < members.length; k++) {
+            members[k].update(dtInner, tSecInner, speedInner, phaseInner + k * 0.85);
+          }
+        },
+      };
+    };
+
     while (rivalPool.length < maxRivals) {
       const idx = rivalPool.length;
       const spec = resolveRivalSpec(rivals[idx]);
-      const actor = createNpcActor(spec.key, spec.role, spec);
+      const actor = createSquadOrRivalActor(rivals[idx], spec);
       actor.rivalId = rivals[idx]?.id;
       rivalGroup.add(actor.group);
       rivalPool.push(actor);
     }
     for (let i = 0; i < rivalPool.length; i++) {
-      const actor = rivalPool[i];
+      let actor = rivalPool[i];
       if (i >= maxRivals) {
         actor.group.visible = false;
         continue;
       }
       const rv = rivals[i];
+      if (actor.rivalId !== rv?.id) {
+        rivalGroup.remove(actor.group);
+        const spec = resolveRivalSpec(rv);
+        actor = createSquadOrRivalActor(rv, spec);
+        actor.rivalId = rv?.id;
+        rivalGroup.add(actor.group);
+        rivalPool[i] = actor;
+      }
       actor.group.visible = true;
       const rx = rv.wx ?? (rv.x ?? 10) + 0.5;
       const ry = rv.wy ?? (rv.y ?? 10) + 0.5;
       const relev = getPlfWorld().getGroundElevation(rx, ry);
       actor.group.position.set(rx * TILE_SIZE, Math.max(0.06, relev), ry * TILE_SIZE);
       actor.group.rotation.y = -(rv.heading ?? 0);
-      actor.update(dt, tSec, 0.85, i * 1.7);
+      const rvAnimSpeed = rv.isMoving === false ? 0 : rv.isAlerted ? 1.35 : 0.85;
+      actor.update(dt, tSec, rvAnimSpeed, i * 1.7, rv);
+    }
+
+    // 5c. Animated Running Child NPCs on all 3 Playgrounds (`spielplatz_westpark`, `spielplatz_bogenhausen`, `spielplatz_sued`)
+    if (playgroundKidsPool.length === 0) {
+      const bp = getPlfWorld().blueprint;
+      const playgrounds = (bp?.specialBuildings || []).filter((b) => String(b.id || '').startsWith('spielplatz_'));
+      const kidColors = ['#f59e0b', '#38bdf8', '#f43f5e', '#22c55e', '#a855f7', '#fb923c'];
+      playgrounds.forEach((pg, pIdx) => {
+        for (let kIdx = 0; kIdx < 2; kIdx++) {
+          const kidGroup = new THREE.Group();
+          const tint = kidColors[(pIdx * 2 + kIdx) % kidColors.length];
+          let rigInst = null;
+          let fallbackNpc = null;
+          if (npcBundles.npc_citizen) {
+            rigInst = instantiateHeroInstance(npcBundles.npc_citizen, gradientMap, 1.14);
+            if (rigInst.root) applyPalworldCharacterShader(rigInst.root, tint);
+            kidGroup.add(rigInst.wrapper);
+            kidGroup.add(createRoundedContactShadow(0.36, 0.24));
+          } else {
+            fallbackNpc = createStylizedNpc3D(
+              'pedestrian',
+              { topColor: tint, bottomColor: '#1d4ed8', hairColor: '#78350f', heightScale: 0.65 },
+              gradientMap
+            );
+            fallbackNpc.group.scale.setScalar(0.62);
+            kidGroup.add(fallbackNpc.group);
+          }
+          playgroundKidsGroup.add(kidGroup);
+          // Center playful loop slightly toward playground forecourt (doorX/doorY blended with cx/cy)
+          const centerWx = pg.wx * 0.45 + pg.doorX * 0.55 + (kIdx === 0 ? -0.18 : 0.22);
+          const centerWy = pg.wy * 0.45 + pg.doorY * 0.55 + (kIdx === 0 ? 0.14 : -0.16);
+          playgroundKidsPool.push({
+            group: kidGroup,
+            rigInst,
+            fallbackNpc,
+            centerWx,
+            centerWy,
+            radiusA: 0.34 + kIdx * 0.09,
+            radiusB: 0.24 + kIdx * 0.07,
+            angularSpeed: (kIdx === 0 ? 1 : -1) * (1.55 + pIdx * 0.15),
+            phase: pIdx * 2.1 + kIdx * 3.14,
+          });
+        }
+      });
+      syncStateSnapshot();
+    }
+    for (let k = 0; k < playgroundKidsPool.length; k++) {
+      const kid = playgroundKidsPool[k];
+      const ang = tSec * kid.angularSpeed + kid.phase;
+      // Figure-8 / oval joyful playground sprint trajectory + exact tangent heading (zero Moonwalk!)
+      const kx = kid.centerWx + Math.cos(ang) * kid.radiusA;
+      const ky = kid.centerWy + Math.sin(ang * 2) * (kid.radiusB * 0.55) + Math.sin(ang) * (kid.radiusB * 0.45);
+      const dkx = -Math.sin(ang) * kid.radiusA * kid.angularSpeed;
+      const dky = (Math.cos(ang * 2) * 2 * (kid.radiusB * 0.55) + Math.cos(ang) * (kid.radiusB * 0.45)) * kid.angularSpeed;
+      const kidHeading = Math.atan2(dky, dkx);
+      const kelev = getPlfWorld().getGroundElevation(kx, ky);
+      const bounce = Math.abs(Math.sin(tSec * 9.5 + kid.phase)) * 0.06;
+      kid.group.position.set(kx * TILE_SIZE, Math.max(0.06, kelev) + bounce, ky * TILE_SIZE);
+      kid.group.rotation.y = -kidHeading;
+      if (kid.rigInst?.mixer) {
+        kid.rigInst.setAnimState('run', 1.28);
+        kid.rigInst.mixer.update(dt);
+      } else if (kid.fallbackNpc) {
+        kid.fallbackNpc.animate(tSec, kid.phase, 1.45);
+      }
     }
 
     // 6. Real Articulated 3D Pokémon (ALL 21 GLBs) + Live 3D Palworld Companion Pokémon behind Tobi/Anni!
@@ -2010,7 +2436,11 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       });
     }
 
-    renderer.render(scene, camera);
+    if (honeyPostCtrl) {
+      honeyPostCtrl.renderFrame(atmosphereCtrl?.skyDome || null);
+    } else {
+      renderer.render(scene, camera);
+    }
     syncStateSnapshot();
   }
 
@@ -2060,8 +2490,10 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       propStats.signage = signageCtrl.stats;
     }
 
+    const honeyGfx = getHoneyGraphicsState();
+
     const snapshot = {
-      version: '3.8.0',
+      version: '4.0.0',
       mode,
       webglAvailable,
       orbitYaw,
@@ -2070,6 +2502,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       mapZoom: Number(mapZoom.toFixed(3)),
       mapPanX: Number(mapPanX.toFixed(2)),
       mapPanZ: Number(mapPanZ.toFixed(2)),
+      honeyGraphics: honeyGfx,
+      graphicsPreset: honeyGfx.preset,
       cloudsVisible: Boolean(atmosphereCtrl?.cloudsGroup?.visible),
       glbLoaded: { ...glbLoaded },
       carGlbLoaded: carLoadedMap,
@@ -2077,7 +2511,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       totalCarGlbsLoaded: Object.values(carLoadedMap).filter(Boolean).length,
       totalNpcGlbsLoaded: Object.values(npcLoadedMap).filter(Boolean).length,
       specialBuildingGlbsLoaded: estStats.specialBuildingGlbsLoaded ?? 0,
-      specialBuildingTotal: estStats.specialBuildingTotal ?? 41,
+      specialBuildingTotal: estStats.specialBuildingTotal ?? 43,
       landmarkGlbsLoaded: estStats.landmarkGlbsLoaded ?? 0,
       landmarkTotal: estStats.landmarkTotal ?? 10,
       houseInstanceCount: estStats.houseInstanceCount ?? 0,
@@ -2086,12 +2520,15 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       flatWallpaperBoxCount: 0,
       overlapCount: getPlfWorld().getOverlapReport()?.overlapCount ?? 0,
       pokemonGlbsLoaded: pokeStats.loadedCount ?? 0,
-      pokemonGlbTotal: pokeStats.totalPokemonGlbs ?? 21,
+      pokemonGlbTotal: pokeStats.totalPokemonGlbs ?? 23,
       spriteBillboardsCount: pokeStats.spriteBillboardsCount ?? 0,
       companionActive: Boolean(pokeStats.companionActive),
       companionId: pokeStats.companionId ?? null,
       minimapVisible: Boolean(radarState.visible),
       heroAnim: activeActor?.heroInst?.getAnimState?.() || null,
+      activeHeroModelKey: activeActor?.heroModelKey || null,
+      activeHeroModelKeys: [playerActors[0]?.heroModelKey || null, playerActors[1]?.heroModelKey || null],
+      playgroundKidCount: playgroundKidsPool.length,
       buildingMeshCount: buildingEntries.length,
       houseMeshCount,
       blockHouseCount,
@@ -2121,7 +2558,40 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       panMapBy,
       centerMapOnPlayer,
       teleport,
+      rebuildPlayerActors,
       transformInputVector,
+      getGraphicsState: getHoneyGraphicsState,
+      getHoneyState: getHoneyGraphicsState,
+      setGraphicsPreset: (p) => {
+        const res = setHoneyGraphicsPreset(p);
+        updateHoneyHudBtn();
+        syncStateSnapshot();
+        return res;
+      },
+      setHoneyPreset: (p) => {
+        const res = setHoneyGraphicsPreset(p);
+        updateHoneyHudBtn();
+        syncStateSnapshot();
+        return res;
+      },
+      cycleGraphicsPreset: () => {
+        const res = cycleHoneyGraphicsPreset();
+        updateHoneyHudBtn();
+        syncStateSnapshot();
+        return res;
+      },
+      setGraphicsParams: (partial) => {
+        const res = setHoneyGraphicsParams(partial);
+        syncStateSnapshot();
+        return res;
+      },
+      setHoneyParams: (partial) => {
+        const res = setHoneyGraphicsParams(partial);
+        syncStateSnapshot();
+        return res;
+      },
+      getDebugState: () => window.__PLF_3D_STATE__,
+      scene,
       stepHeading10Deg: (dir = 1) => stepChaseHeading(dir * CHASE_STEP_RAD),
       isBackingUp: () => mode === 'chase3d' && lastRawBackward,
       openShowcase: () => openV3ModelShowcaseModal(),
@@ -2186,6 +2656,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    honeyPostCtrl?.setSize?.(w, h);
   }
 
   function raycastGroundMeters(ev) {
@@ -2438,15 +2909,23 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
       cycleMode();
       return;
     }
+    if (!ev.repeat && (ev.key === 'h' || ev.key === 'H')) {
+      ev.preventDefault();
+      cycleHoneyGraphicsPreset();
+      updateHoneyHudBtn();
+      syncStateSnapshot();
+      return;
+    }
     if (mode === 'classic2d') return;
     if (mode === 'chase3d' && !mapViewActive && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {
+      if (ev.code === 'ArrowDown' || ev.code === 'KeyS') {
+        chaseSteerHeld.down = true;
+      }
       if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
-        if (!ev.repeat) stepChaseHeading(-CHASE_STEP_RAD); // Exact -10° tap!
         chaseSteerHeld.left = true;
         return;
       }
       if (ev.code === 'ArrowRight' || ev.code === 'KeyD') {
-        if (!ev.repeat) stepChaseHeading(CHASE_STEP_RAD); // Exact +10° tap!
         chaseSteerHeld.right = true;
         return;
       }
@@ -2467,6 +2946,7 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
   const onKeyUp = (ev) => {
     if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') chaseSteerHeld.left = false;
     if (ev.code === 'ArrowRight' || ev.code === 'KeyD') chaseSteerHeld.right = false;
+    if (ev.code === 'ArrowDown' || ev.code === 'KeyS') chaseSteerHeld.down = false;
     if (ev.code === 'KeyQ' || ev.code === 'BracketLeft' || ev.code === 'PageUp' || ev.code === 'Numpad7' || ev.code === 'ArrowLeft') {
       orbitHeld.left = false;
     }
@@ -2479,6 +2959,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     orbitHeld.right = false;
     chaseSteerHeld.left = false;
     chaseSteerHeld.right = false;
+    chaseSteerHeld.down = false;
+    chaseSteerVelSmooth = 0;
     isPointerOrbiting = false;
     isMapPanning = false;
     mapGrabWorld = null;
@@ -2532,6 +3014,8 @@ export function createOverworld3DController(canvas2D, zdGetter, deps = {}) {
     canvas3D?.remove();
     orbitHudEl?.remove();
     mapHudEl?.remove();
+    unsubHoneyHud?.();
+    honeyPostCtrl?.dispose?.();
     radarCtrl?.dispose?.();
     pokemon3DCtrl?.dispose?.();
     signageCtrl?.dispose?.();

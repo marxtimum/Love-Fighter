@@ -7,7 +7,7 @@ const INK = '#090d16';
 export const EXTRA_GIFTS = [
   {
     id: 'goldkette_herz',
-    name: 'Goldkette mit Herz-Anhänger',
+    name: 'Mausi Halskette',
     emoji: '📿',
     price: 680,
     baseLovePoints: 590,
@@ -17,36 +17,25 @@ export const EXTRA_GIFTS = [
       'Zeitloses Schmuckstück für eure besonderen Münchner Abende!',
   },
   {
-    id: 'partner_uhr',
-    name: 'Gravierte Partner-Armbanduhr',
-    emoji: '⌚',
-    price: 1250,
-    baseLovePoints: 1120,
-    storyNoteProllo:
-      'Auf der Rückseite eingraviert: „Pünktlich für dich – OK!“',
-    storyNoteMausi:
-      'Chronograph mit persönlicher Gravur für gemeinsame Abenteuer!',
-  },
-  {
     id: 'matcha_box',
-    name: 'Matcha- & Sommerrollen-Picknickbox',
-    emoji: '🧋',
+    name: 'Sommerrollen',
+    emoji: '🌯',
     price: 390,
     baseLovePoints: 335,
     storyNoteProllo:
-      'Frisch gerollt mit Erdnuss-Dip & eiskaltem Matcha für den Isar-Abend!',
+      'Frisch gerollt mit Erdnuss-Dip & Kräutern für den Isar-Abend!',
     storyNoteMausi:
       '100 % vegan, superfrisch und perfekt fürs gemeinsame Dachgeschoss-Picknick!',
   },
   {
     id: 'pralinen_schatulle',
-    name: 'Handgemachte Münchner Pralinen-Schatulle',
+    name: '99% Kakao Schoki',
     emoji: '🍫',
     price: 520,
     baseLovePoints: 445,
     storyNoteProllo:
-      'Feine dunkle Schokolade mit Himbeerkern – schmilzt auf der Zunge!',
-    storyNoteMausi: 'Meister-Chocolaterie-Box in goldener Schleife!',
+      'Tiefdunkle 99-%-Edelbitter-Tafel für echte Kennerinnen – null Zucker-Kompromisse!',
+    storyNoteMausi: 'Intensiver Edelkakao mit knusprigem Bruch in goldener Schleife!',
   },
   {
     id: 'pistazien_box',
@@ -59,14 +48,99 @@ export const EXTRA_GIFTS = [
     storyNoteMausi:
       'Süßer Urlaubs-Vibe für zwei auf dem Sendlinger Balkon!',
   },
+  {
+    id: 'tantra_gutschein',
+    name: 'Tantra-Kurs Gutschein',
+    emoji: '🧘',
+    price: 890,
+    baseLovePoints: 790,
+    storyNoteProllo:
+      'Kerzenschein, tiefer Atem und garantierte Gänsehaut zu zweit – ohne Kichern!',
+    storyNoteMausi:
+      'Achtsame Nähe, warme Öle und ein ganzer Abend nur für euch beide!',
+  },
+  {
+    id: 'exklusiver_ohrring',
+    name: 'Ein exklusiver Ohrring',
+    emoji: '💎',
+    price: 1750,
+    baseLovePoints: 1580,
+    storyNoteProllo:
+      'Ein einziges funkelndes Einzelstück vom Goldschmied – sitzt wie angegossen!',
+    storyNoteMausi:
+      'Handgefasstes Unikat aus der Maximilianstraße mit unvergesslichem Funkeln!',
+  },
+  {
+    id: 'monstera_pflanze',
+    name: 'Monstera Pflanze',
+    emoji: '🪴',
+    price: 360,
+    baseLovePoints: 315,
+    storyNoteProllo:
+      'Prächtige Fensterblatt-Dschungelkönigin im Terrakotta-Topf für die Almbachstraße 14!',
+    storyNoteMausi:
+      'Sattgrüne Herzblätter mit frischem Neuaustrieb fürs helle Dachgeschoss!',
+  },
+  {
+    id: 'handpan',
+    name: 'Handpan',
+    emoji: '🛸',
+    price: 1480,
+    baseLovePoints: 1320,
+    storyNoteProllo:
+      'Handgehämmerte Stahlklang-Schale in D-Kurd – jeder Ton schwebt durchs Wohnzimmer!',
+    storyNoteMausi:
+      'Sphärische Obertöne für entspannte Sommerabende auf dem Balkon!',
+  },
+  {
+    id: 'mundharmonika',
+    name: 'Mundharmonika',
+    emoji: '🎶',
+    price: 280,
+    baseLovePoints: 245,
+    storyNoteProllo:
+      'Blues-Harp im Messinggehäuse – passt in jede Jackentasche für spontane Ständchen!',
+    storyNoteMausi:
+      'Warmer Lagerfeuer- und Roadtrip-Klang für unterwegs!',
+  },
+  {
+    id: 'geklauter_rollstuhl',
+    name: 'Geklauter Rollstuhl',
+    emoji: '🦽',
+    price: 950,
+    baseLovePoints: 880,
+    hospitalHeistOnly: true,
+    storyNoteProllo:
+      'Frisch aus dem Pokécenter-Stationsflur entführt – bereit für Flur-Rennen in Sendling!',
+    storyNoteMausi:
+      'Chromblitzende Trophäe aus Schwester Joys Klinikflur – legendärer Insider!',
+  },
+  {
+    id: 'selbstgebautes_schachbrett',
+    name: 'Selbstgebautes Schachbrett',
+    emoji: '♟️',
+    price: 20000,
+    baseLovePoints: 9000,
+    storyNoteProllo:
+      'Eigentlich unverkäuflich, meine Zeit ist sooooo kostbar – 64 handgeschliffene Edelholz-Felder auf den hundertstel Millimeter!',
+    storyNoteMausi:
+      'Das ultimative Perfektionisten-Meisterstück aus Nussbaum & Ahorn – unbezahlbare Handwerkskunst!',
+  },
 ];
 
 export const SHOP_GIFT_ASSIGNMENTS = {
-  juwelier: ['goldkette_herz', 'partner_uhr', 'verlobungsring'],
+  juwelier: ['goldkette_herz', 'exklusiver_ohrring', 'verlobungsring', 'selbstgebautes_schachbrett'],
   mediamarkt: ['monitor_setup'],
-  lotus_bistro: ['glueckskeks', 'matcha_box'],
-  atelier_rahmen: ['liebesbrief', 'einheitskugel', 'anni_foundation'],
-  casa_nata: ['pasteis', 'pralinen_schatulle', 'pistazien_box'],
+  lotus_bistro: ['glueckskeks', 'matcha_box', 'monstera_pflanze'],
+  atelier_rahmen: [
+    'mundharmonika',
+    'monstera_pflanze',
+    'liebesbrief',
+    'einheitskugel',
+    'handpan',
+    'selbstgebautes_schachbrett',
+  ],
+  casa_nata: ['pralinen_schatulle', 'pasteis', 'tantra_gutschein', 'pistazien_box'],
 };
 
 export const GIFT_SHOP_IDS = new Set([
@@ -99,7 +173,7 @@ export const NEW_THEMED_SHOP_BUILDINGS = [
     bribeCost: 0,
     bribable: false,
     introProllo:
-      '„Dampfende Woks, eiskalter Matcha und 100 % vegane Glückskekse – garantierte Fischsaucen-Freiheit!“',
+      '„Dampfende Woks, frische Sommerrollen und 100 % vegane Glückskekse – garantierte Fischsaucen-Freiheit!“',
     introMausi:
       '„Frisch gerollt, knusprig serviert und mit echter Sendlinger Herzenswärme – was darf’s für euer Picknick sein?“',
     isThemedShop: true,
@@ -121,9 +195,9 @@ export const NEW_THEMED_SHOP_BUILDINGS = [
     bribeCost: 0,
     bribable: false,
     introProllo:
-      '„Vom handgeschriebenen Liebesbrief bis zur geschweißten Einheitskugel – hier hat jede Romantik einen goldenen Rahmen!“',
+      '„Vom handgeschriebenen Liebesbrief über Handpans bis zum unverkäuflichen 20.000-€-Meister-Schachbrett!“',
     introMausi:
-      '„Feinstes Büttenpapier, Gala-Urkunden und echte Galerie-Unikate – Kunst mit Herz und Logik!“',
+      '„Feinstes Büttenpapier, Monstera-Unikate, Klangkunst und echte Galerie-Meisterwerke mit Herz und Logik!“',
     isThemedShop: true,
   },
   {

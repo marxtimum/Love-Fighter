@@ -1095,14 +1095,24 @@ export function getHouseActiveModeMeta(house, month = 1) {
   return HOUSE_BURGLARY_MODE_META[modeId] || HOUSE_BURGLARY_MODE_META.stealth_cones;
 }
 
-export function getHouseCooldownLeft(house, player, month = 1) {
-  if (!house?.houseId) return 0;
-  const lastMonth = Number(player?.burgledHouses?.[house.houseId]);
-  if (!Number.isFinite(lastMonth) || lastMonth <= 0) return 0;
+export function getGlobalBurglaryCooldownLeft(player, month = 1) {
+  const lastGlobal = Number(player?.lastBurglaryMonth);
+  if (!Number.isFinite(lastGlobal) || lastGlobal <= 0) return 0;
   const currentMonth = Math.max(1, Math.floor(Number(month) || 1));
-  const diff = currentMonth - Math.floor(lastMonth);
+  const diff = currentMonth - Math.floor(lastGlobal);
   if (diff < 0 || diff >= HOUSE_COOLDOWN_MONTHS) return 0;
   return HOUSE_COOLDOWN_MONTHS - diff;
+}
+
+export function getHouseCooldownLeft(house, player, month = 1) {
+  const globalRem = getGlobalBurglaryCooldownLeft(player, month);
+  if (!house?.houseId) return globalRem;
+  const lastMonth = Number(player?.burgledHouses?.[house.houseId]);
+  if (!Number.isFinite(lastMonth) || lastMonth <= 0) return globalRem;
+  const currentMonth = Math.max(1, Math.floor(Number(month) || 1));
+  const diff = currentMonth - Math.floor(lastMonth);
+  const perHouseRem = diff < 0 || diff >= HOUSE_COOLDOWN_MONTHS ? 0 : HOUSE_COOLDOWN_MONTHS - diff;
+  return Math.max(globalRem, perHouseRem);
 }
 
 export function findNearbyResidentialHouse(houses, player, maxDist = 1.65) {
@@ -1392,13 +1402,59 @@ export function rollHouseEasterEgg(house, player, addTrophyFn, addDirtFn, addGif
 // ---------------------------------------------------------------------------
 
 export function renderHouseEntryBadges(ctx, houses, player, month = 1, camScale = 1) {
-  if (!ctx || !Array.isArray(houses) || !player || camScale < 0.85) return;
+  if (!ctx || !Array.isArray(houses) || !player) return;
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  const globalCd = getGlobalBurglaryCooldownLeft(player, month);
+
+  // Subtle Pop-Art burglary loot-diamond markers on all burglary-capable houses so players spot them immediately
+  if (camScale >= 0.42) {
+    ctx.save();
+    for (let i = 0; i < houses.length; i++) {
+      const h = houses[i];
+      if (!h) continue;
+      const cdLeft = Math.max(globalCd, getHouseCooldownLeft(h, player, month));
+      const hx = (Number.isFinite(h.wx) ? h.wx : h.tileX + 0.5) * TILE;
+      const hy = (Number.isFinite(h.wy) ? h.wy : h.tileY + 0.5) * TILE - 22;
+      const pulse = cdLeft > 0 ? 0 : Math.sin(now * 0.004 + i * 0.9) * 2.2;
+      const r = camScale < 0.75 ? 9.5 : 11.5;
+
+      ctx.save();
+      ctx.translate(hx, hy + pulse);
+      // Diamond silhouette
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.88, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.88, 0);
+      ctx.closePath();
+      ctx.fillStyle = cdLeft > 0 ? 'rgba(148, 163, 184, 0.78)' : '#facc15';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner highlight facet
+      if (cdLeft === 0) {
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.58);
+        ctx.lineTo(r * 0.44, -r * 0.05);
+        ctx.lineTo(0, r * 0.16);
+        ctx.lineTo(-r * 0.44, -r * 0.05);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  if (camScale < 0.85) return;
   const nearest = findNearbyResidentialHouse(houses, player, 2.1);
   if (!nearest) return;
 
   const cooldownLeft = getHouseCooldownLeft(nearest, player, month);
-  const label = cooldownLeft > 0 ? `🔒 ${cooldownLeft} M.` : '🏠 [E] Haus-Coup';
-  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  const label = cooldownLeft > 0 ? `🔒 ${cooldownLeft} Rd. Cooldown` : '🔓 [E] Haus-Coup';
   const bob = cooldownLeft > 0 ? 0 : Math.sin(now * 0.0055) * 3;
 
   const cx = (Number.isFinite(nearest.doorX) ? nearest.doorX : Number.isFinite(nearest.wx) ? nearest.wx : nearest.tileX + 0.5) * TILE;
@@ -1639,6 +1695,7 @@ export function openResidentialHouseModal(house, player, month = 1, deps = {}) {
 
   const activeMode = getHouseActiveMode(house, month);
   const modeMeta = HOUSE_BURGLARY_MODE_META[activeMode] || HOUSE_BURGLARY_MODE_META.stealth_cones;
+  const globalCdLeft = getGlobalBurglaryCooldownLeft(player, month);
   const cooldownLeft = getHouseCooldownLeft(house, player, month);
   const isLocked = cooldownLeft > 0;
   const stars = `${'★'.repeat(house.tier)}${'☆'.repeat(Math.max(0, 3 - house.tier))}`;
@@ -1681,7 +1738,7 @@ export function openResidentialHouseModal(house, player, month = 1, deps = {}) {
           <div style="font-size:26px; line-height:1;">${modeMeta.icon}</div>
           <div>
             <div style="font-size:11px; font-weight:900; letter-spacing:0.05em; text-transform:uppercase; color:${modeMeta.accent};">
-              Aktueller Modus (Quartals-Rotation)
+              Aktueller Modus · Quartals-Rotation
             </div>
             <div style="font-size:14.5px; font-weight:900;">${escapeHtml(modeMeta.badgeText)}</div>
             <div style="font-size:12px; opacity:0.92;">${escapeHtml(modeMeta.desc)}</div>
@@ -1694,7 +1751,11 @@ export function openResidentialHouseModal(house, player, month = 1, deps = {}) {
 
         ${
           isLocked
-            ? `<div class="plf-house-cooldown">🔒 Noch ${cooldownLeft} Monat${cooldownLeft === 1 ? '' : 'e'} gesperrt – hier schaut die Nachbarschaft gerade noch ganz genau hin!</div>`
+            ? `<div class="plf-house-cooldown">🔒 ${
+                globalCdLeft > 0
+                  ? `Einbruchs-Cooldown aktiv: Noch ${cooldownLeft} Runde${cooldownLeft === 1 ? '' : 'n'} gesperrt — die Nachbarschaftswache patrouilliert gerade in allen Vierteln!`
+                  : `Noch ${cooldownLeft} Runde${cooldownLeft === 1 ? '' : 'n'} gesperrt — hier schaut die Nachbarschaft gerade noch ganz genau hin!`
+              }</div>`
             : ''
         }
 
