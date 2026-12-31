@@ -374,8 +374,19 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
   const portraitSrc = portraits?.[bDef.npcPortrait] || '';
   const accent = bDef.accentColor || '#fbbf24';
   const isHelmut = bDef.id === 'helmut_huette';
+  const isAnni = player?.id === 'mausi';
+  const editionBadge = isAnni
+    ? isHelmut
+      ? '✨ ANNI-EDITION: SHOWROOM & LICHTER-ABTEILUNG'
+      : '✨ ANNI-EDITION: WERNERS ESOTERIK-VILLA'
+    : isHelmut
+      ? '🛠️ TOBI-EDITION: HOCHREGAL-LAGER & SB-HALLE'
+      : '🛠️ TOBI-EDITION: WERNERS ALUHUT-BUNKER';
+  const questFlag = isHelmut ? 'papa_helmut_endboss' : 'werner_endboss_finale';
+  const alreadyClaimed = Array.isArray(player?.completedSpecialQuests) && player.completedSpecialQuests.includes(questFlag);
+  const introLine = isAnni ? bDef.introMausi : bDef.introProllo;
   const headerBg = isHelmut
-    ? 'linear-gradient(90deg, #0c1445, #1e3a8a)'
+    ? 'linear-gradient(90deg, #0c1445, #0058a3)'
     : 'linear-gradient(90deg, #431407, #78350f)';
 
   const rowsHtml = status.details
@@ -405,12 +416,21 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
     })
     .join('');
 
+  const promptHeadline = isHelmut
+    ? '🛒 ZEIT FÜR NEN IKEA EINKAUF'
+    : '😈 ZEIT FÜR EINEN STREICH';
+  const rewardLine = alreadyClaimed
+    ? '🏆 Jackpot bereits geholt (+3.000 ❤️ & +7 Werte) · Ehrenrunde jederzeit spielbar!'
+    : isHelmut
+      ? '🏆 Sieg-Jackpot: +3.000 ❤️ · +7 Kraft / +7 Hirn / +7 Charme · ✨ Geheimes Shiny Pokémon (+25 % Werte)!'
+      : '🏆 Sieg-Jackpot: +3.000 ❤️ · +7 Kraft / +7 Hirn / +7 Charme · 6 Zimmer & Kombo-Streiche bis 100 % Wut!';
+
   return `
     <div class="modal-header" style="padding:12px 16px; background:${headerBg}; border-bottom:3px solid ${accent};">
       <div style="display:flex; align-items:center; gap:12px;">
         ${
           portraitSrc
-            ? `<img src="${portraitSrc}" alt="${bDef.npcName}" style="width:52px; height:52px; border-radius:50%; border:3px solid ${accent}; object-fit:cover;" />`
+            ? `<img src="${portraitSrc}" alt="${bDef.npcName}" style="width:54px; height:54px; border-radius:50%; border:3px solid ${accent}; object-fit:cover;" />`
             : `<div style="font-size:34px;">${bDef.emoji}</div>`
         }
         <div>
@@ -418,32 +438,35 @@ export function buildEndbossModalHtml(buildingId, player, portraits = {}) {
           <div style="font-size:12.5px; color:#e2e8f0;">${bDef.district} · ${status.statusText}</div>
         </div>
       </div>
-      <span class="action-tag" style="background:${status.unlocked ? '#22c55e' : accent}; color:#0f172a;">
-        ${status.unlocked ? 'BEREIT' : 'GESPERRT'}
+      <span class="action-tag" style="background:${status.unlocked ? '#22c55e' : accent}; color:#0f172a; font-weight:900;">
+        ${status.unlocked ? '2× 80 BEREIT' : 'GESPERRT'}
       </span>
     </div>
     <div class="modal-body" style="padding:16px; gap:12px; background:#0f172a; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:rgba(30,41,59,0.92); border:2px solid ${accent}; padding:10px 14px; border-radius:10px;">
+        <span style="font-size:12.5px; font-weight:900; color:${accent}; letter-spacing:0.4px;">${editionBadge}</span>
+        <span style="font-size:12px; font-weight:800; color:#a7f3d0;">${alreadyClaimed ? '✅ Jackpot geholt' : '🎁 1× Hauptgewinn offen'}</span>
+      </div>
       <div style="background:rgba(30,41,59,0.85); border-left:4px solid ${accent}; padding:10px 14px; border-radius:8px; font-size:14px; line-height:1.45; color:#f1f5f9;">
-        ${bDef.introProllo}
+        ${introLine}
+        <div style="margin-top:6px; font-size:12.5px; font-weight:800; color:#fde68a;">${rewardLine}</div>
       </div>
       <div style="font-size:13px; color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">
-        Voraussetzung: Mindestens 2 von 3 Werten auf ${status.threshold}+
+        Voraussetzung für Tobi & Anni: Mindestens 2 von 3 Werten auf ${status.threshold}+
       </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${rowsHtml}
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:6px;">
+      <div style="display:flex; flex-direction:column; gap:8px; align-items:stretch; margin-top:6px;">
         ${
           status.unlocked
-            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:11px 20px; font-size:15px; font-weight:900;">${
-                isHelmut ? '🛒 ZEIT FÜR NEN IKEA EINKAUF · +3.000 ❤️ & +7 Werte' : '😈 ZEIT FÜR EINEN STREICH · +3.000 ❤️ & +7 Werte'
-              }</button>`
-            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:11px 20px; font-size:14px; opacity:0.55; cursor:not-allowed;">🔒 Noch gesperrt · 2× ${status.threshold} nötig</button>`
+            ? `<button type="button" id="endboss-start-btn" class="btn btn-amber" style="padding:14px 22px; font-size:17px; font-weight:900; text-align:center; letter-spacing:0.5px; border:3px solid #090d16; box-shadow:0 4px 0 #090d16;">${promptHeadline}</button>`
+            : `<button type="button" id="endboss-start-btn" class="btn" disabled style="padding:12px 20px; font-size:14.5px; opacity:0.55; cursor:not-allowed; text-align:center;">🔒 Noch gesperrt · Mindestens 2× ${status.threshold} nötig</button>`
         }
-        <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:10px 16px; font-size:14px;">🚪 EXIT / Zurück [ESC]</button>
+        <button type="button" id="endboss-exit-btn" data-plf-finish-exit="1" class="btn" style="padding:9px 16px; font-size:13.5px; align-self:flex-end;">🚪 Zurück zur Stadt [ESC]</button>
       </div>
       <div style="font-size:11.5px; color:#94a3b8; font-weight:700; text-align:center;">
-        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [1/2/3]: GPS direkt · [ENTER / SPACE]: Ausführen · [ESC]: Schließen
+        ⌨️ Pfeiltasten / WASD / TAB: Wählen · [1/2/3]: Trainingsort ins GPS · [ENTER / SPACE]: Starten · [ESC]: Schließen
       </div>
     </div>
   `;

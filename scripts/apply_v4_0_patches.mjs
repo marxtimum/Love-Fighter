@@ -86,6 +86,8 @@ replaceOnce(
   healAllPokemonAndCrewBattleHp,
   awardPokemonBattleXp,
   getEffectivePokemonStats,
+  awardShinyPokemon,
+  isPokemonShiny,
 } from './core/pokemonSystem.js';
 import { useNasenspray } from './core/healthSystem.js';
 import {
@@ -1347,13 +1349,13 @@ replaceOnce(
 // 8. Reward Caps, Cooldown Recording & Unified Gang Loot in Hu / Uu / Mf / If
 // ---------------------------------------------------------------------------
 replaceOnce(
-  'v4.0 Hu recordCompletedLocationAction hook',
+  'v4.0 Hu recordCompletedLocationAction hook (exempt Endboss retries)',
   `function Hu(e, t, n, r = !0) {
   let i = fu(e),
     a = Uu(e, t, n, r);`,
   `function Hu(e, t, n, r = !0) {
   let i = fu(e);
-  if (t?.id && n) {
+  if (t?.id && n && n !== 'helmut_tribute' && n !== 'werner_aluhut_boss') {
     recordCompletedLocationAction(e, i, t.id, n, i.lastPlayedActivityId || n);
   }
   let a = Uu(e, t, n, r);`
@@ -5065,9 +5067,321 @@ replaceOnce(
     Bd = qi(card, fu($), scenario, (res) => { window.__PLF_LAST_WIMMEL__ = res; af(); });
     return true;
   },
+  awardShinyPokemonForTest: (pokeId = 'relaxo') => {
+    if (!$) return null;
+    return awardShinyPokemon(fu($), pokeId, 'IKEA-Test');
+  },
+  getPokemonEffectiveStatsForTest: (pokeId = 'relaxo') => {
+    if (!$) return null;
+    return getEffectivePokemonStats(fu($), pokeId);
+  },
+  settleEndbossForTest: (buildingId = 'helmut_huette', won = true, extra = {}) => {
+    if (!$) return null;
+    const pl = fu($);
+    const b = ee.find((x) => x.id === buildingId) || { id: buildingId, npcName: 'Endboss', npcPortrait: 'helmut' };
+    if (buildingId === 'helmut_huette') {
+      pl._plfLastHelmutResult = { won, ...extra };
+      return Hu($, b, 'helmut_tribute', won);
+    }
+    pl._plfLastWernerResult = { won, rageReached: won ? 100 : 48, combosTriggered: won ? 3 : 0, ...extra };
+    return Hu($, b, 'werner_aluhut_boss', won);
+  },
 };`
 );
 
+// ---------------------------------------------------------------------------
+// WAVE 5: Asymmetric Tobi & Anni Endboss Editions, +3.000 ❤️ & +7 All Stats Jackpot,
+//         ✨ Shiny Pokémon (+25% Stats) & Unlimited Loss Retries
+// ---------------------------------------------------------------------------
+replaceOnce(
+  'v4.0 Wave 5 helmut_tribute +3.000 Love & +7 All Stats + Shiny Pokémon Jackpot',
+  `    case \`helmut_tribute\`: {
+      let t = Yl(i);
+      if (!t.unlocked)
+        return {
+          speaker: \`Careteria-Team\`,
+          portrait: \`helmut\`,
+          headline: \`🔒 ENDBOSS-SPERRE: Mind. 2 Fähigkeiten auf 80+ nötig!\`,
+          text: \`Aktueller Stand: \${t.statusText}\\n\\nTrainiere erst an der TUM oder beim Coaching im Ayahuasca-Retreat, bevor du die 3-Akt-Sternennacht-Schlittenfahrt startest!\`,
+        };
+      if ((bu(i, 420, !1), (i.energy = Math.max(0, i.energy - 30)), !r))
+        return (
+          (i.lastPlayedActivityId = null),
+          {
+            speaker: \`Mausi\`,
+            portrait: \`mausi\`,
+            headline: \`🌟 Tiefschnee-Dreher im Winterwald (+\${hu(e, i, 240)} ❤️ Trostbonus)\`,
+            text: \`Der Schlitten hing kurz in der Schneewehe – du kannst die Sternennacht-Fahrt für Helmut jederzeit nochmal starten!\`,
+          }
+        );
+      let n = (i.completedSpecialQuests ??= []);
+      n.includes(\`papa_helmut_endboss\`) || n.push(\`papa_helmut_endboss\`);
+      let a = hu(e, i, 2500);
+      return (
+        F.loveFanfare(),
+        du(
+          e,
+          \`🌟📖 ENDBOSS-TRIUMPH! \${i.name} überreicht „Geschichten von Helmut“ nach der Sternennacht-Schlittenfahrt (+\${a} ❤️)!\`
+        ),
+        {
+          speaker: \`Mausi & Helmut (Erinnerungsbuch)\`,
+          portrait: \`helmut\`,
+          headline: \`🌟📖 „GESCHICHTEN VON PAPA HELMUT“ VOLLENDET! +\${a.toLocaleString(\`de-DE\`)} ❤️ JACKPOT!\`,
+          text: \`Am knisternden Kaminfeuer der Berghütte hält Anni das goldene Erinnerungsbuch mit allen Kapiteln in den Händen – ein unvergesslicher Moment für die Ewigkeit!\`,
+        }
+      );
+    }`,
+  `    case \`helmut_tribute\`: {
+      let t = Yl(i);
+      const _res = i._plfLastHelmutResult || {};
+      delete i._plfLastHelmutResult;
+      if (!t.unlocked)
+        return {
+          speaker: \`Helmut\`,
+          portrait: \`helmut\`,
+          headline: \`🔒 IKEA-ENDBOSS: Mindestens 2 Fähigkeiten auf 80+ nötig!\`,
+          text: \`Aktueller Stand: \${t.statusText}\\n\\nTrainiere erst auf 2× 80+, bevor du mit Helmut das große 120-Sekunden-IKEA-Abenteuer startest!\`,
+        };
+      if (!r)
+        return (
+          (i.lastPlayedActivityId = null),
+          {
+            speaker: \`Helmut\`,
+            portrait: \`helmut\`,
+            headline: \`🛒 Ladenschluss bei IKEA — unbegrenzte Neuversuche!\`,
+            text: \`Keine Sperre und kein Abzug: Du kannst den 120-Sekunden-IKEA-Einkauf jederzeit sofort erneut starten!\`,
+          }
+        );
+      let _shinyNote = '';
+      if (_res.shinyCollected && _res.shinyPokemonId) {
+        const _sh = awardShinyPokemon(i, _res.shinyPokemonId, 'IKEA-Filiale Geheimnische');
+        if (_sh?.ok) {
+          window.__PLF_ACTIVE_POKEMON__ = i.activePokemon || [];
+          _shinyNote = \`\\n✨ SHINY-FUND: \${_sh.displayName} (+25 % auf HP, Angriff & Tempo) wurde deiner Pokébox hinzugefügt!\`;
+        }
+      }
+      let n = (i.completedSpecialQuests ??= []);
+      const _alreadyClaimed = n.includes(\`papa_helmut_endboss\`);
+      if (_alreadyClaimed) {
+        const _funLove = hu(e, i, 250);
+        F.loveFanfare();
+        gu(e);
+        return {
+          speaker: \`Helmut\`,
+          portrait: \`helmut\`,
+          headline: \`🛒✨ IKEA-EHRENRUNDE GEGLÜCKT! (+\${_funLove} ❤️)\`,
+          text: \`Den einmaligen Endboss-Jackpot (+3.000 ❤️ & +7 Werte) hat \${i.name} bereits eingesackt — starke Ehrenrunde durch die Filiale!\${_shinyNote}\`,
+        };
+      }
+      n.push(\`papa_helmut_endboss\`);
+      i.stats.kraft = Math.min(100, (i.stats.kraft || 0) + 7);
+      i.stats.hirn = Math.min(100, (i.stats.hirn || 0) + 7);
+      i.stats.charme = Math.min(100, (i.stats.charme || 0) + 7);
+      let a = hu(e, i, 3000);
+      return (
+        F.loveFanfare(),
+        du(
+          e,
+          \`🛒🏆 IKEA-ENDBOSS-TRIUMPH! \${i.name} meistert das 120s-IKEA-Abenteuer (+\${a} ❤️ & +7 auf alle Werte)!\`
+        ),
+        gu(e),
+        {
+          speaker: \`Helmut\`,
+          portrait: \`helmut\`,
+          headline: \`🛒🏆 IKEA-ABENTEUER VOLLENDET! +\${a.toLocaleString(\`de-DE\`)} ❤️ & +7 AUF ALLE WERTE!\`,
+          text: \`Alle Einkaufs-Ziele gescannt, Schalter geknackt und pünktlich mit Helmut durch die Kasse spaziert (+7 Kraft, +7 Hirn, +7 Charme)!\${_shinyNote}\`,
+        }
+      );
+    }`
+);
+
+replaceOnce(
+  'v4.0 Wave 5 werner_aluhut_boss forward last Werner result',
+  `    case \`werner_aluhut_boss\`: {
+      let t = Yl(i);
+      return t.unlocked
+        ? Wu(e, { won: r, rageReached: r ? 100 : 58, combosTriggered: r ? 4 : 1, timeRemaining: r ? 24 : 0 })
+        : {
+            speaker: \`Nachbar Werner\`,
+            portrait: \`werner\`,
+            headline: \`🔒 ENDBOSS-SPERRE: Mindestens 2 Fähigkeiten auf 80+ nötig!\`,
+            text: \`\${t.statusText}\\n\\nTrainiere erst an der TUM oder beim Coaching auf 2× 80+, bevor du dich an Operation Aluhut-Schmelze & Zeitreise wagst!\`,
+          };
+    }`,
+  `    case \`werner_aluhut_boss\`: {
+      let t = Yl(i);
+      const _wRes = i._plfLastWernerResult || {};
+      delete i._plfLastWernerResult;
+      return t.unlocked
+        ? Wu(e, {
+            won: r,
+            rageReached: _wRes.rageReached ?? (r ? 100 : 58),
+            combosTriggered: _wRes.combosTriggered ?? (r ? 3 : 0),
+            edition: _wRes.edition || (i.id === 'mausi' ? 'anni' : 'tobi'),
+          })
+        : {
+            speaker: \`Nachbar Werner\`,
+            portrait: \`werner\`,
+            headline: \`🔒 WERNERS HOF: Mindestens 2 Fähigkeiten auf 80+ nötig!\`,
+            text: \`\${t.statusText}\\n\\nTrainiere erst auf 2× 80+, bevor du Werner in seinem 6-Zimmer-Haus zur Weißglut treibst!\`,
+          };
+    }`
+);
+
+replaceOnce(
+  'v4.0 Wave 5 Wu Werner +3.000 Love & +7 All Stats Jackpot (0 Energy, 1x per character)',
+  `function Wu(e, t) {
+  let n = fu(e),
+    r = pu(e);
+  if (!t.won)
+    return (
+      (n.energy = Math.max(0, n.energy - 20)),
+      (n.lastPlayedActivityId = null),
+      du(
+        e,
+        \`🧹 Nachbar Werner scheucht \${n.name} schimpfend mit dem Reisigbesen vom Hof (\${Math.round(t.rageReached)} % Wut erreicht)!\`
+      ),
+      gu(e),
+      {
+        speaker: \`Nachbar Werner (Allhartsmais)\`,
+        portrait: \`werner\`,
+        headline: \`🧹 VOM HOF GEJAGT! Werner fuchtelt mit dem Reisigbesen (\${Math.round(t.rageReached)} % Wut)!\`,
+        text: \`„RUNTER VON MEIM KIESWEG, DU SATELLITEN-SABOTEUR! MEIN ALUHUT SITZT NOCH BOMBENFEST!“
+
+Werner jagt dich keuchend bis zum Gartentor (-20 Energie, keine Sperre – du kannst direkt den nächsten Streich planen!).\`,
+      }
+    );
+  n.energy = Math.max(0, n.energy - 40);
+  {
+    let e = (n.completedSpecialQuests ??= []);
+    e.includes(\`werner_endboss_finale\`) || e.push(\`werner_endboss_finale\`);
+  }
+  let i = Math.min(180, Math.max(0, t.combosTriggered) * 20 + Math.round(Math.max(0, t.timeRemaining) * 2)),
+    a = hu(e, n, 2500 + i);
+  return (
+    (n.cleanMoney += 950),
+    F.loveFanfare(),
+    du(
+      e,
+      \`😈⚡ OPERATION ALUHUT-SCHMELZE & ZEITREISE GEGLÜCKT! \${n.name} holt den Meisterpokal & bringt Werner auf 100 % Wut (+\${a} ❤️ & +950 € 💚)!\`
+    ),
+    gu(e),
+    {
+      speaker: r.name,
+      portrait: \`werner\`,
+      headline: \`😈⚡ ALUHUT-SCHMELZE & ZEITREISE! +\${a.toLocaleString(\`de-DE\`)} ❤️ JACKPOT & +950 € 💚!\`,
+      text: \`Nach \${t.combosTriggered} perfekten Streich-Ketten und umgeschweißter Satellitenschüssel öffnet sich der türkise Zeitstrudel – du überreichst den glänzenden Meisterpokal vom großen Triumph (\${Math.round(t.rageReached)} % Wut) und kassierst +950 € Braves Geld 💚!\`,
+    }
+  );
+}`,
+  `function Wu(e, t) {
+  let n = fu(e),
+    r = pu(e);
+  if (!t.won)
+    return (
+      (n.lastPlayedActivityId = null),
+      du(
+        e,
+        \`🧹 Nachbar Werner scheucht \${n.name} mit dem Reisigbesen vom Hof (\${Math.round(t.rageReached || 0)} % Wut erreicht)!\`
+      ),
+      gu(e),
+      {
+        speaker: \`Nachbar Werner\`,
+        portrait: \`werner\`,
+        headline: \`🧹 VOM HOF GEJAGT! (\${Math.round(t.rageReached || 0)} % Wut — unbegrenzte Neuversuche!)\`,
+        text: \`„RUNTER VON MEIM KIESWEG, DU STREICH-SABOTEUR!“\\n\\nKeine Sperre: Du kannst dich jederzeit sofort wieder in Werners 6-Zimmer-Haus schleichen!\`,
+      }
+    );
+  let _quests = (n.completedSpecialQuests ??= []);
+  const _alreadyClaimed = _quests.includes(\`werner_endboss_finale\`);
+  if (_alreadyClaimed) {
+    const _funLove = hu(e, n, 250);
+    F.loveFanfare();
+    gu(e);
+    return {
+      speaker: r.name,
+      portrait: \`werner\`,
+      headline: \`😈🔥 BÖSE-NACHBARN-EHRENRUNDE! (+\${_funLove} ❤️)\`,
+      text: \`Den einmaligen Endboss-Jackpot (+3.000 ❤️ & +7 Werte) hat \${n.name} bereits kassiert — herrliche Streich-Ehrenrunde mit \${t.combosTriggered || 0}× Kombos!\`,
+    };
+  }
+  _quests.push(\`werner_endboss_finale\`);
+  n.stats.kraft = Math.min(100, (n.stats.kraft || 0) + 7);
+  n.stats.hirn = Math.min(100, (n.stats.hirn || 0) + 7);
+  n.stats.charme = Math.min(100, (n.stats.charme || 0) + 7);
+  let a = hu(e, n, 3000);
+  return (
+    F.loveFanfare(),
+    du(
+      e,
+      \`😈🌡️ BÖSE-NACHBARN-TRIUMPH! \${n.name} treibt Werner auf 100 % Wut (+\${a} ❤️ & +7 auf alle Werte)!\`
+    ),
+    gu(e),
+    {
+      speaker: r.name,
+      portrait: \`werner\`,
+      headline: \`😈🌡️ 100 % WEISSGLUT BEI WERNER! +\${a.toLocaleString(\`de-DE\`)} ❤️ & +7 AUF ALLE WERTE!\`,
+      text: \`Mit \${t.combosTriggered || 0} genialen Kombo-Streichen in 6 Zimmern hast du Werners Wut-Thermometer gesprengt (+7 Kraft, +7 Hirn, +7 Charme)!\`,
+    }
+  );
+}`
+);
+
+replaceOnce(
+  'v4.0 Wave 5 Mf papa_helmut_endboss & werner_endboss_finale edition & result forwarding',
+  `    case \`papa_helmut_endboss\`:
+      Bd = launchHelmutFinale(o, r, { showBriefing: We, portraits: k, sound: F }, (e) => {
+        s(e.won, \`\${e.headline}\\n\${e.summary}\`);
+      });
+      break;
+    case \`werner_endboss_finale\`:
+      Bd = launchWernerFinale(o, r, { runChaletStealth: An, showBriefing: We, portraits: k, sound: F }, (e) => {
+        (e.won && gu($), s(e.won, \`\${e.headline}\\n\${e.summary}\`));
+      });
+      break;`,
+  `    case \`papa_helmut_endboss\`:
+      Bd = launchHelmutFinale(o, r, { showBriefing: We, portraits: k, sound: F, edition: n.edition }, (e) => {
+        r._plfLastHelmutResult = e;
+        s(Boolean(e?.won), \`\${e?.headline || ''}\\n\${e?.summary || ''}\`);
+      });
+      break;
+    case \`werner_endboss_finale\`:
+      Bd = launchWernerFinale(o, r, { showBriefing: We, portraits: k, sound: F, edition: n.edition }, (e) => {
+        r._plfLastWernerResult = e;
+        (e?.won && gu($), s(Boolean(e?.won), \`\${e?.headline || ''}\\n\${e?.summary || ''}\`));
+      });
+      break;`
+);
+
+replaceOnce(
+  'v4.0 Wave 5 __PLF_API__ launchHelmutTest & launchWernerTest accept Tobi/Anni edition',
+  `  launchHelmutTest: () => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchHelmutFinale(card, fu($), { showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_HELMUT__ = res; af(); });
+    return true;
+  },
+  launchWernerTest: (initialStage = 1) => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchWernerFinale(card, fu($), { initialStage, runChaletStealth: An, showBriefing: We, portraits: k, sound: F }, (res) => { window.__PLF_LAST_WERNER__ = res; gu($); af(); });
+    return true;
+  },`,
+  `  launchHelmutTest: (edition = null) => {
+    if (!$) return null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchHelmutFinale(card, fu($), { showBriefing: We, portraits: k, sound: F, edition }, (res) => { window.__PLF_LAST_HELMUT__ = res; af(); });
+    return true;
+  },
+  launchWernerTest: (editionOrStage = null) => {
+    if (!$) return null;
+    const edition = typeof editionOrStage === 'string' ? editionOrStage : null;
+    rf(); let el = of(); let card = document.createElement('div'); card.className = 'modal-card minigame-modal'; el.appendChild(card);
+    Bd = launchWernerFinale(card, fu($), { showBriefing: We, portraits: k, sound: F, edition }, (res) => { window.__PLF_LAST_WERNER__ = res; gu($); af(); });
+    return true;
+  },`
+);
+
 fs.writeFileSync(TARGET, code, 'utf8');
-console.log('[apply_v4_0_patches] Wave 1 + Wave 2 + Wave 3 + Wave 4 patches applied cleanly.');
+console.log('[apply_v4_0_patches] Wave 1 + Wave 2 + Wave 3 + Wave 4 + Wave 5 patches applied cleanly.');
 

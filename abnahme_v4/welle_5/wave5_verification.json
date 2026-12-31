@@ -1,0 +1,324 @@
+{
+  "passed": 14,
+  "total": 14,
+  "checks": {
+    "endboss_locked_below_2x80": true,
+    "central_entry_prompts_tobi_and_anni": true,
+    "ikea_tobi_edition_120s_and_gate_puzzle": true,
+    "ikea_anni_edition_distinct_showroom_and_gate": true,
+    "werner_tobi_6_rooms_doors_and_pickup": true,
+    "werner_anni_distinct_7_pranks_and_100pct_combo": true,
+    "unlimited_loss_retry_zero_penalty": true,
+    "ikea_jackpot_3000_love_plus7_stats_and_no_double_payout": true,
+    "shiny_pokemon_25pct_stat_boost": true,
+    "anni_independent_werner_jackpot_3000_and_plus7": true,
+    "zero_console_errors": true,
+    "zero_page_errors": true,
+    "zero_webgl_warnings": true,
+    "zero_http_404s": true
+  },
+  "debug": {
+    "ikea_tobi": {
+      "edition": "tobi",
+      "finished": false,
+      "timeLeft": 118.9,
+      "heroC": 4,
+      "heroR": 2,
+      "heroYTile": 2.5,
+      "collectedCount": 0,
+      "totalItems": 5,
+      "gatesOpen": [
+        "TOR 1"
+      ],
+      "shinyPokemonId": "relaxo",
+      "shinyPokemonLabel": "\u2728 Shiny Relaxo",
+      "shinyCollected": false,
+      "hitsTaken": 0,
+      "crates": [
+        {
+          "id": "c1",
+          "label": "KALLAX",
+          "c": 5,
+          "r": 2
+        },
+        {
+          "id": "c2",
+          "label": "PAX",
+          "c": 8,
+          "r": 6
+        },
+        {
+          "id": "c3",
+          "label": "BILLY\u2728",
+          "c": 9,
+          "r": 3
+        }
+      ],
+      "switches": [
+        {
+          "id": "s1",
+          "label": "TOR 1",
+          "c": 5,
+          "r": 2,
+          "active": true
+        },
+        {
+          "id": "s2",
+          "label": "TOR 2",
+          "c": 11,
+          "r": 6,
+          "active": false
+        },
+        {
+          "id": "s3",
+          "label": "SHINY",
+          "c": 11,
+          "r": 2,
+          "active": false
+        }
+      ],
+      "readyWaiting": false,
+      "hasExitBtn": false,
+      "collectShinyAndWinNow": null
+    },
+    "ikea_anni": {
+      "edition": "anni",
+      "finished": false,
+      "timeLeft": 119.15,
+      "heroC": 3,
+      "heroR": 8,
+      "heroYTile": 8.5,
+      "collectedCount": 0,
+      "totalItems": 5,
+      "gatesOpen": [
+        "TOR A"
+      ],
+      "shinyPokemonId": "mew",
+      "shinyPokemonLabel": "\u2728 Shiny Mew",
+      "shinyCollected": false,
+      "hitsTaken": 0,
+      "crates": [
+        {
+          "id": "c1",
+          "label": "MALM",
+          "c": 4,
+          "r": 8
+        },
+        {
+          "id": "c2",
+          "label": "HEMNES",
+          "c": 8,
+          "r": 3
+        },
+        {
+          "id": "c3",
+          "label": "STR\u00c5LA\u2728",
+          "c": 3,
+          "r": 4
+        }
+      ],
+      "switches": [
+        {
+          "id": "s1",
+          "label": "TOR A",
+          "c": 4,
+          "r": 8,
+          "active": true
+        },
+        {
+          "id": "s2",
+          "label": "TOR B",
+          "c": 11,
+          "r": 3,
+          "active": false
+        },
+        {
+          "id": "s3",
+          "label": "VITRINE",
+          "c": 1,
+          "r": 4,
+          "active": false
+        }
+      ],
+      "readyWaiting": false,
+      "hasExitBtn": false,
+      "collectShinyAndWinNow": null
+    },
+    "werner_tobi": {
+      "edition": "tobi",
+      "finished": false,
+      "rage": 0,
+      "combosTriggered": 0,
+      "hearts": 3,
+      "roomCount": 6,
+      "roomNames": [
+        "Badezimmer",
+        "Aluhut-Schlafkammer",
+        "Kr\u00e4uter-K\u00fcche",
+        "Schwurbel-Stube",
+        "Werkbank-Kammer",
+        "Funk- & Sat-Keller"
+      ],
+      "heroRoom": 5,
+      "heroHidden": false,
+      "wernerRoom": 3,
+      "wernerState": "walking",
+      "wernerNextTarget": "Kaffeemaschine",
+      "prankItems": [
+        {
+          "id": "chili",
+          "name": "Habanero-Chili",
+          "station": "Kaffeemaschine",
+          "pickedUp": true,
+          "armed": false
+        },
+        {
+          "id": "soap",
+          "name": "Schmierseife",
+          "station": "Badfliesen",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "glue",
+          "name": "Sekundenkleber",
+          "station": "Aluhut-St\u00e4nder",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "whoopee",
+          "name": "XXL-Furzkissen",
+          "station": "Ohrensessel",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "maus_vhs",
+          "name": "Maus-Kassette",
+          "station": "R\u00f6hren-TV",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "wrench",
+          "name": "Rohrzange",
+          "station": "Hei\u00dfwasser-Boiler",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "magnet",
+          "name": "Neodym-Magnet",
+          "station": "R\u00f6hren-Funkger\u00e4t",
+          "pickedUp": false,
+          "armed": false
+        }
+      ],
+      "readyWaiting": false,
+      "hasExitBtn": false,
+      "triggerComboVictoryNow": null
+    },
+    "werner_anni": {
+      "edition": "anni",
+      "finished": false,
+      "rage": 0,
+      "combosTriggered": 0,
+      "hearts": 3,
+      "roomCount": 6,
+      "roomNames": [
+        "Badezimmer",
+        "Aluhut-Schlafkammer",
+        "Kr\u00e4uter-K\u00fcche",
+        "Schwurbel-Stube",
+        "Werkbank-Kammer",
+        "Funk- & Sat-Keller"
+      ],
+      "heroRoom": 5,
+      "heroHidden": false,
+      "wernerRoom": 1,
+      "wernerState": "walking",
+      "wernerNextTarget": "Kr\u00e4utertee-Kessel",
+      "prankItems": [
+        {
+          "id": "saltmix",
+          "name": "Chili-Salz-Essenz",
+          "station": "Kr\u00e4utertee-Kessel",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "pink_dye",
+          "name": "Pinke Haarfarbe",
+          "station": "Shampoo-Regal",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "itch_powder",
+          "name": "Juckpulver",
+          "station": "Bademantel",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "wobble_plug",
+          "name": "Herz-St\u00f6rsender",
+          "station": "R\u00f6hren-TV",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "glitter",
+          "name": "Glitzer-Konfetti",
+          "station": "Keller-L\u00fcfter",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "ducky",
+          "name": "Quietscheente",
+          "station": "Gummistiefel",
+          "pickedUp": false,
+          "armed": false
+        },
+        {
+          "id": "disco_orb",
+          "name": "Disco-Kristall",
+          "station": "Werkbank-Lampe",
+          "pickedUp": false,
+          "armed": false
+        }
+      ],
+      "readyWaiting": false,
+      "hasExitBtn": false,
+      "triggerComboVictoryNow": null
+    },
+    "payout_audit": {
+      "cashUnchangedOnLoss": true,
+      "lossHeadline": "\ud83d\uded2 Ladenschluss bei IKEA \u2014 unbegrenzte Neuversuche!",
+      "loveGainWin1": 3000,
+      "statsAfterWin1": {
+        "kraft": 89,
+        "hirn": 91,
+        "charme": 62
+      },
+      "loveGainReplay": 250,
+      "statsUnchangedOnReplay": true,
+      "shinyFlag": true,
+      "shinyHpBoosted": true,
+      "shinyAtkBoosted": true,
+      "anniWernerLoveGain": 3000,
+      "anniWernerStats": {
+        "kraft": 67,
+        "hirn": 92,
+        "charme": 93
+      }
+    }
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "webgl_warnings": [],
+  "http_404s": [],
+  "failed_reqs": []
+}

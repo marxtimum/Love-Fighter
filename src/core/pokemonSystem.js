@@ -906,15 +906,20 @@ export function getPokemonProfile(player, pokeId) {
   return player.pokemonProfiles[pokeId] || null;
 }
 
+export function isPokemonShiny(player, pokeId) {
+  return Boolean(player?.pokemonProfiles?.[pokeId]?.isShiny);
+}
+
 export function getPokemonDisplayName(player, pokeId, opts = { includeSpecies: false }) {
   const speciesName = POKEMON_CATALOG[pokeId]?.name || pokeId || 'Pokémon';
+  const shinyPrefix = isPokemonShiny(player, pokeId) ? '✨ Shiny ' : '';
   const rawNick = player?.pokemonProfiles?.[pokeId]?.nickname;
   const nick = sanitizeNickname(rawNick);
-  if (!nick) return speciesName;
+  if (!nick) return `${shinyPrefix}${speciesName}`;
   if (opts && opts.includeSpecies) {
-    return `${nick} (${speciesName})`;
+    return `${shinyPrefix}${nick} (${speciesName})`;
   }
-  return nick;
+  return `${shinyPrefix}${nick}`;
 }
 
 export function setPokemonNickname(player, pokeId, rawName) {
@@ -949,6 +954,7 @@ export function rerollPokemonPersonality(player, pokeId) {
     nickname: prev.nickname || '',
     caughtLocation: prev.caughtLocation || '',
   });
+  if (prev.isShiny) next.isShiny = true;
   player.pokemonProfiles[pokeId] = next;
   return next;
 }
@@ -1028,10 +1034,12 @@ export function ensurePokemonState(player) {
   for (const pid of player.pokemonBox) {
     const existing = player.pokemonProfiles[pid];
     if (!existing || typeof existing !== 'object' || !existing.trait || !existing.personalQuirk) {
-      player.pokemonProfiles[pid] = createUniquePokemonProfile(pid, player.pokemonProfiles, {
+      const rebuilt = createUniquePokemonProfile(pid, player.pokemonProfiles, {
         nickname: existing?.nickname || '',
         caughtLocation: existing?.caughtLocation || '',
       });
+      if (existing?.isShiny) rebuilt.isShiny = true;
+      player.pokemonProfiles[pid] = rebuilt;
     } else {
       existing.nickname = sanitizeNickname(existing.nickname);
       if (!existing.pokedexBio) {
@@ -1046,7 +1054,7 @@ export function ensurePokemonState(player) {
 export function getEffectivePokemonStats(player, pokeId) {
   const base = POKEMON_CATALOG[pokeId];
   if (!base) {
-    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, spd: 18, range: 2.8 };
+    return { level: 1, xp: 0, nextXp: calcNextPokemonXp(1), hp: 90, atk: 20, spd: 18, range: 2.8, isShiny: false };
   }
   const raw = (player && typeof player === 'object' && player.pokemonStats && typeof player.pokemonStats === 'object')
     ? player.pokemonStats[pokeId]
@@ -1054,14 +1062,16 @@ export function getEffectivePokemonStats(player, pokeId) {
   const traitBonus = (player && typeof player === 'object' && player.pokemonProfiles && typeof player.pokemonProfiles === 'object')
     ? (player.pokemonProfiles[pokeId]?.trait?.bonus || {})
     : {};
+  const isShiny = isPokemonShiny(player, pokeId);
+  const shinyMult = isShiny ? 1.25 : 1.0;
   const level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(Number(raw?.level) || 1)));
   const xp = level >= MAX_POKEMON_LEVEL ? 0 : Math.max(0, Math.floor(Number(raw?.xp) || 0));
   const nextXp = calcNextPokemonXp(level);
-  const hp = base.hp + (level - 1) * 5 + (Number(traitBonus.hp) || 0);
-  const atk = base.atk + (level - 1) * 2 + (Number(traitBonus.atk) || 0);
-  const spd = 18 + (level - 1) + (Number(traitBonus.spd) || 0);
+  const hp = Math.round((base.hp + (level - 1) * 5 + (Number(traitBonus.hp) || 0)) * shinyMult);
+  const atk = Math.round((base.atk + (level - 1) * 2 + (Number(traitBonus.atk) || 0)) * shinyMult);
+  const spd = Math.round((18 + (level - 1) + (Number(traitBonus.spd) || 0)) * shinyMult);
   const range = base.range;
-  return { level, xp, nextXp, hp, atk, spd, range };
+  return { level, xp, nextXp, hp, atk, spd, range, isShiny };
 }
 
 export function awardPokemonBattleXp(player, participantPokeIds = [], xpGain = 35) {
@@ -1129,6 +1139,37 @@ export function addCaughtPokemon(player, pokeId, catchLocation = '') {
     autoEquipped = true;
   }
   return { alreadyOwned: false, bonusCash: 0, autoEquipped, profile };
+}
+
+export function awardShinyPokemon(player, pokeId, catchLocation = 'IKEA-Filiale Geheimnische') {
+  ensurePokemonState(player);
+  if (!POKEMON_CATALOG[pokeId]) {
+    return { ok: false, upgradedExisting: false, autoEquipped: false, displayName: '', stats: null };
+  }
+  const alreadyInBox = player.pokemonBox.includes(pokeId);
+  if (!alreadyInBox) {
+    player.pokemonBox.push(pokeId);
+  }
+  if (!player.pokemonProfiles[pokeId] || typeof player.pokemonProfiles[pokeId] !== 'object') {
+    player.pokemonProfiles[pokeId] = createUniquePokemonProfile(pokeId, player.pokemonProfiles, {
+      caughtLocation: catchLocation,
+    });
+  }
+  player.pokemonProfiles[pokeId].isShiny = true;
+  player.pokemonProfiles[pokeId].caughtLocation = catchLocation;
+  let autoEquipped = false;
+  if (player.activePokemon.length < 2 && !player.activePokemon.includes(pokeId)) {
+    player.activePokemon.push(pokeId);
+    autoEquipped = true;
+  }
+  return {
+    ok: true,
+    pokeId,
+    upgradedExisting: alreadyInBox,
+    autoEquipped,
+    displayName: getPokemonDisplayName(player, pokeId),
+    stats: getEffectivePokemonStats(player, pokeId),
+  };
 }
 
 export function toggleActivePokemon(player, pokeId) {
